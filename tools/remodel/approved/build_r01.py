@@ -12,7 +12,7 @@ TEMPLATE_SHA = '44b85f85918934f63d9b48d680959e878a8a59c48307fe2915dab9eff0687405
 FACE_MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task'
 FACE_MODEL_SHA = '64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff'
 STEPS = ['seg.py', 'register.py', 'facelm.py', 'template_face.py', 'step1_face.py', 'step2_body.py', 'step2c.py',
-         'step3a.py', 'step3b.py', 'smooth_step.py', 'step3c.py', 'step4.py', 'export_glb.py']
+         'step3a.py', 'step3b.py', 'smooth_step.py', 'step3c.py', 'step4.py', 'acc_tex.py', 'export_glb.py']
 
 
 def sha(path):

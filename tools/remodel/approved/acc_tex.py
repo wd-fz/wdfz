@@ -67,3 +67,9 @@ def camera_uvs(faces, kind_lens, Pb, Pl, lens_centre, radius):
         else:
             uvl[i] = (420, 450)
     return uvb / 512, uvl / 512
+
+
+if __name__ == '__main__':
+    # run in the work folder: writes the camera and strap textures that export_glb.py packs
+    for name, tex in (('tex_camera.png', camera_texture()), ('tex_strap.png', strap_texture())):
+        Image.fromarray((np.clip(tex, 0, 1) * 255).astype(np.uint8)).save(name)
