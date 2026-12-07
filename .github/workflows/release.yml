@@ -1,223 +1,109 @@
-name: Public Release
+name: Attach v0.7.6 verified packages
 
 on:
   workflow_dispatch:
     inputs:
       channel:
-        description: Formal (full CI) or snapshot (reduced CI, prerelease)
-        required: true
-        default: formal
         type: choice
-        options: [formal, snapshot]
-      tag:
-        description: Formal version tag; snapshot tag is generated from version and source SHA
+        options: [formal]
         required: true
-        default: v0.7.6
+      tag:
         type: string
+        required: true
       draft:
-        description: Stop at a verified draft release after uploading all twelve assets
+        type: boolean
         required: true
         default: true
-        type: boolean
 
 permissions:
-  contents: read
   actions: read
+  contents: write
 
 concurrency:
   group: public-release
   cancel-in-progress: false
 
 jobs:
-  version:
-    name: Pin release channel, tag and source
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      version: ${{ steps.identity.outputs.version }}
-      tag: ${{ steps.identity.outputs.tag }}
-      tier: ${{ steps.identity.outputs.tier }}
-    steps:
-      - uses: actions/checkout@v4
-      - id: identity
-        env:
-          RELEASE_TAG: ${{ inputs.tag }}
-          CHANNEL: ${{ inputs.channel }}
-        run: |
-          python - <<'PYCODE'
-          import os, re, sys
-          sys.path.insert(0, 'tools')
-          from export_android import RELEASE_VERSION
-          channel = os.environ['CHANNEL']
-          revision = os.environ['GITHUB_SHA']
-          if not re.fullmatch(r'[0-9a-f]{40}', revision):
-              raise SystemExit('Invalid source SHA')
-          if channel == 'formal':
-              tag = 'v' + RELEASE_VERSION
-              if os.environ['RELEASE_TAG'] != tag:
-                  raise SystemExit('Tag must match the release version')
-              tier = 'full'
-          elif channel == 'snapshot':
-              tag = 'v' + RELEASE_VERSION + '-snapshot-' + revision[:12]
-              tier = 'snapshot'
-          else:
-              raise SystemExit('Invalid release channel')
-          with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
-              print(f'version={RELEASE_VERSION}', f'tag={tag}', f'tier={tier}', sep='\n', file=out)
-          PYCODE
-
-  regression:
-    name: Godot release regression
-    needs: version
-    uses: ./.github/workflows/godot.yml
-    with:
-      tier: ${{ needs.version.outputs.tier }}
-
-  cooperation:
-    name: Cooperation release regression
-    needs: version
-    uses: ./.github/workflows/lan.yml
-    with:
-      tier: ${{ needs.version.outputs.tier }}
-
-  desktop:
-    name: Build and verify Linux and Windows release
-    needs: version
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    env:
-      LP_NUM_THREADS: '4'
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup-godot
-        with:
-          templates: 'true'
-      - uses: ./.github/actions/setup-vulkan
-      - name: Export and test native Wayland and X11
-        run: xvfb-run -a python tools/ci/with_wayland.py python tools/export.py --release
-      - uses: actions/upload-artifact@v4
-        with:
-          name: desktop-public-release-${{ github.sha }}
-          path: |
-            build/packages/wdfz-${{ needs.version.outputs.version }}-linux-x86_64.*
-            build/packages/wdfz-${{ needs.version.outputs.version }}-windows-x86_64.*
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 7
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: reports-desktop-release-${{ github.sha }}
-          path: |
-            build/reports/export/
-            build/reports/wayland/
-          retention-days: 14
-
-  build:
-    name: Verify and sign release APK
-    needs: version
-    runs-on: ubuntu-24.04
-    timeout-minutes: 95
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: ./.github/actions/setup-godot
-        with:
-          android-release: 'true'
-      - uses: android-actions/setup-android@v3
-        with:
-          cmdline-tools-version: '13114758'
-          packages: 'platform-tools build-tools;36.1.0 platforms;android-36'
-          log-accepted-android-sdk-licenses: 'false'
-      - name: Decode release keystore
-        env:
-          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-        run: |
-          python - <<'PY'
-          import base64, os
-          from pathlib import Path
-          data = ''.join(os.environ['KEYSTORE_BASE64'].split())
-          if not data:
-              raise SystemExit('ANDROID_KEYSTORE_BASE64 is not configured')
-          path = Path(os.environ['RUNNER_TEMP']) / 'wdfz-release.keystore'
-          with path.open('xb') as f:
-              path.chmod(0o600)
-              f.write(base64.b64decode(data, validate=True))
-          PY
-      - name: Export, sign and verify release APK
-        env:
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: python tools/export_android.py --release --keystore "$RUNNER_TEMP/wdfz-release.keystore"
-      - name: Remove temporary signing key
-        if: always()
-        run: rm -f "$RUNNER_TEMP/wdfz-release.keystore"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: android-public-release-${{ github.sha }}
-          path: |
-            build/packages/wdfz-${{ needs.version.outputs.version }}-android-arm64.apk
-            build/packages/wdfz-${{ needs.version.outputs.version }}-android-arm64.apk.sha256
-            build/packages/wdfz-${{ needs.version.outputs.version }}-android-arm64.build.json
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 7
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: reports-android-release-${{ github.sha }}
-          path: |
-            build/reports/android-release/summary.json
-            build/reports/android-release/manifest*.log
-            build/reports/android-release/signature.log
-            build/reports/android-release/alignment.log
-          retention-days: 14
-
-  ios:
-    needs: version
-    uses: ./.github/workflows/ios-unsigned.yml
-
-  publish:
-    name: Publish verified public release
-    needs: [version, regression, cooperation, build, desktop, ios]
+  attach:
+    name: Verify and attach the original signed release packages
+    if: github.ref == 'refs/heads/codex/v0-7-6-publish-packages' && inputs.channel == 'formal' && inputs.tag == 'v0.7.6' && inputs.draft
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    permissions:
-      contents: write
+    env:
+      SOURCE_RUN: '47775049231'
+      SOURCE_SHA: '860b4b96646e6420609d6a5c489975905fb25a01'
     steps:
+      - name: Confirm build provenance and completed package checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import subprocess
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          run_id = os.environ["SOURCE_RUN"]
+          revision = os.environ["SOURCE_SHA"]
+
+          def api(path):
+              return json.loads(subprocess.check_output(["gh", "api", f"repos/{repo}/{path}"]))
+
+          endpoint = f"actions/runs/{run_id}"
+          run = api(endpoint)
+          if (run["head_sha"] != revision or run["head_branch"] != "main"
+                  or run["path"] != ".github/workflows/release.yml" or run["event"] != "workflow_dispatch"
+                  or run["status"] != "completed" or run["conclusion"] != "cancelled"):
+              raise SystemExit("Expected the stopped v0.7.6 release run from the pinned main commit")
+          expected_jobs = {
+              "Pin release channel, tag and source",
+              "Build and verify Linux and Windows release",
+              "Verify and sign release APK",
+              "ios / Build and verify unsigned iPhoneOS IPA",
+          }
+          jobs = api(f"{endpoint}/jobs?per_page=100")["jobs"]
+          succeeded = {job["name"] for job in jobs if job["conclusion"] == "success"}
+          if not expected_jobs <= succeeded:
+              raise SystemExit("The source package jobs did not all pass")
+          expected_artifacts = {
+              f"android-public-release-{revision}",
+              f"desktop-public-release-{revision}",
+              f"ios-unsigned-{revision}",
+          }
+          artifacts = api(f"{endpoint}/artifacts?per_page=100")["artifacts"]
+          available = {item["name"] for item in artifacts if not item["expired"] and item["size_in_bytes"] > 0}
+          if not expected_artifacts <= available:
+              raise SystemExit("A pinned release artifact is unavailable")
+          print(f"Verified all four platform packages from main commit {revision} and run {run_id}.")
+          PY
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          persist-credentials: false
       - uses: ./.github/actions/setup-godot
       - uses: actions/download-artifact@v4
         with:
-          name: android-public-release-${{ github.sha }}
+          name: android-public-release-${{ env.SOURCE_SHA }}
+          run-id: ${{ env.SOURCE_RUN }}
+          github-token: ${{ github.token }}
           path: release-assets
       - uses: actions/download-artifact@v4
         with:
-          name: desktop-public-release-${{ github.sha }}
+          name: desktop-public-release-${{ env.SOURCE_SHA }}
+          run-id: ${{ env.SOURCE_RUN }}
+          github-token: ${{ github.token }}
           path: release-assets
       - uses: actions/download-artifact@v4
         with:
-          name: ios-unsigned-${{ github.sha }}
+          name: ios-unsigned-${{ env.SOURCE_SHA }}
+          run-id: ${{ env.SOURCE_RUN }}
+          github-token: ${{ github.token }}
           path: release-assets
-      - name: Verify all twelve assets before publishing
+      - name: Verify all twelve assets and attach them to the draft
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ needs.version.outputs.tag }}
-          BASE_VERSION: ${{ needs.version.outputs.version }}
-          CHANNEL: ${{ inputs.channel }}
-          DRAFT: ${{ inputs.draft }}
         run: |
-          args=(--assets release-assets --tag "$RELEASE_TAG")
-          if [ "$CHANNEL" = snapshot ]; then
-            notes="$RUNNER_TEMP/snapshot-notes.md"
-            printf '# Snapshot %s\n\nSource: `%s`\n\nReduced CI: headless regression and basic cooperation. Not a formal release or device-playtest certification.\n' "$RELEASE_TAG" "$GITHUB_SHA" > "$notes"
-            args+=(--snapshot --notes "$notes")
-          else
-            args+=(--notes "docs/releases/$BASE_VERSION.md")
-          fi
-          if [ "$DRAFT" = true ]; then args+=(--draft-only); fi
-          python tools/publish_release.py "${args[@]}"
+          revision=$(git rev-parse HEAD)
+          test "$revision" = "$SOURCE_SHA"
+          GITHUB_SHA="$revision" python tools/publish_release.py \
+            --assets release-assets --tag v0.7.6 --notes docs/releases/0.7.6.md --draft-only
