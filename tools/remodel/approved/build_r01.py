@@ -9,6 +9,7 @@ import argparse, hashlib, json, os, shutil, subprocess, sys, urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 SHEET_SHA = '64596e1a9590cf41843bf4b0fdd9c14a14eb18392ada2bbe4dd3edba9a73a5cc'      # sheet page 19, first image
 TEMPLATE_SHA = '44b85f85918934f63d9b48d680959e878a8a59c48307fe2915dab9eff0687405'   # lin.glb on main at beea420
+TEMPLATE_COMMIT = 'beea420'
 FACE_MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task'
 FACE_MODEL_SHA = '64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff'
 STEPS = ['seg.py', 'register.py', 'facelm.py', 'template_face.py', 'step1_face.py', 'step2_body.py', 'step2c.py',
@@ -23,7 +24,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--work', default=os.path.join(HERE, '..', '..', '..', 'build', 'approved', 'r01'))
     ap.add_argument('--pdf', help='wdfz-0.7.2-model-comparison.pdf (release v0.7.2); needed once to extract the sheet')
-    ap.add_argument('--template', help='the pre-rebuild lin.glb (defaults to assets/characters/lin.glb)')
+    ap.add_argument('--template', help='the pre-rebuild lin.glb (default: taken from git at beea420)')
     ap.add_argument('--godot', help='Godot 4.7.2 binary; renders the comparison views when given')
     ap.add_argument('--pictures', help='folder for the side-by-side sheets')
     ap.add_argument('--from-step', default=STEPS[0])
@@ -42,8 +43,16 @@ def main():
     if sha(sheet) != SHEET_SHA:
         sys.exit('R01.jpg does not match the approved sheet (SHA-256)')
     template = env.get('APPROVED_TEMPLATE', os.path.join(HERE, '..', '..', '..', 'assets', 'characters', 'lin.glb'))
+    if sha(template) != TEMPLATE_SHA and not a.template:
+        # assets/characters/lin.glb is the rebuilt model now: take the template from the commit before the swap
+        template = os.path.join(work, 'template_lin.glb')
+        if not os.path.exists(template) or sha(template) != TEMPLATE_SHA:
+            blob = subprocess.run(['git', 'show', TEMPLATE_COMMIT + ':assets/characters/lin.glb'], cwd=HERE,
+                                  check=True, capture_output=True).stdout
+            open(template, 'wb').write(blob)
+        env['APPROVED_TEMPLATE'] = template
     if sha(template) != TEMPLATE_SHA:
-        sys.exit('template lin.glb changed: extract the original with "git show beea420:assets/characters/lin.glb" and pass --template')
+        sys.exit('the template lin.glb does not match the pre-rebuild model (SHA-256)')
     model = os.path.join(work, 'face_landmarker.task')
     if not os.path.exists(model):
         urllib.request.urlretrieve(FACE_MODEL_URL, model)

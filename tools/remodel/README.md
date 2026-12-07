@@ -74,21 +74,22 @@ godot --path . --script res://tools/capture/capture_student_portraits.gd
 
 ## 审定原图重建（`approved/`）
 
-按[审定原图逐项重建模](../../docs/plan/审定原图逐项重建模.md)计划，直接从 v0.7.2 图册的审定原图重建人物。目前只做了 R01 林澈（图册第 19 页）。
+按[审定原图逐项重建模](../../docs/plan/审定原图逐项重建模.md)计划，直接从 v0.7.2 图册的审定原图重建人物。目前完成 R01 林澈（图册第 19 页），已换进游戏，即 `assets/characters/lin.glb`。
 
 ```bash
 pip install numpy scipy opencv-python-headless pillow mediapipe rembg onnxruntime trimesh rtree xatlas
 VK_ICD_FILENAMES=/opt/lavapipe/lvp_icd.json xvfb-run -a -s "-screen 0 1600x2200x24" \
   python3 tools/remodel/approved/build_r01.py --pdf wdfz-0.7.2-model-comparison.pdf \
-  --godot <Godot 4.7.2> --pictures pictures/审定原图逐项重建模
+  --godot <Godot 4.7.2> --pictures <对照图目录>
+cp build/approved/r01/lin_r01.glb assets/characters/lin.glb
+godot --headless --path . --editor --import
 ```
 
 - 输入有三样，都核对 SHA-256，不符就停：
   - 图册第 19 页的第一张图，用 poppler 的 `pdfimages -j -f 19 -l 19` 取出；
-  - 游戏原有的 `assets/characters/lin.glb`，作模板（23 根骨骼、26 段动画）；
+  - 重建前的 `lin.glb`，作模板（23 根骨骼、26 段动画）。仓库里的 `lin.glb` 已换成新模型，脚本自动用 `git show beea420:assets/characters/lin.glb` 取出旧文件，也可以用 `--template` 传入；
   - MediaPipe 的人脸关键点模型，首次运行时下载。
 - 中间结果和输出写在 `build/approved/r01/`，不入库。`--from-step <脚本名>` 从某一步接着跑。在有显示器的机器上不需要 `xvfb-run` 和 `VK_ICD_FILENAMES`。
-- 模板换成新模型以后，用 `git show beea420:assets/characters/lin.glb` 取出原文件，再用 `--template` 传入。
 - 测试过的版本：mediapipe 1.3.0、rembg 2.0.89、onnxruntime 1.29.0、trimesh 5.2.2、xatlas 0.0.11、OpenCV 5.1、SciPy 1.18。
 
 各步做的事：
@@ -98,16 +99,32 @@ VK_ICD_FILENAMES=/opt/lavapipe/lvp_icd.json xvfb-run -a -s "-screen 0 1600x2200x
 3. `facelm.py`、`template_face.py`、`step1_face.py`：找出原图和模板的人脸关键点，按特写把模板的脸变形过去。
 4. `step2_body.py`、`step2c.py`、`step3a.py`：按三视图轮廓拟合身体和衣服，鞋按刚体和仿射变换拟合。平滑约束加在总位移上，所以衣摆和袖口不起皱。
 5. `step3b.py`、`smooth_step.py`：把头皮推到头发的轮廓上，不另做发壳；再去掉脸部变形里的高频残差。
-6. `step3c.py`：立领、polo 领、相机和背带单独建模，收拢手指，去掉模板胸像露出外套的部分。
-7. `step4.py`：用 xatlas 展开皮肤和衣服两张 2048 像素的贴图，再把正、背、侧、镜像右侧和特写按朝向和可见性混合，投影烘焙。头顶的头发用背面合成，被挡住的地方沿表面扩散补色。
+6. `step3c.py`：立领、polo 领、相机和背带单独建模，收拢手指。
+   - 模板的胸像露在外套外面的部分，沿一条平滑的等值线切掉，跨线的三角形在边上切开（`neckcut.py`）。整块删三角形会留下锯齿，动起来从领口戳出来。
+   - 领子里的脖子改用领子的蒙皮权重，并收在领子内侧 6 毫米，和领子一起动。
+7. `step4.py`：用 xatlas 展开皮肤和衣服两张 2048 像素的贴图，再把正、背、侧、镜像侧和特写按朝向和可见性混合，投影烘焙。
+   - 手用模板自己的贴图（`template_tex.py`），按原图里手的肤色调色。原图的手太小，投影出来是糊的。
+   - 下巴下面的一圈脖子只取肤色像素。衣服不取原图里的肤色像素，免得原图搭在大腿上的手印到裤子上；polo 领例外，它包着脖子前面，要露出脖子的皮肤。
+   - 头顶的头发用背面合成。被挡住、投影不到的地方沿表面扩散补色。
+   - 可见性按 3×3 个深度采样取平均；投影的边缘在 1.2 厘米内渐变到补色；UV 块的边缘先按最近的像素外扩 3 个像素，再整体补色。三处都是为了不留硬边：脖子上原来有一圈接缝。
+   - polo 领放在皮肤贴图里，和脖子一样取特写，法线也沿用脖子的，所以和上面的皮肤接得上。
 8. `acc_tex.py`：从特写里裁出相机正面、镜头和背带，做成相机和背带的小贴图。
-9. `export_glb.py`：沿用模板的骨骼和动画，按新模型移动关节，重算逆绑定矩阵，写出 `lin_r01.glb`。文件分皮肤、衣服、相机、背带四个材质。
+9. `export_glb.py`：沿用模板的骨骼和动画，按新模型移动关节，重算逆绑定矩阵，写出 `lin_r01.glb`。
+   - 材质名按游戏的接口取：`Skin` 是皮肤，开场按它找皮肤贴图；`high-poly` 是眼睛，死亡演出按它贴合眼睑；衣服叫 `R01_casualsuit`，带布纹法线贴图。相机和背带各一个材质。
+   - 写出切线。皮肤另带一张半尺寸的粗糙度贴图。
 10. 给了 `--godot` 时：
     - `capture_rebuild.gd` 按原图各栏的位置和比例摆正交相机拍照，另拍三个透视视角；
     - 给了 `--pictures` 时，`compose.py` 再把原图和渲染并排拼成对照图。
 
-在没有 GPU 的 Linux 容器里，从空目录跑完全程约 12 分钟。按上面的依赖版本，生成的 `lin_r01.glb` 的 SHA-256 是 `c27c75c4ede297c75c82b250d0c39c52adb6b3a3e9b5ccb25944f0ada95608c6`，可以用来核对是否复现。
+在没有 GPU 的 Linux 容器里，从空目录跑完全程（不拍 Godot 对照图）约 8 分钟。按上面的依赖版本，生成的 `lin_r01.glb` 的 SHA-256 是 `9c0af7e47772f1357a6116d907c21bf29ecdd1ea42bfd0494c5b41867fa6b9f3`，与仓库里的 `assets/characters/lin.glb` 相同。
 
-`render_tex.py` 不经过 Godot，直接出一张不打光的正交预览，用来对照原图。
+检查用的工具：
 
-贴图直接取自审定原图的像素，原图的布光也一起烘了进去。右侧没有照片，用左侧镜像。新模型暂不覆盖 `assets/characters/lin.glb`，用户确认后再换进游戏，并做包围盒、动画、挂点与穿模检查。
+- `render_tex.py`：不经过 Godot，直接出一张不打光的正交预览，用来对照原图。
+- `pose_check.gd`：把每段动画各取开头、中段和结尾三帧，从左前方拍全身；加 `close` 改拍头和领口的正面、四分之三和侧面。动起来才露出的接缝、缝隙和穿出靠它看。脚本不读项目资源，在任何含 `project.godot` 的目录下都能跑：
+  `godot --path <目录> --script <绝对路径>/pose_check.gd -- <glb> <输出目录> [动作,动作|all] [close]`
+- `prop_check.gd`：把游戏挂在手骨上的手电、雨伞和手机（网格取自 `StudentAvatar._prop`，走路时的弯臂同 `_equipment`）挂上去，按站着持手电、走路持手电、打伞、拿手机四种情况，从正面和外侧拍手部近景。GLB 从任意路径读，旧模型不用换进 `assets/` 就能对照。要在游戏项目里跑：
+  `godot --path . --script res://tools/remodel/approved/prop_check.gd -- <glb> <输出目录>`
+- `tools/capture/capture_rebuilt_actor.gd`：在游戏里拍重建的人物。选人界面拍全身、四分之三、背面和近景，开场教室拍座位上的坐姿，再拍教室门内持手电站着和走动。`godot --path . --script res://tools/capture/capture_rebuilt_actor.gd -- lin`，输出在 `build/previews/rebuilt/lin/`。
+
+贴图直接取自审定原图的像素，原图的布光也一起烘了进去，没有去光照。原图只有一个侧面（人物面朝画面左侧），另一侧的贴图用它镜像。这三处与计划不同，用户已确认。

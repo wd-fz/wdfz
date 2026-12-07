@@ -4,7 +4,8 @@ import numpy as np, pickle
 from PIL import Image
 from glbio import Glb
 from refviews import load_views
-from bake import unwrap, bake, Close
+from bake import unwrap, bake, Close, skin_mask
+from template_tex import skin_primitive, hand_corner_uvs, photo_skin_stats
 
 views = load_views()
 parts = pickle.load(open('step3c.pkl', 'rb'))
@@ -33,21 +34,39 @@ for k in order:
 T_all = np.vstack(T_all)
 
 close = Close(views['front'])
+# hands: the template's own texture coordinates and skin, coloured like the hands in the sheet
+skin_prim, skin_img = skin_primitive(g)
+hand_uv = hand_corner_uvs(np.load('step1_face.npz'), skin_prim)
+tmpl = {}
+for h in ('handL', 'handR'):
+    assert len(hand_uv[h]) == len(parts[h]['T']), (h, len(hand_uv[h]), len(parts[h]['T']))
+    tmpl[h] = dict(uv=hand_uv[h], img=skin_img, photo=photo_skin_stats(views, parts[h]['V'], skin_mask))
+    print(h, 'sheet skin', tmpl[h]['photo'][0].round(3))
+# the neck under the jaw takes only skin-coloured pixels (the collar in the sheet sits higher than ours)
+hv = parts['head']['V']
+chin = (np.abs(hv[:, 0]) < 0.012) & (hv[:, 2] < -0.075) & (hv[:, 1] > 1.3) & (hv[:, 1] < 1.6)
+neck_y = float(hv[chin, 1].min())
+print('neck below', round(neck_y, 4))
 bv = views['back']
 navy = bv.image[150:162, int(bv.cx) - 30:int(bv.cx) - 12].reshape(-1, 3).mean(0)   # collar at the nape, left of the strap
 print('collar navy', navy.round(3))
 atlases = {
-    'skin': (['head', 'eyes', 'handL', 'handR'], {'head': 1.7, 'eyes': 1.7}, 2048),
-    'cloth': (['jacket', 'trousers', 'collar', 'polo', 'shoeL', 'shoeR', 'soleL', 'soleR'], {}, 2048),
+    # the shirt collar wraps the front of the neck: baked with the neck from the close-up, it shows the same
+    # skin where the two meet (from the cloth atlas, without the close-up, its top edge showed as a line)
+    'skin': (['head', 'eyes', 'handL', 'handR', 'polo'], {'head': 1.7, 'eyes': 1.7, 'polo': 1.7}, 2048),
+    'cloth': (['jacket', 'trousers', 'collar', 'shoeL', 'shoeR', 'soleL', 'soleR'], {}, 2048),
 }
+# cloth must not take the sheet's skin: a hand resting on the thigh would print on the trousers
 out = {}
 for aname, (members, scale, size) in atlases.items():
     res = unwrap([(parts[m]['V'], parts[m]['T'], scale.get(m, 1.0)) for m in members], size=size)
     aparts = []
     for m, (vmap, tnew, uv) in zip(members, res):
-        aparts.append(dict(V=parts[m]['V'], Vsrc=parts[m]['V'], Tsrc=parts[m]['T'], T=tnew.astype(int),
-                           uv=uv, vmap=vmap.astype(int), close=m in ('head', 'eyes'), hand=m.startswith('hand'), crown=m == 'head',
-                           noproj=parts[m].get('noproj'), flat=navy if m == 'collar' else None))
+        aparts.append(dict(V=parts[m]['V'], Vsrc=parts[m]['V'], Tsrc=parts[m]['T'], Nsrc=parts[m].get('N'), T=tnew.astype(int),
+                           uv=uv, vmap=vmap.astype(int), close=m in ('head', 'eyes', 'polo'), close_low=m == 'polo',
+                           hand=m.startswith('hand'), crown=m == 'head',
+                           noproj=parts[m].get('noproj'), flat=navy if m == 'collar' else None,
+                           tmpl=tmpl.get(m), neck_y=neck_y if m == 'head' else None, noskin=aname == 'cloth'))
         parts[m]['atlas'] = aname; parts[m]['vmap'] = vmap.astype(int); parts[m]['Tuv'] = tnew.astype(int)
         parts[m]['uv'] = uv
     img, ok, valid, _ = bake(V_all, T_all, aparts, size, views, close=close if aname == 'skin' else None, power=4.0 if aname == 'skin' else 3.0)

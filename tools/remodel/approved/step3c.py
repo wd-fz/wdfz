@@ -3,7 +3,8 @@ import numpy as np, pickle
 import trimesh
 from scipy.interpolate import splprep, splev
 from scipy.spatial import cKDTree
-from parts import boundary_loops, collar, polo_collar, ribbon, project_to_surface, box, cylinder_z, squeeze_fingers
+from parts import boundary_loops, collar, polo_collar, ribbon, project_to_surface, box, cylinder_z
+from neckcut import clip_mesh, follow_collar
 
 d = np.load('step3b_s.npz')
 V = d['V'].copy(); T = d['T']; comp = d['comp']; names = list(d['names']); W = d['W']
@@ -19,8 +20,6 @@ parts = {}
 for nm in names:
     idx, tt = sub(group[nm])
     P = V[idx].copy()
-    if nm.startswith('hand'):
-        P = squeeze_fingers(P)
     parts[nm] = dict(V=P, T=tt, W=W[idx])
 
 # --- collar on the jacket neckline
@@ -37,19 +36,30 @@ A3 = np.concatenate([ang_l[o] - 2 * np.pi, ang_l[o], ang_l[o] + 2 * np.pi]); R3 
 hv = hd['V']
 ang_h = np.arctan2(hv[:, 0] - lc[0], hv[:, 2] - lc[2]); r_h = np.hypot(hv[:, 0] - lc[0], hv[:, 2] - lc[2])
 Y3 = np.tile(loopP[o, 1], 3)
-under = (hv[:, 1] < np.interp(ang_h, A3, Y3) - 0.004) & (r_h > np.interp(ang_h, A3, R3) - 0.004)
-keep_t = ~under[hd['T']].all(1)
-used = np.unique(hd['T'][keep_t]); remap = -np.ones(len(hv), int); remap[used] = np.arange(len(used))
-hd['T'] = remap[hd['T'][keep_t]]; hd['V'] = hv[used]; hd['W'] = hd['W'][used]
-print('head bust removed: verts', int((~np.isin(np.arange(len(hv)), used)).sum()))
+# also anything wider than the neckline below the jaw: the template's shoulders would poke through the jacket there
+face = (np.abs(hv[:, 0]) < 0.012) & (hv[:, 2] < -0.075) & (hv[:, 1] > 1.3) & (hv[:, 1] < 1.6)
+chin_y = hv[face, 1].min()
+# what lies outside the neckline and below it (or low under the jaw) goes; cut along that level set
+# (min/max keep it continuous) so the edge is smooth instead of ragged whole triangles
+f_below = (np.interp(ang_h, A3, Y3) - 0.004) - hv[:, 1]
+f_low = (chin_y - 0.025) - hv[:, 1]
+f_wide = r_h - (np.interp(ang_h, A3, R3) - 0.004)
+n_before = len(hv)
+hd['V'], hd['T'], hd['W'] = clip_mesh(hv, hd['T'], hd['W'], np.minimum(np.maximum(f_below, f_low), f_wide))
+print('head bust cut: verts', n_before, '->', len(hd['V']))
 head_mesh = trimesh.Trimesh(hd['V'], hd['T'], process=False)
 Pc, Tc, inner = collar(jk['V'][neck], head_mesh, gap_top=1.35)
 tree = cKDTree(jk['V'])
 _, nn = tree.query(Pc)
 parts['collar'] = dict(V=Pc, T=Tc, W=jk['W'][nn], noproj=inner)
+# the neck inside the collar moves with it and keeps clear of its inner face
+hd['V'], hd['W'], n_pull, n_follow = follow_collar(hd['V'], hd['W'], Pc, parts['collar']['W'], inner, lc, rings=7)
+print('neck in collar: pulled', n_pull, 'reweighted', n_follow)
+head_mesh = trimesh.Trimesh(hd['V'], hd['T'], process=False)
 Pp, Tp = polo_collar(head_mesh, lc, loopP[:, 1].min() - 0.002, loopP[:, 1].min() + 0.045)
 _, nnh = cKDTree(hd['V']).query(Pp)
-parts['polo'] = dict(V=Pp, T=Tp, W=hd['W'][nnh])
+# the collar lies on the neck: it takes the neck's normals, or its band shades unlike the skin above its edge
+parts['polo'] = dict(V=Pp, T=Tp, W=hd['W'][nnh], N=head_mesh.vertex_normals[nnh])
 print('collar', len(Pc), 'y', Pc[:, 1].min().round(3), Pc[:, 1].max().round(3))
 
 # --- strap: front runs on the jacket, then around the collar at the nape
@@ -100,8 +110,7 @@ pieces = []
 for sg in (+1, -1):
     p, nn = front_path(sg)
     pieces.append(smooth_ribbon(p, nn, 60))
-p, nn = nape_path()
-pieces.append(smooth_ribbon(p, nn, 70))
+# the run behind the neck stays hidden under the collar, so it is not modelled (it poked through at one side)
 Ps, Ts, UVs, Ls = [], [], [], 0.0
 off = 0
 for p, nn in pieces:

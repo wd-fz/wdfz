@@ -61,6 +61,37 @@ class Writer:
         return len(self.accessors) - 1
 
 
+def tangents(V, N, UV, T):
+    """Per-vertex tangents (xyz, handedness) from the UV gradients, as glTF wants for normal maps."""
+    t = np.zeros_like(V); bt = np.zeros_like(V)
+    e1 = V[T[:, 1]] - V[T[:, 0]]; e2 = V[T[:, 2]] - V[T[:, 0]]
+    d1 = UV[T[:, 1]] - UV[T[:, 0]]; d2 = UV[T[:, 2]] - UV[T[:, 0]]
+    r = d1[:, 0] * d2[:, 1] - d2[:, 0] * d1[:, 1]
+    r = np.where(np.abs(r) < 1e-12, 1e-12, r)[:, None]
+    sdir = (e1 * d2[:, 1:2] - e2 * d1[:, 1:2]) / r
+    tdir = (e2 * d1[:, 0:1] - e1 * d2[:, 0:1]) / r
+    for k in range(3):
+        np.add.at(t, T[:, k], sdir); np.add.at(bt, T[:, k], tdir)
+    t = t - N * (N * t).sum(1, keepdims=True)
+    bad = np.linalg.norm(t, axis=1) < 1e-9
+    t[bad] = np.cross(N[bad], [0.0, 1.0, 0.0]) + 1e-6
+    t /= np.linalg.norm(t, axis=1, keepdims=True)
+    hand = np.where((np.cross(N, t) * bt).sum(1) < 0, -1.0, 1.0)
+    return np.column_stack([t, hand])
+
+
+def fabric_normal(src, dst, strength=2.0):
+    """A weave-and-crease normal map from the fine detail of the baked cloth colours."""
+    from scipy import ndimage
+    im = np.asarray(Image.open(src).convert('RGB')).astype(np.float32) / 255
+    L = im @ np.array([0.299, 0.587, 0.114], np.float32)
+    h = ndimage.gaussian_filter(L - ndimage.gaussian_filter(L, 4.0), 0.7)
+    gx = ndimage.sobel(h, axis=1); gy = ndimage.sobel(h, axis=0)
+    n = np.dstack([-gx * strength, gy * strength, np.ones_like(h)])
+    n /= np.linalg.norm(n, axis=2, keepdims=True)
+    Image.fromarray(((n * 0.5 + 0.5) * 255).astype(np.uint8)).resize((im.shape[1] // 2, im.shape[0] // 2), Image.LANCZOS).save(dst)
+
+
 def top4(Wd):
     idx = np.argsort(-Wd, 1)[:, :4]
     w = np.take_along_axis(Wd, idx, 1)
@@ -83,28 +114,33 @@ def build(parts, joint_world, out_path, tex_quality=90):
     # ---- primitives
     prims = []
 
-    def add_prim(V, N, UV, T, Wd, material):
+    def add_prim(V, N, UV, T, Wd, material, tangent=None):
         J4, W4 = top4(Wd)
         attrs = {'POSITION': w.accessor(V.astype(np.float32), 5126, 'VEC3', 34962, minmax=True),
                  'NORMAL': w.accessor(N.astype(np.float32), 5126, 'VEC3', 34962),
                  'TEXCOORD_0': w.accessor(UV.astype(np.float32), 5126, 'VEC2', 34962),
                  'JOINTS_0': w.accessor(J4, 5123, 'VEC4', 34962),
                  'WEIGHTS_0': w.accessor(W4, 5126, 'VEC4', 34962)}
+        if tangent is not None:
+            attrs['TANGENT'] = w.accessor(tangent.astype(np.float32), 5126, 'VEC4', 34962)
         ind = w.accessor(T.astype(np.uint32).ravel(), 5125, 'SCALAR', 34963)
         prims.append({'attributes': attrs, 'indices': ind, 'material': material})
 
-    for mat_i, atlas in enumerate(('skin', 'cloth')):
+    # surfaces: 0 Skin (head, hands), 1 high-poly (eyes: the cutscenes fit eyelids to it), 2 cloth, 3 camera, 4 strap
+    for mat_i, atlas, keep in ((0, 'skin', lambda k: k != 'eyes'), (1, 'skin', lambda k: k == 'eyes'),
+                               (2, 'cloth', lambda k: True)):
         Vs, Ns, UVs, Ts, Ws = [], [], [], [], []
         off = 0
         for k, p in parts.items():
-            if p.get('atlas') != atlas:
+            if p.get('atlas') != atlas or not keep(k):
                 continue
             vm = p['vmap']
-            N = vertex_normals(p['V'], p['T'])[vm]
+            N = (p['N'] if p.get('N') is not None else vertex_normals(p['V'], p['T']))[vm]
             Vs.append(p['V'][vm]); Ns.append(N)
             UVs.append(np.stack([p['uv'][:, 0], 1 - p['uv'][:, 1]], 1))
             Ts.append(p['Tuv'] + off); Ws.append(p['W'][vm]); off += len(vm)
-        add_prim(np.vstack(Vs), np.vstack(Ns), np.vstack(UVs), np.vstack(Ts), np.vstack(Ws), mat_i)
+        V_, N_, UV_, T_ = np.vstack(Vs), np.vstack(Ns), np.vstack(UVs), np.vstack(Ts)
+        add_prim(V_, N_, UV_, T_, np.vstack(Ws), mat_i, tangents(V_, N_, UV_, T_) if atlas == 'cloth' else None)
     # camera
     cb, cl = parts['camera_body'], parts['camera_lens']
     uvb, _ = camera_uvs(cb['faces'], [], cb['V'], np.zeros((0, 3)), (0, 0), 1)
@@ -125,14 +161,14 @@ def build(parts, joint_world, out_path, tex_quality=90):
     Nl[~barrel] = (0, 0, -1)
     Nl /= np.linalg.norm(Nl, axis=1, keepdims=True)
     add_prim(np.vstack([cb['V'], cl['V']]), np.vstack([Nb, Nl]), np.vstack([uvb, uvl]),
-             np.vstack([Tb, Tl + len(cb['V'])]), np.vstack([cb['W'], cl['W']]), 2)
+             np.vstack([Tb, Tl + len(cb['V'])]), np.vstack([cb['W'], cl['W']]), 3)
     # strap (double sided)
     st = parts['strap']
     out = lambda c: np.column_stack([c[:, 0], np.zeros(len(c)), c[:, 2] + 0.01])
     Ts_ = orient_outward(st['V'], st['T'], out)
     Ns_ = vertex_normals(st['V'], Ts_)
     uvs = np.stack([st['UV'][:, 0], st['UV'][:, 1] * st['length'] / 0.152], 1)
-    add_prim(st['V'], Ns_, uvs, Ts_, st['W'], 3)
+    add_prim(st['V'], Ns_, uvs, Ts_, st['W'], 4)
     # ---- images, textures, materials
     images, textures = [], []
 
@@ -156,14 +192,21 @@ def build(parts, joint_world, out_path, tex_quality=90):
     hairish = np.clip((0.22 - lum) / 0.08, 0, 1) * np.clip((0.12 - sat) / 0.06, 0, 1)
     rough = 0.58 + 0.38 * hairish
     mr = np.zeros(sk.shape, np.uint8); mr[..., 1] = (rough * 255).astype(np.uint8)
-    Image.fromarray(mr).save(W_ + 'tex_skin_mr.png')
+    # roughness varies slowly (hair against skin): half resolution keeps the texture memory near the old model's
+    Image.fromarray(mr).resize((sk.shape[1] // 2, sk.shape[0] // 2), Image.LANCZOS).save(W_ + 'tex_skin_mr.png')
     t_skin_mr = add_image(W_ + 'tex_skin_mr.png', 'PNG')
     t_cam = add_image(W_ + 'tex_camera.png'); t_strap = add_image(W_ + 'tex_strap.png', 'PNG')
+    fabric_normal(W_ + 'tex_cloth.png', W_ + 'tex_cloth_normal.png')
+    t_cloth_n = add_image(W_ + 'tex_cloth_normal.png')
+    # names the game looks for: Skin, high-poly (eyes) and a fabric material whose name contains casualsuit
     materials = [
-        {'name': 'R01Skin', 'pbrMetallicRoughness': {'baseColorTexture': {'index': t_skin}, 'metallicFactor': 0.0, 'roughnessFactor': 1.0,
-                                                     'metallicRoughnessTexture': {'index': t_skin_mr}},
+        {'name': 'Skin', 'pbrMetallicRoughness': {'baseColorTexture': {'index': t_skin}, 'metallicFactor': 0.0, 'roughnessFactor': 1.0,
+                                                  'metallicRoughnessTexture': {'index': t_skin_mr}},
          'extensions': {'KHR_materials_specular': {'specularFactor': 0.45}}},
-        {'name': 'R01Cloth', 'pbrMetallicRoughness': {'baseColorTexture': {'index': t_cloth}, 'metallicFactor': 0.0, 'roughnessFactor': 0.92},
+        {'name': 'high-poly', 'pbrMetallicRoughness': {'baseColorTexture': {'index': t_skin}, 'metallicFactor': 0.0, 'roughnessFactor': 0.4},
+         'extensions': {'KHR_materials_specular': {'specularFactor': 0.35}}},
+        {'name': 'R01_casualsuit', 'pbrMetallicRoughness': {'baseColorTexture': {'index': t_cloth}, 'metallicFactor': 0.0, 'roughnessFactor': 0.92},
+         'normalTexture': {'index': t_cloth_n, 'scale': 0.6},
          'extensions': {'KHR_materials_specular': {'specularFactor': 0.5}}},
         {'name': 'R01Camera', 'pbrMetallicRoughness': {'baseColorTexture': {'index': t_cam}, 'metallicFactor': 0.2, 'roughnessFactor': 0.45}},
         {'name': 'R01Strap', 'doubleSided': True, 'pbrMetallicRoughness': {'baseColorTexture': {'index': t_strap}, 'metallicFactor': 0.0, 'roughnessFactor': 0.7}},

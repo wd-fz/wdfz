@@ -1,9 +1,11 @@
 """UV atlases (xatlas) and multi-view projection bake from the approved R01 sheet."""
 import paths
 import numpy as np
+from template_tex import sample as sample_template
 import xatlas
 import cv2
-from scipy import ndimage
+from scipy import ndimage, sparse
+from scipy.sparse import csgraph
 from raster import zbuffer
 from meshutil import vertex_normals
 from refviews import load_views, View, PANELS, SHEET
@@ -78,8 +80,16 @@ def view_depth(view, V, T, mirror=False, sub=2):
     return zb, sub
 
 
-def push_pull_fill(img, valid):
-    """Fill invalid texels from valid ones by a multiresolution push-pull."""
+def push_pull_fill(img, valid, grow=3):
+    """Fill invalid texels from valid ones by a multiresolution push-pull. The first `grow` texels round
+    each chart take their nearest valid texel instead, so bilinear sampling at a chart edge picks up the
+    edge's own colour, not a blur of the neighbourhood (that left dotted lines along chart seams)."""
+    if grow:
+        dist, (iy, ix) = ndimage.distance_transform_edt(~valid, return_indices=True)
+        near = (~valid) & (dist <= grow)
+        img = img.copy()
+        img[near] = img[iy[near], ix[near]]
+        valid = valid | near
     levels = []
     c = img * valid[..., None]; w = valid.astype(np.float32)
     while min(w.shape) > 4:
@@ -95,23 +105,40 @@ def push_pull_fill(img, valid):
     return est
 
 
-def skin_mask(view):
-    img = view.image
+def skin_rule(img, mask=None, lo=0.25):
     r, g, b_ = img[..., 0], img[..., 1], img[..., 2]
-    m = (r > 0.25) & (r > b_ * 1.12) & (r > g * 1.02) & view.mask
+    m = (r > lo) & (r > b_ * 1.12) & (r > g * 1.02)
+    if mask is not None:
+        m &= mask
     m = ndimage.binary_opening(m, iterations=1)
     m = ndimage.binary_erosion(m, iterations=2)
     return ndimage.gaussian_filter(m.astype(np.float32), 1.0)
 
 
-def bake(V_all, T_all, atlas_parts, size, views, close=None, close_sel=None, power=2.0):
+def skin_mask(view, lo=0.25):
+    return skin_rule(view.image, view.mask, lo)
+
+
+def skin_cover(img, mask=None, lo=0.16):
+    """Where the sheet shows skin, generously (no erosion, grown by a few pixels): cloth must not take it."""
+    r, g, b_ = img[..., 0], img[..., 1], img[..., 2]
+    m = (r > lo) & (r > b_ * 1.12) & (r > g * 1.02)
+    if mask is not None:
+        m &= mask
+    m = ndimage.binary_opening(m, iterations=1)
+    m = ndimage.binary_dilation(m, iterations=3)
+    return ndimage.gaussian_filter(m.astype(np.float32), 1.0)
+
+
+def bake(V_all, T_all, atlas_parts, size, views, close=None, close_sel=None, power=2.0, band=0.012):
     """atlas_parts: list of dict(V, T(new), uv, vmap) already in one atlas.
+    band: metres of surface over which the projected colour fades into the filled one at the edge of coverage.
     Returns colour atlas (size,size,3) and coverage."""
     # geometry per texel
     UV = []; TT = []; PV = []; NV = []; off = 0; SEL = []
     for p in atlas_parts:
         Vp = p['V'][p['vmap']]
-        N = vertex_normals(p['Vsrc'], p['Tsrc'])[p['vmap']]
+        N = (p['Nsrc'] if p.get('Nsrc') is not None else vertex_normals(p['Vsrc'], p['Tsrc']))[p['vmap']]
         UV.append(p['uv']); TT.append(p['T'] + off); PV.append(Vp); NV.append(N)
         SEL.append(np.full(len(Vp), p.get('close', False)))
         off += len(Vp)
@@ -122,11 +149,42 @@ def bake(V_all, T_all, atlas_parts, size, views, close=None, close_sel=None, pow
     P = (PV[TT[t]] * b[..., None]).sum(1)
     N = (NV[TT[t]] * b[..., None]).sum(1); N /= np.linalg.norm(N, axis=1, keepdims=True) + 1e-9
     closeable = (SEL[TT[t]] * b).sum(1) > 0.5
+    CL = np.concatenate([np.full(len(p['vmap']), p.get('close_low', False)) for p in atlas_parts])
+    close_low = (CL[TT[t]] * b).sum(1) > 0.5
     NP = np.concatenate([(p['noproj'] if p.get('noproj') is not None else np.zeros(len(p['Vsrc']), bool))[p['vmap']] for p in atlas_parts])
     NOPROJ = (NP[TT[t]] * b).sum(1) > 0.5
     HS = np.concatenate([np.full(len(p['vmap']), p.get('hand', False)) for p in atlas_parts])
     handsel = (HS[TT[t]] * b).sum(1) > 0.5
     handsel = handsel if handsel.any() else None
+    NS = np.concatenate([np.full(len(p['vmap']), p.get('noskin', False)) for p in atlas_parts])
+    clothsel = (NS[TT[t]] * b).sum(1) > 0.5
+    clothsel = clothsel if clothsel.any() else None
+    # owning part and local triangle of every texel
+    PT = np.concatenate([np.full(len(p['T']), i) for i, p in enumerate(atlas_parts)])
+    LT = np.concatenate([np.arange(len(p['T'])) for p in atlas_parts])
+    tpart, tloc = PT[t], LT[t]
+    # parts that keep the template's texture (hands): sample it, then match its colour to the sheet
+    TM = np.zeros(len(t), bool); tcol = np.zeros((len(t), 3))
+    photo = []
+    for i, p in enumerate(atlas_parts):
+        if p.get('tmpl') is None:
+            continue
+        sel = tpart == i
+        uvt = (p['tmpl']['uv'][tloc[sel]] * b[sel][..., None]).sum(1)
+        tcol[sel] = sample_template(p['tmpl']['img'], uvt); TM[sel] = True
+        photo.append(p['tmpl']['photo'])
+    if TM.any():
+        mt, st = tcol[TM].mean(0), tcol[TM].std(0) + 1e-6
+        mp = np.mean([m for m, _ in photo], 0); sp = np.mean([sd for _, sd in photo], 0)
+        tcol[TM] = np.clip((tcol[TM] - mt) * 0.9 + mp, 0, 1)   # shift the tone, keep the template's own contrast
+        print('template texels', int(TM.sum()), 'colour', mt.round(3), '->', mp.round(3), flush=True)
+    # skin-only band (the neck under the jaw): only skin-coloured pixels may land there
+    NY = np.full(len(t), -np.inf)
+    for i, p in enumerate(atlas_parts):
+        if p.get('neck_y') is not None:
+            NY[tpart == i] = p['neck_y']
+    below = P[:, 1] < NY
+    ramp_n = np.clip((NY - P[:, 1]) / 0.015, 0, 1)[below][:, None] if below.any() else None   # fade in under the jaw
     acc = np.zeros((len(P), 3)); wsum = np.zeros(len(P))
     dirs = {'front': np.array([0, 0, -1.]), 'back': np.array([0, 0, 1.]), 'side': np.array([-1., 0, 0]),
             'right': np.array([1., 0, 0])}
@@ -141,15 +199,30 @@ def bake(V_all, T_all, atlas_parts, size, views, close=None, close_sel=None, pow
         ix = np.clip((uv[:, 0] * sub).astype(int), 0, view.w * sub - 1)
         iy = np.clip((uv[:, 1] * sub).astype(int), 0, view.h * sub - 1)
         facing = np.clip(N @ dirs[name], 0, 1)
-        vis = d <= zb[iy, ix] + 0.0025 + 0.0045 * (1 - facing)
+        # soft visibility (3x3 depth samples): a hard test toggled texel by texel along occlusion edges,
+        # e.g. where the collar hides the neck in the side view, and left a dotted line there
+        bias = 0.0025 + 0.0045 * (1 - facing)
+        vis = np.zeros(len(P))
+        for ox in (-1, 0, 1):
+            for oy in (-1, 0, 1):
+                jx = np.clip(ix + ox, 0, view.w * sub - 1); jy = np.clip(iy + oy, 0, view.h * sub - 1)
+                vis += d <= zb[jy, jx] + bias
+        vis /= 9.0
         inside = ndimage.distance_transform_edt(view.mask)
         di = bilinear(inside.astype(np.float32), uv)[:, 0]
-        head_rows = uv[:, 1] < 150
-        edge = np.where(head_rows, np.clip((di - 5.0) / 5.0, 0, 1), np.clip((di - 1.5) / 3.0, 0, 1))
+        # the head keeps further from the silhouette than the body; blended over rows 140-160 (the neck),
+        # a hard switch at one row put a step across the neck
+        hr = np.clip((160.0 - uv[:, 1]) / 20.0, 0, 1)
+        edge = hr * np.clip((di - 5.0) / 5.0, 0, 1) + (1 - hr) * np.clip((di - 1.5) / 3.0, 0, 1)
         w = facing ** power * vis * edge * ~NOPROJ
         if handsel is not None:
-            sk = skin_mask(view)
-            w[handsel] *= bilinear(sk, uv)[handsel, 0]
+            w[handsel] *= bilinear(skin_mask(view), uv)[handsel, 0]
+        if clothsel is not None:            # a hand resting on the thigh in the sheet must not print on the trousers
+            w[clothsel] *= 1 - bilinear(skin_cover(view.image, view.mask), uv)[clothsel, 0]
+        if below.any():
+            g_ = bilinear(skin_mask(view, lo=0.12), uv)[below]      # shadowed skin under the chin still counts
+            w[below] *= ((1 - ramp_n) + ramp_n * g_)[:, 0]
+        w[TM] = 0
         if name == 'right':
             w *= 0.9
         if close is not None:
@@ -167,7 +240,12 @@ def bake(V_all, T_all, atlas_parts, size, views, close=None, close_sel=None, pow
         xy, _ = close.project(P)
         inb = (xy[:, 0] > 2) & (xy[:, 1] > 2) & (xy[:, 0] < close.w - 3) & (xy[:, 1] < close.h - 3)
         ramp = np.clip((P[:, 1] - 1.47) / 0.03, 0, 1)
+        ramp[close_low] = 1.0
         w = 4.0 * np.clip(N @ dirs['front'], 0, 1) ** power * vis * inb * closeable * ramp * ~NOPROJ
+        if below.any():
+            g_ = bilinear(skin_rule(close.image, lo=0.12), xy)[below]
+            w[below] *= ((1 - ramp_n) + ramp_n * g_)[:, 0]
+        w[TM] = 0
         col = bilinear(close.image, xy)
         acc += w[:, None] * col; wsum += w
         print('view close texels weighted', int((w > 0.05).sum()), flush=True)
@@ -203,6 +281,7 @@ def bake(V_all, T_all, atlas_parts, size, views, close=None, close_sel=None, pow
         mix[~good] = 1.0
         acc[sel] = proj * (1 - mix[:, None]) + synth * mix[:, None]
         wsum[sel] = 1.0
+    acc[TM] = tcol[TM]; wsum[TM] = 1.0
     # parts with a flat cloth colour (the stand collar): navy sampled at the nape in the back view
     FL = np.concatenate([np.full(len(p['vmap']), p.get('flat') is not None) for p in atlas_parts])
     flat = (FL[TT[t]] * b).sum(1) > 0.5
@@ -241,7 +320,27 @@ def bake(V_all, T_all, atlas_parts, size, views, close=None, close_sel=None, pow
         sm = (A @ vcol) / deg[:, None]
         vcol[~known] = sm[~known]
     fillc = (vcol[VM[TT[t]]] * b[..., None]).sum(1)
-    col2 = np.where(vok[:, None], col, fillc)
+    if band > 0:
+        # fade the projection into the fill over `band` metres of surface instead of stopping at a hard
+        # edge: the step from projected to filled colour read as a seam (it ran right across the neck)
+        conf = np.clip(wsum / 0.25, 0, 1)
+        cs = np.zeros(nsrc); cw = np.zeros(nsrc)
+        for k in range(3):
+            ids = VM[TT[t, k]]
+            np.add.at(cs, ids, b[:, k] * conf); np.add.at(cw, ids, b[:, k])
+        cv = cs / np.maximum(cw, 1e-9)
+        Vs = np.vstack([p['Vsrc'] for p in atlas_parts])
+        E = np.vstack([Tsrc[:, [0, 1]], Tsrc[:, [1, 2]], Tsrc[:, [2, 0]]])
+        L = np.linalg.norm(Vs[E[:, 0]] - Vs[E[:, 1]], axis=1) + 1e-7
+        G = sparse.coo_matrix((L, (E[:, 0], E[:, 1])), shape=(nsrc, nsrc)).tocsr()
+        src = np.where((cv < 0.5) & (cw > 0))[0]
+        dist = csgraph.dijkstra(G, directed=False, indices=src, min_only=True, limit=band) if len(src) else np.full(nsrc, np.inf)
+        av = np.clip(np.nan_to_num(dist, posinf=band) / band, 0, 1)
+        alpha = np.minimum((av[VM[TT[t]]] * b).sum(1), conf)
+        col2 = alpha[:, None] * col + (1 - alpha[:, None]) * fillc
+        print('edge fade: texels', int(((alpha > 0) & (alpha < 1)).sum()), 'sources', len(src), flush=True)
+    else:
+        col2 = np.where(vok[:, None], col, fillc)
     img[ok] = col2
     filled = push_pull_fill(img, ok)
     return filled, ok, valid, (UV, TT)

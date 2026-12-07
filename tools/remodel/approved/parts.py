@@ -65,8 +65,9 @@ def collar(neck_loop, head_mesh=None, n=72, gap=0.30, gap_top=1.05):
         phis = u * (np.pi - g)
         rr = np.interp(phis, A, R); yy = np.interp(phis, A, Y)
         front = np.abs(phis) / np.pi
-        h = 0.040 - 0.012 * front ** 3
-        tilt = np.radians(8 + 22 * front ** 2)
+        # a low stand at the sides and front: the folded-down part is already in the jacket's projected texture
+        h = 0.012 + 0.022 * (1 - front) ** 2
+        tilt = np.radians(8 + 10 * front ** 2)
         y = yy - 0.004 + s * h * np.cos(tilt)
         base = rr + s * h * np.sin(tilt)
         if head_mesh is not None:
@@ -103,7 +104,7 @@ def polo_collar(head_mesh, c, y0, y1, half_angle=1.45, gap=0.10, n=40):
     RN = neck_radius(head_mesh, c, phis, ys)
     P = []
     for j, y in enumerate(ys):
-        r = RN[:, j] + 0.003
+        r = RN[:, j] + 0.003 - 0.002 * j / (len(ys) - 1)     # 3 mm off the neck at the bottom, 1 mm at the top edge
         P.append(np.stack([c[0] + r * np.sin(phis), np.full(n, y), c[2] + r * np.cos(phis)], 1))
     P = np.concatenate(P)
     T = []
