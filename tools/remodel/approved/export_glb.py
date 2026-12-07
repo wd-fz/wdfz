@@ -1,0 +1,249 @@
+"""Write lin_r01.glb: new R01 meshes and textures on the playable rig (same 23 joints and 26 clips)."""
+import paths
+import json, struct, io, pickle, sys
+import numpy as np
+from PIL import Image
+from meshutil import vertex_normals
+from acc_tex import camera_uvs
+
+W_ = paths.WORK + '/'
+TEMPLATE = paths.TEMPLATE
+
+
+def read_glb(path):
+    f = open(path, 'rb').read()
+    n = struct.unpack('<I', f[12:16])[0]
+    doc = json.loads(f[20:20 + n])
+    off = 20 + n
+    bn = struct.unpack('<I', f[off:off + 4])[0]
+    return doc, f[off + 8:off + 8 + bn]
+
+
+class Writer:
+    def __init__(self):
+        self.bin = bytearray(); self.views = []; self.accessors = []
+
+    def view(self, data, target=None):
+        while len(self.bin) % 4:
+            self.bin += b'\x00'
+        v = {'buffer': 0, 'byteOffset': len(self.bin), 'byteLength': len(data)}
+        if target:
+            v['target'] = target
+        self.bin += data
+        self.views.append(v)
+        return len(self.views) - 1
+
+    def accessor(self, arr, ctype, atype, target=None, minmax=False, normalized=False):
+        arr = np.ascontiguousarray(arr)
+        vi = self.view(arr.tobytes(), target)
+        a = {'bufferView': vi, 'componentType': ctype, 'count': int(arr.shape[0]), 'type': atype}
+        if normalized:
+            a['normalized'] = True
+        if minmax:
+            a['min'] = arr.min(0).tolist() if arr.ndim > 1 else [float(arr.min())]
+            a['max'] = arr.max(0).tolist() if arr.ndim > 1 else [float(arr.max())]
+        self.accessors.append(a)
+        return len(self.accessors) - 1
+
+    def raw_accessor(self, doc, binary, idx):
+        """Copy an accessor (and its data) from the template."""
+        a = dict(doc['accessors'][idx]); bv = doc['bufferViews'][a['bufferView']]
+        start = bv.get('byteOffset', 0) + a.get('byteOffset', 0)
+        comp = {5126: 4, 5123: 2, 5125: 4, 5121: 1}[a['componentType']]
+        ncomp = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4, 'MAT4': 16}[a['type']]
+        length = a['count'] * comp * ncomp
+        stride = bv.get('byteStride')
+        if stride and stride != comp * ncomp:
+            raise ValueError('strided accessor')
+        vi = self.view(bytes(binary[start:start + length]))
+        a['bufferView'] = vi; a.pop('byteOffset', None)
+        self.accessors.append(a)
+        return len(self.accessors) - 1
+
+
+def top4(Wd):
+    idx = np.argsort(-Wd, 1)[:, :4]
+    w = np.take_along_axis(Wd, idx, 1)
+    w = w / np.maximum(w.sum(1, keepdims=True), 1e-9)
+    return idx.astype(np.uint16), w.astype(np.float32)
+
+
+def orient_outward(V, T, outward):
+    n = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]])
+    c = V[T].mean(1)
+    flip = (n * outward(c)).sum(1) < 0
+    T = T.copy(); T[flip] = T[flip][:, ::-1]
+    return T
+
+
+def build(parts, joint_world, out_path, tex_quality=90):
+    doc, binary = read_glb(TEMPLATE)
+    names = [doc['nodes'][i]['name'] for i in doc['skins'][0]['joints']]
+    w = Writer()
+    # ---- primitives
+    prims = []
+
+    def add_prim(V, N, UV, T, Wd, material):
+        J4, W4 = top4(Wd)
+        attrs = {'POSITION': w.accessor(V.astype(np.float32), 5126, 'VEC3', 34962, minmax=True),
+                 'NORMAL': w.accessor(N.astype(np.float32), 5126, 'VEC3', 34962),
+                 'TEXCOORD_0': w.accessor(UV.astype(np.float32), 5126, 'VEC2', 34962),
+                 'JOINTS_0': w.accessor(J4, 5123, 'VEC4', 34962),
+                 'WEIGHTS_0': w.accessor(W4, 5126, 'VEC4', 34962)}
+        ind = w.accessor(T.astype(np.uint32).ravel(), 5125, 'SCALAR', 34963)
+        prims.append({'attributes': attrs, 'indices': ind, 'material': material})
+
+    for mat_i, atlas in enumerate(('skin', 'cloth')):
+        Vs, Ns, UVs, Ts, Ws = [], [], [], [], []
+        off = 0
+        for k, p in parts.items():
+            if p.get('atlas') != atlas:
+                continue
+            vm = p['vmap']
+            N = vertex_normals(p['V'], p['T'])[vm]
+            Vs.append(p['V'][vm]); Ns.append(N)
+            UVs.append(np.stack([p['uv'][:, 0], 1 - p['uv'][:, 1]], 1))
+            Ts.append(p['Tuv'] + off); Ws.append(p['W'][vm]); off += len(vm)
+        add_prim(np.vstack(Vs), np.vstack(Ns), np.vstack(UVs), np.vstack(Ts), np.vstack(Ws), mat_i)
+    # camera
+    cb, cl = parts['camera_body'], parts['camera_lens']
+    uvb, _ = camera_uvs(cb['faces'], [], cb['V'], np.zeros((0, 3)), (0, 0), 1)
+    _, uvl = camera_uvs(np.array([]), cl['kind'], np.zeros((0, 3)), cl['V'], cl['centre'], cl['radius'])
+    centre = cb['V'].mean(0)
+    Tb = orient_outward(cb['V'], cb['T'], lambda c: c - centre)
+    Nb = np.zeros_like(cb['V'])
+    for i in range(0, len(cb['V']), 4):
+        q = cb['V'][i:i + 4]; n = q.mean(0) - centre
+        ax = np.argmax(np.abs(n) / (np.ptp(cb['V'], 0) / 2)); nn = np.zeros(3); nn[ax] = np.sign(n[ax])
+        Nb[i:i + 4] = nn
+    lc = np.array([cl['centre'][0], cl['centre'][1]])
+    Tl = orient_outward(cl['V'], cl['T'], lambda c: np.column_stack([c[:, 0] - lc[0], c[:, 1] - lc[1],
+                                                                     np.where(np.abs(np.hypot(c[:, 0] - lc[0], c[:, 1] - lc[1])) < cl['radius'] * 0.9, -1.0, 0.0)]))
+    Nl = np.zeros_like(cl['V'])
+    barrel = cl['kind'] == 'barrel'
+    Nl[barrel, 0] = cl['V'][barrel, 0] - lc[0]; Nl[barrel, 1] = cl['V'][barrel, 1] - lc[1]
+    Nl[~barrel] = (0, 0, -1)
+    Nl /= np.linalg.norm(Nl, axis=1, keepdims=True)
+    add_prim(np.vstack([cb['V'], cl['V']]), np.vstack([Nb, Nl]), np.vstack([uvb, uvl]),
+             np.vstack([Tb, Tl + len(cb['V'])]), np.vstack([cb['W'], cl['W']]), 2)
+    # strap (double sided)
+    st = parts['strap']
+    out = lambda c: np.column_stack([c[:, 0], np.zeros(len(c)), c[:, 2] + 0.01])
+    Ts_ = orient_outward(st['V'], st['T'], out)
+    Ns_ = vertex_normals(st['V'], Ts_)
+    uvs = np.stack([st['UV'][:, 0], st['UV'][:, 1] * st['length'] / 0.152], 1)
+    add_prim(st['V'], Ns_, uvs, Ts_, st['W'], 3)
+    # ---- images, textures, materials
+    images, textures = [], []
+
+    def add_image(path, fmt='JPEG'):
+        im = Image.open(path).convert('RGB')
+        buf = io.BytesIO()
+        if fmt == 'JPEG':
+            im.save(buf, 'JPEG', quality=tex_quality, subsampling=0)
+            mime = 'image/jpeg'
+        else:
+            im.save(buf, 'PNG'); mime = 'image/png'
+        vi = w.view(buf.getvalue())
+        images.append({'bufferView': vi, 'mimeType': mime, 'name': path.split('/')[-1].split('.')[0]})
+        textures.append({'sampler': 0, 'source': len(images) - 1})
+        return len(textures) - 1
+
+    t_skin = add_image(W_ + 'tex_skin.png'); t_cloth = add_image(W_ + 'tex_cloth.png')
+    sk = np.asarray(Image.open(W_ + 'tex_skin.png').convert('RGB')).astype(np.float32) / 255
+    lum = sk @ np.array([0.299, 0.587, 0.114])
+    sat = sk.max(2) - sk.min(2)
+    hairish = np.clip((0.22 - lum) / 0.08, 0, 1) * np.clip((0.12 - sat) / 0.06, 0, 1)
+    rough = 0.58 + 0.38 * hairish
+    mr = np.zeros(sk.shape, np.uint8); mr[..., 1] = (rough * 255).astype(np.uint8)
+    Image.fromarray(mr).save(W_ + 'tex_skin_mr.png')
+    t_skin_mr = add_image(W_ + 'tex_skin_mr.png', 'PNG')
+    t_cam = add_image(W_ + 'tex_camera.png'); t_strap = add_image(W_ + 'tex_strap.png', 'PNG')
+    materials = [
+        {'name': 'R01Skin', 'pbrMetallicRoughness': {'baseColorTexture': {'index': t_skin}, 'metallicFactor': 0.0, 'roughnessFactor': 1.0,
+                                                     'metallicRoughnessTexture': {'index': t_skin_mr}},
+         'extensions': {'KHR_materials_specular': {'specularFactor': 0.45}}},
+        {'name': 'R01Cloth', 'pbrMetallicRoughness': {'baseColorTexture': {'index': t_cloth}, 'metallicFactor': 0.0, 'roughnessFactor': 0.92},
+         'extensions': {'KHR_materials_specular': {'specularFactor': 0.5}}},
+        {'name': 'R01Camera', 'pbrMetallicRoughness': {'baseColorTexture': {'index': t_cam}, 'metallicFactor': 0.2, 'roughnessFactor': 0.45}},
+        {'name': 'R01Strap', 'doubleSided': True, 'pbrMetallicRoughness': {'baseColorTexture': {'index': t_strap}, 'metallicFactor': 0.0, 'roughnessFactor': 0.7}},
+    ]
+    # ---- skeleton: same nodes, joints moved to the new body
+    nodes = json.loads(json.dumps(doc['nodes']))
+    idx_of = {nd['name']: i for i, nd in enumerate(nodes)}
+    parent = {}
+    for i, nd in enumerate(nodes):
+        for c in nd.get('children', []):
+            parent[c] = i
+    world = {}
+    for name, p in joint_world.items():
+        world[idx_of[name]] = np.asarray(p, float)
+    for i, nd in enumerate(nodes):
+        if i in world and parent.get(i) in world:
+            nd['translation'] = (world[i] - world[parent[i]]).tolist()
+    ibm = np.zeros((len(names), 4, 4), np.float32)
+    for k, name in enumerate(names):
+        m = np.eye(4); m[:3, 3] = -world[idx_of[name]]
+        ibm[k] = m.T     # column-major
+    skin = dict(doc['skins'][0]); skin['inverseBindMatrices'] = w.accessor(ibm.reshape(-1, 16), 5126, 'MAT4')
+    # ---- animations copied verbatim
+    anims = []
+    for a in doc['animations']:
+        a2 = {'name': a['name'], 'channels': a['channels'], 'samplers': []}
+        for s in a['samplers']:
+            a2['samplers'].append({'input': w.raw_accessor(doc, binary, s['input']),
+                                   'output': w.raw_accessor(doc, binary, s['output']),
+                                   'interpolation': s.get('interpolation', 'LINEAR')})
+        anims.append(a2)
+    meshes = [{'name': 'CampusStudent', 'primitives': prims}]
+    out_doc = {'asset': {'version': '2.0', 'generator': 'WDFZ approved-sheet rebuild'}, 'scene': 0,
+               'extensionsUsed': ['KHR_materials_specular'],
+               'scenes': doc['scenes'], 'nodes': nodes, 'meshes': meshes, 'skins': [skin],
+               'animations': anims, 'materials': materials, 'images': images, 'textures': textures,
+               'samplers': [{'magFilter': 9729, 'minFilter': 9987, 'wrapS': 10497, 'wrapT': 10497}],
+               'accessors': w.accessors, 'bufferViews': w.views, 'buffers': [{'byteLength': len(w.bin)}]}
+    js = json.dumps(out_doc, separators=(',', ':')).encode()
+    while len(js) % 4:
+        js += b' '
+    while len(w.bin) % 4:
+        w.bin += b'\x00'
+    total = 12 + 8 + len(js) + 8 + len(w.bin)
+    with open(out_path, 'wb') as f:
+        f.write(struct.pack('<III', 0x46546C67, 2, total))
+        f.write(struct.pack('<II', len(js), 0x4E4F534A)); f.write(js)
+        f.write(struct.pack('<II', len(w.bin), 0x004E4942)); f.write(bytes(w.bin))
+    return total
+
+
+def joint_positions(parts):
+    """Template joints moved with the body: rigid fit for the feet, local mean elsewhere."""
+    from glbio import Glb
+    g = Glb(TEMPLATE)
+    sk = g.doc['skins'][0]; jn = [g.doc['nodes'][i]['name'] for i in sk['joints']]
+    ibm = g.accessor(sk['inverseBindMatrices']).reshape(-1, 4, 4)
+    J = {n: np.linalg.inv(m.T)[:3, 3] for n, m in zip(jn, ibm)}
+    d = np.load(W_ + 'step3b_s.npz'); V0 = d['V0']; V = d['V']; Wd = d['W']
+    comp = d['comp']; names = list(d['names'])
+    out = {}
+    for k, n in enumerate(jn):
+        if n == 'Hips' or n.startswith(('Hand', 'Fingers')):
+            out[n] = J[n]; continue
+        if n.startswith(('Foot', 'Toe')):
+            side = n[-1]
+            sel = (comp == names.index('shoe' + side)) | (comp == names.index('sole' + side))
+            A = np.column_stack([V0[sel], np.ones(sel.sum())])
+            M, *_ = np.linalg.lstsq(A, V[sel], rcond=None)
+            out[n] = np.append(J[n], 1) @ M
+            continue
+        near = (np.linalg.norm(V0 - J[n], axis=1) < 0.08) & (Wd[:, k] > 0.4)
+        out[n] = J[n] + ((V - V0)[near].mean(0) if near.sum() >= 5 else 0)
+    return out
+
+
+if __name__ == '__main__':
+    parts = pickle.load(open(W_ + 'step4.pkl', 'rb'))
+    jw = joint_positions(parts)
+    for k, v in jw.items():
+        print(k, np.round(v, 4))
+    size = build(parts, jw, sys.argv[1] if len(sys.argv) > 1 else W_ + 'lin_r01.glb')
+    print('glb bytes', size)

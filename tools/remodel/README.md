@@ -71,3 +71,40 @@ godot --path . --script res://tools/capture/capture_student_portraits.gd
 巡察者原身高 1.83 米，车库黑影原身高 1.80 米。游戏将两者的整套骨架、面部和衣物分别等比放大 1.12 和 1.15 倍。同学有可行走、做操的站姿和静态烘焙的坐姿。演出头部有独立下颌，还可以挂接衣领和肩部。演出手部用连续皮肤网格跟随指关节。裂纹、磨损、绷带和织物材质由生成器烘焙。
 
 运行 `python3 tools/remodel/anomaly_prints.py` 生成值日黑板、晚自习点名册、字形图集和地面人影。依赖 NumPy、Pillow 和 Noto Sans CJK Regular 字体集，`--font` 可指定该字体集的位置。游戏根据异象记录的时刻、经过秒数与当前角色，在场景里写字和划名。
+
+## 审定原图重建（`approved/`）
+
+按[审定原图逐项重建模](../../docs/plan/审定原图逐项重建模.md)计划，直接从 v0.7.2 图册的审定原图重建人物。目前只做了 R01 林澈（图册第 19 页）。
+
+```bash
+pip install numpy scipy opencv-python-headless pillow mediapipe rembg onnxruntime trimesh rtree xatlas
+VK_ICD_FILENAMES=/opt/lavapipe/lvp_icd.json xvfb-run -a -s "-screen 0 1600x2200x24" \
+  python3 tools/remodel/approved/build_r01.py --pdf wdfz-0.7.2-model-comparison.pdf \
+  --godot <Godot 4.7.2> --pictures pictures/审定原图逐项重建模
+```
+
+- 输入有三样，都核对 SHA-256，不符就停：
+  - 图册第 19 页的第一张图，用 poppler 的 `pdfimages -j -f 19 -l 19` 取出；
+  - 游戏原有的 `assets/characters/lin.glb`，作模板（23 根骨骼、26 段动画）；
+  - MediaPipe 的人脸关键点模型，首次运行时下载。
+- 中间结果和输出写在 `build/approved/r01/`，不入库。`--from-step <脚本名>` 从某一步接着跑。在有显示器的机器上不需要 `xvfb-run` 和 `VK_ICD_FILENAMES`。
+- 模板换成新模型以后，用 `git show beea420:assets/characters/lin.glb` 取出原文件，再用 `--template` 传入。
+- 测试过的版本：mediapipe 1.3.0、rembg 2.0.89、onnxruntime 1.29.0、trimesh 5.2.2、xatlas 0.0.11、OpenCV 5.1、SciPy 1.18。
+
+各步做的事：
+
+1. `seg.py`：用两个抠像模型抠出正、侧、背和特写四栏。
+2. `register.py`：按头顶和鞋底把三视图换算到米制坐标，身高沿用游戏原值。
+3. `facelm.py`、`template_face.py`、`step1_face.py`：找出原图和模板的人脸关键点，按特写把模板的脸变形过去。
+4. `step2_body.py`、`step2c.py`、`step3a.py`：按三视图轮廓拟合身体和衣服，鞋按刚体和仿射变换拟合。平滑约束加在总位移上，所以衣摆和袖口不起皱。
+5. `step3b.py`、`smooth_step.py`：把头皮推到头发的轮廓上，不另做发壳；再去掉脸部变形里的高频残差。
+6. `step3c.py`：立领、polo 领、相机和背带单独建模，收拢手指，去掉模板胸像露出外套的部分。
+7. `step4.py`：用 xatlas 展开皮肤和衣服两张 2048 像素的贴图，再把正、背、侧、镜像右侧和特写按朝向和可见性混合，投影烘焙。头顶的头发用背面合成，被挡住的地方沿表面扩散补色。
+8. `export_glb.py`：沿用模板的骨骼和动画，按新模型移动关节，重算逆绑定矩阵，写出 `lin_r01.glb`。文件分皮肤、衣服、相机、背带四个材质。
+9. 给了 `--godot` 时：
+   - `capture_rebuild.gd` 按原图各栏的位置和比例摆正交相机拍照，另拍三个透视视角；
+   - 给了 `--pictures` 时，`compose.py` 再把原图和渲染并排拼成对照图。
+
+`render_tex.py` 不经过 Godot，直接出一张不打光的正交预览，用来对照原图。
+
+贴图直接取自审定原图的像素，原图的布光也一起烘了进去。右侧没有照片，用左侧镜像。新模型暂不覆盖 `assets/characters/lin.glb`，用户确认后再换进游戏，并做包围盒、动画、挂点与穿模检查。
