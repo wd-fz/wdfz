@@ -1,4 +1,4 @@
-"""UV atlases (xatlas) and multi-view projection bake from the approved R01 sheet."""
+"""UV atlases (xatlas) and multi-view projection bake from the item's approved sheet."""
 import paths
 import numpy as np
 from template_tex import sample as sample_template
@@ -8,7 +8,7 @@ from scipy import ndimage, sparse
 from scipy.sparse import csgraph
 from raster import zbuffer
 from meshutil import vertex_normals
-from refviews import load_views, View, PANELS, SHEET
+from refviews import load_views, View, PANELS, SHEET, clean, accessory_mask
 from PIL import Image
 import json
 
@@ -49,7 +49,7 @@ class Close:
         self.s = S.sum() / ((A - ma) ** 2).sum()
         self.t = mb - self.s * self.R @ ma
         a, b = PANELS['close']
-        self.image = np.asarray(Image.open(SHEET).convert('RGB').crop((a, 0, b + 1, 1024))).astype(np.float32) / 255
+        self.image = clean('close', np.asarray(Image.open(SHEET).convert('RGB').crop((a, 0, b + 1, 1024))).astype(np.float32) / 255)
         self.front = front
         self.h, self.w = self.image.shape[:2]
 
@@ -223,6 +223,9 @@ def bake(V_all, T_all, atlas_parts, size, views, close=None, close_sel=None, pow
             g_ = bilinear(skin_mask(view, lo=0.12), uv)[below]      # shadowed skin under the chin still counts
             w[below] *= ((1 - ramp_n) + ramp_n * g_)[:, 0]
         w[TM] = 0
+        am = accessory_mask(view)          # the bag or a strap in the panel must not print on the body
+        if am is not None:
+            w *= 1 - bilinear(am.astype(np.float32), uv)[:, 0]
         if name == 'right':
             w *= 0.9
         if close is not None:

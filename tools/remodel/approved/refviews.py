@@ -1,14 +1,14 @@
-"""Reference views of the approved R01 sheet in a metric frame (metres, model faces -Z)."""
+"""Reference views of the item's approved sheet in a metric frame (metres, model faces -Z)."""
 import paths
 import json
 import numpy as np
 from PIL import Image
 from scipy import ndimage
 
-R01 = paths.WORK
+WORK = paths.WORK
 SHEET = paths.SHEET
-PANELS = {'front': (1, 382), 'side': (386, 663), 'back': (667, 1038), 'close': (1041, 1535)}
-HEIGHT = 1.735  # top of hair, metres (unchanged from the playable model)
+PANELS = paths.PANELS
+HEIGHT = paths.CFG['height']  # top of hair, metres (unchanged from the playable model)
 
 
 class View:
@@ -16,10 +16,10 @@ class View:
         self.name = name
         a, b = PANELS[name]
         self.offset = a
-        self.image = np.asarray(Image.open(SHEET).convert('RGB').crop((a, 0, b + 1, 1024))).astype(np.float32) / 255
+        self.image = clean(name, np.asarray(Image.open(SHEET).convert('RGB').crop((a, 0, b + 1, 1024))).astype(np.float32) / 255)
         if name != 'close':
-            m1 = np.asarray(Image.open(f'{R01}/mask_isnet-general-use_{name}.png')).astype(np.float32) / 255
-            m2 = np.asarray(Image.open(f'{R01}/mask_u2net_human_seg_{name}.png')).astype(np.float32) / 255
+            m1 = np.asarray(Image.open(f'{WORK}/mask_isnet-general-use_{name}.png')).astype(np.float32) / 255
+            m2 = np.asarray(Image.open(f'{WORK}/mask_u2net_human_seg_{name}.png')).astype(np.float32) / 255
             self.matte = m1
             self.mask = (0.6 * m1 + 0.4 * m2) > 0.5
             self.scale = reg['scale']
@@ -49,6 +49,23 @@ class View:
         """Unit vector from the subject toward this view's camera."""
         return {'front': np.array([0, 0, -1.]), 'back': np.array([0, 0, 1.]),
                 'side': np.array([-1., 0, 0]), 'right': np.array([1., 0, 0])}[self.name]
+
+
+def accessories():
+    import importlib
+    return importlib.import_module(paths.CFG['accessories'])
+
+
+def clean(name, img):
+    """A panel with what the item's accessories remove from it (R02: the glasses frame, painted over)."""
+    acc = accessories()
+    return acc.clean(name, img) if hasattr(acc, 'clean') else img
+
+
+def accessory_mask(view):
+    """Pixels of a panel that show the item's accessories (None: no such pixels are marked)."""
+    acc = accessories()
+    return acc.mask(view) if hasattr(acc, 'mask') else None
 
 
 def load_views():

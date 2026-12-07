@@ -28,15 +28,17 @@ def landmarks(rgb):
 if __name__ == '__main__':
     im = np.asarray(Image.open(paths.SHEET).convert('RGB'))
     out = {}
-    for name, (a, b) in {'front': (1, 382), 'close': (1041, 1535)}.items():
+    r0, r1, c0, c1 = paths.CFG.get('face_box', (0, 200, 100, 290))   # the head in the front panel
+    for name in ('front', 'close'):
+        a, b = paths.PANELS[name]
         crop = im[:, a:b + 1]
         if name == 'front':
             # upscale the head region for detection
-            sub = crop[0:200, 100:290]
+            sub = crop[r0:r1, c0:c1]
             big = np.asarray(Image.fromarray(sub).resize((sub.shape[1] * 4, sub.shape[0] * 4), Image.LANCZOS))
             pts, mat = landmarks(big)
             if pts is not None:
-                pts[:, :2] = pts[:, :2] / 4 + [100, 0]
+                pts[:, :2] = pts[:, :2] / 4 + [c0, r0]
                 pts[:, 2] /= 4
         else:
             pts, mat = landmarks(crop)

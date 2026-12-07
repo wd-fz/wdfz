@@ -1,11 +1,11 @@
-"""Matte the four panels of the approved sheet with two rembg models (masks go to the work folder)."""
+"""Matte the four panels of the item's approved sheet with two rembg models (masks go to the work folder)."""
 import sys, time
 from PIL import Image
 from rembg import new_session, remove
 import paths
 
 im = Image.open(paths.SHEET).convert('RGB')
-panels = {'front': (1, 382), 'side': (386, 663), 'back': (667, 1038), 'close': (1041, 1535)}
+panels = paths.PANELS
 for model in sys.argv[1:] or ['isnet-general-use', 'u2net_human_seg']:
     t = time.time()
     s = new_session(model)

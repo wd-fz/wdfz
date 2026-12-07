@@ -1,9 +1,9 @@
-"""Assemble R01 geometry: fitted body + collar + camera strap + camera; fingers closed."""
-import numpy as np, pickle
+"""Assemble the fitted parts: body, stand collar and shirt collar; then the item's own accessories."""
+import numpy as np, pickle, importlib
+import paths
 import trimesh
-from scipy.interpolate import splprep, splev
 from scipy.spatial import cKDTree
-from parts import boundary_loops, collar, polo_collar, ribbon, project_to_surface, box, cylinder_z
+from parts import boundary_loops, collar, polo_collar
 from neckcut import clip_mesh, follow_collar
 
 d = np.load('step3b_s.npz')
@@ -62,82 +62,6 @@ _, nnh = cKDTree(hd['V']).query(Pp)
 parts['polo'] = dict(V=Pp, T=Tp, W=hd['W'][nnh], N=head_mesh.vertex_normals[nnh])
 print('collar', len(Pc), 'y', Pc[:, 1].min().round(3), Pc[:, 1].max().round(3))
 
-# --- strap: front runs on the jacket, then around the collar at the nape
-body = trimesh.Trimesh(np.vstack([jk['V'], Pc]), np.vstack([jk['T'], Tc + len(jk['V'])]), process=False)
-s = 555.6195965417867
-X = lambda u: (194.8 - (u - 1)) / s
-Y = lambda v: (980 - v) / s
-lug = {+1: (X(177.5), Y(332.5)), -1: (X(237.5), Y(332.5))}
-top = {+1: (X(162.5), Y(205)), -1: (X(235.0), Y(205))}
-c = jk['V'][neck].mean(0)
-
-
-def front_path(sg):
-    pts, dirs = [], []
-    for t in np.linspace(0, 1.08, 14):          # a little past the collar point, tucked under the flap
-        x = lug[sg][0] + (top[sg][0] - lug[sg][0]) * t
-        y = lug[sg][1] + (top[sg][1] - lug[sg][1]) * t
-        pts.append((x, y, -0.3)); dirs.append((0, 0, -1.0))
-    out, nrm = project_to_surface(body, np.array(pts), np.array(dirs), offset=0.004)
-    out[-2:] -= nrm[-2:] * 0.006                # last samples sink under the painted collar edge
-    return out, nrm
-
-
-def nape_path():
-    """Over the collar at the back of the neck; the ends slip under the collar at the sides."""
-    phis = np.linspace(1.75, -1.75, 40)
-    pts, dirs, sink = [], [], []
-    for phi in phis:
-        dvec = np.array([np.sin(phi), 0, np.cos(phi)])
-        y = 1.481 - 0.022 * (abs(phi) / 1.75) ** 2
-        pts.append((c[0] + dvec[0] * 0.05, y, c[2] + dvec[2] * 0.05)); dirs.append(dvec)
-        sink.append(np.clip((abs(phi) - 1.25) / 0.4, 0, 1))
-    out, nrm = project_to_surface(body, np.array(pts), np.array(dirs), offset=0.003)
-    out -= nrm * (np.array(sink)[:, None] * 0.011)
-    return out, nrm
-
-
-def smooth_ribbon(path, nrm, n):
-    tck, u = splprep(path.T, s=1e-5, k=3)
-    uu = np.linspace(0, 1, n)
-    p = np.array(splev(uu, tck)).T
-    nn = np.array([np.interp(uu, u, nrm[:, k]) for k in range(3)]).T
-    nn /= np.linalg.norm(nn, axis=1, keepdims=True)
-    return p, nn
-
-
-pieces = []
-for sg in (+1, -1):
-    p, nn = front_path(sg)
-    pieces.append(smooth_ribbon(p, nn, 60))
-# the run behind the neck stays hidden under the collar, so it is not modelled (it poked through at one side)
-Ps, Ts, UVs, Ls = [], [], [], 0.0
-off = 0
-for p, nn in pieces:
-    P_, T_, UV_, L_ = ribbon(p, nn, width=0.0125)
-    UV_[:, 1] *= L_
-    Ps.append(P_); Ts.append(T_ + off); UVs.append(UV_); off += len(P_); Ls = max(Ls, L_)
-Ps = np.vstack(Ps); Ts = np.vstack(Ts); UVs = np.vstack(UVs)
-UVs[:, 1] /= Ls
-tree_b = cKDTree(np.vstack([jk['V'], Pc]))
-Wb = np.vstack([jk['W'], parts['collar']['W']])
-_, nn = tree_b.query(Ps)
-parts['strap'] = dict(V=Ps, T=Ts, W=Wb[nn], UV=UVs, length=Ls)
-print('strap length', round(Ls, 3))
-
-# --- camera: body and lens, back resting on the jacket
-cx, cy = (X(179) + X(239)) / 2, (Y(330) + Y(370)) / 2
-ray = trimesh.ray.ray_triangle.RayMeshIntersector(body)
-loc, _, _ = ray.intersects_location([[cx, cy, -1.0]], [[0, 0, 1.0]])
-zf = loc[:, 2].min()
-depth = 0.026
-bw = X(179) - X(239); bh = bw * 105 / 176          # keep the close-up's aspect (176 x 105 px)
-Pb, Tb, Fb = box((cx, cy, zf - 0.004 - depth / 2), (bw, bh, depth))
-lx, ly = X(179) - bw * 101 / 176, cy + bh / 2 - bh * 67 / 105   # lens centre as in the close-up
-Pl, Tl, Kl = cylinder_z((lx, ly), 0.0222, zf - 0.004 - depth, zf - 0.004 - depth - 0.016)
-_, nn = tree.query([[cx, cy, zf]])
-wcam = jk['W'][nn[0]]
-parts['camera_body'] = dict(V=Pb, T=Tb, W=np.repeat(wcam[None], len(Pb), 0), faces=Fb)
-parts['camera_lens'] = dict(V=Pl, T=Tl, W=np.repeat(wcam[None], len(Pl), 0), kind=Kl, centre=(lx, ly), radius=0.0222)
-print('camera centre', round(cx, 3), round(cy, 3), 'jacket front z', round(zf, 3))
+# --- the item's accessories (R01: camera and strap)
+importlib.import_module(paths.CFG['accessories']).build(parts, jk, neck, Pc, Tc, tree)
 pickle.dump(parts, open('step3c.pkl', 'wb'))

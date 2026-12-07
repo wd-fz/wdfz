@@ -2,6 +2,7 @@
 import numpy as np
 from scipy import ndimage
 import cv2
+import paths
 
 
 def luminance(img):
@@ -32,14 +33,17 @@ def ignore_mask(view):
     ig = np.zeros(view.mask.shape, bool)
     hm = hair_mask(view)
     ig |= ndimage.binary_dilation(hm, iterations=3)
-    # remove dilation into face/skin: keep only where hair or background-adjacent
-    if view.name == 'front':
-        ig[145:207, 120:270] = True       # stand collar and polo collar
-    elif view.name == 'back':
-        ig[140:172, 135:255] = True       # collar and strap at the nape
-    elif view.name == 'side':
-        ig[140:178, 105:205] = True       # collar
-        ig[326:380, 60:100] = True        # camera
-        cv2.line(ig.view(np.uint8), (86, 332), (106, 240), 1, 9)  # strap leaving the chest
+    # the item's own regions: collars and accessories that are modelled apart
+    for r0, r1, c0, c1 in paths.CFG.get('ignore', {}).get(view.name, []):
+        ig[r0:r1, c0:c1] = True
+    from refviews import accessory_mask
+    am = accessory_mask(view)
+    if am is not None:
+        ig |= am
+    lines = paths.CFG.get('ignore_lines', {}).get(view.name, [])
+    if lines:
+        ig = ig.astype(np.uint8)
+        for a, b, wd in lines:
+            cv2.line(ig, a, b, 1, wd)
         ig = ig.astype(bool)
     return ig, hm

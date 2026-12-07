@@ -1,4 +1,4 @@
-"""Unwrap and bake R01 textures from the approved sheet."""
+"""Unwrap and bake the item's skin and cloth textures from its approved sheet."""
 import paths
 import numpy as np, pickle
 from PIL import Image
@@ -21,7 +21,8 @@ near = np.linalg.norm(V0h[:, None, :] - E.mean(0)[None, None, :], axis=2).ravel(
 shift = (Vh - V0h)[near].mean(0)
 print('eye shift', shift.round(4))
 NJ = parts['head']['W'].shape[1]
-Wh = np.zeros((len(E), NJ)); Wh[:, 4] = 1.0   # Head bone
+Wh = np.zeros((len(E), NJ))
+Wh[:, [g.doc['nodes'][j]['name'] for j in g.doc['skins'][0]['joints']].index('Head')] = 1.0
 from eye_depth import push_eyes
 parts['head']['V'], E2 = push_eyes(parts['head']['V'], E + shift)
 parts['eyes'] = dict(V=E2, T=eyeT, W=Wh)
@@ -47,8 +48,10 @@ hv = parts['head']['V']
 chin = (np.abs(hv[:, 0]) < 0.012) & (hv[:, 2] < -0.075) & (hv[:, 1] > 1.3) & (hv[:, 1] < 1.6)
 neck_y = float(hv[chin, 1].min())
 print('neck below', round(neck_y, 4))
-bv = views['back']
-navy = bv.image[150:162, int(bv.cx) - 30:int(bv.cx) - 12].reshape(-1, 3).mean(0)   # collar at the nape, left of the strap
+# the stand collar takes one flat colour, sampled where the sheet shows it plain
+vn, (r0, r1), (c0, c1) = paths.CFG['collar_colour']
+cv_ = views[vn]
+navy = cv_.image[r0:r1, int(cv_.cx) + c0:int(cv_.cx) + c1].reshape(-1, 3).mean(0)
 print('collar navy', navy.round(3))
 atlases = {
     # the shirt collar wraps the front of the neck: baked with the neck from the close-up, it shows the same

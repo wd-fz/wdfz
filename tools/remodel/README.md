@@ -74,22 +74,23 @@ godot --path . --script res://tools/capture/capture_student_portraits.gd
 
 ## 审定原图重建（`approved/`）
 
-按[审定原图逐项重建模](../../docs/plan/审定原图逐项重建模.md)计划，直接从 v0.7.2 图册的审定原图重建人物。目前完成 R01 林澈（图册第 19 页），已换进游戏，即 `assets/characters/lin.glb`。
+按[审定原图逐项重建模](../../docs/plan/审定原图逐项重建模.md)计划，直接从 v0.7.2 图册的审定原图重建人物。每项一份配置，入口是 `build.py --item <项>`。目前完成 R01 林澈（图册第 19 页），已换进游戏，即 `assets/characters/lin.glb`。
 
 ```bash
 pip install numpy scipy opencv-python-headless pillow mediapipe rembg onnxruntime trimesh rtree xatlas
 VK_ICD_FILENAMES=/opt/lavapipe/lvp_icd.json xvfb-run -a -s "-screen 0 1600x2200x24" \
-  python3 tools/remodel/approved/build_r01.py --pdf wdfz-0.7.2-model-comparison.pdf \
+  python3 tools/remodel/approved/build.py --item r01 --pdf wdfz-0.7.2-model-comparison.pdf \
   --godot <Godot 4.7.2> --pictures <对照图目录>
 cp build/approved/r01/lin_r01.glb assets/characters/lin.glb
 godot --headless --path . --editor --import
 ```
 
+- 每项的设置在 `items.py`：图册页码和原图的 SHA-256、模板、四栏在原图上的位置、身高、鞋的材质，拟合时要跳过的区域（领子和单独建模的配件），立领取色的位置，材质名前缀，以及这一项的配件模块（R01 是 `acc_r01.py`：相机和背带的几何、贴图和材质）。
 - 输入有三样，都核对 SHA-256，不符就停：
-  - 图册第 19 页的第一张图，用 poppler 的 `pdfimages -j -f 19 -l 19` 取出；
-  - 重建前的 `lin.glb`，作模板（23 根骨骼、26 段动画）。仓库里的 `lin.glb` 已换成新模型，脚本自动用 `git show beea420:assets/characters/lin.glb` 取出旧文件，也可以用 `--template` 传入；
+  - 图册里该项那一页的第一张图，用 poppler 的 `pdfimages -j -f <页> -l <页>` 取出；
+  - 重建前的人物模型，作模板（骨骼和动画）。换进游戏后仓库里的文件就是新模型了，所以脚本统一用 `git show beea420:assets/characters/<人物>.glb` 取出旧文件，也可以用 `--template` 传入；
   - MediaPipe 的人脸关键点模型，首次运行时下载。
-- 中间结果和输出写在 `build/approved/r01/`，不入库。`--from-step <脚本名>` 从某一步接着跑。在有显示器的机器上不需要 `xvfb-run` 和 `VK_ICD_FILENAMES`。
+- 中间结果和输出写在 `build/approved/<项>/`，不入库。`--from-step <脚本名>` 从某一步接着跑。在有显示器的机器上不需要 `xvfb-run` 和 `VK_ICD_FILENAMES`。
 - 测试过的版本：mediapipe 1.3.0、rembg 2.0.89、onnxruntime 1.29.0、trimesh 5.2.2、xatlas 0.0.11、OpenCV 5.1、SciPy 1.18。
 
 各步做的事：
@@ -99,7 +100,7 @@ godot --headless --path . --editor --import
 3. `facelm.py`、`template_face.py`、`step1_face.py`：找出原图和模板的人脸关键点，按特写把模板的脸变形过去。
 4. `step2_body.py`、`step2c.py`、`step3a.py`：按三视图轮廓拟合身体和衣服，鞋按刚体和仿射变换拟合。平滑约束加在总位移上，所以衣摆和袖口不起皱。
 5. `step3b.py`、`smooth_step.py`：把头皮推到头发的轮廓上，不另做发壳；再去掉脸部变形里的高频残差。
-6. `step3c.py`：立领、polo 领、相机和背带单独建模，收拢手指。
+6. `step3c.py`：立领和 polo 领单独建模，收拢手指，再调这一项的配件模块建配件（R01 是相机和背带）。
    - 模板的胸像露在外套外面的部分，沿一条平滑的等值线切掉，跨线的三角形在边上切开（`neckcut.py`）。整块删三角形会留下锯齿，动起来从领口戳出来。
    - 领子里的脖子改用领子的蒙皮权重，并收在领子内侧 6 毫米，和领子一起动。
 7. `step4.py`：用 xatlas 展开皮肤和衣服两张 2048 像素的贴图，再把正、背、侧、镜像侧和特写按朝向和可见性混合，投影烘焙。
@@ -108,9 +109,9 @@ godot --headless --path . --editor --import
    - 头顶的头发用背面合成。被挡住、投影不到的地方沿表面扩散补色。
    - 可见性按 3×3 个深度采样取平均；投影的边缘在 1.2 厘米内渐变到补色；UV 块的边缘先按最近的像素外扩 3 个像素，再整体补色。三处都是为了不留硬边：脖子上原来有一圈接缝。
    - polo 领放在皮肤贴图里，和脖子一样取特写，法线也沿用脖子的，所以和上面的皮肤接得上。
-8. `acc_tex.py`：从特写里裁出相机正面、镜头和背带，做成相机和背带的小贴图。
-9. `export_glb.py`：沿用模板的骨骼和动画，按新模型移动关节，重算逆绑定矩阵，写出 `lin_r01.glb`。
-   - 材质名按游戏的接口取：`Skin` 是皮肤，开场按它找皮肤贴图；`high-poly` 是眼睛，死亡演出按它贴合眼睑；衣服叫 `R01_casualsuit`，带布纹法线贴图。相机和背带各一个材质。
+8. `acc_tex.py`：调配件模块做配件的贴图。R01 从特写里裁出相机正面、镜头和背带，做成相机和背带的小贴图。
+9. `export_glb.py`：沿用模板的骨骼和动画，按新模型移动关节，重算逆绑定矩阵，写出 `<人物>_<项>.glb`（R01 是 `lin_r01.glb`）。
+   - 材质名按游戏的接口取：`Skin` 是皮肤，开场按它找皮肤贴图；`high-poly` 是眼睛，死亡演出按它贴合眼睑；衣服叫 `<项>_casualsuit`（如 `R01_casualsuit`），带布纹法线贴图。配件的材质排在后面，R01 的相机和背带各一个。
    - 写出切线。皮肤另带一张半尺寸的粗糙度贴图。
 10. 给了 `--godot` 时：
     - `capture_rebuild.gd` 按原图各栏的位置和比例摆正交相机拍照，另拍三个透视视角；

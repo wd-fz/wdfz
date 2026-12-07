@@ -1,4 +1,4 @@
-"""Warp the template head so its features sit on the approved R01 photo."""
+"""Warp the template head so its features sit on the approved photo."""
 import json
 import numpy as np
 from scipy.spatial import cKDTree

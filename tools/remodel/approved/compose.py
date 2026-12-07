@@ -1,8 +1,9 @@
 """Side-by-side sheets: approved panels above, Godot renders below; plus the 3/4 views."""
 import sys, os
 from PIL import Image, ImageDraw
+import paths
 
-PANELS = {'front': (1, 383), 'side': (386, 664), 'back': (667, 1039), 'close': (1041, 1536)}
+PANELS = {k: (a, b + 1) for k, (a, b) in paths.PANELS.items()}
 
 
 def main(sheet_path, shots, out_dir):
@@ -23,10 +24,11 @@ def main(sheet_path, shots, out_dir):
     out2 = Image.new('RGB', (750 * 2 + 1000 + 2 * gap, 1000), (255, 255, 255))
     out2.paste(a, (0, 0)); out2.paste(f, (750 + gap, 0)); out2.paste(c, (1750 + 2 * gap, 0))
     out2.save(os.path.join(out_dir, '02-Godot左前右前与面部四分之三.jpg'), quality=92)
-    s = Image.open(os.path.join(shots, 'side.png')).convert('RGB').resize((278, 1024), Image.LANCZOS)
-    r = Image.open(os.path.join(shots, 'right.png')).convert('RGB').resize((278, 1024), Image.LANCZOS)
-    out3 = Image.new('RGB', (278 * 2 + gap, 1024), (255, 255, 255))
-    out3.paste(s, (0, 0)); out3.paste(r, (278 + gap, 0))
+    sw = PANELS['side'][1] - PANELS['side'][0]
+    s = Image.open(os.path.join(shots, 'side.png')).convert('RGB').resize((sw, 1024), Image.LANCZOS)
+    r = Image.open(os.path.join(shots, 'right.png')).convert('RGB').resize((sw, 1024), Image.LANCZOS)
+    out3 = Image.new('RGB', (sw * 2 + gap, 1024), (255, 255, 255))
+    out3.paste(s, (0, 0)); out3.paste(r, (sw + gap, 0))
     out3.save(os.path.join(out_dir, '03-Godot左右两侧.jpg'), quality=92)
 
 

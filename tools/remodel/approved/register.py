@@ -5,13 +5,13 @@ from PIL import Image
 from glbio import Glb
 from raster import silhouette
 
-R01 = paths.WORK
-PANELS = {'front': (1, 382), 'side': (386, 663), 'back': (667, 1038), 'close': (1041, 1535)}
-H = 1.735
+WORK = paths.WORK
+PANELS = paths.PANELS
+H = paths.CFG['height']
 
 
 def mask(name, model='isnet-general-use'):
-    return np.asarray(Image.open(f'{R01}/mask_{model}_{name}.png')).astype(np.float32) / 255
+    return np.asarray(Image.open(f'{WORK}/mask_{model}_{name}.png')).astype(np.float32) / 255
 
 
 def extents(m):

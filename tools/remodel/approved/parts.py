@@ -1,4 +1,4 @@
-"""Accessory geometry for R01: stand collar, camera strap, camera; finger squeeze for the template hands."""
+"""Shared geometry: stand and shirt collars, ribbons (straps), boxes and cylinders; finger squeeze for the template hands."""
 import numpy as np
 import trimesh
 

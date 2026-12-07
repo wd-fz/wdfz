@@ -1,13 +1,14 @@
-"""Write lin_r01.glb: new R01 meshes and textures on the playable rig (same 23 joints and 26 clips)."""
+"""Write the item's GLB: the rebuilt meshes and textures on the playable rig (same joints and clips)."""
 import paths
 import json, struct, io, pickle, sys
 import numpy as np
 from PIL import Image
 from meshutil import vertex_normals
-from acc_tex import camera_uvs
+import importlib
 
 W_ = paths.WORK + '/'
 TEMPLATE = paths.TEMPLATE
+ACC = importlib.import_module(paths.CFG['accessories'])
 
 
 def read_glb(path):
@@ -126,7 +127,7 @@ def build(parts, joint_world, out_path, tex_quality=90):
         ind = w.accessor(T.astype(np.uint32).ravel(), 5125, 'SCALAR', 34963)
         prims.append({'attributes': attrs, 'indices': ind, 'material': material})
 
-    # surfaces: 0 Skin (head, hands), 1 high-poly (eyes: the cutscenes fit eyelids to it), 2 cloth, 3 camera, 4 strap
+    # surfaces: 0 Skin (head, hands), 1 high-poly (eyes: the cutscenes fit eyelids to it), 2 cloth, then accessories
     for mat_i, atlas, keep in ((0, 'skin', lambda k: k != 'eyes'), (1, 'skin', lambda k: k == 'eyes'),
                                (2, 'cloth', lambda k: True)):
         Vs, Ns, UVs, Ts, Ws = [], [], [], [], []
@@ -141,34 +142,8 @@ def build(parts, joint_world, out_path, tex_quality=90):
             Ts.append(p['Tuv'] + off); Ws.append(p['W'][vm]); off += len(vm)
         V_, N_, UV_, T_ = np.vstack(Vs), np.vstack(Ns), np.vstack(UVs), np.vstack(Ts)
         add_prim(V_, N_, UV_, T_, np.vstack(Ws), mat_i, tangents(V_, N_, UV_, T_) if atlas == 'cloth' else None)
-    # camera
-    cb, cl = parts['camera_body'], parts['camera_lens']
-    uvb, _ = camera_uvs(cb['faces'], [], cb['V'], np.zeros((0, 3)), (0, 0), 1)
-    _, uvl = camera_uvs(np.array([]), cl['kind'], np.zeros((0, 3)), cl['V'], cl['centre'], cl['radius'])
-    centre = cb['V'].mean(0)
-    Tb = orient_outward(cb['V'], cb['T'], lambda c: c - centre)
-    Nb = np.zeros_like(cb['V'])
-    for i in range(0, len(cb['V']), 4):
-        q = cb['V'][i:i + 4]; n = q.mean(0) - centre
-        ax = np.argmax(np.abs(n) / (np.ptp(cb['V'], 0) / 2)); nn = np.zeros(3); nn[ax] = np.sign(n[ax])
-        Nb[i:i + 4] = nn
-    lc = np.array([cl['centre'][0], cl['centre'][1]])
-    Tl = orient_outward(cl['V'], cl['T'], lambda c: np.column_stack([c[:, 0] - lc[0], c[:, 1] - lc[1],
-                                                                     np.where(np.abs(np.hypot(c[:, 0] - lc[0], c[:, 1] - lc[1])) < cl['radius'] * 0.9, -1.0, 0.0)]))
-    Nl = np.zeros_like(cl['V'])
-    barrel = cl['kind'] == 'barrel'
-    Nl[barrel, 0] = cl['V'][barrel, 0] - lc[0]; Nl[barrel, 1] = cl['V'][barrel, 1] - lc[1]
-    Nl[~barrel] = (0, 0, -1)
-    Nl /= np.linalg.norm(Nl, axis=1, keepdims=True)
-    add_prim(np.vstack([cb['V'], cl['V']]), np.vstack([Nb, Nl]), np.vstack([uvb, uvl]),
-             np.vstack([Tb, Tl + len(cb['V'])]), np.vstack([cb['W'], cl['W']]), 3)
-    # strap (double sided)
-    st = parts['strap']
-    out = lambda c: np.column_stack([c[:, 0], np.zeros(len(c)), c[:, 2] + 0.01])
-    Ts_ = orient_outward(st['V'], st['T'], out)
-    Ns_ = vertex_normals(st['V'], Ts_)
-    uvs = np.stack([st['UV'][:, 0], st['UV'][:, 1] * st['length'] / 0.152], 1)
-    add_prim(st['V'], Ns_, uvs, Ts_, st['W'], 4)
+    # the item's accessories, each with its own material after the cloth (R01: camera 3, strap 4)
+    ACC.prims(parts, add_prim, 3, orient_outward)
     # ---- images, textures, materials
     images, textures = [], []
 
@@ -195,7 +170,7 @@ def build(parts, joint_world, out_path, tex_quality=90):
     # roughness varies slowly (hair against skin): half resolution keeps the texture memory near the old model's
     Image.fromarray(mr).resize((sk.shape[1] // 2, sk.shape[0] // 2), Image.LANCZOS).save(W_ + 'tex_skin_mr.png')
     t_skin_mr = add_image(W_ + 'tex_skin_mr.png', 'PNG')
-    t_cam = add_image(W_ + 'tex_camera.png'); t_strap = add_image(W_ + 'tex_strap.png', 'PNG')
+    acc_tex = ACC.images(add_image, W_)
     fabric_normal(W_ + 'tex_cloth.png', W_ + 'tex_cloth_normal.png')
     t_cloth_n = add_image(W_ + 'tex_cloth_normal.png')
     # names the game looks for: Skin, high-poly (eyes) and a fabric material whose name contains casualsuit
@@ -205,12 +180,10 @@ def build(parts, joint_world, out_path, tex_quality=90):
          'extensions': {'KHR_materials_specular': {'specularFactor': 0.45}}},
         {'name': 'high-poly', 'pbrMetallicRoughness': {'baseColorTexture': {'index': t_skin}, 'metallicFactor': 0.0, 'roughnessFactor': 0.4},
          'extensions': {'KHR_materials_specular': {'specularFactor': 0.35}}},
-        {'name': 'R01_casualsuit', 'pbrMetallicRoughness': {'baseColorTexture': {'index': t_cloth}, 'metallicFactor': 0.0, 'roughnessFactor': 0.92},
+        {'name': paths.CFG['material'] + '_casualsuit', 'pbrMetallicRoughness': {'baseColorTexture': {'index': t_cloth}, 'metallicFactor': 0.0, 'roughnessFactor': 0.92},
          'normalTexture': {'index': t_cloth_n, 'scale': 0.6},
          'extensions': {'KHR_materials_specular': {'specularFactor': 0.5}}},
-        {'name': 'R01Camera', 'pbrMetallicRoughness': {'baseColorTexture': {'index': t_cam}, 'metallicFactor': 0.2, 'roughnessFactor': 0.45}},
-        {'name': 'R01Strap', 'doubleSided': True, 'pbrMetallicRoughness': {'baseColorTexture': {'index': t_strap}, 'metallicFactor': 0.0, 'roughnessFactor': 0.7}},
-    ]
+    ] + ACC.materials(acc_tex)
     # ---- skeleton: same nodes, joints moved to the new body
     nodes = json.loads(json.dumps(doc['nodes']))
     idx_of = {nd['name']: i for i, nd in enumerate(nodes)}
@@ -288,5 +261,5 @@ if __name__ == '__main__':
     jw = joint_positions(parts)
     for k, v in jw.items():
         print(k, np.round(v, 4))
-    size = build(parts, jw, sys.argv[1] if len(sys.argv) > 1 else W_ + 'lin_r01.glb')
+    size = build(parts, jw, sys.argv[1] if len(sys.argv) > 1 else W_ + paths.CFG['id'] + '_' + paths.ITEM + '.glb')
     print('glb bytes', size)

@@ -1,5 +1,6 @@
 """Head: push the scalp out to the approved hair silhouette (hair becomes part of the head surface)."""
 import numpy as np
+import paths
 import cv2
 from refviews import load_views
 from regions import ignore_mask, hair_mask
@@ -14,12 +15,8 @@ head = group['head']
 targets, ignores = {}, {}
 for k, v in views.items():
     ig = np.zeros(v.mask.shape, bool)
-    if k == 'front':
-        ig[145:207, 120:270] = True
-    elif k == 'back':
-        ig[140:172, 135:255] = True
-    elif k == 'side':
-        ig[140:178, 105:205] = True
+    for r0, r1, c0, c1 in paths.CFG.get('scalp_ignore', {}).get(k, []):
+        ig[r0:r1, c0:c1] = True
     targets[k] = v.mask; ignores[k] = ig
 # only the head is deformable here; everything else pinned
 mu = np.full(len(V0), 1e4); mu[head] = 1e-4

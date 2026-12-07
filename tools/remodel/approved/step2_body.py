@@ -48,7 +48,7 @@ for k in range(n):
     name = 'jacket' if Vc[idx, 1].mean() > 0.9 else 'trousers'
     parts.append((name, v, t, w))
 # shoes
-sh = P['shoes02']
+sh = P[paths.CFG['shoes']]
 Vh, Th, invh = weld(sh['POSITION'].astype(float), sh['indices'])
 Wh = np.zeros((len(Vh), NJ)); Wh[invh] = dense_weights(sh)
 n, lab = cg.connected_components(adjacency(Th, len(Vh)))
