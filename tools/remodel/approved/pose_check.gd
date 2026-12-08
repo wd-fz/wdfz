@@ -2,7 +2,9 @@ extends SceneTree
 ## Animation check for a rebuilt character: every clip sampled at a few times, rendered from the
 ## front three-quarter (and an optional close-up of the neck), so seams, gaps and poke-through that
 ## only show once the skeleton moves can be seen. Built in code; needs no imported project resources.
-## godot --path <folder with project.godot> --script <this file> -- <glb> <out folder> [clip,clip,...] [close]
+## godot --path <folder with project.godot> --script <this file> -- <glb> <out folder> [clip,clip,...] [close|hip]
+## close: the head and neck from the front, three-quarter and side; hip: the left hip from behind and from the
+## side (where R02's bag hangs and the left arm swings past it).
 
 var model: Node3D
 var camera: Camera3D
@@ -43,6 +45,13 @@ func _run() -> void:
 		return
 	model = doc.generate_scene(state)
 	world.add_child(model)
+	# as RenderMaterials.apply_character_palette does in the game: the old models' bag and jacket trims
+	# take their colour from the vertices
+	for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		for i in mi.mesh.get_surface_count():
+			var m := mi.mesh.surface_get_material(i) as BaseMaterial3D
+			if m != null and m.resource_name in ["CampusCloth", "SeatedBoyTwill", "SeatedGirlTwill"]:
+				m.vertex_color_use_as_albedo = true
 	player = model.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	camera = Camera3D.new()
 	world.add_child(camera)
@@ -52,7 +61,8 @@ func _run() -> void:
 	if args.size() > 2 and args[2] != "all":
 		clips = args[2].split(",")
 	var close := args.size() > 3 and args[3] == "close"
-	root.size = Vector2i(560, 760) if not close else Vector2i(640, 640)
+	var hip := args.size() > 3 and args[3] == "hip"
+	root.size = Vector2i(640, 640) if close or hip else Vector2i(560, 760)
 	for clip: String in clips:
 		if not player.has_animation(clip) and player.has_animation(clip + "_loop"):
 			clip += "_loop"
@@ -69,6 +79,11 @@ func _run() -> void:
 				var head := _head_point()
 				for view: Array in [["f", Vector3(0, 0.02, -0.75)], ["q", Vector3(-0.5, 0.05, -0.55)], ["s", Vector3(-0.75, 0.02, 0)]]:
 					camera.look_at_from_position(head + view[1], head + Vector3(0, -0.06, 0))
+					await _shot(out + "/%s_%02d_%s.png" % [clip, int(frac * 100), view[0]])
+			elif hip:
+				var at := _bone_point("Hips") + Vector3(-0.12, -0.06, 0.06)
+				for view: Array in [["b", Vector3(-0.55, 0.12, 1.25)], ["s", Vector3(-1.3, 0.1, 0.05)]]:
+					camera.look_at_from_position(at + view[1], at)
 					await _shot(out + "/%s_%02d_%s.png" % [clip, int(frac * 100), view[0]])
 			else:
 				var dist := maxf(bounds.size.y, bounds.size.x) * 2.1 + 0.6
@@ -88,9 +103,12 @@ func _bounds() -> AABB:
 
 
 func _head_point() -> Vector3:
+	return _bone_point("Head") + Vector3(0, -0.05, 0)
+
+
+func _bone_point(bone: String) -> Vector3:
 	var sk := model.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
-	var i := sk.find_bone("Head")
-	return sk.global_transform * sk.get_bone_global_pose(i).origin + Vector3(0, -0.05, 0)
+	return sk.global_transform * sk.get_bone_global_pose(sk.find_bone(bone)).origin
 
 
 func _shot(path: String) -> void:

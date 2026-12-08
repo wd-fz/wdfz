@@ -1,6 +1,6 @@
 """Unwrap and bake the item's skin and cloth textures from its approved sheet."""
 import paths
-import numpy as np, pickle
+import numpy as np, pickle, importlib
 from PIL import Image
 from glbio import Glb
 from refviews import load_views
@@ -27,7 +27,8 @@ from eye_depth import push_eyes
 parts['head']['V'], E2 = push_eyes(parts['head']['V'], E + shift)
 parts['eyes'] = dict(V=E2, T=eyeT, W=Wh)
 
-order = list(parts.keys())
+# what may hide the body from a panel: everything but parts painted out of the panels (R02: the glasses)
+order = [k for k in parts if parts[k].get('occlude', True)]
 V_all = np.vstack([parts[k]['V'] for k in order])
 T_all = []; off = 0
 for k in order:
@@ -53,12 +54,19 @@ vn, (r0, r1), (c0, c1) = paths.CFG['collar_colour']
 cv_ = views[vn]
 navy = cv_.image[r0:r1, int(cv_.cx) + c0:int(cv_.cx) + c1].reshape(-1, 3).mean(0)
 print('collar navy', navy.round(3))
+# the photo's ear (items with side_ear): the ears take only skin there (bake.py)
+ear = None
+if paths.CFG.get('side_ear'):
+    import ears
+    ear = ears.photo_box(views['side'], paths.CFG['side_ear'])
 atlases = {
     # the shirt collar wraps the front of the neck: baked with the neck from the close-up, it shows the same
     # skin where the two meet (from the cloth atlas, without the close-up, its top edge showed as a line)
-    'skin': (['head', 'eyes', 'handL', 'handR', 'polo'], {'head': 1.7, 'eyes': 1.7, 'polo': 1.7}, 2048),
+    'skin': (['head', 'eyes', 'handL', 'handR', 'polo'] + (['hair'] if 'hair' in parts else []),
+             {'head': 1.7, 'eyes': 1.7, 'polo': 1.7, 'hair': 1.3}, 2048),
     'cloth': (['jacket', 'trousers', 'collar', 'shoeL', 'shoeR', 'soleL', 'soleR'], {}, 2048),
 }
+atlases.update(getattr(importlib.import_module(paths.CFG['accessories']), 'ATLASES', {}))   # R02: the bag
 # cloth must not take the sheet's skin: a hand resting on the thigh would print on the trousers
 out = {}
 for aname, (members, scale, size) in atlases.items():
@@ -66,10 +74,11 @@ for aname, (members, scale, size) in atlases.items():
     aparts = []
     for m, (vmap, tnew, uv) in zip(members, res):
         aparts.append(dict(V=parts[m]['V'], Vsrc=parts[m]['V'], Tsrc=parts[m]['T'], Nsrc=parts[m].get('N'), T=tnew.astype(int),
-                           uv=uv, vmap=vmap.astype(int), close=m in ('head', 'eyes', 'polo'), close_low=m == 'polo',
-                           hand=m.startswith('hand'), crown=m == 'head',
+                           uv=uv, vmap=vmap.astype(int), close=m in ('head', 'eyes', 'polo', 'hair'), close_low=m == 'polo',
+                           hand=m.startswith('hand'), crown=m in ('head', 'hair'),
                            noproj=parts[m].get('noproj'), flat=navy if m == 'collar' else None,
-                           tmpl=tmpl.get(m), neck_y=neck_y if m == 'head' else None, noskin=aname == 'cloth'))
+                           tmpl=tmpl.get(m), neck_y=neck_y if m == 'head' else None, noskin=aname == 'cloth',
+                           acc=parts[m].get('acc', False), hair=m == 'hair', ear=ear if m == 'head' else None))
         parts[m]['atlas'] = aname; parts[m]['vmap'] = vmap.astype(int); parts[m]['Tuv'] = tnew.astype(int)
         parts[m]['uv'] = uv
     img, ok, valid, _ = bake(V_all, T_all, aparts, size, views, close=close if aname == 'skin' else None, power=4.0 if aname == 'skin' else 3.0)

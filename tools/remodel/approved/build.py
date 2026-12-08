@@ -4,7 +4,7 @@ Without a display, wrap it in a virtual screen tall enough for the 2048-pixel re
 VK_ICD_FILENAMES=/opt/lavapipe/lvp_icd.json xvfb-run -a -s "-screen 0 1600x2200x24" \
     python3 tools/remodel/approved/build.py --item r01 --pdf wdfz-0.7.2-model-comparison.pdf --godot <godot 4.7.2>
 """
-import argparse, hashlib, json, os, shutil, subprocess, sys, urllib.request
+import argparse, glob, hashlib, json, os, shutil, subprocess, sys, urllib.request
 from items import ITEMS, TEMPLATE_COMMIT
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -60,7 +60,17 @@ def main():
         urllib.request.urlretrieve(FACE_MODEL_URL, model)
     if sha(model) != FACE_MODEL_SHA:
         sys.exit('face_landmarker.task does not match the expected file')
-    for step in STEPS[STEPS.index(a.from_step):]:
+    # files the item's accessory module makes on its own once a step has run (items.py 'remade'): a rerun from
+    # that step or an earlier one must not find them, or the steps before it would read what the last run left
+    # behind (R02: the panels cleaned along the modelled glasses frame) and the result would differ from a
+    # build from an empty folder
+    first = STEPS.index(a.from_step)
+    for step, patterns in cfg.get('remade', {}).items():
+        if STEPS.index(step) >= first:
+            for pattern in patterns:
+                for f in glob.glob(os.path.join(work, pattern)):
+                    os.remove(f)
+    for step in STEPS[first:]:
         print('==', step, flush=True)
         subprocess.run([sys.executable, os.path.join(HERE, step)] + ([os.path.join(work, '%s_%s.glb' % (cfg['id'], a.item))] if step == 'export_glb.py' else []),
                        cwd=work, env=env, check=True)

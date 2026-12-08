@@ -46,6 +46,7 @@ func _run() -> void:
 		return
 	model = doc.generate_scene(state)
 	world.add_child(model)
+	RenderMaterials.apply_character_palette((model.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).mesh)
 	player = model.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	skeleton = model.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D

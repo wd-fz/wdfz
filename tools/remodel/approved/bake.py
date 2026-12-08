@@ -53,6 +53,16 @@ class Close:
         self.front = front
         self.h, self.w = self.image.shape[:2]
 
+    def hair_core(self):
+        """The close-up's hair core (hair_core): dark pixels of the person above the chin."""
+        from types import SimpleNamespace
+        from regions import hair_mask
+        m1 = np.asarray(Image.open(f'{paths.WORK}/mask_isnet-general-use_close.png')).astype(np.float32) / 255
+        m2 = np.asarray(Image.open(f'{paths.WORK}/mask_u2net_human_seg_close.png')).astype(np.float32) / 255
+        chin = int(json.load(open('face_landmarks.json'))['close'][152][1])
+        v = SimpleNamespace(image=self.image, mask=(0.6 * m1 + 0.4 * m2) > 0.5, matte=m1)
+        return hair_core(self.image, hair_mask(v, neck_row=chin))
+
     def project(self, P):
         uv, d = self.front.project(P)
         xy = ((uv - self.t) @ self.R) / self.s   # inverse similarity (R orthonormal)
@@ -103,6 +113,16 @@ def push_pull_fill(img, valid, grow=3):
         a = np.clip(w, 0, 1)[..., None]
         est = (c / np.maximum(w, 1e-6)[..., None]) * a + up * (1 - a)
     return est
+
+
+def hair_core(img, hm, depth=4):
+    """Every pixel takes the colour of the nearest pixel well inside the hair. The hair shell's rim lies on
+    the panels' silhouettes, where the hair blends into the backdrop: sampled as it is, it painted the rim grey."""
+    core = ndimage.binary_erosion(hm, iterations=depth)
+    if not core.any():
+        return img
+    _, (iy, ix) = ndimage.distance_transform_edt(~core, return_indices=True)
+    return img[iy, ix]
 
 
 def skin_rule(img, mask=None, lo=0.25):
@@ -159,10 +179,25 @@ def bake(V_all, T_all, atlas_parts, size, views, close=None, close_sel=None, pow
     NS = np.concatenate([np.full(len(p['vmap']), p.get('noskin', False)) for p in atlas_parts])
     clothsel = (NS[TT[t]] * b).sum(1) > 0.5
     clothsel = clothsel if clothsel.any() else None
+    AC = np.concatenate([np.full(len(p['vmap']), p.get('acc', False)) for p in atlas_parts])
+    accsel = (AC[TT[t]] * b).sum(1) > 0.5          # an accessory's own atlas (R02: the bag)
+    HR = np.concatenate([np.full(len(p['vmap']), p.get('hair', False)) for p in atlas_parts])
+    hairsel = (HR[TT[t]] * b).sum(1) > 0.5         # a hair shell of its own (hair.py)
+    hairsel = hairsel if hairsel.any() else None
     # owning part and local triangle of every texel
     PT = np.concatenate([np.full(len(p['T']), i) for i, p in enumerate(atlas_parts)])
     LT = np.concatenate([np.arange(len(p['T'])) for p in atlas_parts])
     tpart, tloc = PT[t], LT[t]
+    # the ears (items with side_ear) take only skin-coloured pixels from the front, the sides and the
+    # close-up, where the hair behind them would print on them. The back panel is taken as it is: there the
+    # hair covers the backs of the ears, and skin-coloured ears stood out of the hair seen from behind
+    earsel = np.zeros(len(t), bool)
+    for i, p in enumerate(atlas_parts):
+        if p.get('ear') is not None:
+            y0, y1, z0, z1 = p['ear']
+            earsel |= ((tpart == i) & (np.abs(P[:, 0]) > 0.055) & (P[:, 1] > y0 - 0.006) & (P[:, 1] < y1 + 0.006)
+                       & (P[:, 2] > z0 - 0.006) & (P[:, 2] < z1 + 0.012))
+    earsel = earsel if earsel.any() else None
     # parts that keep the template's texture (hands): sample it, then match its colour to the sheet
     TM = np.zeros(len(t), bool); tcol = np.zeros((len(t), 3))
     photo = []
@@ -215,6 +250,10 @@ def bake(V_all, T_all, atlas_parts, size, views, close=None, close_sel=None, pow
         hr = np.clip((160.0 - uv[:, 1]) / 20.0, 0, 1)
         edge = hr * np.clip((di - 5.0) / 5.0, 0, 1) + (1 - hr) * np.clip((di - 1.5) / 3.0, 0, 1)
         w = facing ** power * vis * edge * ~NOPROJ
+        if hairsel is not None:            # the hair shell takes the hair's core colours (hair_core): no fade at the edge
+            w[hairsel] = (facing ** power * vis * ~NOPROJ)[hairsel]
+        if earsel is not None and name != 'back':
+            w[earsel] *= bilinear(skin_mask(view, lo=0.12), uv)[earsel, 0]
         if handsel is not None:
             w[handsel] *= bilinear(skin_mask(view), uv)[handsel, 0]
         if clothsel is not None:            # a hand resting on the thigh in the sheet must not print on the trousers
@@ -223,14 +262,19 @@ def bake(V_all, T_all, atlas_parts, size, views, close=None, close_sel=None, pow
             g_ = bilinear(skin_mask(view, lo=0.12), uv)[below]      # shadowed skin under the chin still counts
             w[below] *= ((1 - ramp_n) + ramp_n * g_)[:, 0]
         w[TM] = 0
-        am = accessory_mask(view)          # the bag or a strap in the panel must not print on the body
-        if am is not None:
-            w *= 1 - bilinear(am.astype(np.float32), uv)[:, 0]
+        am = accessory_mask(view)          # the bag or a strap in the panel must not print on the body,
+        if am is not None:                 # and an accessory's own atlas takes only those pixels
+            a_ = bilinear(am.astype(np.float32), uv)[:, 0]
+            w *= np.where(accsel, a_, 1 - a_)
         if name == 'right':
             w *= 0.9
+            w[accsel] = 0                  # the accessories are on one side only
         if close is not None:
             w[closeable] *= 0.25 if name == 'front' else 1.0
         col = bilinear(view.image, uv)
+        if hairsel is not None:
+            from regions import hair_mask
+            col[hairsel] = bilinear(hair_core(view.image, hair_mask(view)), uv[hairsel])
         acc += w[:, None] * col; wsum += w
         print('view', name, 'texels weighted', int((w > 0.05).sum()), flush=True)
     if close is not None:
@@ -249,7 +293,11 @@ def bake(V_all, T_all, atlas_parts, size, views, close=None, close_sel=None, pow
             g_ = bilinear(skin_rule(close.image, lo=0.12), xy)[below]
             w[below] *= ((1 - ramp_n) + ramp_n * g_)[:, 0]
         w[TM] = 0
+        if earsel is not None:
+            w[earsel] *= bilinear(skin_rule(close.image, lo=0.12), xy)[earsel, 0]
         col = bilinear(close.image, xy)
+        if hairsel is not None:
+            col[hairsel] = bilinear(close.hair_core(), xy[hairsel])
         acc += w[:, None] * col; wsum += w
         print('view close texels weighted', int((w > 0.05).sum()), flush=True)
     # fallback for the crown: grazing projections (front/back/side) stretch the strands front to back

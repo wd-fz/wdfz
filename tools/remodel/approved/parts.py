@@ -1,6 +1,7 @@
-"""Shared geometry: stand and shirt collars, ribbons (straps), boxes and cylinders; finger squeeze for the template hands."""
+"""Shared geometry: stand, folded and shirt collars, ribbons (straps), boxes and cylinders; finger squeeze for the template hands."""
 import numpy as np
 import trimesh
+from scipy import ndimage
 
 
 def boundary_loops(T, n):
@@ -93,6 +94,124 @@ def collar(neck_loop, head_mesh=None, n=72, gap=0.30, gap_top=1.05):
             caps += [(col_o[i], col_i[i], col_i[i + 1]), (col_o[i], col_i[i + 1], col_o[i + 1])]
     T = np.vstack([To, Ti, np.array(rim), np.array(caps)])
     inner = np.zeros(len(P), bool); inner[len(Po):] = True
+    return P, T, inner
+
+
+def fall_collar(neck_loop, head_mesh, jacket_mesh, shape, n=72, rings=7, fall_rows=8, thick=0.0025, max_drop=0.06):
+    """A folded jacket collar (R02, `collar_shape` in items.py): the stand rises from the neckline to the fold,
+    hugging the neck; the fall turns over at the fold and comes down outside it onto the shoulders and the chest.
+    Open at the front: the opening is narrow at the neckline and at the fall's edge and wide at the fold.
+
+    shape: 'fold', 'spread' and 'drop' are (back, side, front corner) in metres: the fold's height above the
+    neckline, how far the fall reaches out past the neckline and at most how far its edge comes down below the
+    fold (it ends on the jacket if that is higher); 'gap' is the half-opening (radians from the front) at the
+    neckline, the fold and the fall's edge. Returns P, T and `inner`: the stand's inner face, `rings` rows of n
+    from the neckline up to the fold (follow_collar keeps the neck inside it)."""
+    c = neck_loop.mean(0)
+    rel = neck_loop - c
+    ang = np.arctan2(rel[:, 0], rel[:, 2])          # 0 = back (+Z), +pi/2 = +X, pi = front
+    r = np.hypot(rel[:, 0], rel[:, 2])
+    o = np.argsort(ang)
+    A = np.concatenate([ang[o] - 2 * np.pi, ang[o], ang[o] + 2 * np.pi])
+    R = np.tile(r[o], 3); Y = np.tile(neck_loop[o, 1], 3)
+    knots = [0.0, 0.45, 0.7]                         # back, side, front corner (|phi| / pi)
+
+    def prof(phis, key):
+        return np.interp(np.abs(phis) / np.pi, knots, shape[key])
+
+    ys_probe = np.linspace(neck_loop[:, 1].min() - 0.01, neck_loop[:, 1].max() + 0.07, 18)
+    phis_probe = np.linspace(-np.pi, np.pi, 145)
+    RN = neck_radius(head_mesh, c, phis_probe, ys_probe)
+    down = trimesh.ray.ray_triangle.RayMeshIntersector(jacket_mesh)
+    u = np.linspace(-1, 1, n)
+    g_neck, g_fold, g_edge = shape['gap']
+
+    def ring(rr_, yy_, phis):
+        return np.stack([c[0] + rr_ * np.sin(phis), yy_, c[2] + rr_ * np.cos(phis)], -1)
+
+    # the stand: neckline up to the fold, leaning in to 8 mm off the neck
+    stand, fold_r, fold_y = [], None, None
+    for s in np.linspace(0, 1, rings):
+        phis = u * (np.pi - (g_neck + (g_fold - g_neck) * s))
+        rr = np.interp(phis, A, R); yy = np.interp(phis, A, Y)
+        y = yy - 0.004 + s * prof(phis, 'fold')
+        hug = np.array([np.interp(y[k], ys_probe, RN[np.argmin(np.abs(phis_probe - phis[k]))]) for k in range(n)]) + 0.008
+        a = s * s * (3 - 2 * s)
+        rad = (1 - a) * rr + a * hug
+        stand.append(ring(rad, y, phis))
+        fold_r, fold_y = rad, y
+    # the fall: from the fold, out and down onto the jacket (a quadratic curve that leaves the fold outwards and
+    # meets the jacket from above), its edge 4 mm off the jacket
+    fall = []
+    for t in np.linspace(0, 1, fall_rows):
+        phis = u * (np.pi - (g_fold + (g_edge - g_fold) * t))
+        rr = np.interp(phis, A, R); yy = np.interp(phis, A, Y)
+        fr = np.interp(phis, u * (np.pi - g_fold), fold_r); fy = np.interp(phis, u * (np.pi - g_fold), fold_y)
+        er = np.maximum(rr + prof(phis, 'spread'), fr + 0.003)
+        # straight down onto the jacket; where that misses (in front of the chest) a little further in
+        ey = np.full(n, np.nan)
+        for k in range(12):
+            miss = np.where(np.isnan(ey))[0]
+            if not len(miss):
+                break
+            er[miss] = np.maximum(er[miss] - (0.004 if k else 0.0), fr[miss] + 0.003)
+            loc, ri, _ = down.intersects_location(ring(er[miss], fy[miss] + 0.05, phis[miss]),
+                                                  np.tile([0, -1.0, 0], (len(miss), 1)), multiple_hits=False)
+            near = loc[:, 1] > fy[miss[ri]] - max_drop            # not the chest far below
+            ey[miss[ri[near]]] = loc[near, 1] + 0.004
+        ey[np.isnan(ey)] = (yy - 0.01)[np.isnan(ey)]
+        ey = np.clip(ey, fy - prof(phis, 'drop'), fy - 0.006)
+        # the edge runs smoothly along the collar (single rays catch the jacket's folds)
+        er = ndimage.gaussian_filter1d(er, 2.0, mode='nearest'); ey = ndimage.gaussian_filter1d(ey, 2.0, mode='nearest')
+        cr, cy = er + 0.003, fy + 0.002
+        rad = (1 - t) ** 2 * fr + 2 * t * (1 - t) * cr + t ** 2 * er
+        y = (1 - t) ** 2 * fy + 2 * t * (1 - t) * cy + t ** 2 * ey
+        fall.append(ring(rad, y, phis))
+    stand = np.stack(stand); fall = np.stack(fall)               # (rows, n, 3)
+    sheet = np.concatenate([stand, fall[1:]])                    # one sheet: up the stand, over the fold, down the fall
+    rows = len(sheet)
+    # the sheet's outward side (away from the neck on the stand, away from the body on the fall)
+    d_row = np.gradient(sheet, axis=0); d_col = np.gradient(sheet, axis=1)
+    nrm = np.cross(d_col, d_row)
+    radial = sheet - c; radial[..., 1] = 0
+    # one orientation for the whole sheet, taken on the stand where outwards is plainly away from the neck
+    flip = np.sign((nrm[:rings - 1] * radial[:rings - 1]).sum())
+    nrm = nrm * flip / (np.linalg.norm(nrm, axis=-1, keepdims=True) + 1e-12)
+    outer = sheet + 0.5 * thick * nrm; inner_s = sheet - 0.5 * thick * nrm
+    Po = outer.reshape(-1, 3); Pi = inner_s.reshape(-1, 3)
+    To = grid_tris(rows, n)
+    # wind the outer face outwards
+    tri = Po[To]; fn = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+    if (fn * nrm.reshape(-1, 3)[To[:, 0]]).sum() < 0:
+        To = To[:, ::-1]
+    Ti = To[:, ::-1] + len(Po)
+    P = np.vstack([Po, Pi])
+    # close the sheet's edges (the neckline row, the fall's edge row and the two ends), each strip facing away
+    # from the sheet
+    rim, away = [], []
+    for row, sgn in ((0, -1), (rows - 1, 1)):
+        ids = row * n + np.arange(n)
+        for j in range(n - 1):
+            a, b = ids[j], ids[j + 1]
+            rim += [(a, b + len(Po), b), (a, a + len(Po), b + len(Po))]
+            away += [sgn * d_row.reshape(-1, 3)[a]] * 2
+    for j, sgn in ((0, -1), (n - 1, 1)):
+        ids = np.arange(rows) * n + j
+        for i in range(rows - 1):
+            a, b = ids[i], ids[i + 1]
+            rim += [(a, b, b + len(Po)), (a, b + len(Po), a + len(Po))]
+            away += [sgn * d_col.reshape(-1, 3)[a]] * 2
+    rim = np.array(rim); away = np.array(away)
+    fn = np.cross(P[rim[:, 1]] - P[rim[:, 0]], P[rim[:, 2]] - P[rim[:, 0]])
+    bad = (fn * away).sum(1) < 0
+    rim[bad] = rim[bad][:, ::-1]
+    T = np.vstack([To, Ti, rim])
+    inner = np.zeros(len(P), bool)
+    inner[len(Po) + np.arange(rings * n)] = True                 # the stand's inner face, rows from the neckline up
+    order = np.concatenate([len(Po) + np.arange(rings * n), np.setdiff1d(np.arange(len(P)), len(Po) + np.arange(rings * n))])
+    # put the stand's inner face first so that P[inner] keeps its row order (follow_collar reshapes it)
+    remap = np.empty(len(P), int); remap[order] = np.arange(len(P))
+    P = P[order]; T = remap[T]; inner = inner[order]
     return P, T, inner
 
 

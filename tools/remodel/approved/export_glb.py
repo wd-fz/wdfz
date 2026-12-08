@@ -178,7 +178,9 @@ def build(parts, joint_world, out_path, tex_quality=90):
         {'name': 'Skin', 'pbrMetallicRoughness': {'baseColorTexture': {'index': t_skin}, 'metallicFactor': 0.0, 'roughnessFactor': 1.0,
                                                   'metallicRoughnessTexture': {'index': t_skin_mr}},
          'extensions': {'KHR_materials_specular': {'specularFactor': 0.45}}},
-        {'name': 'high-poly', 'pbrMetallicRoughness': {'baseColorTexture': {'index': t_skin}, 'metallicFactor': 0.0, 'roughnessFactor': 0.4},
+        # the eyes are matte: the sheet's own catchlight is in the texture, and a glossy eyeball added a second
+        # highlight that smeared into a grey streak across the iris under a side light (R02's close-up)
+        {'name': 'high-poly', 'pbrMetallicRoughness': {'baseColorTexture': {'index': t_skin}, 'metallicFactor': 0.0, 'roughnessFactor': 1.0},
          'extensions': {'KHR_materials_specular': {'specularFactor': 0.35}}},
         {'name': paths.CFG['material'] + '_casualsuit', 'pbrMetallicRoughness': {'baseColorTexture': {'index': t_cloth}, 'metallicFactor': 0.0, 'roughnessFactor': 0.92},
          'normalTexture': {'index': t_cloth_n, 'scale': 0.6},

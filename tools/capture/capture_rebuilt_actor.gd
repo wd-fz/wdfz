@@ -2,7 +2,7 @@ extends SceneTree
 ## In-game views of one rebuilt character (docs/plan/审定原图逐项重建模.md). Needs a display:
 ## godot --path . --script res://tools/capture/capture_rebuilt_actor.gd -- <lin|shen|qiao|xu|teacher|class_boy|class_girl>
 ## Output: build/previews/rebuilt/<id>/ — the picker stage (full body, three-quarter, back, close-up),
-## the opening classroom (the seat from the front three-quarter and from the side), and the character
+## the opening classroom (the seat from the front three-quarter and from both sides), and the character
 ## just inside the classroom door with the torch out, standing and walking, while the opening classroom is lit.
 ## Injected poses for a visual check; not a record of natural play.
 const APP := preload("res://game/app/app.tscn")
@@ -100,6 +100,9 @@ func _campus() -> void:
 		await _save_frames(["座位斜前方"])
 		_look(cut.cam, seat + side * 1.35 + Vector3.UP * .95, seat + Vector3.UP * .62)
 		await _save_frames(["座位侧面"])
+		# the other side, a little behind: R02's bag hangs on that hip, next to the chair
+		_look(cut.cam, seat - side * 1.1 - facing * .45 + Vector3.UP * 1.0, seat + Vector3.UP * .55)
+		await _save_frames(["座位另一侧"])
 	# the classroom door nearest the seat: a thin wall along x; the leaf gives its exact place
 	var room: Dictionary = CampusData.rules().room("teach1")
 	var best: Dictionary = {}
