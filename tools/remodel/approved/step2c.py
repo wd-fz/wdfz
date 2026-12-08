@@ -1,6 +1,7 @@
+import paths
 import numpy as np
 import scipy.sparse as sp
-from refviews import load_views
+from refviews import load_views, with_right
 from regions import ignore_mask
 from fit_body import fit, graph_laplacian
 from fit_rigid import fit_group, window_sil
@@ -25,12 +26,15 @@ mu[face] = 0.08
 mu[rigid] = 1e3
 V = V0.copy()
 VW = {'front': 1.0, 'side': 1.0, 'back': 0.5}
+# the +X side takes the side panel mirrored, as in step2_body.py (items.py 'mirror_side')
+if paths.CFG.get('mirror_side'):
+    views = with_right(views); targets['right'] = targets['side']; ignores['right'] = ignores['side']; VW['right'] = 1.0
 
 
 def skin(view):
     img = view.image
     r, g, b = img[..., 0], img[..., 1], img[..., 2]
-    m = (r > 0.25) & (r > b * 1.08) & (r > g * 1.0) & view.mask
+    m = (r > 0.25) & (r > b * 1.08) & (r > g * 1.0) & (g >= r * paths.CFG.get('skin_gr', 0.0)) & view.mask   # bake.SKIN_GR
     return ndimage.binary_opening(m, iterations=1)
 
 
@@ -51,6 +55,11 @@ def fit_hands_and_shoes(V):
         idx, tt = sub_tris(T, group[nm])
         pivot = V[idx][V[idx, 1].argmax()]
         vt = []; occ = {}
+        # the +X arm has no panel from its side. Under short sleeves (R03, rigid_arms) it takes the side panel's
+        # arm as well, as if it hung like the -X arm (a side view's outline is the same from either side): with
+        # the front and back panels alone its depth was free, and it hung 4 cm back, 8 cm behind the other arm
+        if paths.CFG.get('rigid_arms'):
+            side_visible = True
         for vn in (['front', 'back'] + (['side'] if side_visible else [])):
             view = views[vn]
             win = win_of(V, idx, view)
@@ -72,7 +81,8 @@ def fit_hands_and_shoes(V):
             x0, y0, x1, y1 = win
             vt.append((view, view.mask[y0:y1, x0:x1].astype(float), win, 1.0 if vn != 'back' else 0.5))
             static[vn] = window_sil(V[oidx], ott, view, win)
-        newV, res = fit_group(V[idx], tt, pivot, vt, mode='shoe', static=static)
+        newV, res = fit_group(V[idx], tt, pivot, vt, mode='shoe', static=static,
+                              scale_reg=paths.CFG.get('shoe_scale_reg', 0.0))
         print('shoe', side, 'cost', round(res.fun, 4), 'theta', np.round(res.x, 3), flush=True)
         V[idx] = newV
     return V

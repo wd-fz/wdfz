@@ -125,9 +125,14 @@ def hair_core(img, hm, depth=4):
     return img[iy, ix]
 
 
+# skin is reddish; an item in red clothes (R03's T-shirt) sets a floor on green over red as well: skin keeps
+# 0.72-0.85 of the red, the T-shirt 0.40-0.56 (items.py 'skin_gr'; 0 leaves the rule as it was)
+SKIN_GR = paths.CFG.get('skin_gr', 0.0)
+
+
 def skin_rule(img, mask=None, lo=0.25):
     r, g, b_ = img[..., 0], img[..., 1], img[..., 2]
-    m = (r > lo) & (r > b_ * 1.12) & (r > g * 1.02)
+    m = (r > lo) & (r > b_ * 1.12) & (r > g * 1.02) & (g >= r * SKIN_GR)
     if mask is not None:
         m &= mask
     m = ndimage.binary_opening(m, iterations=1)
@@ -139,13 +144,17 @@ def skin_mask(view, lo=0.25):
     return skin_rule(view.image, view.mask, lo)
 
 
-def skin_cover(img, mask=None, lo=0.16):
-    """Where the sheet shows skin, generously (no erosion, grown by a few pixels): cloth must not take it."""
+def skin_cover(img, mask=None, lo=0.16, min_width=0):
+    """Where the sheet shows skin, generously (no erosion, grown by a few pixels): cloth must not take it.
+    min_width: skin-coloured lines thinner than about twice this many pixels are left out (R03: the piping
+    along the T-shirt's raglan seams, cream, takes the skin rule)."""
     r, g, b_ = img[..., 0], img[..., 1], img[..., 2]
-    m = (r > lo) & (r > b_ * 1.12) & (r > g * 1.02)
+    m = (r > lo) & (r > b_ * 1.12) & (r > g * 1.02) & (g >= r * SKIN_GR)
     if mask is not None:
         m &= mask
     m = ndimage.binary_opening(m, iterations=1)
+    if min_width:
+        m &= ndimage.binary_dilation(ndimage.binary_opening(m, iterations=min_width), iterations=min_width + 1)
     m = ndimage.binary_dilation(m, iterations=3)
     return ndimage.gaussian_filter(m.astype(np.float32), 1.0)
 
@@ -181,6 +190,8 @@ def bake(V_all, T_all, atlas_parts, size, views, close=None, close_sel=None, pow
     clothsel = clothsel if clothsel.any() else None
     AC = np.concatenate([np.full(len(p['vmap']), p.get('acc', False)) for p in atlas_parts])
     accsel = (AC[TT[t]] * b).sum(1) > 0.5          # an accessory's own atlas (R02: the bag)
+    MR = np.concatenate([np.full(len(p['vmap']), p.get('mirror', False)) for p in atlas_parts])
+    mirrorsel = (MR[TT[t]] * b).sum(1) > 0.5       # one that looks the same from both sides (R03: the ponytail)
     HR = np.concatenate([np.full(len(p['vmap']), p.get('hair', False)) for p in atlas_parts])
     hairsel = (HR[TT[t]] * b).sum(1) > 0.5         # a hair shell of its own (hair.py)
     hairsel = hairsel if hairsel.any() else None
@@ -198,6 +209,26 @@ def bake(V_all, T_all, atlas_parts, size, views, close=None, close_sel=None, pow
             earsel |= ((tpart == i) & (np.abs(P[:, 0]) > 0.055) & (P[:, 1] > y0 - 0.006) & (P[:, 1] < y1 + 0.006)
                        & (P[:, 2] > z0 - 0.006) & (P[:, 2] < z1 + 0.012))
     earsel = earsel if earsel.any() else None
+    # parts that take only some of a panel's pixels (R03: the crew band takes only the T-shirt's red); a part's
+    # rule gives the pixels it may take, from the panel's image and mask (no mask for the close-up), and
+    # 'take_mirror', if given, those it takes from the mirrored side panel
+    takes = [(tpart == i, p['take'], p.get('take_mirror') or p['take'])
+             for i, p in enumerate(atlas_parts) if p.get('take') is not None]
+    # boxes of the front panel where loose strands hang beside the face over the backdrop (items with
+    # front_strands): the head takes neither the front panel nor the close-up there, the side panels give it
+    strand = None
+    boxes = [bx for p in atlas_parts for bx in (p.get('strands') or [])]
+    if boxes:
+        fv = views['front']
+        sm = np.zeros(fv.mask.shape, np.float32)
+        for r0, r1, c0, c1 in boxes:
+            sm[r0:r1, c0:c1] = 1.0
+        sm = np.clip(2 * ndimage.gaussian_filter(sm, 2.0), 0, 1)
+        owner = np.zeros(len(t), bool)
+        for i, p in enumerate(atlas_parts):
+            if p.get('strands'):
+                owner |= tpart == i
+        strand = np.where(owner, bilinear(sm, fv.project(P)[0])[:, 0], 0.0)
     # parts that keep the template's texture (hands): sample it, then match its colour to the sheet
     TM = np.zeros(len(t), bool); tcol = np.zeros((len(t), 3))
     photo = []
@@ -262,15 +293,19 @@ def bake(V_all, T_all, atlas_parts, size, views, close=None, close_sel=None, pow
             g_ = bilinear(skin_mask(view, lo=0.12), uv)[below]      # shadowed skin under the chin still counts
             w[below] *= ((1 - ramp_n) + ramp_n * g_)[:, 0]
         w[TM] = 0
+        for sel, rule, rule_m in takes:
+            w[sel] *= bilinear((rule_m if mirror else rule)(view.image, view.mask).astype(np.float32), uv[sel])[:, 0]
         am = accessory_mask(view)          # the bag or a strap in the panel must not print on the body,
         if am is not None:                 # and an accessory's own atlas takes only those pixels
             a_ = bilinear(am.astype(np.float32), uv)[:, 0]
             w *= np.where(accsel, a_, 1 - a_)
         if name == 'right':
             w *= 0.9
-            w[accsel] = 0                  # the accessories are on one side only
+            w[accsel & ~mirrorsel] = 0     # the accessories are on one side only, but for those on the centre line
         if close is not None:
             w[closeable] *= 0.25 if name == 'front' else 1.0
+        if strand is not None and name == 'front':
+            w *= 1 - strand
         col = bilinear(view.image, uv)
         if hairsel is not None:
             from regions import hair_mask
@@ -295,6 +330,10 @@ def bake(V_all, T_all, atlas_parts, size, views, close=None, close_sel=None, pow
         w[TM] = 0
         if earsel is not None:
             w[earsel] *= bilinear(skin_rule(close.image, lo=0.12), xy)[earsel, 0]
+        for sel, rule, _ in takes:
+            w[sel] *= bilinear(rule(close.image).astype(np.float32), xy[sel])[:, 0]
+        if strand is not None:
+            w *= 1 - strand
         col = bilinear(close.image, xy)
         if hairsel is not None:
             col[hairsel] = bilinear(close.hair_core(), xy[hairsel])

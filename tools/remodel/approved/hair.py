@@ -5,7 +5,6 @@ thick side hair (R02) the cheeks and temples bulged out and creased in front of 
 painted the cheek onto that crease as a second face. Here the head keeps its fitted shape. The head's
 triangles that lie under the hair in every panel that sees them are copied to a shell, and the shell alone
 is fitted to the silhouettes; its edge rests on the head and may stand off it where the hair is thick."""
-import copy
 import numpy as np
 import trimesh
 from scipy import ndimage
@@ -13,17 +12,10 @@ import scipy.sparse.csgraph as cg
 from raster import zbuffer
 from meshutil import vertex_normals, adjacency
 from regions import hair_mask
+from refviews import with_right   # noqa: F401  (step3b.py calls hair.with_right)
 
 DIRS = {'front': np.array([0, 0, -1.]), 'back': np.array([0, 0, 1.]), 'side': np.array([-1., 0, 0]),
         'right': np.array([1., 0, 0])}
-
-
-def with_right(views):
-    """The panels plus the side panel mirrored for the person's other side (+X): one side photo serves both."""
-    out = dict(views)
-    r = copy.copy(views['side']); r.name = 'right'
-    out['right'] = r
-    return out
 
 
 def label(V, T, views, facing_min=0.25, sub=2):

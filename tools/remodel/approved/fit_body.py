@@ -8,12 +8,16 @@ from raster import zbuffer
 from meshutil import adjacency
 
 
-def graph_laplacian(T, V, comp, radius=0.025, cross_w=0.5):
+def graph_laplacian(T, V, comp, radius=0.025, cross_w=0.5, keep=None):
+    """keep: optional filter on the pairs of nearby vertices of different parts that are tied together
+    (a function of the (m, 2) pairs giving a mask of those to keep)."""
     n = len(V)
     A = adjacency(T, n).astype(float)
     tree = cKDTree(V)
     pairs = tree.query_pairs(radius, output_type='ndarray')
     pairs = pairs[comp[pairs[:, 0]] != comp[pairs[:, 1]]]
+    if keep is not None:
+        pairs = pairs[keep(pairs)]
     if len(pairs):
         C = sp.coo_matrix((np.full(len(pairs), cross_w), (pairs[:, 0], pairs[:, 1])), shape=(n, n))
         A = A + C + C.T

@@ -2,9 +2,10 @@ extends SceneTree
 ## Animation check for a rebuilt character: every clip sampled at a few times, rendered from the
 ## front three-quarter (and an optional close-up of the neck), so seams, gaps and poke-through that
 ## only show once the skeleton moves can be seen. Built in code; needs no imported project resources.
-## godot --path <folder with project.godot> --script <this file> -- <glb> <out folder> [clip,clip,...] [close|hip]
+## godot --path <folder with project.godot> --script <this file> -- <glb> <out folder> [clip,clip,...] [close|hip|back|wrist]
 ## close: the head and neck from the front, three-quarter and side; hip: the left hip from behind and from the
-## side (where R02's bag hangs and the left arm swings past it).
+## side (where R02's bag hangs and the left arm swings past it); back: the nape from behind, the left and behind
+## left (R03's ponytail); wrist: the left wrist from outside and the front (R03's watch).
 
 var model: Node3D
 var camera: Camera3D
@@ -62,7 +63,9 @@ func _run() -> void:
 		clips = args[2].split(",")
 	var close := args.size() > 3 and args[3] == "close"
 	var hip := args.size() > 3 and args[3] == "hip"
-	root.size = Vector2i(640, 640) if close or hip else Vector2i(560, 760)
+	var back := args.size() > 3 and args[3] == "back"      # R03: the ponytail
+	var wrist := args.size() > 3 and args[3] == "wrist"    # R03: the watch on the left wrist (-X, bone HandR)
+	root.size = Vector2i(640, 640) if close or hip or back or wrist else Vector2i(560, 760)
 	for clip: String in clips:
 		if not player.has_animation(clip) and player.has_animation(clip + "_loop"):
 			clip += "_loop"
@@ -79,6 +82,16 @@ func _run() -> void:
 				var head := _head_point()
 				for view: Array in [["f", Vector3(0, 0.02, -0.75)], ["q", Vector3(-0.5, 0.05, -0.55)], ["s", Vector3(-0.75, 0.02, 0)]]:
 					camera.look_at_from_position(head + view[1], head + Vector3(0, -0.06, 0))
+					await _shot(out + "/%s_%02d_%s.png" % [clip, int(frac * 100), view[0]])
+			elif back:
+				var nape := _head_point() + Vector3(0, -0.1, 0)
+				for view: Array in [["b", Vector3(0, 0.05, 0.9)], ["s", Vector3(-0.9, 0.0, 0.08)], ["q", Vector3(-0.6, 0.12, 0.62)]]:
+					camera.look_at_from_position(nape + view[1], nape)
+					await _shot(out + "/%s_%02d_%s.png" % [clip, int(frac * 100), view[0]])
+			elif wrist:
+				var at := _bone_point("HandR") + Vector3(0, 0.02, 0)
+				for view: Array in [["s", Vector3(-0.42, 0.04, -0.08)], ["f", Vector3(-0.1, 0.04, -0.42)]]:
+					camera.look_at_from_position(at + view[1], at)
 					await _shot(out + "/%s_%02d_%s.png" % [clip, int(frac * 100), view[0]])
 			elif hip:
 				var at := _bone_point("Hips") + Vector3(-0.12, -0.06, 0.06)

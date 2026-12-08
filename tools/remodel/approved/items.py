@@ -4,6 +4,9 @@ Panels are the first and last column of each panel on the 1536 x 1024 sheet imag
 (row0, row1, col0, col1) and lines ((x0, y0), (x1, y1), width), both in panel pixels."""
 
 TEMPLATE_COMMIT = 'beea420'   # main before the first rebuilt model was swapped in; every template is read from here
+# R03: loose strands beside the face in the front panel, from the temple to the jaw on the left, beside the neck on
+# the right (down to the shoulder); below the hair the hair mask leaves out
+R03_STRANDS = [(100, 140, 136, 160), (108, 165, 216, 236)]
 
 ITEMS = {
     'r01': dict(
@@ -47,5 +50,32 @@ ITEMS = {
         # earlier ones removes them first (build.py), so it gives the same model as a build from an empty folder
         remade={'facelm.py': ('clean_*.png', 'glasses_mask_*.png'),
                 'step3c.py': ('glasses_proj_*.png', 'clean_*_g.png', 'glasses_mask_*_g.png')},
+    ),
+    'r03': dict(
+        id='qiao', page=21,
+        sheet_sha='b1677c0cc0140d3f6bc3b1e9cdf2fd2ad6f9acc9bd2d5efb9d7157d6c1126ce9',
+        template_sha='8c3b6439e7fa8e0f8fa3a32f288bdc1315e9aad17ee64e899bbb713aa7bebbff',
+        panels={'front': (0, 380), 'side': (386, 667), 'back': (673, 1032), 'close': (1039, 1535)},
+        height=1.714,
+        shoes='shoes05',
+        cloth=('female_casualsuit01', 'male_casualsuit02'),   # the T-shirt has a material of its own (step2_body.py)
+        collar='none',                # a crew neck: no collar and no shirt collar (step3c.py)
+        skin_gr=0.6,                  # the red T-shirt is not skin: skin keeps >= 0.6 of its red in green (bake.py)
+        # loose strands hang beside the face in the front panel and the ponytail behind the head in the side
+        # panel: the scalp is not pushed out to them, nor the face and the neck by the body fits (the ponytail is
+        # left out of the body fit by acc_r03.mask); the face kept a flap out to each strand
+        scalp_ignore={'front': R03_STRANDS, 'side': [(60, 240, 176, 232)]},
+        ignore={'front': R03_STRANDS},
+        # nor is the head baked there from the front panel and the close-up: on the sides of the face the strands
+        # and the backdrop between them printed as dark flaps; the side panels give the sides (bake.py)
+        front_strands=R03_STRANDS,
+        side_ear=(79, 107.5, 130, 148.5),   # the ear in the side panel; the template's sit about 1 cm forward of it (ears.py)
+        shoe_scale_reg=0.5,           # the trousers hide the heels in the side panel: the shoes keep near their size (step2c.py)
+        rigid_arms=True,              # short sleeves: the bare arms keep their fit (step3a.py), their joints go with them (export_glb.py)
+        mirror_side=True,             # the body fits take the side panel mirrored for the +X side too (step2_body.py)
+        lift_neckline=True,           # the T-shirt's neckline lifted to the sheet's at the sides and the back (step3a.py)
+        level_hem=True,               # the T-shirt's hem laid at the sheet's height all round (step3a.py)
+        material='R03',
+        accessories='acc_r03',
     ),
 }

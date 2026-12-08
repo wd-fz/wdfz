@@ -46,3 +46,14 @@ def cotan_laplacian(V, T):
     Wm = sp.coo_matrix((W, (I, J)), shape=(n, n)).tocsr()
     d = np.asarray(Wm.sum(1)).ravel()
     return sp.diags(d) - Wm
+
+
+def similarity(A, B):
+    """Rotation R, scale s and translation t with B ~ s A R^T + t (least squares, Umeyama)."""
+    ca, cb = A.mean(0), B.mean(0)
+    A0, B0 = A - ca, B - cb
+    U, S, Vt = np.linalg.svd(B0.T @ A0)
+    D = np.eye(3); D[2, 2] = np.sign(np.linalg.det(U @ Vt))
+    R = U @ D @ Vt
+    s = (S * np.diag(D)).sum() / (A0 ** 2).sum()
+    return R, s, cb - s * ca @ R.T

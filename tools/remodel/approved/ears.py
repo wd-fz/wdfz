@@ -42,6 +42,15 @@ def find(V, T, depth=0.004, iters=60):
         big = [k for k in range(n) if (lab == k).sum() >= 30]
         k = max(big, key=lambda k: np.abs(V[ids[lab == k], 0]).mean())
         out[name] = ids[lab == k]
+    # one ear can run into the cheek next to it (R03's template, on -X: 184 vertices against 107): that side
+    # takes the mirror of the other ear (the templates are symmetric)
+    a, b = len(out['-X']), len(out['+X'])
+    if max(a, b) > 1.4 * min(a, b):
+        small, big = ('-X', '+X') if a < b else ('+X', '-X')
+        dist, j = cKDTree(V).query(V[out[small]] * [-1, 1, 1])
+        print('ears: %s has %d vertices, %s %d: %s takes the mirror of %s (%d of %d within 3 mm)'
+              % ('-X', a, '+X', b, big, small, int((dist < 0.003).sum()), len(dist)), flush=True)
+        out[big] = np.unique(j[dist < 0.003])
     return out
 
 

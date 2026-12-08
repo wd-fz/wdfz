@@ -50,10 +50,12 @@ chin = (np.abs(hv[:, 0]) < 0.012) & (hv[:, 2] < -0.075) & (hv[:, 1] > 1.3) & (hv
 neck_y = float(hv[chin, 1].min())
 print('neck below', round(neck_y, 4))
 # the stand collar takes one flat colour, sampled where the sheet shows it plain
-vn, (r0, r1), (c0, c1) = paths.CFG['collar_colour']
-cv_ = views[vn]
-navy = cv_.image[r0:r1, int(cv_.cx) + c0:int(cv_.cx) + c1].reshape(-1, 3).mean(0)
-print('collar navy', navy.round(3))
+navy = None
+if 'collar' in parts:
+    vn, (r0, r1), (c0, c1) = paths.CFG['collar_colour']
+    cv_ = views[vn]
+    navy = cv_.image[r0:r1, int(cv_.cx) + c0:int(cv_.cx) + c1].reshape(-1, 3).mean(0)
+    print('collar navy', navy.round(3))
 # the photo's ear (items with side_ear): the ears take only skin there (bake.py)
 ear = None
 if paths.CFG.get('side_ear'):
@@ -62,11 +64,12 @@ if paths.CFG.get('side_ear'):
 atlases = {
     # the shirt collar wraps the front of the neck: baked with the neck from the close-up, it shows the same
     # skin where the two meet (from the cloth atlas, without the close-up, its top edge showed as a line)
-    'skin': (['head', 'eyes', 'handL', 'handR', 'polo'] + (['hair'] if 'hair' in parts else []),
-             {'head': 1.7, 'eyes': 1.7, 'polo': 1.7, 'hair': 1.3}, 2048),
-    'cloth': (['jacket', 'trousers', 'collar', 'shoeL', 'shoeR', 'soleL', 'soleR'], {}, 2048),
+    'skin': ([m for m in ('head', 'eyes', 'handL', 'handR', 'polo', 'hair', 'crew') if m in parts],
+             {'head': 1.7, 'eyes': 1.7, 'polo': 1.7, 'hair': 1.3, 'crew': 1.7}, 2048),
+    'cloth': ([m for m in ('jacket', 'trousers', 'collar', 'shoeL', 'shoeR', 'soleL', 'soleR') if m in parts], {}, 2048),
 }
-atlases.update(getattr(importlib.import_module(paths.CFG['accessories']), 'ATLASES', {}))   # R02: the bag
+acc_mod = importlib.import_module(paths.CFG['accessories'])
+atlases.update(getattr(acc_mod, 'ATLASES', {}))   # R02: the bag
 # cloth must not take the sheet's skin: a hand resting on the thigh would print on the trousers
 out = {}
 for aname, (members, scale, size) in atlases.items():
@@ -74,11 +77,16 @@ for aname, (members, scale, size) in atlases.items():
     aparts = []
     for m, (vmap, tnew, uv) in zip(members, res):
         aparts.append(dict(V=parts[m]['V'], Vsrc=parts[m]['V'], Tsrc=parts[m]['T'], Nsrc=parts[m].get('N'), T=tnew.astype(int),
-                           uv=uv, vmap=vmap.astype(int), close=m in ('head', 'eyes', 'polo', 'hair'), close_low=m == 'polo',
+                           uv=uv, vmap=vmap.astype(int), close=m in ('head', 'eyes', 'polo', 'hair', 'crew'), close_low=m in ('polo', 'crew'),
                            hand=m.startswith('hand'), crown=m in ('head', 'hair'),
                            noproj=parts[m].get('noproj'), flat=navy if m == 'collar' else None,
-                           tmpl=tmpl.get(m), neck_y=neck_y if m == 'head' else None, noskin=aname == 'cloth',
-                           acc=parts[m].get('acc', False), hair=m == 'hair', ear=ear if m == 'head' else None))
+                           tmpl=tmpl.get(m), neck_y=neck_y if m == 'head' else None,
+                           noskin=aname == 'cloth' and not parts[m].get('take'),
+                           acc=parts[m].get('acc', False), mirror=parts[m].get('mirror', False), hair=m == 'hair',
+                           ear=ear if m == 'head' else None,
+                           strands=paths.CFG.get('front_strands') if m == 'head' else None,
+                           take=getattr(acc_mod, parts[m]['take']) if parts[m].get('take') else None,
+                           take_mirror=getattr(acc_mod, parts[m]['take_mirror']) if parts[m].get('take_mirror') else None))
         parts[m]['atlas'] = aname; parts[m]['vmap'] = vmap.astype(int); parts[m]['Tuv'] = tnew.astype(int)
         parts[m]['uv'] = uv
     img, ok, valid, _ = bake(V_all, T_all, aparts, size, views, close=close if aname == 'skin' else None, power=4.0 if aname == 'skin' else 3.0)

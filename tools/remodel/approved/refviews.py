@@ -73,6 +73,15 @@ def load_views():
     return {k: View(k, reg[k]) for k in ('front', 'side', 'back')}
 
 
+def with_right(views):
+    """The panels plus the side panel mirrored for the person's other side (+X): one side photo serves both."""
+    import copy
+    out = dict(views)
+    r = copy.copy(views['side']); r.name = 'right'
+    out['right'] = r
+    return out
+
+
 def signed_distance(mask):
     inside = ndimage.distance_transform_edt(mask)
     outside = ndimage.distance_transform_edt(~mask)

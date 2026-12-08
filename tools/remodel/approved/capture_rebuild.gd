@@ -44,6 +44,12 @@ func _run() -> void:
 		return
 	model = doc.generate_scene(state)
 	world.add_child(model)
+	# as RenderMaterials.apply_character_palette does in the game: R03's watch takes its colour from the vertices
+	for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		for i in mi.mesh.get_surface_count():
+			var m := mi.mesh.surface_get_material(i) as BaseMaterial3D
+			if m != null and m.resource_name == "CampusCloth":
+				m.vertex_color_use_as_albedo = true
 	camera = Camera3D.new()
 	world.add_child(camera)
 	camera.current = true

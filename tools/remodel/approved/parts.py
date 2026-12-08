@@ -15,6 +15,26 @@ def boundary_loops(T, n):
     return [verts[lab[verts] == j] for j in np.unique(lab[verts])]
 
 
+def loop_order(T, verts):
+    """The vertices of one boundary loop of T (as boundary_loops gives them), in order round it."""
+    E = np.sort(np.vstack([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]), 1)
+    u, cnt = np.unique(E, axis=0, return_counts=True)
+    keep = set(int(v) for v in verts)
+    nb = {}
+    for a, b in u[cnt == 1]:
+        if int(a) in keep:
+            nb.setdefault(int(a), []).append(int(b)); nb.setdefault(int(b), []).append(int(a))
+    start = int(verts[0]); order = [start]; prev, cur = None, start
+    while True:
+        nxt = [v for v in nb[cur] if v != prev]
+        if not nxt or nxt[0] == start:
+            break
+        prev, cur = cur, nxt[0]
+        order.append(cur)
+    assert len(order) == len(verts), ('not one simple loop', len(order), len(verts))
+    return np.array(order)
+
+
 def grid_tris(rows, cols, closed=False):
     t = []
     cc = cols if closed else cols - 1

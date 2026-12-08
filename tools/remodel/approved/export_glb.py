@@ -115,7 +115,7 @@ def build(parts, joint_world, out_path, tex_quality=90):
     # ---- primitives
     prims = []
 
-    def add_prim(V, N, UV, T, Wd, material, tangent=None):
+    def add_prim(V, N, UV, T, Wd, material, tangent=None, colors=None):
         J4, W4 = top4(Wd)
         attrs = {'POSITION': w.accessor(V.astype(np.float32), 5126, 'VEC3', 34962, minmax=True),
                  'NORMAL': w.accessor(N.astype(np.float32), 5126, 'VEC3', 34962),
@@ -124,6 +124,8 @@ def build(parts, joint_world, out_path, tex_quality=90):
                  'WEIGHTS_0': w.accessor(W4, 5126, 'VEC4', 34962)}
         if tangent is not None:
             attrs['TANGENT'] = w.accessor(tangent.astype(np.float32), 5126, 'VEC4', 34962)
+        if colors is not None:
+            attrs['COLOR_0'] = w.accessor(colors.astype(np.float32), 5126, 'VEC4', 34962)
         ind = w.accessor(T.astype(np.uint32).ravel(), 5125, 'SCALAR', 34963)
         prims.append({'attributes': attrs, 'indices': ind, 'material': material})
 
@@ -166,6 +168,18 @@ def build(parts, joint_world, out_path, tex_quality=90):
     sat = sk.max(2) - sk.min(2)
     hairish = np.clip((0.22 - lum) / 0.08, 0, 1) * np.clip((0.12 - sat) / 0.06, 0, 1)
     rough = 0.58 + 0.38 * hairish
+    # cloth baked in the skin atlas takes the cloth's roughness (R03's crew band: as shiny as the skin, it shone
+    # pale pink beside the T-shirt), over its UV islands and the bake's padding round them
+    for k, r in getattr(ACC, 'SKIN_ATLAS_ROUGHNESS', {}).items():
+        p = parts[k]
+        if p.get('atlas') != 'skin':
+            continue
+        from raster import silhouette
+        from scipy import ndimage
+        h, w_px = sk.shape[:2]
+        uvp = np.stack([p['uv'][:, 0] * w_px, (1 - p['uv'][:, 1]) * h], 1)
+        isl = ndimage.binary_dilation(silhouette(uvp, p['Tuv'], (h, w_px)) > 0, iterations=4)
+        rough = np.where(isl, r, rough)
     mr = np.zeros(sk.shape, np.uint8); mr[..., 1] = (rough * 255).astype(np.uint8)
     # roughness varies slowly (hair against skin): half resolution keeps the texture memory near the old model's
     Image.fromarray(mr).resize((sk.shape[1] // 2, sk.shape[0] // 2), Image.LANCZOS).save(W_ + 'tex_skin_mr.png')
@@ -243,7 +257,18 @@ def joint_positions(parts):
     d = np.load(W_ + 'step3b_s.npz'); V0 = d['V0']; V = d['V']; Wd = d['W']
     comp = d['comp']; names = list(d['names'])
     out = {}
+    # bare arms are fitted whole and rigidly (R03, step2c.py): the elbow, wrist and finger joints go with them
+    arm = {}
+    if paths.CFG.get('rigid_arms'):
+        from meshutil import similarity
+        for side in 'LR':
+            sel = comp == names.index('hand' + side)
+            arm[side] = similarity(V0[sel], V[sel])
     for k, n in enumerate(jn):
+        if n.startswith(('Elbow', 'Hand', 'Fingers')) and n[-1] in arm:
+            R, s, t = arm[n[-1]]
+            out[n] = s * J[n] @ R.T + t
+            continue
         if n == 'Hips' or n.startswith(('Hand', 'Fingers')):
             out[n] = J[n]; continue
         if n.startswith(('Foot', 'Toe')):

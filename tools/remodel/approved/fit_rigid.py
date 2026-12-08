@@ -20,8 +20,9 @@ def iou(a, b):
     return np.minimum(a, b).sum() / max(np.maximum(a, b).sum(), 1e-6)
 
 
-def fit_group(V, T, pivot, views_targets, mode='hand', static=None, x0=None, occluders=None):
-    """views_targets: list of (view, target window array, window, weight)."""
+def fit_group(V, T, pivot, views_targets, mode='hand', static=None, x0=None, occluders=None, scale_reg=0.0):
+    """views_targets: list of (view, target window array, window, weight). scale_reg (shoes): weight that holds
+    the per-axis scales near the template's (items.py 'shoe_scale_reg')."""
     def transform(theta):
         if mode == 'hand':
             t = theta[:3]; r = theta[3:6]; s = np.exp(theta[6])
@@ -45,6 +46,8 @@ def fit_group(V, T, pivot, views_targets, mode='hand', static=None, x0=None, occ
                 sil = np.maximum(sil, static[view.name])
             c += w * (1 - iou(sil, tgt))
         reg = 0.02 * np.sum(theta[3:] ** 2) + (2.0 * theta[6] ** 2 if mode == 'hand' else 0.0)
+        if scale_reg and mode != 'hand':
+            reg += scale_reg * np.sum(theta[4:7] ** 2)
         return c + reg
 
     n = 7
