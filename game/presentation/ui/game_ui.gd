@@ -430,7 +430,7 @@ func _sync_world_sheets() -> void:
 			if top == null or sheet.get_index() > top.get_index(): top = sheet
 	for sheet: Control in _world_sheets:
 		if not is_instance_valid(sheet): continue
-		var has_modal := (sheet == bag_panel and is_instance_valid(_bag_transfer_panel)) or (sheet is PhonePanel and sheet.photo_open())
+		var has_modal: bool = (sheet == bag_panel and is_instance_valid(_bag_transfer_panel)) or (sheet is PhonePanel and sheet.photo_open())
 		var covered: bool = (visible_sheets.has(sheet) and sheet != top) or has_modal
 		sheet.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED if covered else Control.MOUSE_BEHAVIOR_INHERITED
 		sheet.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED if covered else Control.FOCUS_BEHAVIOR_INHERITED

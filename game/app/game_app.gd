@@ -3619,6 +3619,7 @@ func _apply_settings() -> void:
 	player.view_motion.shake_strength = float(settings.get_int("camera_motion")) / 100.0
 	if is_instance_valid(_drive_view):
 		_drive_view.shake_enabled = player.view_motion.shake_enabled
+		_drive_view.shake_strength = player.view_motion.shake_strength
 	_apply_graphics()
 	RenderQuality.apply_frame_limit(settings.get_int("fps_limit"),settings.get_int("vsync")==1)
 	if DisplayServer.is_touchscreen_available():
@@ -6059,7 +6060,8 @@ func _show_drive(driver: bool) -> void:
 	player.clear_input()
 	ui.show_prompt("")
 	ui.set_lift_close(false)
-	_drive_view.shake_enabled = settings.get_int("shake") == 1 and settings.get_int("camera_motion") != 0
+	_drive_view.shake_enabled = player.view_motion.shake_enabled
+	_drive_view.shake_strength = player.view_motion.shake_strength
 	_drive_view.camera.make_current()
 	audio.play("scene.engine", {"owner": "car_engine", "loop": true, "pitch": .68})
 
@@ -6135,7 +6137,9 @@ func _present_drive(chase: Dictionary, role: String = "") -> void:
 	_drive_view.horror_enabled = settings.get_int("horror_visual") != 0
 	_drive_view.update(chase)
 	var incident: Dictionary = chase.get("incidents", {}).get("active", {})
-	ui.show_drive_incident(DrivingIncidents.prompt(incident), _at_wheel and incident.get("kind") == "rear_breath")
+	var reply: bool = incident.get("kind") == "rear_breath"
+	var prompt := "后座有人。等待驾驶员应答。" if reply and not _at_wheel else DrivingIncidents.prompt(incident)
+	ui.show_drive_incident(prompt, _at_wheel and reply)
 	ui.show_pressure(school().san, false)
 	ui.show_status("校外高速" + role, "%d km/h · 车况 %d/3 · %d%%" % [roundi(float(chase["speed"]) * 3.6), int(chase["hp"]), roundi(float(chase["distance"]) / CarChaseRules.DISTANCE * 100.0)], "warn" if CarChaseRules.shadow_gap(chase) < 16.0 else "", "")
 

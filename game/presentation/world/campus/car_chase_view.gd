@@ -14,6 +14,7 @@ const MIRROR := preload("res://game/presentation/world/campus/car_chase_mirror.g
 const GESTURES := preload("res://game/presentation/actors/hand_gestures.gd")
 
 var shake_enabled := true
+var shake_strength := 1.0
 var horror_enabled := true
 var _incident_id := -1
 var _incident_kind := ""
@@ -340,7 +341,7 @@ func _process(dt: float) -> void:
 	_pitch = lerpf(_pitch, clampf((speed - _previous_speed) * 1.0, -.05, .025), dt_weight)
 	_roll = lerpf(_roll, slide * -.010, dt_weight)
 	_previous_speed = speed
-	var motion := 1.0 if shake_enabled else 0.0
+	var motion := shake_strength if shake_enabled else 0.0
 	var rough := sin(_age * 24.0) * .010 if _incident_kind == "rough" else 0.0
 	var position_in_road := eye(_state)
 	var yaw := heading(_state)
