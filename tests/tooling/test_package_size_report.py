@@ -13,6 +13,28 @@ from ci import package_size_report
 
 
 class PackageSizeReportTests(unittest.TestCase):
+    def test_comparison_reports_growth_and_rejects_incompatible_builds(self):
+        old = {
+            "format": "apk", "build": {"engine": "4.7.2", "debug": False, "abi": "arm64-v8a"},
+            "sha256": "old", "container_bytes": 31, "overhead_bytes": 10,
+            "categories": {"fonts": {"stored_bytes": 20}, "other": {"stored_bytes": 1}},
+            "stored_bytes_by_path": {"font.ttf": 20, "unused": 1},
+        }
+        new = {
+            **old, "sha256": "new", "container_bytes": 42, "overhead_bytes": 12,
+            "categories": {"fonts": {"stored_bytes": 30}},
+            "stored_bytes_by_path": {"font.ttf": 30},
+        }
+        report = package_size_report.compare_packages(old, new)
+        self.assertEqual(report["delta_bytes"], 11)
+        self.assertEqual(report["overhead_delta_bytes"], 2)
+        self.assertEqual(report["category_delta_bytes"], {"fonts": 10, "other": -1})
+        self.assertEqual([row["delta_bytes"] for row in report["largest_path_changes"]], [10, -1])
+        self.assertFalse(package_size_report.compare_packages(old, {k: v for k, v in new.items() if k != "stored_bytes_by_path"})["complete_path_inventory"])
+        for kind, changed in [("apk", {"debug": True}), ("apk", {"engine": "4.7.1"}), ("ipa", {"platform": "ios"})]:
+            with self.subTest(kind=kind, changed=changed), self.assertRaisesRegex(ValueError, "same platform"):
+                package_size_report.compare_packages(old, {**new, "format": kind, "build": {**new["build"], **changed}})
+
     def test_apk_counts_physical_bytes_and_follows_typed_paths(self):
         with tempfile.TemporaryDirectory() as folder:
             apk = Path(folder) / "game.apk"

@@ -123,6 +123,7 @@ def summary(entries, imports, prefix=""):
         "extensions": group_totals(entries, lambda path: PurePosixPath(path).suffix or "(none)"),
         "quality_tiers": group_totals(entries, quality_tier),
         "largest": [asdict(entry) for entry in sorted(entries, key=lambda entry: (-entry.stored_bytes, entry.path))[:50]],
+        "stored_bytes_by_path": {entry.path: entry.stored_bytes for entry in sorted(entries, key=lambda entry: entry.path)},
         "exact_duplicate_groups": len(repeated),
         "repeated_stored_bytes": sum(row["repeated_stored_bytes"] for row in repeated),
         "largest_exact_duplicate_groups": repeated[:50],
@@ -303,7 +304,8 @@ def audit_package(path, build=None):
     report.update(file=path.name, sha256=checksum)
     if build is not None:
         report["build"] = {key: build[key] for key in (
-            "revision", "engine", "platform", "debug", "release", "version", "modeled_finishes_revision", "package_optimization",
+            "revision", "engine", "platform", "abi", "architecture", "debug", "release", "signed", "version",
+            "modeled_finishes_revision", "package_optimization",
         ) if key in build}
         declared = build.get("package_optimization", {})
         bundles = report.get("nested_packs") or {path.name: report}
@@ -317,13 +319,61 @@ def audit_package(path, build=None):
     return report
 
 
+def comparison_key(report):
+    build = report.get("build", {})
+    kind = report.get("format")
+    platform = build.get("platform") or {"apk": "android", "ipa": "ios"}.get(kind)
+    release = build.get("release")
+    if not isinstance(release, bool) and isinstance(build.get("debug"), bool):
+        release = not build["debug"]
+    if not platform or not build.get("engine") or not isinstance(release, bool):
+        raise ValueError("A byte comparison needs the platform, engine and Debug/Release metadata for both packages")
+    return kind, platform, release, build["engine"], build.get("abi") or build.get("architecture"), build.get("signed")
+
+
+def compare_packages(baseline, candidate):
+    if comparison_key(baseline) != comparison_key(candidate):
+        raise ValueError("Byte comparisons require the same platform, engine, architecture, signing and build class")
+    old_paths = baseline.get("stored_bytes_by_path")
+    new_paths = candidate.get("stored_bytes_by_path")
+    largest = []
+    if old_paths is not None and new_paths is not None:
+        for path in old_paths.keys() | new_paths.keys():
+            before = old_paths.get(path, 0)
+            after = new_paths.get(path, 0)
+            if before != after:
+                largest.append({"path": path, "baseline_bytes": before, "candidate_bytes": after, "delta_bytes": after - before})
+        largest.sort(key=lambda row: (-abs(row["delta_bytes"]), row["path"]))
+    old_categories = baseline["categories"]
+    new_categories = candidate["categories"]
+    return {
+        "baseline_sha256": baseline["sha256"],
+        "candidate_sha256": candidate["sha256"],
+        "baseline_bytes": baseline["container_bytes"],
+        "candidate_bytes": candidate["container_bytes"],
+        "delta_bytes": candidate["container_bytes"] - baseline["container_bytes"],
+        "overhead_delta_bytes": candidate["overhead_bytes"] - baseline["overhead_bytes"],
+        "category_delta_bytes": {
+            category: new_categories.get(category, {}).get("stored_bytes", 0) - old_categories.get(category, {}).get("stored_bytes", 0)
+            for category in sorted(old_categories.keys() | new_categories.keys())
+        },
+        "largest_path_changes": largest[:50],
+        "complete_path_inventory": old_paths is not None and new_paths is not None,
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("package", type=Path)
     parser.add_argument("--build-info", type=Path, help="verify size and SHA-256 against the build JSON")
+    parser.add_argument("--compare", type=Path, help="compare with an audited package of the same build class")
     args = parser.parse_args()
     build = json.loads(args.build_info.read_text(encoding="utf-8")) if args.build_info else None
-    print(json.dumps(audit_package(args.package, build), ensure_ascii=False, indent=2))
+    report = audit_package(args.package, build)
+    if args.compare:
+        baseline = json.loads(args.compare.read_text(encoding="utf-8"))
+        report["comparison"] = compare_packages(baseline, report)
+    print(json.dumps(report, ensure_ascii=False, indent=2))
 
 
 if __name__ == "__main__":
