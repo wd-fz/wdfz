@@ -16,11 +16,15 @@ static var tier := DEFAULT_TIER
 const EXTENDED_MODELS := {}
 const EXTENDED_MIN_DETAIL := DEFAULT_TIER
 static var selected_model_detail := 0
-const ROOM_ASSETS := {"link2_3": "link2", "link2_4": "link2"}
+static var _room_models: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/campus/room_models.json"))
+
+
+static func model_id(id: String) -> String:
+	return String(_room_models.get(id, id))
 
 
 static func scene_path(id: String, model_tier: int = -1) -> String:
-	id = String(ROOM_ASSETS.get(id, id))
+	id = model_id(id)
 	var selected := clampi(tier if model_tier < 0 else model_tier, 0, 3)
 	var base := SCENE_DIR + id + ".glb"
 	var extension := extended_model_path(base, mini(selected, selected_model_detail))
@@ -59,7 +63,7 @@ static func load_scene(id: String, model_tier: int = -1) -> PackedScene:
 	var path := scene_path(id, model_tier)
 	var packed := ResourceLoader.load(path, "PackedScene") as PackedScene
 	if _has_mesh(packed): return packed
-	var base := SCENE_DIR + String(ROOM_ASSETS.get(id, id)) + ".glb"
+	var base := SCENE_DIR + model_id(id) + ".glb"
 	if path == base: return null
 	packed = ResourceLoader.load(base, "PackedScene") as PackedScene
 	return packed if _has_mesh(packed) else null
@@ -76,7 +80,7 @@ static func instantiate_loaded_model(packed: PackedScene, id: String, model_tier
 			return root
 		if root != null:
 			root.free()
-	var source := MOBILE_SCENE_DIR + String(ROOM_ASSETS.get(id, id)) + ".glb.source"
+	var source := MOBILE_SCENE_DIR + model_id(id) + ".glb.source"
 	if not FileAccess.file_exists(source):
 		CampusEntryLog.resource_issue("模型 %s · 导入模型未能实例化，备用文件不存在 · %s" % [id, scene_path(id, model_tier)])
 		return null
@@ -220,7 +224,7 @@ static func room_ids() -> PackedStringArray:
 		var id := file.get_basename()
 		if id in ["campus", "out"]:
 			continue
-		var asset := String(ROOM_ASSETS.get(id, id))
+		var asset := model_id(id)
 		if ResourceLoader.exists(SCENE_DIR + asset + ".glb") or FileAccess.file_exists(MOBILE_SCENE_DIR + asset + ".glb.source"):
 			result.append(id)
 	result.sort()

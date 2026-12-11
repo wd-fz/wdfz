@@ -47,6 +47,13 @@ def verify_campus_assets(archive):
             name += ".source"
         if archive.read(name) != source.read_bytes():
             raise RuntimeError(f"Android source asset differs from the original: {name}")
+    model_manifest = "assets/campus/room_models.json"
+    model_aliases = {}
+    if (ROOT / model_manifest).is_file():
+        packed_manifest = archive.read("assets/" + model_manifest)
+        if packed_manifest != (ROOT / model_manifest).read_bytes():
+            raise RuntimeError("Android room-model aliases differ from the source manifest")
+        model_aliases = json.loads(packed_manifest)
     layouts = sorted((ROOT / "assets/campus/layout").glob("*.json"))
     for layout in layouts:
         archive.getinfo("assets/assets/campus/layout/" + layout.name)
@@ -54,8 +61,9 @@ def verify_campus_assets(archive):
         # room layout has an id and must also have its imported scene in the APK.
         if "id" not in json.loads(layout.read_text(encoding="utf-8")):
             continue
+        model = model_aliases.get(layout.stem, layout.stem)
         for folder in ("campus", "campus_q0", "campus_q1", "campus_q3"):
-            source = f"assets/{folder}/scenes/{layout.stem}.glb"
+            source = f"assets/{folder}/scenes/{model}.glb"
             if folder != "campus" and not (ROOT / source).exists():
                 continue
             mapping = archive.read("assets/" + source + ".remap").decode("utf-8")
