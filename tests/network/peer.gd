@@ -149,7 +149,7 @@ func run() -> void:
 					requested_character = true
 					network.select_character("xu")
 				return
-			if not network.room.members[network.local_id]["ready"]: network.ready(true, "ear")
+			if not network.room.members[network.local_id]["ready"]: network.ready(true, "immune" if soak else "ear")
 		if role == "host" and not began and network.room.members.size() == count and network.room.can_start():
 			began = true
 			check(network.start().is_empty(), "host starts ready room"))
@@ -214,6 +214,10 @@ func _process(dt: float) -> bool:
 		finish()
 		return false
 	if network == null: return false
+	if soak and network.room != null and network.room.phase == "ended":
+		check(false, "soak room ended after %.1fs of play" % elapsed)
+		finish()
+		return false
 	if role == "host": _observe_guest_connection()
 	if reconnecting and startup - disconnected_at > (3.0 if restore_test else 1.5):
 		reconnecting = false
@@ -514,8 +518,8 @@ func _ending_member(dt: float) -> void:
 
 
 func _soak_scenario() -> void:
-	# Explicit diagnostic fixture, not a natural playthrough: protect stats so damage
-	# does not end the network/region lifecycle workload before 30 real minutes.
+	# Keep the network/region workload running for the full interval. Refresh the
+	# existing protection for the fixture so active patrol still exercises rescues.
 	var sim := network.simulation
 	sim.room.debug_run = true
 	var regions := ["teach1", "lab3", "admin3", "dorm1", "out"]
@@ -526,6 +530,7 @@ func _soak_scenario() -> void:
 		a.school().tt = 0
 		a.school().viol = 0
 		a.fate().wakes = 0
+		a.talent().consumed.erase("fatalProtection")
 		if period != soak_period:
 			sim.travel(a, regions[(i + period) % regions.size()], sim.spawn(regions[(i + period) % regions.size()]))
 	soak_period = period
