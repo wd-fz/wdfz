@@ -349,15 +349,12 @@ func cabin_cut(id: String) -> Rect2:
 	return Rect2(a.min(b),(b-a).abs())
 
 
-func bridge_volumes(permanent_only: bool = false) -> Array[AABB]:
+func bridge_volumes(bridges: Array = BRIDGES) -> Array[AABB]:
 	var result: Array[AABB] = []
-	for id: String in BRIDGES:
-		if permanent_only and id not in ["link1", "link2"]: continue
+	for id: String in bridges:
 		if not rooms.has(id): continue
 		var rect := local_bounds(id)
-		# A resident bridge replaces its own deck and roof. The slab belonging
-		# to the next floor must still be visible from across the campus.
-		var top := floor_height(id) - BRIDGE_SLAB_MARGIN if permanent_only else floor_height(id)
+		var top := floor_height(id)
 		result.append(frame(id) * AABB(Vector3(rect.position.x, -BRIDGE_SLAB_MARGIN, rect.position.y),
 			Vector3(rect.size.x, top + BRIDGE_SLAB_MARGIN, rect.size.y)))
 	return result

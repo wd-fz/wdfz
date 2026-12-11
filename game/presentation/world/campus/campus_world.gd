@@ -148,6 +148,7 @@ func set_fixed_props_visible(value: bool) -> void:
 			_fixed_props.add_child(observation_props)
 			observation_props.build(scene_id, sites, visual_ground.height)
 		if scene_id == "out":
+			if resident: CampusArchitecture.add_entry_labels(_fixed_props, space)
 			var reader := preload("res://game/presentation/world/campus/west_gate_reader.tscn").instantiate() as Node3D
 			var centre := CampusGeometry.gate_center(CampusData.campus(), "w") + Vector2(RollcallCard.EXIT_OFFSET, -RollcallCard.EXIT_NORTH)
 			var p := CampusGeometry.to_scene(null, centre)
@@ -767,6 +768,11 @@ func _prepare_visual(tier: int, model: Node3D = null) -> Node3D:
 		var cut := space.cabin_cut(scene_id)
 		if cut.has_area(): CampusShell.carve_box(model, AABB(Vector3(cut.position.x,-.4,cut.position.y),Vector3(cut.size.x,space.floor_height(scene_id)+.5,cut.size.y)))
 	if resident and layout.get("flags", {}).get("stairwell", false):
+		var stair := CampusPortals.stair_config(space.campus.stair_layout, scene_id)
+		var outer := CampusPortals.stair_half_width(stair) + StairLining.SHAFT_WALL_DEPTH
+		# Discard the old wings that extended from the shaft into occupied rooms.
+		CampusPreview.clip(model, Plane(Vector3.RIGHT, -outer))
+		CampusPreview.clip(model, Plane(Vector3.LEFT, -outer))
 		CampusPreview.clip(model, Plane(Vector3.BACK, StairLining.THRESHOLD))
 	StairLining.add_to_model(model, scene_id)
 	if resident and scene_id == "teach6":
@@ -801,7 +807,7 @@ func _prepare_visual(tier: int, model: Node3D = null) -> Node3D:
 					CampusBatches.add_occluder(facade)
 		else:
 			CampusBatches.add_occluder(model)
-	if scene_id == "out": CampusArchitecture.add_courtyard(model, resident, material_quality())
+	if scene_id == "out": CampusArchitecture.add_courtyard(model, resident, material_quality(), space)
 	return model
 
 
@@ -1724,7 +1730,7 @@ func _build_stairwell(body: StaticBody3D, surfaces: Array[Dictionary]) -> void:
 	var y1 := top + 3.5
 	var stair := CampusPortals.stair_config(CampusData.campus().stair_layout, scene_id)
 	var half_width := CampusPortals.stair_half_width(stair)
-	var wall_depth := .14 if resident else 1.0
+	var wall_depth := StairLining.SHAFT_WALL_DEPTH if resident else 1.0
 	var outer := half_width + wall_depth
 	var walls: Array[Rect2] = [
 		Rect2(-outer, -1.2, wall_depth, 8.4), Rect2(half_width, -1.2, wall_depth, 8.4),

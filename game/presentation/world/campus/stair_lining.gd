@@ -8,6 +8,7 @@ const FRONT := CampusPortals.SHAFT_FRONT - 0.14
 const HALF_TILE := CampusGeometry.TTILE * CampusGeometry.U2M * 0.5
 const OUTER_HALF_WIDTH := HALF_TILE * 2.0
 const DOOR_HALF := CampusPortals.DOOR_HALF
+const SHAFT_WALL_DEPTH := 0.14
 const WALL_HEIGHT := 3.0
 const CLEAR_HEIGHT := 2.30
 ## The plaster albedo used by the exported staircases.
