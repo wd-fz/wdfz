@@ -45,8 +45,7 @@ static func extended_model_path(base: String, detail: int, models: Dictionary = 
 static func extended_actor_scene(base: String) -> PackedScene:
 	var path := extended_model_path(base, selected_model_detail)
 	if path.is_empty(): return null
-	var scene := ResourceLoader.load(path, "PackedScene") as PackedScene
-	return scene if _has_mesh(scene) else null
+	return _read_imported_scene(path, "拓展角色导入")
 
 
 static func _has_mesh(scene: PackedScene) -> bool:
@@ -59,14 +58,21 @@ static func _has_mesh(scene: PackedScene) -> bool:
 	return false
 
 
+static func _read_imported_scene(path: String, stage: String) -> PackedScene:
+	var started := CampusEntryLog.begin_asset_measurement()
+	var packed := ResourceLoader.load(path, "PackedScene") as PackedScene
+	var usable := _has_mesh(packed)
+	CampusEntryLog.finish_asset_measurement(stage, started, usable)
+	return packed if usable else null
+
+
 static func load_scene(id: String, model_tier: int = -1) -> PackedScene:
 	var path := scene_path(id, model_tier)
-	var packed := ResourceLoader.load(path, "PackedScene") as PackedScene
-	if _has_mesh(packed): return packed
+	var packed := _read_imported_scene(path, "房间模型导入")
+	if packed != null: return packed
 	var base := SCENE_DIR + model_id(id) + ".glb"
 	if path == base: return null
-	packed = ResourceLoader.load(base, "PackedScene") as PackedScene
-	return packed if _has_mesh(packed) else null
+	return _read_imported_scene(base, "默认档模型导入")
 
 
 static func instantiate_model(id: String, model_tier: int = -1) -> Node3D:
@@ -75,17 +81,22 @@ static func instantiate_model(id: String, model_tier: int = -1) -> Node3D:
 
 static func instantiate_loaded_model(packed: PackedScene, id: String, model_tier: int) -> Node3D:
 	if packed != null:
+		var native_start := CampusEntryLog.begin_asset_measurement()
 		var root := packed.instantiate()
+		CampusEntryLog.finish_asset_measurement("房间模型实例化", native_start, root is Node3D)
 		if root is Node3D:
 			return root
 		if root != null:
 			root.free()
 	var source := MOBILE_SCENE_DIR + model_id(id) + ".glb.source"
+	var source_start := CampusEntryLog.begin_asset_measurement()
 	if not FileAccess.file_exists(source):
+		CampusEntryLog.finish_asset_measurement("房间 glTF 回退", source_start, false)
 		CampusEntryLog.resource_issue("模型 %s · 导入模型未能实例化，备用文件不存在 · %s" % [id, scene_path(id, model_tier)])
 		return null
 	var bytes := FileAccess.get_file_as_bytes(source)
 	var recovered := decode_model(bytes, source)
+	CampusEntryLog.finish_asset_measurement("房间 glTF 回退", source_start, recovered != null, bytes.size())
 	var selected := scene_path(id, model_tier)
 	var remap := ConfigFile.new()
 	var native := selected if remap.load(selected + ".remap") != OK else String(remap.get_value("remap", "path", selected))
@@ -109,12 +120,15 @@ static func actor_scene(path: String, allow_extended: bool = true) -> PackedScen
 	var cached := _recovered_actors.get(path) as PackedScene
 	_recovery_lock.unlock()
 	if cached: return cached
-	var scene := ResourceLoader.load(path, "PackedScene") as PackedScene
-	if _has_mesh(scene): return scene
+	var scene := _read_imported_scene(path, "角色模型导入")
+	if scene != null: return scene
 	var source := path + ".source"
-	if FileAccess.file_exists(source):
-		scene = decode_actor(FileAccess.get_file_as_bytes(source), source)
+	var source_start := CampusEntryLog.begin_asset_measurement()
+	var bytes := FileAccess.get_file_as_bytes(source) if FileAccess.file_exists(source) else PackedByteArray()
+	if not bytes.is_empty():
+		scene = decode_actor(bytes, source)
 		if scene != null:
+			CampusEntryLog.finish_asset_measurement("角色 glTF 回退", source_start, true, bytes.size())
 			_recovery_lock.lock()
 			cached = _recovered_actors.get(path) as PackedScene
 			if not cached: _recovered_actors[path] = scene
@@ -122,6 +136,7 @@ static func actor_scene(path: String, allow_extended: bool = true) -> PackedScen
 			if cached: return cached
 			CampusEntryLog.resource_issue("开场人物已从原始 glTF 恢复 · " + path)
 			return scene
+	CampusEntryLog.finish_asset_measurement("角色 glTF 回退", source_start, false, bytes.size())
 	CampusEntryLog.resource_issue("开场人物读取失败 · " + path)
 	return null
 
