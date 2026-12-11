@@ -19,7 +19,19 @@ BLOCK = MIB
 ZIP_LOCAL_HEADER = struct.Struct("<4s5H3I2H")
 PCK_HEADER = struct.Struct("<4s5IQ")
 PCK_ENTRY = struct.Struct("<QQ16sI")
+CTEX_HEADER = struct.Struct("<4sIII20xIHHII")
+CTEX_ENCODINGS = ("image", "png", "webp", "basis_universal")
+# Godot 4 Image::Format is serialized in the raw image header.
+IMAGE_FORMATS = (
+    "L8", "LA8", "R8", "RG8", "RGB8", "RGBA8", "RGBA4444", "RGB565",
+    "RF", "RGF", "RGBF", "RGBAF", "RH", "RGH", "RGBH", "RGBAH", "RGBE9995",
+    "DXT1", "DXT3", "DXT5", "RGTC_R", "RGTC_RG", "BPTC_RGBA", "BPTC_RGBF", "BPTC_RGBFU",
+    "ETC", "ETC2_R11", "ETC2_R11S", "ETC2_RG11", "ETC2_RG11S", "ETC2_RGB8", "ETC2_RGBA8",
+    "ETC2_RGB8A1", "ETC2_RA_AS_RG", "DXT5_RA_AS_RG", "ASTC_4x4", "ASTC_4x4_HDR", "ASTC_8x8",
+    "ASTC_8x8_HDR", "R16", "RG16", "RGB16", "RGBA16", "R16I", "RG16I", "RGB16I", "RGBA16I",
+)
 IMPORT_PATH = re.compile(r'^path(?:\.(\w+))?="res://([^"\n]+)"$', re.MULTILINE)
+IMPORT_PROPERTY = re.compile(r'^(type|uid|importer)="([^"\n]+)"$', re.MULTILINE)
 TIER_PATH = re.compile(r"(?:^|/)(?:campus_q([0-9]+)(?:/|$)|campus/(?:resident/out_|[^/]+/q)([0-9]+)(?:[./]|$))")
 
 
@@ -31,6 +43,7 @@ class Entry:
     sha256: str
     method: str
     crc32: str | None = None
+    texture: dict | None = None
 
 
 def read_exact(stream, count):
@@ -108,14 +121,15 @@ def summary(entries, imports, prefix=""):
                 "repeated_stored_bytes": sum(entry.stored_bytes for entry in copies) - min(entry.stored_bytes for entry in copies),
             })
     repeated.sort(key=lambda row: (-row["repeated_stored_bytes"], row["paths"][0]))
-    for targets in imports.values():
-        for target in targets:
+    for record in imports.values():
+        for target in record["targets"]:
             payload = paths.get(prefix + target["resource"])
             target["present"] = payload is not None
             if payload is not None:
                 target.update(sha256=payload.sha256, stored_bytes=payload.stored_bytes)
+    textures = [entry for entry in entries if entry.path.endswith(".ctex")]
     optimized_scenes = [entry for entry in entries if entry.path.endswith(".glb.packed.scn")]
-    shared_textures = [entry for entry in entries if "/packed_textures/" in entry.path and entry.path.endswith(".ctex")]
+    shared_textures = [entry for entry in textures if "/packed_textures/" in entry.path]
     exteriors = [entry for entry in entries if "/campus/resident/" in entry.path and entry.path.endswith(".scn")]
     return {
         **totals(entries),
@@ -128,8 +142,19 @@ def summary(entries, imports, prefix=""):
         "exact_duplicate_groups": len(repeated),
         "repeated_stored_bytes": sum(row["repeated_stored_bytes"] for row in repeated),
         "largest_exact_duplicate_groups": repeated[:50],
-        "imports": imports,
-        "unresolved_import_targets": sum(not target["present"] for targets in imports.values() for target in targets),
+        "imports": {name: record["targets"] for name, record in imports.items()},
+        "import_metadata": {
+            name: {key: value for key, value in record.items() if key != "targets"}
+            for name, record in imports.items()
+        },
+        "unresolved_import_targets": sum(
+            not target["present"] for record in imports.values() for target in record["targets"]
+        ),
+        "texture_headers": {
+            entry.path: {**entry.texture, "sha256": entry.sha256, "stored_bytes": entry.stored_bytes}
+            for entry in textures if entry.texture is not None
+        },
+        "unrecognized_texture_headers": sorted(entry.path for entry in textures if entry.texture is None),
         "optimizer_payload": {
             "scenes": len(optimized_scenes),
             "scene_bytes_after": sum(entry.content_bytes for entry in optimized_scenes),
@@ -140,11 +165,32 @@ def summary(entries, imports, prefix=""):
     }
 
 
-def import_targets(data):
-    return [
-        {"format": variant or "default", "resource": path}
-        for variant, path in IMPORT_PATH.findall(data.decode("utf-8"))
-    ]
+def import_record(path, data):
+    text = data.decode("utf-8").rstrip("\0")
+    return {
+        "source_path": path.rsplit(".", 1)[0],
+        **dict(IMPORT_PROPERTY.findall(text)),
+        "targets": [
+            {"format": variant or "default", "resource": target}
+            for variant, target in IMPORT_PATH.findall(text)
+        ],
+    }
+
+
+def texture_header(data):
+    if len(data) < CTEX_HEADER.size:
+        return None
+    magic, version, width, height, encoding, image_width, image_height, mipmaps, image_format = CTEX_HEADER.unpack_from(data)
+    if magic != b"GST2" or version not in (0, 1) or encoding >= len(CTEX_ENCODINGS):
+        return None
+    return {
+        "version": version,
+        "display_size": [width, height],
+        "image_size": [image_width, image_height],
+        "extra_mipmaps": mipmaps,
+        "encoding": CTEX_ENCODINGS[encoding],
+        "declared_image_format": IMAGE_FORMATS[image_format] if image_format < len(IMAGE_FORMATS) else image_format,
+    }
 
 
 def inspect_pck(stream, size):
@@ -187,16 +233,19 @@ def inspect_pck(stream, size):
         if is_import and content > BLOCK:
             raise ValueError(f"Oversized Godot import record {name!r}")
         remaining = content
+        texture = None
         while remaining:
             data = read_exact(stream, min(BLOCK, remaining))
             sha.update(data)
             md5.update(data)
-            remaining -= len(data)
+            if remaining == content and name.endswith(".ctex"):
+                texture = texture_header(data)
             if is_import:
-                imports[name] = import_targets(data)
+                imports[name] = import_record(name, data)
+            remaining -= len(data)
         if md5.digest() != checksum:
             raise ValueError(f"Invalid content checksum in Godot PCK entry {name!r}")
-        entries.append(Entry(name, content, content, sha.hexdigest(), "pck"))
+        entries.append(Entry(name, content, content, sha.hexdigest(), "pck", texture=texture))
     report = summary(entries, imports)
     return {
         "format": "pck",
@@ -254,6 +303,7 @@ def inspect_zip(path, size):
                 raise ValueError(f"ZIP payload is out of bounds for {name!r}")
             local_headers += ZIP_LOCAL_HEADER.size + name_bytes + extra_bytes
             local_extras += extra_bytes
+            texture = None
             with archive.open(info) as payload:
                 digest = hashlib.sha256()
                 if name.endswith(".pck"):
@@ -268,12 +318,17 @@ def inspect_zip(path, size):
                         raise ValueError(f"Oversized Godot import record {name!r}")
                     data = payload.read()
                     digest.update(data)
-                    imports[name.removeprefix(prefix)] = import_targets(data)
+                    source_path = name.removeprefix(prefix)
+                    imports[source_path] = import_record(source_path, data)
                 else:
+                    if name.endswith(".ctex"):
+                        header = payload.read(CTEX_HEADER.size)
+                        digest.update(header)
+                        texture = texture_header(header)
                     for data in iter(lambda: payload.read(BLOCK), b""):
                         digest.update(data)
             entries.append(Entry(name, info.file_size, info.compress_size, digest.hexdigest(),
-                                 str(info.compress_type), f"{info.CRC:08x}"))
+                                 str(info.compress_type), f"{info.CRC:08x}", texture))
         gaps += directory - signing - end
     report = summary(entries, imports, prefix)
     directory_bytes = size - directory

@@ -57,13 +57,14 @@ class PackageSizeReportTests(unittest.TestCase):
     def test_apk_counts_physical_bytes_and_follows_typed_paths(self):
         with tempfile.TemporaryDirectory() as folder:
             apk = Path(folder) / "game.apk"
-            image = b"test texture" * 6
+            image = struct.pack("<4sIII20xIHHII", b"GST2", 1, 8, 4, 0, 8, 4, 1, 30) + bytes(24)
             with zipfile.ZipFile(apk, "w", compression=zipfile.ZIP_DEFLATED) as archive:
                 archive.writestr("assets/assets/campus_q1/copy.ctex", image)
                 archive.writestr("assets/assets/campus_q3/copy.ctex", image)
                 archive.writestr("assets/assets/characters/lin.glb.source", b"glTF")
                 archive.writestr("assets/assets/campus_q3/copy.png.import",
-                                 b'[remap]\npath.etc2="res://assets/campus_q3/copy.ctex"\n')
+                                 b'[remap]\ntype="CompressedTexture2D"\nuid="uid://fixture"\n'
+                                 b'path.etc2="res://assets/campus_q3/copy.ctex"\0')
             digest = hashlib.sha256(apk.read_bytes()).hexdigest()
             report = package_size_report.audit_package(apk, {"bytes": apk.stat().st_size, "sha256": digest})
             self.assertEqual(report["overhead_bytes"] + report["stored_bytes"], apk.stat().st_size)
@@ -71,6 +72,13 @@ class PackageSizeReportTests(unittest.TestCase):
             self.assertEqual(report["unresolved_import_targets"], 0)
             target, = report["imports"]["assets/campus_q3/copy.png.import"]
             self.assertEqual((target["format"], target["sha256"]), ("etc2", hashlib.sha256(image).hexdigest()))
+            self.assertEqual(report["import_metadata"]["assets/campus_q3/copy.png.import"], {
+                "source_path": "assets/campus_q3/copy.png", "type": "CompressedTexture2D", "uid": "uid://fixture",
+            })
+            header = report["texture_headers"]["assets/assets/campus_q3/copy.ctex"]
+            self.assertEqual((header["encoding"], header["declared_image_format"]), ("image", "ETC2_RGB8"))
+            self.assertEqual((header["image_size"], header["extra_mipmaps"]), ([8, 4], 1))
+            self.assertEqual(header["sha256"], target["sha256"])
             self.assertEqual(report["quality_tiers"]["Q1"]["entries"], 1)
             self.assertEqual(report["categories"]["original_model_fallback"]["content_bytes"], 4)
             with self.assertRaisesRegex(ValueError, "build metadata"):
@@ -102,6 +110,7 @@ class PackageSizeReportTests(unittest.TestCase):
         data = header + payload.ljust(16, b"\0") + table
         report = package_size_report.inspect_pck(io.BytesIO(data), len(data))
         self.assertEqual(report["optimizer_payload"]["unique_textures"], 1)
+        self.assertEqual(report["unrecognized_texture_headers"], [name.rstrip(b"\0").decode()])
         self.assertEqual((report["format"], report["stored_bytes"]), ("pck", len(payload)))
         self.assertEqual(report["container_bytes"] - report["stored_bytes"], report["overhead_bytes"])
         with self.assertRaisesRegex(ValueError, "checksum"):
