@@ -44,6 +44,7 @@ var maze_flow: MazeFlow
 var knife_flow: KnifeFlow
 var inception_flow: InceptionFlow
 var rules_dlc_flow: RulesDlcFlow
+var campus_extension := CampusExtensionFlow.new()
 var archive_flow: ArchiveFlow
 ## The opening animation plays when the app is the running main scene (not under tests or capture scripts,
 ## which may set it explicitly before adding the app).
@@ -82,6 +83,7 @@ func _ready() -> void:
 	rules_dlc_flow=RulesDlcFlow.new()
 	rules_dlc_flow.app=self
 	add_child(rules_dlc_flow)
+	campus_extension.app = self
 	archive_flow = ArchiveFlow.new()
 	add_child(archive_flow)
 	archive_flow.setup(self)
@@ -806,6 +808,7 @@ func start_new_game(difficulty: String = "easy", talent_id: String = "none", cha
 		scoring.begin("s%d%04d" % [int(Time.get_unix_time_from_system()), randi() % 10000])
 		_persist_replay_checkpoint(true)
 		_runlog.begin(scoring.run)
+	var extension_error := campus_extension.start(candidate)
 	var rules := candidate.modules.get_module(&"campus.world") as CampusModule
 	var pose := rules.start_pose() if rules != null and initial_world == rules.start_world() else router.current.spawn_pose()
 	# Game.start: the run begins seated on the player's own seat in teach1.
@@ -826,6 +829,10 @@ func start_new_game(difficulty: String = "easy", talent_id: String = "none", cha
 		ui.show_notice(String(rules.room(initial_world)["name"]) if rules.room(initial_world) != null else "武大附中 · 校园")
 	else:
 		ui.show_notice("走到前方告示牌，按 E 或触屏交互。这里用于验证移植接口。")
+	if extension_error.is_empty():
+		campus_extension.enter(initial_world)
+	else:
+		ui.show_notice(extension_error)
 	return true
 
 
@@ -6610,6 +6617,7 @@ func travel(world_id: String, pose: Dictionary, seamless: bool, buffer_visuals: 
 	inception_flow.changed_world()
 	_sync_world()
 	_hint_cooldown = 0.0
+	if from_world != world_id: campus_extension.enter(world_id)
 	return ""
 
 

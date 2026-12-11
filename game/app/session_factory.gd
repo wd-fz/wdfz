@@ -31,6 +31,7 @@ static func create() -> GameSession:
 		kid,
 		InceptionModule.new(rooms),
 		RulesDlcModule.new(CampusData.rules_dlc(),rooms),
+		CampusExtensionModule.new(rooms),
 		CampusData.make_patrol(),
 		CampusData.make_anomaly(),
 		RoutesModule.new(campus),

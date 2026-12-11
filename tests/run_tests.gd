@@ -270,6 +270,8 @@ func _run_features() -> void:
 	rules_dlc.test_state_boundaries()
 	print("CASE: rules_dlc.test_app")
 	await rules_dlc.test_app()
+	print("CASE: campus_extension.test_extension")
+	await preload("res://tests/suites/campus_extension.gd").new(self).test_extension()
 	var debug_tools:=preload("res://tests/suites/debug_tools.gd").new(self)
 	print("CASE: debug_tools.test_reference_time")
 	debug_tools.test_reference_time()
