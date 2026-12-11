@@ -14,7 +14,8 @@ import tempfile
 import zipfile
 
 
-BLOCK = 1024 * 1024
+MIB = 1024 * 1024
+BLOCK = MIB
 ZIP_LOCAL_HEADER = struct.Struct("<4s5H3I2H")
 PCK_HEADER = struct.Struct("<4s5IQ")
 PCK_ENTRY = struct.Struct("<QQ16sI")
@@ -50,7 +51,7 @@ def category(path):
         return "native_binaries"
     if path.endswith(".pck"):
         return "godot_pack"
-    if path.endswith(".source"):
+    if path.endswith(".source") or "/packed_fallback/" in "/" + path:
         return "original_model_fallback"
     if "/resident/" in path:
         return "resident_exterior"
@@ -331,6 +332,20 @@ def comparison_key(report):
     return kind, platform, release, build["engine"], build.get("abi") or build.get("architecture"), build.get("signed")
 
 
+def growth_budget(baseline_bytes, delta_bytes):
+    if type(baseline_bytes) is not int or baseline_bytes <= 0:
+        raise ValueError("A growth budget needs a positive baseline size")
+    warning = max(5 * MIB, baseline_bytes // 100)
+    blocking = max(15 * MIB, baseline_bytes * 3 // 100)
+    if delta_bytes > blocking:
+        status = "blocked"
+    elif delta_bytes > warning:
+        status = "warning"
+    else:
+        status = "within"
+    return {"status": status, "warning_bytes": warning, "blocking_bytes": blocking}
+
+
 def compare_packages(baseline, candidate):
     if comparison_key(baseline) != comparison_key(candidate):
         raise ValueError("Byte comparisons require the same platform, engine, architecture, signing and build class")
@@ -346,12 +361,14 @@ def compare_packages(baseline, candidate):
         largest.sort(key=lambda row: (-abs(row["delta_bytes"]), row["path"]))
     old_categories = baseline["categories"]
     new_categories = candidate["categories"]
+    delta = candidate["container_bytes"] - baseline["container_bytes"]
     return {
         "baseline_sha256": baseline["sha256"],
         "candidate_sha256": candidate["sha256"],
         "baseline_bytes": baseline["container_bytes"],
         "candidate_bytes": candidate["container_bytes"],
-        "delta_bytes": candidate["container_bytes"] - baseline["container_bytes"],
+        "delta_bytes": delta,
+        "growth_budget": growth_budget(baseline["container_bytes"], delta),
         "overhead_delta_bytes": candidate["overhead_bytes"] - baseline["overhead_bytes"],
         "category_delta_bytes": {
             category: new_categories.get(category, {}).get("stored_bytes", 0) - old_categories.get(category, {}).get("stored_bytes", 0)
@@ -367,13 +384,18 @@ def main():
     parser.add_argument("package", type=Path)
     parser.add_argument("--build-info", type=Path, help="verify size and SHA-256 against the build JSON")
     parser.add_argument("--compare", type=Path, help="compare with an audited package of the same build class")
+    parser.add_argument("--enforce-growth-budget", action="store_true", help="fail when the same-class comparison exceeds its blocking threshold")
     args = parser.parse_args()
+    if args.enforce_growth_budget and not args.compare:
+        parser.error("--enforce-growth-budget requires --compare")
     build = json.loads(args.build_info.read_text(encoding="utf-8")) if args.build_info else None
     report = audit_package(args.package, build)
     if args.compare:
         baseline = json.loads(args.compare.read_text(encoding="utf-8"))
         report["comparison"] = compare_packages(baseline, report)
     print(json.dumps(report, ensure_ascii=False, indent=2))
+    if args.enforce_growth_budget and report["comparison"]["growth_budget"]["status"] == "blocked":
+        sys.exit("Candidate exceeds the package growth budget")
 
 
 if __name__ == "__main__":
