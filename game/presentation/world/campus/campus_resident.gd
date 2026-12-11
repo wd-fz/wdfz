@@ -318,6 +318,9 @@ func _refresh_visibility() -> void:
 		if outside == null: continue
 		var facade := outside.shells.get(id) as Node3D
 		if facade == null or id.begins_with("stair_"): continue
+		if id in CampusSpace.BRIDGES:
+			facade.visible = not detail or model == null
+			continue
 		# Street views retain the exterior. At a portal, select it using physical
 		# occupancy so both labels draw the same wall from the same position.
 		var inside := id == active

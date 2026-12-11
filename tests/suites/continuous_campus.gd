@@ -331,6 +331,9 @@ func test_runtime() -> void:
 	app._stand_up()
 	app.player.set_physics_process(false)
 	var school: CampusResident = app.router.resident
+	var known := app.router.known_ids()
+	check(school.space.frames.keys().all(func(id: String) -> bool: return known.has(id)),
+		"every resident map region can be entered and restored through the game scene router")
 	var model := app._campus_world().get_node("Model")
 	var collision := app._campus_world().get_node("Collision")
 	check(school.regions.size() == school.space.frames.size() and school.builds == school.regions.size()
