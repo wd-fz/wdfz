@@ -13,6 +13,24 @@ from ci import package_size_report
 
 
 class PackageSizeReportTests(unittest.TestCase):
+    def test_growth_budget_uses_the_larger_threshold(self):
+        mib = 1024 ** 2
+        for size, warning, blocking in [(100 * mib, 5 * mib, 15 * mib), (900 * mib, 9 * mib, 27 * mib)]:
+            with self.subTest(size=size):
+                self.assertEqual(package_size_report.growth_budget(size, warning)["status"], "within")
+                self.assertEqual(package_size_report.growth_budget(size, warning + 1)["status"], "warning")
+                self.assertEqual(package_size_report.growth_budget(size, blocking)["status"], "warning")
+                self.assertEqual(package_size_report.growth_budget(size, blocking + 1)["status"], "blocked")
+                self.assertEqual(package_size_report.growth_budget(size, -1)["status"], "within")
+        with self.assertRaisesRegex(ValueError, "baseline"):
+            package_size_report.growth_budget(0, 1)
+
+    def test_shared_images_belong_to_the_fallback_budget(self):
+        self.assertEqual(
+            package_size_report.category("assets/assets/packed_fallback/abcd.bin"),
+            "original_model_fallback",
+        )
+
     def test_comparison_reports_growth_and_rejects_incompatible_builds(self):
         old = {
             "format": "apk", "build": {"engine": "4.7.2", "debug": False, "abi": "arm64-v8a"},
@@ -27,6 +45,7 @@ class PackageSizeReportTests(unittest.TestCase):
         }
         report = package_size_report.compare_packages(old, new)
         self.assertEqual(report["delta_bytes"], 11)
+        self.assertEqual(report["growth_budget"]["status"], "within")
         self.assertEqual(report["overhead_delta_bytes"], 2)
         self.assertEqual(report["category_delta_bytes"], {"fonts": 10, "other": -1})
         self.assertEqual([row["delta_bytes"] for row in report["largest_path_changes"]], [10, -1])
