@@ -5,6 +5,7 @@ const DIR := "res://build/mesh-share-classroom/"
 const SCRATCH := DIR + "signature.res"
 const MATERIALS := &"proof_mesh_materials"
 const SHARED_TIERS := [1, 2]
+const CORRIDOR_MESH := &"teach1_m4"
 const RSCC := preload("res://addons/package_optimizer/rscc.gd")
 const ROOM := "teach1"
 const VIEWS := [[8, 7, 10, 10, "classroom"], [17, 17, 24, 17, "corridor"]]
@@ -188,17 +189,35 @@ func _compare_frames() -> void:
 	print("CLASSROOM FRAMES: %d compared, %d failures" % [CampusData.MODEL_TIERS.size() * VIEWS.size(), failures])
 
 
+func _pack(side: String, scenes: Array[String], geometry: Array[String]) -> int:
+	var path := ProjectSettings.globalize_path(DIR + side + ".pck")
+	var packer := PCKPacker.new()
+	if packer.pck_start(path) != OK:
+		_expect(false, "Could not create " + side + " PCK")
+		return 0
+	for tier in scenes.size():
+		var output := DIR + "capture-%d.scn" % tier
+		_expect(packer.add_file(output, ProjectSettings.globalize_path(scenes[tier])) == OK,
+			"Could not pack classroom scene " + scenes[tier])
+	for source: String in geometry:
+		_expect(packer.add_file(source, ProjectSettings.globalize_path(source)) == OK, "Could not pack " + source)
+	if packer.flush() != OK:
+		_expect(false, "Could not finish " + side + " PCK")
+		return 0
+	var file := FileAccess.open(path, FileAccess.READ)
+	_expect(file != null, "Could not read " + side + " PCK")
+	return file.get_length() if file != null else 0
+
+
 func _capture_existing(side: String) -> void:
 	if side not in ["baseline", "candidate"] or DisplayServer.get_name() == "headless":
 		_expect(false, "Use --capture=baseline or --capture=candidate in a rendered window")
 		return
+	if not ProjectSettings.load_resource_pack(ProjectSettings.globalize_path(DIR + side + ".pck")):
+		_expect(false, "Generate the room packages before capturing them")
+		return
 	for tier in CampusData.MODEL_TIERS:
-		var prepared := "candidate" if side == "candidate" and tier in SHARED_TIERS else "baseline"
-		var source := DIR + "%s-%d.scn" % [prepared, tier]
 		var fixture := DIR + "capture-%d.scn" % tier
-		if DirAccess.copy_absolute(ProjectSettings.globalize_path(source), ProjectSettings.globalize_path(fixture)) != OK:
-			_expect(false, "Generate the room fixtures before capturing them")
-			return
 		var packed := ResourceLoader.load(fixture, "PackedScene", ResourceLoader.CACHE_MODE_IGNORE) as PackedScene
 		if packed == null:
 			_expect(false, "Could not load " + fixture)
@@ -232,7 +251,9 @@ func _run() -> void:
 	var bank_size := 0
 	var floor_size := 0
 	var shared := 0
-	var baseline_files := []
+	var baseline_files: Array[String] = []
+	var candidate_files: Array[String] = []
+	var geometry_files: Array[String] = []
 	var baseline_sizes := []
 	var original_mesh_ids := {}
 	for tier in CampusData.MODEL_TIERS:
@@ -254,9 +275,12 @@ func _run() -> void:
 	for key: String in groups:
 		var group: Dictionary = groups[key]
 		if group.tiers.size() < 2: continue
+		# Sharing this group changes two corridor pixels in an independent process.
+		if group.nodes.any(func(node: MeshInstance3D) -> bool: return node.name == CORRIDOR_MESH): continue
 		shared += 1
 		var path := DIR + "geometry-" + key + ".res"
 		bank_size += _save(group.mesh, path)
+		geometry_files.append(path)
 		var geometry := ResourceLoader.load(path, "ArrayMesh") as ArrayMesh
 		for node: MeshInstance3D in group.nodes:
 			var original: Mesh = node.mesh
@@ -273,6 +297,7 @@ func _run() -> void:
 			floor_size += _save_scene(roots[tier], candidate)
 		else:
 			floor_size += int(baseline_sizes[tier])
+		candidate_files.append(candidate)
 		var before := (ResourceLoader.load(baseline_files[tier], "PackedScene", ResourceLoader.CACHE_MODE_IGNORE) as PackedScene).instantiate() as Node3D
 		var after := (ResourceLoader.load(candidate, "PackedScene", ResourceLoader.CACHE_MODE_IGNORE) as PackedScene).instantiate() as Node3D
 		_hydrate(after)
@@ -289,7 +314,10 @@ func _run() -> void:
 		await _compare_collision(before, after, tier)
 		roots[tier].free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SCRATCH))
+	var baseline_pack := _pack("baseline", baseline_files, [])
+	var candidate_pack := _pack("candidate", candidate_files, geometry_files)
 	print("CLASSROOM SHARE: " + JSON.stringify({"identical_geometries": shared, "baseline_bytes": base_size,
 		"scene_bytes": floor_size, "bank_bytes": bank_size, "total_bytes": floor_size + bank_size,
-		"saved_bytes": base_size - floor_size - bank_size, "failures": failures}))
+		"saved_bytes": base_size - floor_size - bank_size, "baseline_pck_bytes": baseline_pack,
+		"candidate_pck_bytes": candidate_pack, "failures": failures}))
 	quit(int(failures > 0))
