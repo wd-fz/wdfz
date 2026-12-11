@@ -218,6 +218,18 @@ func _test_chase_dash() -> void:
 	check(far > 55.0 and near < 10.0, "pursuers close the physical gap behind the mirror camera")
 	check(view._speed_needle.rotation.z < idle_needle, "speed moves the dashboard needle")
 	check(view._rear.get_cull_mask_value(CarChaseView.PURSUIT_LAYER) and not view.camera.get_cull_mask_value(CarChaseView.PURSUIT_LAYER), "the rear camera sees the pursuers and does not render the cabin recursively")
+	check(view._highway.find_children("DirectionArrow", "MeshInstance3D", true, false).size() == 5,
+		"the signed branches use directional graphics independent of font coverage")
+	var fog_at_start := view.camera.environment.fog_density
+	d["distance"] = CarChaseRules.DISTANCE - 20.0
+	view.update(d)
+	view._process(1.0 / 60.0)
+	check(view.camera.environment.fog_density < fog_at_start and view._rear.environment == view.camera.environment,
+		"the road regains its natural tint in the same environment as the mirror")
+	d["distance"] = 84.0
+	view.update(d)
+	view._process(1.0 / 60.0)
+	check(is_equal_approx(view.camera.environment.fog_density, fog_at_start), "reloading an earlier road segment restores its atmosphere")
 
 	var gestures := preload("res://game/presentation/actors/hand_gestures.gd")
 	var neutral_wheel := view.camera.global_transform.affine_inverse() * view._wheel.global_transform

@@ -314,8 +314,19 @@ func test_cooperation() -> void:
 		sim.physics.place(b)
 		var offer := sim.gameplay._offer_pack(a, b.id)
 		check(offer.get("ok", false) and b.bag().worn_pack.is_empty(), "transfer first requires a choice from the recipient")
+		room.disconnect_member(a.id)
+		sim.disconnect_member(a.id)
+		check(b.choice.is_empty() and b.bag().worn_pack.is_empty() and a.bag().pack_uid == packed["uid"],
+			"disconnecting the owner immediately cancels a pending offer without releasing the pack")
+		check(room.reconnect(a.id) and sim.gameplay._offer_pack(a, b.id).get("ok", false), "the same owner can offer the pack after reconnecting")
 		sim.gameplay.choose(b, 0)
 		check(sim.inventory.current_uid(b.id, "phone") == phone and sim.inventory.current_uid(b.id, "pill") == pill, "accepted transfer moves the exact item UIDs")
 		check((b.feature(&"phone.network") as PhoneModule).device["battery"] == 37.0, "a phone keeps its charge across drop, load and transfer")
+		sim.inventory.recover(b)
+		var recovered: Dictionary = sim.inventory.ground.back()
+		check(recovered["pack_owner"] == b.id and recovered["uid"] == packed["uid"] and not sim.inventory.pickup(a, recovered["uid"], reachable),
+			"terminal recovery still protects the original pack and does not let a former owner reclaim it")
+		check(sim.inventory.pickup(a, phone, reachable) and (a.feature(&"phone.network") as PhoneModule).device["battery"] == 37.0,
+			"the phone is recoverable with its charge independently of the protected pack")
 	sim.queue_free()
 	await _frames(2)

@@ -52,6 +52,7 @@ var _audition_rng := RandomNumberGenerator.new()
 var _preview_voices: Array[AudioStreamPlayer] = []
 var _next := 0
 var _next3 := 0
+var _drive_step_t := 0.0
 var _beds: Dictionary = {}      # name → {player, gain}
 var _delayed: Array = []        # [time, id, opts]
 var _voice_fades: Dictionary = {} # pooled voice -> cancellable fade; reuse must revoke it
@@ -441,6 +442,19 @@ func step_on(surface: String, k: float = 1.0, opts: Dictionary = {}) -> void:
 		play("step.squeak", squeak)
 	if bool(opts.get("wet", false)):
 		play("step.wet", o)
+
+
+func drive_pursuit(delta: float, near: float, intensity: float) -> void:
+	if near <= .08 or intensity <= 0.0:
+		if _drive_step_t > 0.0: stop_owned("car_pursuit")
+		_drive_step_t = 0.0
+		return
+	_drive_step_t -= delta
+	if _drive_step_t > 0.0: return
+	_drive_step_t = lerpf(.9, .28, near)
+	play("step.road", {"owner": "car_pursuit", "pan": _rng.randf_range(-.3, .3),
+		"lp": lerpf(.45, .75, near), "pitch": lerpf(.84, .98, near),
+		"k": intensity * lerpf(.35, 1.0, near)})
 
 
 ## tune: AtmosModule.bell_tune (A5) — only the last note sinks / lengthens as the days pass.

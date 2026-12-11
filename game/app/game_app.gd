@@ -2606,6 +2606,7 @@ func kill(msg: String, fx: String, source: String, retargeted: bool = false) -> 
 	_set_device_brightness(-1)
 	if source == "car_chase" or source in CarChaseRules.DEATHS:
 		audio.stop_owned("car_engine")
+		audio.drive_pursuit(0.0, 0.0, 0.0)
 		audio.stop_owned("car_radio")
 	knife().cap.clear()
 	ui.crack_glass()
@@ -6084,6 +6085,7 @@ func _leave_drive() -> void:
 	if audio != null:
 		audio.stop_owned("car_radio")
 		audio.stop_owned("car_engine")
+		audio.drive_pursuit(0.0, 0.0, 0.0)
 
 
 func driving() -> bool:
@@ -6752,6 +6754,8 @@ func _process(delta: float) -> void:
 			var drive: Dictionary = garage().chase
 			steer = float(drive.get("steering", 0.0))
 			audio.set_owned_pitch("car_engine", lerpf(.68, 1.54, float(drive["speed"]) / CarChaseRules.MAX_SPEED))
+			var pursuit := clampf(float(drive["pursuit"]) / CarChaseRules.PURSUIT_LIMIT, 0.0, 1.0)
+			audio.drive_pursuit(delta, pursuit if shown else 0.0, float(settings.get_int("horror_audio")) / 100.0)
 		_hands.set_driving(in_car and _at_wheel, steer)
 		_hands.set_crouched(player.hiding or (body() != null and body().treat != null))
 		shown = shown and (not in_car or _at_wheel)

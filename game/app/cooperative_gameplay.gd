@@ -816,7 +816,11 @@ func choose(a: CooperativeActor, index: int) -> void:
 				sim.physics.remove_actor(a.id)
 				sim.checkpoint_requested.emit()
 		"pack_transfer":
-			if index == 0: _accept_pack(a, choice)
+			if index == 0:
+				_accept_pack(a, choice)
+			else:
+				var owner := sim.actor(String(choice.get("owner", "")))
+				if owner != null: owner.event("notice", {"text": "书包转让未被接收。"})
 		"battery":
 			if index == 0: _install_battery(a, sim.inventory.unit_index(a.id, "battery", String(choice.get("uid", ""))))
 		"paper_gate":
@@ -1274,6 +1278,10 @@ func departed(id: String) -> void:
 
 func cancel_actor_jobs(a: CooperativeActor, stop_movement: bool = true) -> void:
 	a.activities.close()
+	for receiver: CooperativeActor in sim.actors.values():
+		if receiver.choice.get("source") == "pack_transfer" and receiver.choice.get("owner") == a.id:
+			receiver.choice.clear()
+			receiver.event("notice", {"text": "原主人已离开，书包转让已取消。"})
 	if _radio_job.get("owner") == a.id: _radio_job.clear()
 	if sim.lease_owner("broadcast") == a.id: (sim.shared[&"story.broadcast"] as BroadcastModule).hold(false)
 	garage_jobs.erase(a.id)

@@ -8,6 +8,8 @@ const EYE := 1.25
 const CABIN_LAYER := 18
 const PURSUIT_LAYER := 19
 const SHADE_OFFSETS := [-.55, .50, -.96, .95, .18, -.36]
+const NIGHT_AIR := Color("#373e44")
+const OUTSIDE_AIR := Color("#5e6565")
 const CABIN := preload("res://game/presentation/world/campus/car_chase_cabin.gd")
 const HIGHWAY := preload("res://game/presentation/world/campus/car_chase_highway.gd")
 const MIRROR := preload("res://game/presentation/world/campus/car_chase_mirror.gdshader")
@@ -37,6 +39,7 @@ var _impact := 0.0
 var _pitch := 0.0
 var _roll := 0.0
 var _age := 0.0
+var _outside_mix := 0.0
 
 
 func _ready() -> void:
@@ -73,7 +76,7 @@ static func _night() -> Environment:
 	env.ambient_light_color = Color("#98a3ae")
 	env.ambient_light_energy = .52
 	env.fog_enabled = true
-	env.fog_light_color = Color("#373e44")
+	env.fog_light_color = NIGHT_AIR
 	env.fog_density = .013
 	env.fog_sky_affect = 0.0
 	return env
@@ -354,6 +357,14 @@ func _process(dt: float) -> void:
 	_lamps.position = Vector3(CarChaseRules.world_x(_state, s), 0.0, -s)
 	_lamps.rotation.y = camera.rotation.y
 	_highway.update_lights(s)
+	# The old road first returned to natural colours at 245 m of a 320 m
+	# run. Keep that transition over the final quarter of the longer road.
+	var outside := smoothstep(245.0 / 320.0, 1.0, s / CarChaseRules.DISTANCE)
+	if not is_equal_approx(outside, _outside_mix):
+		_outside_mix = outside
+		camera.environment.fog_light_color = NIGHT_AIR.lerp(OUTSIDE_AIR, outside)
+		camera.environment.ambient_light_color = Color("#98a3ae").lerp(Color("#d0c7b8"), outside)
+		camera.environment.fog_density = lerpf(.013, .006, outside)
 	_update_mirror(s, position_in_road, dt)
 
 
