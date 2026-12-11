@@ -9,6 +9,7 @@ const SCENE_DIR := "res://assets/campus/scenes/"
 ## res://assets/campus_q<N>/scenes/ (tools/export_scenes/export_scenes.py --quality N --out assets/campus_qN); a scene missing there falls
 ## back to the default tier, so tiers can be added one by one. Only the models change: the layout and the collision are the same.
 const MOBILE_SCENE_DIR := "res://assets/campus_q0/scenes/"
+const FALLBACK_GLB := preload("res://game/infrastructure/content/fallback_glb.gd")
 const DEFAULT_TIER := 2
 const MODEL_TIERS := [0, 1, 2, 3]
 static var tier := DEFAULT_TIER
@@ -94,7 +95,7 @@ static func instantiate_loaded_model(packed: PackedScene, id: String, model_tier
 		CampusEntryLog.finish_asset_measurement("房间 glTF 回退", source_start, false)
 		CampusEntryLog.resource_issue("模型 %s · 导入模型未能实例化，备用文件不存在 · %s" % [id, scene_path(id, model_tier)])
 		return null
-	var bytes := FileAccess.get_file_as_bytes(source)
+	var bytes := FALLBACK_GLB.read(source)
 	var recovered := decode_model(bytes, source)
 	CampusEntryLog.finish_asset_measurement("房间 glTF 回退", source_start, recovered != null, bytes.size())
 	var selected := scene_path(id, model_tier)
@@ -124,7 +125,7 @@ static func actor_scene(path: String, allow_extended: bool = true) -> PackedScen
 	if scene != null: return scene
 	var source := path + ".source"
 	var source_start := CampusEntryLog.begin_asset_measurement()
-	var bytes := FileAccess.get_file_as_bytes(source) if FileAccess.file_exists(source) else PackedByteArray()
+	var bytes := FALLBACK_GLB.read(source) if FileAccess.file_exists(source) else PackedByteArray()
 	if not bytes.is_empty():
 		scene = decode_actor(bytes, source)
 		if scene != null:
