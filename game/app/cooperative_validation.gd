@@ -9,6 +9,7 @@ static func validate(data: Dictionary) -> String:
 	if not SaveSchema.is_integer(revision, 1, SaveSchema.MAP_VERSION): return "合作存档的地图版本不兼容。"
 	for key: String in ["room", "calendar", "actors", "items", "patrol", "gameplay", "leases"]:
 		if not data.get(key) is Dictionary: return "合作存档缺少 " + key
+	if not data["gameplay"].get("jump_committed", false) is bool: return "假结局状态无效。"
 	var room: Dictionary = data["room"]
 	var actors: Dictionary = data["actors"]
 	if room.has("title") and (not room["title"] is String or String(room["title"]).length() > 32): return "合作房间名称无效。"
@@ -59,6 +60,10 @@ static func validate(data: Dictionary) -> String:
 		seats[seat] = true
 		var error := candidate.validate(actor_data["session"], known)
 		if not error.is_empty(): return "合作角色校验失败：" + error
+		var branch: Dictionary = actor_data["session"]["modules"].get("story.otherworld_branch", {}).get("data", {})
+		var world: String = actor_data["session"]["world_id"]
+		if world == OtherworldBranch.MAZE and branch.get("stage") not in ["maze", "failed"]: return "追逐分支与所在场景不一致。"
+		if world == OtherworldBranch.LAB and branch.get("stage") not in ["briefing", "server", "won", "failed"]: return "正常世界与所在场景不一致。"
 		if not SaveSchema.is_integer(actor_data.get("scene"), 1, 2147483646) or not actor_data["life"].get("dead") is bool or not actor_data["life"].get("wake") is bool or not SaveSchema.number_in(actor_data["life"].get("elapsed"), 0, SaveSchema.MAX_SECONDS): return "合作生死状态无效。"
 		var extension_error := _extensions(actor_data)
 		if not extension_error.is_empty(): return extension_error
@@ -72,6 +77,7 @@ static func validate(data: Dictionary) -> String:
 	var inventory: Dictionary = data["items"]
 	if not inventory.get("stash") is Array or not inventory.get("ground") is Array or not inventory.get("owners") is Dictionary or not inventory.get("containers") is Dictionary or not inventory.get("searches") is Dictionary: return "合作物品表无效。"
 	if not inventory.get("phones", {}) is Dictionary or inventory.get("phones", {}).size() > 128: return "手机设备表无效。"
+	if not InventoryModule.valid_identity_search(inventory["containers"].get("identity_search", {})): return "合作搜查记录无效。"
 	var phone_validator := candidate.modules.get_module(&"phone.network") as PhoneModule
 	for uid: String in inventory.get("phones", {}):
 		var device: Variant = inventory["phones"][uid]
@@ -89,6 +95,8 @@ static func validate(data: Dictionary) -> String:
 		if entry.has("quantity"): return "合作地面与保管物品必须逐件编号。"
 		if not entry.get("uid") is String or item_ids.has(entry["uid"]): return "合作物品编号重复。"
 		item_ids[entry["uid"]] = true
+		if entry.has("pack_owner") and (not InventoryModule.is_pack(entry["id"]) or not entry["pack_owner"] is String or not actors.has(entry["pack_owner"])):
+			return "书包主人无效。"
 		if InventoryModule.is_pack(entry["id"]) and not _record_items(entry.get("contents", {}), entry.get("units", {}), item_ids):
 			return "地上书包的物品归属无效。"
 	if inventory["owners"].size() != actors.size(): return "个人物品归属表不完整。"
@@ -184,7 +192,8 @@ static func _runtime(a: Dictionary) -> String:
 		if not CampusData.rooms().has(job.get("room")) or not SaveSchema.is_integer(job.get("c"), 0, 1000) or not SaveSchema.is_integer(job.get("r"), 0, 1000) or not SaveSchema.number_in(job.get("t"), 0, InventoryModule.SEARCH_SECONDS) or not SaveSchema.number_in(job.get("x"), -100000, 100000) or not SaveSchema.number_in(job.get("y"), -100000, 100000): return "搜索进度无效。"
 	var choice: Dictionary = a["choice"]
 	if not choice.is_empty():
-		if choice.get("source") not in ["lift", "seat_card", "paper_gate"] and not CooperativeGameplay.SOURCES.has(choice.get("source")): return "选择来源无效。"
+		if choice.get("source") not in ["lift", "seat_card", "paper_gate", "pack_transfer", "battery", "boss_offer", "boss_abandon", "admin_form"] and not CooperativeGameplay.SOURCES.has(choice.get("source")): return "选择来源无效。"
+		if choice.get("source") == "pack_transfer" and (not choice.get("owner") is String or not choice.get("pack_uid") is String): return "书包转让内容无效。"
 		if choice.get("source") == "paper_gate" and not choice.get("reference") is String: return "底联凭据无效。"
 		if choice.get("source") == "seat_card" and choice.has("target"):
 			if not RollcallCard.valid_slot(choice["target"]) or not choice.get("leave") is bool: return "座签选择无效。"

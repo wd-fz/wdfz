@@ -235,7 +235,7 @@ func _entry_and_exit() -> void:
 	_text(sign, Vector3(0, -.30, .116), "外环方向", .0052)
 
 
-func _obstacle(spec: Array) -> void:
+func _obstacle(spec: Array) -> Node3D:
 	var s := float(spec[0])
 	var x := CarChaseRules.centre_at(s, CarChaseRules.FORKS.size(), 0) + float(spec[1])
 	var obstacle := Node3D.new()
@@ -269,6 +269,21 @@ func _obstacle(spec: Array) -> void:
 				_box(obstacle, Vector3(offset, .56, length * .373), Vector3(.22, .43, .024), _reflector).rotation.z = -.62
 			for side: float in [-1, 1]:
 				_box(obstacle, Vector3(side * width * .39, .87, .0), Vector3(.15, .19, .16), _lamp_bulb)
+	return obstacle
+
+
+func incident_prop(kind: String, distance: float, offset: float) -> Node3D:
+	if kind == "oncoming": return _obstacle([distance, offset, .92, 2.1, "car"])
+	if kind in ["detour", "obstruction"]:
+		return _obstacle([distance, offset, 1.3, .58, "barrier" if kind == "detour" else "debris"])
+	var root := Node3D.new()
+	root.position = Vector3(CarChaseRules.approach_center(distance, CarChaseRules.FORKS.size()), 0, -distance)
+	add_child(root)
+	if kind == "bump":
+		_box(root, Vector3(0, .04, 0), Vector3(8.4, .10, .42), _reflector)
+	else:
+		_box(root, Vector3(0, .013, 5), Vector3(8.4, .025, .18), _lamp_bulb)
+	return root
 
 
 func _overpass(s: float, index: int) -> void:

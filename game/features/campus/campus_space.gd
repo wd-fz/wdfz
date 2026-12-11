@@ -3,12 +3,12 @@ extends RefCounted
 ## One physical campus; region-local coordinates remain the save/rules contract.
 ## Explicit frames put all ordinary rooms in metres in the same physics world.
 
-const BRIDGES := ["link1_1", "link1", "link1_3", "link1_4", "link2", "link2_1"]
+const BRIDGES := ["link1_1", "link1", "link1_3", "link1_4", "link2_1", "link2", "link2_3", "link2_4"]
 const DORM_HOSTS := ["dormN", "dormS", "dormSpine"]
 ## The outdoor deck extends 12 cm below its registered walking surface.
 const BRIDGE_SLAB_MARGIN := .15
 const DORM_PASSAGES := ["dorm_link1", "dorm_link2", "dorm_link3"]
-const SEPARATE := ["dream_top", "lift_dream", "portal_tunnel"]
+const SEPARATE := ["dream_top", "lift_dream", "portal_tunnel"] + OtherworldBranch.WORLDS
 const RESTORE_CLEARANCE := CampusGeometry.PRAD * CampusGeometry.U2M + .02
 var frames: Dictionary = {"out": Transform3D.IDENTITY}
 var rooms: Dictionary

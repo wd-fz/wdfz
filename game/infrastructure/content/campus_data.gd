@@ -16,9 +16,11 @@ static var tier := DEFAULT_TIER
 const EXTENDED_MODELS := {}
 const EXTENDED_MIN_DETAIL := DEFAULT_TIER
 static var selected_model_detail := 0
+const ROOM_ASSETS := {"link2_3": "link2", "link2_4": "link2"}
 
 
 static func scene_path(id: String, model_tier: int = -1) -> String:
+	id = String(ROOM_ASSETS.get(id, id))
 	var selected := clampi(tier if model_tier < 0 else model_tier, 0, 3)
 	var base := SCENE_DIR + id + ".glb"
 	var extension := extended_model_path(base, mini(selected, selected_model_detail))
@@ -57,7 +59,7 @@ static func load_scene(id: String, model_tier: int = -1) -> PackedScene:
 	var path := scene_path(id, model_tier)
 	var packed := ResourceLoader.load(path, "PackedScene") as PackedScene
 	if _has_mesh(packed): return packed
-	var base := SCENE_DIR + id + ".glb"
+	var base := SCENE_DIR + String(ROOM_ASSETS.get(id, id)) + ".glb"
 	if path == base: return null
 	packed = ResourceLoader.load(base, "PackedScene") as PackedScene
 	return packed if _has_mesh(packed) else null
@@ -74,7 +76,7 @@ static func instantiate_loaded_model(packed: PackedScene, id: String, model_tier
 			return root
 		if root != null:
 			root.free()
-	var source := MOBILE_SCENE_DIR + id + ".glb.source"
+	var source := MOBILE_SCENE_DIR + String(ROOM_ASSETS.get(id, id)) + ".glb.source"
 	if not FileAccess.file_exists(source):
 		CampusEntryLog.resource_issue("模型 %s · 导入模型未能实例化，备用文件不存在 · %s" % [id, scene_path(id, model_tier)])
 		return null
@@ -218,7 +220,8 @@ static func room_ids() -> PackedStringArray:
 		var id := file.get_basename()
 		if id in ["campus", "out"]:
 			continue
-		if ResourceLoader.exists(SCENE_DIR + id + ".glb") or FileAccess.file_exists(MOBILE_SCENE_DIR + id + ".glb.source"):
+		var asset := String(ROOM_ASSETS.get(id, id))
+		if ResourceLoader.exists(SCENE_DIR + asset + ".glb") or FileAccess.file_exists(MOBILE_SCENE_DIR + asset + ".glb.source"):
 			result.append(id)
 	result.sort()
 	_room_ids = result
@@ -228,6 +231,12 @@ static func room_ids() -> PackedStringArray:
 static func rooms() -> Dictionary:
 	if _rooms.is_empty():
 		for id: String in room_ids(): _rooms[id] = layout(id)
+		for id: String in OtherworldBranch.WORLDS:
+			var data := layout("lab1" if id == OtherworldBranch.LAB else "lift_dream").duplicate(true)
+			data["name"] = "正常世界 · 安超派智能" if id == OtherworldBranch.LAB else "？？？"
+			data["host"] = "otherworld"
+			data["flags"].merge({"noAnomaly": true, "noMap": true, "noClock": true}, true)
+			_rooms[id] = data
 	return _rooms
 
 

@@ -58,6 +58,14 @@ func _run() -> void:
 
 
 func _run_features() -> void:
+	var plans := preload("res://tests/suites/v080_gameplay.gd").new(self)
+	print("CASE: v080_gameplay")
+	plans.test_branch_layouts()
+	plans.test_road_incidents()
+	plans.test_progression_items()
+	plans.test_weather_sleep_and_charging()
+	plans.test_exchange_phone()
+	await plans.test_branch_authority()
 	var director := preload("res://tests/suites/atmos_director.gd").new(self)
 	print("CASE: atmos_director")
 	director.test_budget()
@@ -69,6 +77,7 @@ func _run_features() -> void:
 	var entrance := preload("res://tests/suites/entrance_exam.gd").new(self)
 	entrance.test_paper()
 	entrance.test_phone_assistance()
+	entrance.test_course_paper()
 	await entrance.test_live()
 	await entrance.test_cheating_live()
 	await entrance.test_cooperation()

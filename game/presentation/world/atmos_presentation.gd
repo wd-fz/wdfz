@@ -46,29 +46,31 @@ func show_event(app: GameApp, cue: Dictionary) -> void:
 	start_clock = app.school().tsec
 	var id := String(cue.id)
 	var camera := app.player.camera
+	var audio_strength := float(app.settings.get_int("horror_audio")) / 100.0
+	var show_illusion := app.settings.get_int("hallucination") > 0 and app.settings.get_int("horror_visual") > 0
 	var caption := ""
 	match id:
 		"F1":
 			var reduced := app.settings.get_int("reduce_flash") == 1
-			var gain := db_to_linear(-6.0) if reduced else 1.0
+			var gain := audio_strength * (db_to_linear(-6.0) if reduced else 1.0)
 			app.audio.play("distant.slam", {"k": gain, "owner": "atmos.hit"})
 			app.audio.play("threat.heartLow", {"k": .48 * gain, "pitch": .70, "owner": "atmos.hit"})
 			caption = "［炸响］"
 		"F2":
 			var p := _room_point(app, cue, camera.global_position.y - .2)
 			var muffled := bool(cue.muffled) or _obstructed(app, camera.global_position, p)
-			app.audio.play("distant.giggle", {"pos": p, "world_pos": true, "lp": .36 if muffled else 1.0, "owner": "atmos.laugh", "unit": 7.0})
+			app.audio.play("distant.giggle", {"pos": p, "world_pos": true, "lp": .36 if muffled else 1.0, "owner": "atmos.laugh", "unit": 7.0, "k": audio_strength})
 			caption = "［笑声，%s］" % direction(camera, p)
 			if not app.lan.playing() and not app.investigation().visible("hall:laughter"):
 				app.investigation().set_context(app._invest_context())
 				app.investigation().record("hall:laughter", AtmosDirector.LAUGH_NOTE, "推测", app._location_name())
 		"F3", "F7", "F8":
-			_figure(app, cue)
+			if show_illusion: _figure(app, cue)
 		"F6":
-			app.audio.play("distant.tinnitus", {"k": .70, "sustain": true, "owner": "atmos.ear"})
+			app.audio.play("distant.tinnitus", {"k": .55 * audio_strength, "sustain": true, "owner": "atmos.ear"})
 			caption = "［耳鸣］"
 		"F9":
-			app.audio.play("world.crackle", {"k": .45, "owner": "atmos.signal"})
+			app.audio.play("world.crackle", {"k": .45 * audio_strength, "owner": "atmos.signal"})
 			caption = "［电流声］"
 	if not caption.is_empty(): app.ui.show_sound_caption(caption)
 	app.playtest.horror.atmos_started(id, cue.area, app.player.moving)
@@ -87,9 +89,10 @@ func step(app: GameApp, dt: float) -> void:
 func _paint(app: GameApp) -> void:
 	var t := elapsed
 	var length := float(event.seconds)
+	var visual := float(app.settings.get_int("horror_visual")) / 100.0
 	match String(event.id):
 		"F1":
-			var k := light_envelope(t, app.settings.get_int("reduce_flash") == 1)
+			var k := .72 * visual * light_envelope(t, app.settings.get_int("reduce_flash") == 1)
 			app.ui.scene_post().parameter("atmos_light", k)
 			if OS.has_feature("android"):
 				var world := app._campus_world()
@@ -114,9 +117,9 @@ func _paint(app: GameApp) -> void:
 			_smoke.visible = t >= .60
 			_smoke.scale = Vector3.ONE * (1.0 + .90 * dissipate)
 			_smoke_material.albedo_color.a = .45 * (1.0 - dissipate)
-			var impulse := sin(PI * clampf((t - .48) / .24, 0.0, 1.0))
+			var impulse := sin(PI * clampf((t - .48) / .24, 0.0, 1.0)) * float(app.settings.get_int("camera_motion")) / 100.0
 			_camera_offset(app, Vector2(.014 * sin(t * 55.0), .009 * cos(t * 42.0)) * impulse if app.settings.get_int("shake") != 0 else Vector2.ZERO)
-			var warp := float(app.settings.get_int("distortion")) * .5 * sin(PI * dissipate)
+			var warp := float(app.settings.get_int("distortion")) * .5 * sin(PI * dissipate) * visual
 			app.ui.scene_post().parameter("atmos_ripple", warp)
 			# Direct mobile rendering uses the smoke geometry for the same ripple.
 			_smoke.rotation.z = warp * .15
@@ -134,7 +137,7 @@ func _paint(app: GameApp) -> void:
 			if _model is StudentAvatar: (_model as StudentAvatar).advance("idle", .0)
 		"F9":
 			var strength := smoothstep(0.0, .065, t) * (1.0 - smoothstep(length - .10, length, t))
-			app.ui.scene_post().signal_disturbance(strength, float(event.side), app.settings.get_int("distortion") != 0, app.settings.get_int("reduce_flash") == 1)
+			app.ui.scene_post().signal_disturbance(strength * visual, float(event.side), app.settings.get_int("distortion") != 0, app.settings.get_int("reduce_flash") == 1)
 
 
 func _room_point(app: GameApp, cue: Dictionary, height: float) -> Vector3:

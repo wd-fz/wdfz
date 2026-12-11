@@ -639,6 +639,7 @@ func _menu(delta: float, duck_k: float) -> void:
 func _body(delta: float, ctx: Dictionary) -> void:
 	var body := float(ctx.get("body", 0.0))
 	var bpm := float(ctx.get("bpm", 0.0))
+	var intensity := float(ctx.get("horror_audio", 1.0))
 	pulse_t += delta
 	inhale_t += delta
 	if bpm > 0.0:
@@ -646,14 +647,14 @@ func _body(delta: float, ctx: Dictionary) -> void:
 		if _beat_t <= 0.0:
 			_beat_t = 60.0 / bpm
 			pulse_t = 0.0
-			play("threat.heartPat" if bool(ctx.get("chase", false)) else "threat.heartLow", {"k": 0.35 + body * 0.35})
+			play("threat.heartPat" if bool(ctx.get("chase", false)) else "threat.heartLow", {"k": (0.35 + body * 0.35) * intensity})
 	else:
 		_beat_t = 0.0
 	_breath_t -= delta
 	if body > 0.08 and _breath_t <= 0.0:
 		_breath_t = 6.0 - body * 2.0
 		inhale_t = 0.0
-		play("threat.breath", {"k": 0.25 if bool(ctx.get("threat", false)) else 0.45 + body * 0.25})
+		play("threat.breath", {"k": (0.25 if bool(ctx.get("threat", false)) else 0.45 + body * 0.25) * intensity})
 
 
 func _steps(delta: float, ctx: Dictionary) -> void:

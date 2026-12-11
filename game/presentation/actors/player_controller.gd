@@ -32,6 +32,7 @@ var moving := false
 var sprinting := false
 ## Snack (items.js): walking and running ×1.5 for 30 s.
 var speed_multiplier := 1.0
+var traction := 1.0
 ## The maze uses the original falling acceleration and terminal speed; ordinary scenes use project gravity.
 var gravity_override := 0.0
 var max_fall_speed := INF
@@ -90,7 +91,7 @@ func set_keyboard_sprint_mode(mode: int) -> void:
 	_keyboard_sprint = false
 
 
-func step_movement(direction: Vector2, run: bool, delta: float) -> void:
+func step_movement(direction: Vector2, run: bool, delta: float, jump: bool = false) -> void:
 	if seated or hiding:
 		# The seated body overlaps its chair (old S.seated skips moveBy entirely).
 		velocity = Vector3.ZERO
@@ -100,7 +101,7 @@ func step_movement(direction: Vector2, run: bool, delta: float) -> void:
 		return
 	sprinting = run and direction.length() > 0.08 and can_sprint
 	var before := global_position
-	CharacterMotor.advance(self, direction, global_rotation.y, sprinting, speed_multiplier, delta, gravity_override if gravity_override > 0.0 else -get_gravity().y, max_fall_speed, walk_speed, sprint_speed)
+	CharacterMotor.advance(self, direction, global_rotation.y, sprinting, speed_multiplier, delta, gravity_override if gravity_override > 0.0 else -get_gravity().y, max_fall_speed, walk_speed, sprint_speed, traction, jump)
 	moving = Vector2(global_position.x - before.x, global_position.z - before.z).length() > 0.0001 / 9.0
 	if not moving:
 		sprinting = false
@@ -188,10 +189,12 @@ func reset_view(drop: float = 0.0) -> void:
 	update_view(0.0, drop)
 
 
-func clear_input() -> void:
+## A modal can release movement and look without cancelling a sprint toggle.
+func clear_input(keep_sprint: bool = false) -> void:
 	_touch_move = Vector2.ZERO
-	_keyboard_sprint = false
-	set_touch_sprint(false)
+	if not keep_sprint:
+		_keyboard_sprint = false
+		set_touch_sprint(false)
 	velocity = Vector3.ZERO
 	moving = false
 	sprinting = false

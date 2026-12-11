@@ -11,6 +11,8 @@ import android.os.Build;
 import android.os.Process;
 import android.util.Log;
 import android.view.View;
+import android.view.Window;
+import android.view.WindowManager;
 
 import org.godotengine.godot.Godot;
 import org.godotengine.godot.plugin.GodotPlugin;
@@ -34,6 +36,7 @@ public final class WdfzEntryDiagnostics extends GodotPlugin implements Component
     private final SharedPreferences notes;
     private final ActivityManager activity;
     private final String packageName;
+    private Float priorBrightness;
 
     public WdfzEntryDiagnostics(Godot godot) {
         super(godot);
@@ -59,10 +62,35 @@ public final class WdfzEntryDiagnostics extends GodotPlugin implements Component
     }
 
     @Override public void onMainDestroy() {
+        setWindowBrightness(-1);
         if (registered) {
             application.unregisterComponentCallbacks(this);
             registered = false;
         }
+    }
+
+    @Override public void onMainPause() {
+        setWindowBrightness(-1);
+    }
+
+    @UsedByGodot public void setWindowBrightness(int percent) {
+        Activity host = getActivity();
+        if (host == null) return;
+        host.runOnUiThread(() -> {
+            Window window = host.getWindow();
+            if (window == null) return;
+            WindowManager.LayoutParams attributes = window.getAttributes();
+            if (percent < 0) {
+                if (priorBrightness == null) return;
+                attributes.screenBrightness = priorBrightness;
+                priorBrightness = null;
+            } else {
+                if (!window.getDecorView().hasWindowFocus()) return;
+                if (priorBrightness == null) priorBrightness = attributes.screenBrightness;
+                attributes.screenBrightness = Math.min(90, Math.max(20, percent)) / 100.0f;
+            }
+            window.setAttributes(attributes);
+        });
     }
 
     @Override public synchronized void onGodotMainLoopStarted() {

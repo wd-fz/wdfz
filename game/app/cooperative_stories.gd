@@ -31,6 +31,29 @@ func prepare(a: CooperativeActor, ctx: Dictionary) -> void:
 	gaze.set_context(c)
 
 func interact(a: CooperativeActor) -> bool:
+	if a.location() in OtherworldBranch.WORLDS:
+		var branch := a.branch()
+		var feet := _feet(a)
+		if branch.prompt(a.location(), feet).is_empty(): return true
+		match a.location():
+			OtherworldBranch.PATHS:
+				var maze := a.feature(&"campus.maze") as MazeModule
+				sim.travel(a, MazeModule.ROOM, maze.enter())
+			OtherworldBranch.MAZE:
+				if feet.distance_to(branch.pursuer) >= 5.0:
+					branch.stage = "server"
+					sim.travel(a, OtherworldBranch.LAB, OtherworldBranch.LAB_SPAWN)
+					a.event("notice", {"text": "身后的门合上了。把最后一台服务器的开关按下去。"})
+				else:
+					a.event("notice", {"text": "门缝里还有脚步。先甩开它。"})
+			OtherworldBranch.LAB:
+				if branch.stage == "briefing":
+					a.event("notice", {"text": "达奥里：他们让校园自动补齐遗漏。不过，最后被当成遗漏的是活着的人。"})
+					sim.travel(a, OtherworldBranch.MAZE, branch.enter_maze())
+				elif branch.stage == "server":
+					game.finish_route(a, "boss_true")
+		sim.checkpoint_requested.emit()
+		return true
 	var room: Dictionary = CampusData.rooms().get(a.location(), {})
 	var at := a.point(CampusData.rooms())
 	if a.location() == MazeModule.ROOM:
@@ -109,12 +132,34 @@ func enter_maze(a: CooperativeActor) -> void:
 	engine.lifts[host].merge({"phase": "idle", "floor": int(a.special_return.get("origin", 1)), "remaining": 0.0, "door": 0.0}, true)
 	game.lift_owners.erase(host)
 	game.lift_riders[host] = []
-	sim.travel(a, MazeModule.ROOM, (a.feature(&"campus.maze") as MazeModule).enter())
+	sim.travel(a, OtherworldBranch.PATHS, a.branch().ordinary_entry())
 	a.event("notice", {"text": "门外只剩白色的墙。队友仍在校园里。"})
 
 func tick_capture(a: CooperativeActor, dt: float) -> void:
 	(a.feature(&"story.knife") as KnifeModule).tick(dt, a.fate().over(), a.wuda_kid().reaction_window_mul())
 	flush(a, "knife")
+
+
+func _feet(a: CooperativeActor) -> Vector3:
+	var p: Array = a.pose["position"]
+	return Vector3(p[0], p[1], p[2])
+
+
+func tick_branch(a: CooperativeActor, dt: float) -> void:
+	var branch := a.branch()
+	if not sim.room.members[a.id]["connected"] or a.choice.get("source") == "boss_abandon": return
+	if a.location() == OtherworldBranch.MAZE and branch.step(dt, _feet(a)):
+		game.kill(a, "走廊尽头的脚步停了，达奥里站在我身后。", "shadow", "boss_pursuit", false)
+	elif a.location() == OtherworldBranch.PATHS:
+		var trap := branch.hazard(_feet(a))
+		if trap == "pit":
+			a.school().change_san(-3.0, 0.0)
+			sim.travel(a, OtherworldBranch.PATHS, branch.layout(false).spawn())
+			a.event("notice", {"text": "门后没有地面。我又回到了最初的走廊。"})
+		elif trap == "echo":
+			a.school().change_san(-2.0, 0.0)
+			a.event("sound", {"cue": "dread.whisper", "options": {"k": .35}})
+			a.event("notice", {"text": "墙指向一条根本不存在的走廊。"})
 
 
 func tick(a: CooperativeActor, dt: float) -> void:

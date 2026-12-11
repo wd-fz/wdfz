@@ -20,6 +20,7 @@ var _mipmaps := false
 var _direct_scene: bool
 var _signal_grain: Texture2D
 var _signal_overlay: ColorRect
+var _weather_overlay: ColorRect
 
 func _init(direct_scene: bool = OS.has_feature("android")) -> void:
 	_direct_scene = direct_scene
@@ -56,6 +57,27 @@ func reset() -> void:
 	parameter("exposure",1.0)
 	parameter("san",1.0)
 	signal_disturbance(0.0, 0.0, false, false)
+	weather(0.0, 0.0, 0.0)
+
+
+func weather(snow: float, frost: float, mist: float) -> void:
+	var live := maxf(snow, maxf(frost, mist)) > 0.0
+	if live and not is_instance_valid(_weather_overlay):
+		_weather_overlay = ColorRect.new()
+		_weather_overlay.name = "WeatherOverlay"
+		_weather_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var shader := ShaderMaterial.new()
+		shader.shader = preload("res://content/ui/campus_weather.gdshader")
+		_weather_overlay.material = shader
+		add_child(_weather_overlay)
+		_weather_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if not is_instance_valid(_weather_overlay): return
+	_weather_overlay.visible = live
+	if live:
+		var shader := _weather_overlay.material as ShaderMaterial
+		shader.set_shader_parameter("snow", snow)
+		shader.set_shader_parameter("frost", frost)
+		shader.set_shader_parameter("mist", mist)
 
 
 func signal_disturbance(amount: float, side: float, distortion: bool, reduced: bool) -> void:

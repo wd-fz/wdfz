@@ -18,7 +18,7 @@ const SURFACE_SLOTS := preload("res://game/presentation/world/campus/campus_surf
 
 
 static func bridge_scene(id: String) -> PackedScene:
-	return ORANGE_WALK if id == "link2" else GALLERY
+	return ORANGE_WALK if id.begins_with("link2") else GALLERY
 
 
 static func refit(model: Node3D, id: String) -> Node3D:

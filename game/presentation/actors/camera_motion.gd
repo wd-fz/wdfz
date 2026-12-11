@@ -11,6 +11,7 @@ var eye_height := EYE
 var fov := FOV
 var phase := 0.0
 var shake_enabled := true
+var shake_strength := 1.0
 
 
 func reset(seated: bool = false) -> void:
@@ -25,10 +26,10 @@ func advance(dt: float, seated: bool, moving: bool, running: bool, drop: float, 
 	if moving and not seated:
 		phase += dt * (13.5 if running else 8.5)
 		if shake_enabled:
-			bob = sin(phase) * (0.052 if running else 0.030)
+			bob = sin(phase) * (0.052 if running else 0.030) * shake_strength
 	eye_height = lerpf(eye_height, SEATED_EYE if seated else EYE, minf(1.0, dt * 9.0))
 	fov = lerpf(fov, FOV + (9.0 if running and moving else 0.0), minf(1.0, dt * 8.0))
-	var jitter := randf_range(-0.03, 0.03) * clampf(shake, 0.0, 1.0) if shake_enabled and shake > 0.0 and dt > 0.0 else 0.0
+	var jitter := randf_range(-0.03, 0.03) * clampf(shake, 0.0, 1.0) * shake_strength if shake_enabled and shake > 0.0 and dt > 0.0 else 0.0
 	# The near plane's corners must remain inside the player's collision circle,
 	# including on ultrawide displays. Keep vertical FOV, as in the Web camera.
 	var tangent := tan(deg_to_rad(fov) * 0.5)

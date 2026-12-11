@@ -20,7 +20,8 @@ enum SprintMode { HOLD, TOGGLE, MIXED }
 const UI_SIZES := [60, 70, 85, 100, 125]
 const DEFAULT_UI_SIZE := 100
 
-const DEFAULTS := {"ui_size": DEFAULT_UI_SIZE, "glass": 0, "vol": 70, "amb": 1, "sub": 1, "distortion": 2, "reduce_flash": 0, "bright": 100, "grain": 1,
+const DEFAULTS := {"ui_size": DEFAULT_UI_SIZE, "glass": 0, "vol": 70, "amb": 1, "sub": 1, "distortion": 2, "reduce_flash": 1, "bright": 100, "grain": 1,
+	"horror_visual": 100, "horror_audio": 100, "hallucination": 100, "camera_motion": 100, "auto_brightness": 0, "brightness_cap": 75,
 	"mouse": 100, "touch": 100, "text": 100, "touch_size": 100, "quality": 2, "auto_land": 1, "full_screen": 0, "shake": 1,
 	"touch_sprint_mode": SprintMode.TOGGLE, "keyboard_sprint_mode": SprintMode.HOLD,
 	"fps_limit":60, "vsync":1, "render_scale":100, "render_budget":2, "model_detail":2, "lighting_detail":2,
@@ -28,8 +29,10 @@ const DEFAULTS := {"ui_size": DEFAULT_UI_SIZE, "glass": 0, "vol": 70, "amb": 1, 
 	"sun_shadows":1, "sun_shadow_detail":0, "shadow_resolution":1, "shadow_filter":1,
 	"torch_shadows":1, "post_detail":1, "grain_strength":100, "menu_orbit":0}
 const LIMITS := {"vol": [0,100], "bright": [50,150], "mouse": [25,250], "touch": [25,250], "text": [85,150], "touch_size": [85,125],
+	"horror_visual": [0,100], "horror_audio": [0,100], "hallucination": [0,100], "camera_motion": [0,100], "brightness_cap": [20,90],
 	"fps_limit":[0,360], "render_scale":[50,100], "grain_strength":[0,100]}
 const CHOICES := {"glass":3, "amb":2, "sub":3, "distortion":3, "reduce_flash":2, "grain":2, "quality":6, "auto_land":2, "full_screen":2, "shake":2,
+	"auto_brightness": 2,
 	"touch_sprint_mode":3, "keyboard_sprint_mode":2,
 	"vsync":2, "render_budget":7, "model_detail":4, "lighting_detail":5, "particle_detail":5, "upscaler":2,
 	"msaa":3, "fxaa":2, "lod_detail":3, "sun_shadows":2, "sun_shadow_detail":2,

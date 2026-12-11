@@ -7,7 +7,7 @@ signal locate_requested(route: String)
 signal action_requested(action: String)
 signal dismissed
 
-const TABS := {"tasks": "任务", "clues": "线索", "rules": "校规"}
+const TABS := {"tasks": "任务", "clues": "线索", "recollection": "追忆", "rules": "校规"}
 var dock_rect:=Rect2()
 var search: LineEdit
 var entries: VBoxContainer
@@ -111,6 +111,7 @@ func _render() -> void:
 	match _page:
 		"tasks": _tasks()
 		"clues": _clues()
+		"recollection": _recollection()
 		"rules": _rules()
 	_fit.call_deferred()
 
@@ -182,6 +183,31 @@ func _clue_card(row: Dictionary) -> void:
 	var card := _paper_block()
 	_line(card, "%s   ·   第 %d 天   ·   %s" % [row["kind"], int(row.get("day", 1)), row["source"]], UISkin.ACCENT)
 	_line(card, String(row["text"]), UISkin.INK)
+
+
+func _recollection() -> void:
+	var memory: Dictionary = _data.get("recollection", {})
+	var chapter := String(memory.get("chapter", ""))
+	if not chapter.is_empty():
+		_line(entries, "里世界起源", UISkin.ACCENT, 24)
+		_line(entries, chapter, UISkin.INK)
+	var candidates: Array = memory.get("choices", [])
+	if not candidates.is_empty():
+		_line(entries, "时间线 · %d / %d" % [memory["links"], memory["total"]], UISkin.ACCENT, 20)
+		_line(entries, "选出时间上最早的剩余记录。", UISkin.MUTED)
+		for choice: Array in candidates:
+			var button := Button.new()
+			button.text = choice[1]
+			button.custom_minimum_size.y = 44
+			button.pressed.connect(action_requested.emit.bind("memory:" + String(choice[0])))
+			entries.add_child(button)
+	for row: Dictionary in memory.get("rows", []):
+		var card := _paper_block()
+		_line(card, String(row["label"]), UISkin.ACCENT if row.has("text") else UISkin.MUTED)
+		if row.has("text"):
+			var date := Time.get_datetime_string_from_unix_time(int(row["first"])).get_slice("T", 0)
+			_line(card, "%s · 第 %d 天 · 首次取得 %s" % [row["source"], int(row["day"]), date], UISkin.MUTED)
+			_line(card, row["text"], UISkin.INK)
 
 
 func _rules() -> void:

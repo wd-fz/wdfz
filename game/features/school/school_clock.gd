@@ -6,9 +6,11 @@ extends RefCounted
 
 const LIGHTS_OUT := 1340.0
 const EVENING := 1090.0
+const WAKE_TIME := 390.0
 const DAY_START := 440.0
 const DAY_END := 1500.0
 const DAY_PHASES := [[440.0, 770.0, 360.0], [770.0, 1070.0, 360.0], [1070.0, 1340.0, 360.0], [1340.0, 1500.0, 120.0]]
+const DAWN_PHASE := [WAKE_TIME, DAY_START, 50.0]
 ## Internal slow window of the first phase (core.js); its ten seconds are part of the 1200 s day.
 const SLOW_T0 := 705.0
 const SLOW_T1 := 705.0 + 20.0 / 60.0
@@ -31,6 +33,8 @@ static func fmt_clock(tsec: float) -> String:
 
 
 static func period_at(t: float) -> Array:
+	if t >= WAKE_TIME and t < DAY_START:
+		return [WAKE_TIME, DAY_START, "清晨", "自由"]
 	for s: Array in SCHED:
 		if t >= s[0] and t < s[1]:
 			return s
@@ -53,10 +57,11 @@ static func evening_activity(t: float) -> bool:
 
 
 static func is_night(t: float) -> bool:
-	return t >= LIGHTS_OUT or t < DAY_START
+	return t >= LIGHTS_OUT or t < WAKE_TIME
 
 
 static func day_phase_at(t: float) -> Array:
+	if t >= WAKE_TIME and t < DAY_START: return DAWN_PHASE
 	for p: Array in DAY_PHASES:
 		if t >= p[0] and t < p[1]:
 			return p
@@ -88,13 +93,13 @@ static func continuous(day: int, t: float) -> float:
 
 
 ## GameTimeRules.forwardSlice.
-static func forward_slice(t: float, day: int, remaining: float) -> Dictionary:
+static func forward_slice(t: float, day: int, remaining: float, dawn: float = DAY_START) -> Dictionary:
 	var used := minf(remaining, maxf(0.0, DAY_END - t))
 	var to := t + used
 	var next_day := day
 	if (t < LIGHTS_OUT + 10.0 and to >= LIGHTS_OUT + 10.0) or (day == 1 and t >= LIGHTS_OUT + 10.0):
 		next_day = maxi(day, 1) + 1
-	return {"from": t, "to": to, "used": used, "remaining": remaining - used, "day": next_day, "time": DAY_START if to >= DAY_END - 1e-9 else to}
+	return {"from": t, "to": to, "used": used, "remaining": remaining - used, "day": next_day, "time": dawn if to >= DAY_END - 1e-9 else to}
 
 
 ## GameTimeRules.realTimeSlice.

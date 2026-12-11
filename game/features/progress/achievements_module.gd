@@ -19,7 +19,16 @@ const EXPLORE_ANY := [["dorm1", "dorm2", "dorm3"], ["dorm4", "dorm5", "dorm6"]]
 ## id -> [tier, name, memory]
 const LIST := {
 	"h.perfect_paper": ["h", "满分答卷", "老师收走了试卷。三十道题，一道也没错。"],
+	"h.jump": ["h", "《JUMP》", "那天广播临时改成了放学。"],
+	"h.boss_true": ["h", "《一个谜》", "最后一台机柜静了下来。"],
+	"h.rain_moth": ["h", "雨中蛾影", "有些雨点，落下来之前拍了拍翅膀。"],
 	"h.exam_caught": ["h", "交出来", "手伸过来时，屏幕还亮着。"],
+	"e.drive_caught": ["e", "后窗有人", "手印一直贴在后窗上。"],
+	"e.drive_crash": ["e", "碎在挡风玻璃上", "双闪还亮着，车停在路边。"],
+	"e.drive_return_school": ["e", "路灯又亮了", "那道闸门从来没有开向校外。"],
+	"n.snow_weather": ["n", "雪停在袖口", "袖口留不住手指的温度。"],
+	"n.frost_weather": ["n", "白气", "还有一口气留在冷风里。"],
+	"n.fog_weather": ["n", "雾里的另一个人", "那个人站在你站过的位置。"],
 	"h.inception":["h","《盗梦空间》","桌上的陀螺还在转。"],
 	"h.beast":["h","《先辈》","穿旧校服的人回头看了我一眼。"],
 	"h.knife":["h","《管制刀具》","东西被收走了。我还在这里。"],
@@ -284,8 +293,16 @@ func _test(id: String, f: Dictionary) -> bool:
 	match id:
 		"h.perfect_paper":
 			return kind == "entrance_exam" and f.get("score") == EntranceExam.COUNT
+		"h.jump", "h.boss_true":
+			return kind == "ending" and f.get("id") == id.trim_prefix("h.")
+		"h.rain_moth":
+			return kind == "rain_moth"
 		"h.exam_caught":
 			return kind == "death" and f.get("source") == EntranceExam.CAUGHT_SOURCE
+		"e.drive_caught", "e.drive_crash", "e.drive_return_school":
+			return kind == "death" and f.get("source") == id.trim_prefix("e.")
+		"n.snow_weather", "n.frost_weather", "n.fog_weather":
+			return kind == "death" and f.get("source") == id.trim_prefix("n.")
 		"n.day2":
 			return kind == "day" and int(f["day"]) == 2
 		"n.snake":

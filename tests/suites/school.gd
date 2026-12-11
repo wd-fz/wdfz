@@ -574,15 +574,20 @@ func _test_classmates_rules() -> void:
 
 
 func _test_sensory_rules() -> void:
-	check(SensoryRules.target(80.0) == 0.0 and absf(SensoryRules.target(45.0) - 0.25) < 0.001 and SensoryRules.target(0.0) == 1.0, "nothing above 60 SAN; it deepens below")
+	check(SensoryRules.target(85.0) == 0.0 and is_equal_approx(SensoryRules.target(45.0), 40.0 / 85.0)
+		and SensoryRules.target(0.0) == 1.0, "sensory strength follows the approved continuous SAN range")
+	for i in SensoryRules.BANDS.size():
+		var boundary: float = SensoryRules.BANDS[i]
+		check(SensoryRules.band(boundary) == i and SensoryRules.band(boundary - .01) == i + 1, "the threshold itself belongs to the better SAN band")
 	var b := SensoryRules.step(0.0, 0.0, 0.35)
 	var back := SensoryRules.step(1.0, 100.0, 0.35)
-	check(b > 0.6 and back > 0.8, "quick to get worse, slow to get better")
+	check(b > .30 and b < .36 and back > .78 and back < .81, "low-SAN effects rise smoothly and recover more slowly")
 	var v := SensoryRules.view(0.8, {})
-	check(v["tunnel"] > 0.7 and v["drain"] > 0.9 and v["flicker"] == 1.0 and v["bpm"] > 120.0, "very low SAN: narrow, grey, blinking, a fast heart")
+	check(v["tunnel"] > 0.7 and v["drain"] >= .91 and v["flicker"] > 0.0 and v["flicker"] <= .30 and v["bpm"] > 120.0, "very low SAN: narrow, grey, blinking, a fast heart")
 	var calm := SensoryRules.view(0.8, {"distortion": 0, "threat": true})
 	check(calm["warp"] == 0.0 and calm["tunnel"] > 0.2 and calm["tunnel"] < 0.3, "distortion off removes the warp; real danger softens to 35 %")
 	check(SensoryRules.view(0.8, {"takeover": true})["tunnel"] == 0.0, "a takeover turns it off")
+	check(SensoryRules.view(.95, {"reduce_flash": true})["flicker"] == 0.0, "reduced contrast mode suppresses the rapid element")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 2
 	var plan := SensoryRules.blink_plan(0.7, rng)

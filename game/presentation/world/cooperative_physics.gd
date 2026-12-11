@@ -23,12 +23,12 @@ func _view(id: String) -> SubViewport:
 
 
 static func private_world(id: String) -> bool:
-	return id in [MazeModule.ROOM, InceptionModule.ROOM]
+	return id in [MazeModule.ROOM, InceptionModule.ROOM] or id in OtherworldBranch.WORLDS
 
 static func instance_key(a: CooperativeActor) -> String:
 	return a.location() + "@" + a.id if private_world(a.location()) else a.location()
 
-func zone(id: String, instance: String = "") -> SubViewport:
+func zone(id: String, instance: String = "", branch: OtherworldBranch = null) -> SubViewport:
 	var key := id + "@" + instance if private_world(id) and not instance.is_empty() else id
 	if zones.has(key): return zones[key]
 	if space == null: space = CampusSpace.new(CampusData.rooms(), CampusData.layout("out"), CampusData.campus())
@@ -48,10 +48,18 @@ func zone(id: String, instance: String = "") -> SubViewport:
 		zones[id] = school_view
 	else:
 		var view := _view(key)
-		var world := CampusWorld.new()
+		var world: Node3D
+		if OtherworldBranch.maze_world(id):
+			var maze := OtherworldMazeView.new()
+			maze.collision_only = true
+			maze.layout = branch.layout(id == OtherworldBranch.MAZE) if branch != null else OtherworldLayout.new(0, false)
+			world = maze
+		else:
+			var region := CampusWorld.new()
+			region.scene_id = "lab1" if id == OtherworldBranch.LAB else id
+			region.collision_only = true
+			world = region
 		world.name = "Geometry"
-		world.scene_id = id
-		world.collision_only = true
 		geometry[key] = world
 		view.add_child(world)
 		zones[key] = view
@@ -59,7 +67,7 @@ func zone(id: String, instance: String = "") -> SubViewport:
 
 
 func place(a: CooperativeActor, preserve_motion: bool = false) -> CharacterBody3D:
-	zone(a.location(), a.id)
+	zone(a.location(), a.id, a.branch())
 	var frame: Node3D = geometry[instance_key(a)]
 	var body: CharacterBody3D = bodies.get(a.id)
 	if body == null:
@@ -104,10 +112,13 @@ func advance(a: CooperativeActor, dt: float) -> void:
 	var limbs := a.feature(&"body.injury") as BodyModule
 	if limbs != null: a.running = a.running and limbs.can_run()
 	var multiplier := a.bag().weight_speed() * (1.5 if a.bag().snack_active() else 1.0) * (limbs.speed_mul() if limbs != null else 1.0)
+	var climate := a.feature(&"school.weather") as CampusWeather
+	multiplier *= climate.speed()
 	var before := body.position
 	var maze: MazeModule = a.feature(&"campus.maze") if a.location() == MazeModule.ROOM else null
 	body.floor_snap_length = float(maze.geometry.cfg["snap"]) if maze != null else 0.25
-	CharacterMotor.advance(body, axis, float(a.pose["yaw"]) + body.get_parent().global_rotation.y, a.running, multiplier, dt, float(maze.geometry.cfg["gravity"]) if maze != null else 9.8, float(maze.geometry.cfg["maxFall"]) if maze != null else INF)
+	CharacterMotor.advance(body, axis, float(a.pose["yaw"]) + body.get_parent().global_rotation.y, a.running, multiplier, dt,
+		float(maze.geometry.cfg["gravity"]) if maze != null else 9.8, float(maze.geometry.cfg["maxFall"]) if maze != null else INF, CharacterMotor.WALK, CharacterMotor.RUN, climate.traction(), a.location() == OtherworldBranch.MAZE and bool(a.input.get("vault", false)))
 	a.moving = Vector2(body.position.x - before.x, body.position.z - before.z).length() > 0.0001 / 9.0
 	if not a.moving: a.running = false
 	a.pose["position"] = [body.position.x, body.position.y, body.position.z]
@@ -146,7 +157,8 @@ func sync_doors(rules: CampusModule, lifts: ElevatorModule, engines: Dictionary 
 			var frame := space.frame(id)
 			if cabin != null and cabin.transform != frame:
 				cabin.transform = frame
-	for world: CampusWorld in geometry.values():
+	for world: Node3D in geometry.values():
+		if not world is CampusWorld: continue
 		world.apply_doors(rules._open_doors)
 		if not world._lift_bodies.is_empty():
 			world.apply_lift_doors(lifts)

@@ -3,7 +3,7 @@ extends "res://tests/support/test_suite.gd"
 
 func _test_settings_rules() -> void:
 	var d := GameSettings.normalize({})
-	check(d["vol"] == 70 and d["sub"] == 1 and d["amb"] == 1 and d["distortion"] == 2 and d["reduce_flash"] == 0 and d["bright"] == 100 and d["mouse"] == 100,
+	check(d["vol"] == 70 and d["sub"] == 1 and d["amb"] == 1 and d["distortion"] == 2 and d["reduce_flash"] == 1 and d["auto_brightness"] == 0 and d["bright"] == 100 and d["mouse"] == 100,
 		"settings default to volume 70, medium hints, ambience on and full distortion")
 	var bad := GameSettings.normalize({"vol": 250, "bright": 3, "mouse": 9999, "text": 10, "captions": 7, "quality": -1, "unknown": 5, "sub": "x"})
 	check(bad["vol"] == 100 and bad["bright"] == 50 and bad["mouse"] == 250 and bad["text"] == 85 and bad["quality"] == 2 and bad["sub"] == 1 and not bad.has("captions") and not bad.has("unknown"),

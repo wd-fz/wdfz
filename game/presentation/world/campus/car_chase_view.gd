@@ -14,6 +14,12 @@ const MIRROR := preload("res://game/presentation/world/campus/car_chase_mirror.g
 const GESTURES := preload("res://game/presentation/actors/hand_gestures.gd")
 
 var shake_enabled := true
+var horror_enabled := true
+var _incident_id := -1
+var _incident_kind := ""
+var _incident_node: Node3D
+var _pedestrian: StudentAvatar
+var _windscreen: Node3D
 var camera := Camera3D.new()
 var _highway: HIGHWAY
 var _wheel: Node3D
@@ -280,7 +286,50 @@ func update(d: Dictionary) -> void:
 	_state = d.duplicate()
 
 
+func incident_impact(kind: String) -> void:
+	if kind == "bump_contact":
+		_impact = maxf(_impact, .55)
+	elif horror_enabled and kind in ["rear_tap", "reply_missed"]:
+		_impact = maxf(_impact, .36)
+
+
+func _sync_incident(dt: float) -> void:
+	var e: Dictionary = _state.get("incidents", {}).get("active", {})
+	var kind := String(e.get("kind", ""))
+	var id := int(e.get("id", -1))
+	if _incident_id != id or _incident_kind != kind:
+		_incident_id = id
+		_incident_kind = kind
+		if is_instance_valid(_incident_node): _incident_node.queue_free()
+		_incident_node = null
+		_pedestrian = null
+		if kind in DrivingIncidents.LANE_HAZARDS + ["crossing", "bump"]:
+			_incident_node = _highway.incident_prop(kind, float(e["at"]), int(e["blocked"]) * 1.85)
+			if kind == "crossing":
+				_pedestrian = StudentAvatar.new()
+				_pedestrian.dress_classmate(id % 8)
+				_incident_node.add_child(_pedestrian)
+				_pedestrian.rotation.y = -PI * 0.5
+				_pedestrian.position.x = -5.0
+	if kind == "windscreen" and horror_enabled and not is_instance_valid(_windscreen):
+		_windscreen = FigureModel.make("person", Color("#11131a"), true, 1.15)
+		camera.add_child(_windscreen)
+		_windscreen.position = Vector3(1.4, -1.2, -4.5)
+	if is_instance_valid(_windscreen):
+		_windscreen.visible = kind == "windscreen" and horror_enabled
+		if _windscreen.visible: _windscreen.position.x = lerpf(2.0, -2.0, 1.0 - float(e["remaining"]) / float(e["duration"]))
+	if is_instance_valid(_pedestrian) and e.get("crossing", false):
+		var from := _pedestrian.position.x
+		_pedestrian.position.x = lerpf(-5.0, 5.0, 1.0 - float(e["remaining"]) / float(e["duration"]))
+		_pedestrian.advance("walk" if absf(_pedestrian.position.x - from) > .001 else "idle", dt)
+	if kind == "oncoming" and is_instance_valid(_incident_node):
+		var at := float(e["at"]) + float(e["remaining"]) * 10.0
+		_incident_node.position = Vector3(CarChaseRules.approach_center(at, CarChaseRules.FORKS.size()) + int(e["blocked"]) * 1.85, 0, -at)
+		_incident_node.rotation.y = PI
+
+
 func _process(dt: float) -> void:
+	_sync_incident(dt)
 	var s := float(_state["distance"])
 	var speed := float(_state["speed"])
 	var pace := speed / CarChaseRules.MAX_SPEED
@@ -292,9 +341,10 @@ func _process(dt: float) -> void:
 	_roll = lerpf(_roll, slide * -.010, dt_weight)
 	_previous_speed = speed
 	var motion := 1.0 if shake_enabled else 0.0
+	var rough := sin(_age * 24.0) * .010 if _incident_kind == "rough" else 0.0
 	var position_in_road := eye(_state)
 	var yaw := heading(_state)
-	camera.position = position_in_road + Vector3(0.0, sin(s * 2.3) * .007 * pace * motion, 0.0)
+	camera.position = position_in_road + Vector3(0.0, (sin(s * 2.3) * .007 * pace + rough) * motion, 0.0)
 	camera.rotation = Vector3(-.042 + motion * (_pitch + sin(_age * 48.0) * _impact * .032),
 		lerp_angle(camera.rotation.y, yaw, dt_weight), motion * (_roll + sin(_age * 39.0) * _impact * .025))
 	_wheel.rotation.z = GESTURES.wheel_rotation(float(_state.get("steering", 0.0)))

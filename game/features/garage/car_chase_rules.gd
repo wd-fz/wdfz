@@ -15,6 +15,7 @@ const FORK_END := 105.0
 const FORK_CLEAR := 44.0
 const ROAD_VERSION := 2
 const INITIAL_PURSUIT := 37.0
+const DEATHS := ["drive_caught", "drive_crash", "drive_return_school"]
 
 ## [distance, offset from centre line, half width, half length, scenery]
 const OBSTACLES := [
@@ -76,7 +77,10 @@ static func shadow_gap(d: Dictionary) -> float:
 
 
 static func reset_to(d: Dictionary, checkpoint: float) -> void:
+	var incidents: Dictionary = d.get("incidents", {})
 	d.merge(new_state(), true)
+	if not incidents.is_empty():
+		d["incidents"] = DrivingIncidents.create(int(incidents["seed"]), bool(incidents["nightmare"]))
 	d["distance"] = checkpoint
 	for o: Array in OBSTACLES:
 		if float(o[0]) + float(o[3]) + CAR_HALF_LENGTH < checkpoint:
@@ -122,6 +126,8 @@ static func valid_state(d: Dictionary) -> bool:
 
 static func step(d: Dictionary, input: Dictionary, dt: float) -> Dictionary:
 	var events: Array = []
+	var incidents: Dictionary = d.get("incidents", {})
+	var rules := DrivingIncidents.advance(incidents, d, input, dt, events) if not incidents.is_empty() else {}
 	var previous_s := float(d["distance"])
 	var previous_x := float(d["x"])
 	var fork_index := int(d["nextFork"])
@@ -133,14 +139,14 @@ static func step(d: Dictionary, input: Dictionary, dt: float) -> Dictionary:
 	# Engine pull falls with speed, and wet-road braking costs steering grip.
 	var acceleration := 8.4 * throttle * (1.0 - 0.66 * pace) * (1.0 - brake)
 	acceleration -= 0.28 + 1.96 * pace * pace + 10.8 * brake
-	speed = clampf(speed + acceleration * dt, 0.0, MAX_SPEED)
+	speed = clampf(speed + acceleration * dt, 0.0, float(rules.get("speed_limit", MAX_SPEED)))
 	d["speed"] = speed
 	var steering := lerpf(float(d["steering"]), clampf(float(input.get("steering", 0.0)), -1.0, 1.0), 1.0 - exp(-7.0 * dt))
 	d["steering"] = steering
 	var s := previous_s + speed * dt
 	var bend := centre_at(s + 7.0, fork_index, branch) + centre_at(s - 7.0, fork_index, branch) - 2.0 * centre_at(s, fork_index, branch)
 	var drift := clampf(-bend * pace * pace * 1.45, -1.1, 1.1)
-	var steer_speed := steering * smoothstep(0.0, 8.0, speed) * lerpf(5.4, 4.0, pace) * (1.0 - 0.4 * brake) + drift
+	var steer_speed := steering * smoothstep(0.0, 8.0, speed) * lerpf(5.4, 4.0, pace) * (1.0 - 0.4 * brake) * float(rules.get("grip", 1.0)) + drift
 	var side_speed := lerpf(float(d["lateralSpeed"]), steer_speed, 1.0 - exp(-lerpf(8.0, 3.6, pace) * dt))
 	d["lateralSpeed"] = side_speed
 	d["distance"] = s
@@ -170,22 +176,25 @@ static func step(d: Dictionary, input: Dictionary, dt: float) -> Dictionary:
 		d["scraping"] = false
 
 	_check_obstacles(d, events, previous_s, previous_x)
+	if not incidents.is_empty() and DrivingIncidents.contacts(incidents, d):
+		_damage(d, events, "hit", 0.42, 12.0)
 	if int(d["hp"]) <= 0:
 		var message := "车失控撞上路障。玻璃外面，有手在摸索门把。"
 		if not events.is_empty() and events.back()["type"] == "scrape":
 			message = "车侧撞上护栏，方向盘猛地打了回来。"
-		return {"events": events, "failure": _failure(d, message)}
+		return {"events": events, "failure": _failure(d, message, "drive_crash")}
 
 	# The chase closes under braking or after an impact. At highway speed
 	# the group falls back slowly enough to remain visible in the mirror.
 	var pursuit_speed := clampf(8.8 + 0.62 * float(d["speed"]), 10.5, 27.6)
-	d["pursuit"] = clampf(float(d["pursuit"]) + (pursuit_speed - float(d["speed"])) * dt, 4.0, PURSUIT_LIMIT)
+	if not rules.get("hold_pursuit", false):
+		d["pursuit"] = clampf(float(d["pursuit"]) + (pursuit_speed - float(d["speed"])) * dt, 4.0, PURSUIT_LIMIT)
 	if shadow_gap(d) <= 2.8:
-		return {"events": events, "failure": _failure(d, "黑影追上了车。后窗上全是贴上来的手。")}
+		return {"events": events, "failure": _failure(d, "黑影追上了车。后窗上全是贴上来的手。", "drive_caught")}
 
 	if int(d["branch"]) != 0 and s >= float(FORKS[fork_index][0]) + FORK_CLEAR:
 		if int(d["branch"]) != int(FORKS[fork_index][1]):
-			return {"events": events, "failure": _failure(d, "前方的路灯重新亮起。路尽头，又是学校的闸门。")}
+			return {"events": events, "failure": _failure(d, "前方的路灯重新亮起。路尽头，又是学校的闸门。", "drive_return_school")}
 		d["branch"] = 0
 		d["nextFork"] = fork_index + 1
 		events.append({"type": "fork"})
@@ -203,7 +212,7 @@ static func _follow_fork(d: Dictionary, previous_s: float) -> Dictionary:
 	var x := float(d["x"])
 	var separation := split_at(s, index)
 	if absf(x) < maxf(0.85, separation - RAMP_HALF + CAR_HALF_WIDTH):
-		return _failure(d, "车头撞进分流岛，反光桩倒进了挡风玻璃。")
+		return _failure(d, "车头撞进分流岛，反光桩倒进了挡风玻璃。", "drive_crash")
 	var side := -1 if x < 0.0 else 1
 	d["branch"] = side
 	d["x"] = x - separation * side
@@ -242,7 +251,7 @@ static func _damage(d: Dictionary, events: Array, type: String, speed_factor: fl
 	events.append({"type": type})
 
 
-static func _failure(d: Dictionary, message: String) -> Dictionary:
+static func _failure(d: Dictionary, message: String, source: String) -> Dictionary:
 	var passed := int(d["nextFork"])
 	var checkpoint := float(FORKS[passed - 1][0]) + FORK_CLEAR + 1.0 if passed > 0 else 0.0
-	return {"message": message, "checkpoint": checkpoint}
+	return {"message": message, "checkpoint": checkpoint, "source": source}
