@@ -77,7 +77,7 @@ func present(branch: OtherworldBranch, dt: float) -> void:
 	for ghost: Dictionary in branch.replicas:
 		positions.append(OtherworldBranch._read(ghost["position"]))
 	while _faces.size() < positions.size():
-		var figure := OtherworldFigure.make("tall" if _faces.is_empty() else "person", null, _faces.size())
+		var figure := OtherworldFigure.make("patroller" if _faces.is_empty() else "person", null, _faces.size())
 		if not _faces.is_empty():
 			# The pale visitor and its lettering identify a nonlethal replica.
 			var label := Label3D.new()

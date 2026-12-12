@@ -2,6 +2,8 @@ extends "res://tests/support/test_suite.gd"
 
 
 func test_branch_layouts() -> void:
+	_check_cast()
+
 	var hashes := {}
 	for seed_value in 20:
 		var ordinary := OtherworldLayout.new(seed_value, false)
@@ -251,3 +253,19 @@ func test_exchange_phone() -> void:
 		"independent translation earns exactly one attention reduction")
 	for i in range(2, ExchangeModule.QUESTIONS): visit.choose(int(visit._order("de")[i]))
 	check(visit.s["passed"]["de"] == 1 and visit.s["phase"] == "waiting", "phone help preserves the existing requirement to pass both languages")
+
+
+func _check_cast() -> void:
+	var branch := OtherworldBranch.new()
+	branch.stage = "maze"
+	var maze := OtherworldMazeView.new()
+	maze.boss = true
+	maze.present(branch, .016)
+	var scene := OtherworldEndingScene.new()
+	scene.setup("jump", "lin")
+	for actor: OtherworldFigure in [maze._faces[0], scene._watcher]:
+		check(actor.face != null and actor.face.mesh != null and actor.animation != null,
+			"the maze and its ending have a rendered, animated pursuer")
+	check(scene._lamp == null and scene._indicator == null, "unused stage props are not allocated")
+	scene.free()
+	maze.free()

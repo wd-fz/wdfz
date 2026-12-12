@@ -8,8 +8,8 @@ var _watcher: OtherworldFigure
 var _students: Array[StudentAvatar] = []
 var _stage: Node3D
 var _console: Node3D
-var _indicator := Label3D.new()
-var _lamp := OmniLight3D.new()
+var _indicator: Label3D
+var _lamp: OmniLight3D
 var _env: Environment
 
 
@@ -30,7 +30,7 @@ func setup(kind: String, character: String) -> void:
 	_stage = CampusData.instantiate_model("teach1" if kind == "jump" else "lab1", 0)
 	if _stage != null: add_child(_stage)
 	if kind == "jump":
-		_watcher = OtherworldFigure.make("tall")
+		_watcher = OtherworldFigure.make("patroller")
 		add_child(_watcher)
 		_fallen = StudentAvatar.new()
 		_fallen.dress(character)
@@ -42,6 +42,8 @@ func setup(kind: String, character: String) -> void:
 			add_child(student)
 			_students.append(student)
 	else:
+		_indicator = Label3D.new()
+		_lamp = OmniLight3D.new()
 		_console = load("res://assets/campus/props/server_console.glb").instantiate() as Node3D
 		if _console != null:
 			add_child(_console)
