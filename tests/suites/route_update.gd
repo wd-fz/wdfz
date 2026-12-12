@@ -15,6 +15,20 @@ func test_itinerary() -> void:
 		var rate: float = 1 - counts[0] / 2000.0
 		check(counts.min() > 0 and absf(rate - (.08 if hard else .05)) < .02, "loop sampling %s" % str(counts))
 		for seed_id in 8: _run_drive(seed_id, hard, 1.0 / (60 if seed_id % 2 else 30))
+	# A previous 11 m threshold could strand a braking driver at 11.05 m.
+	for fps in [24, 30, 60, 120]:
+		_run_drive(9, true, 1.0 / fps)
+	var stop := CarChaseRules.itinerary(9, true)
+	var crossing := {"at": 50.0, "kind": "crossing", "crossing": false, "remaining": 3.0}
+	stop.incidents.active = crossing
+	var brake := {"braking": 1.0}
+	DrivingIncidents.advance(stop.incidents, stop, brake, .1, [])
+	check(not crossing.crossing and DrivingIncidents.prompt(crossing, stop).contains("靠近"), "early stop gives approach guidance")
+	stop.distance = 38.95
+	DrivingIncidents.advance(stop.incidents, stop, {}, .1, [])
+	check(not crossing.crossing, "the driver must brake")
+	DrivingIncidents.advance(stop.incidents, stop, brake, .1, [])
+	check(crossing.crossing and crossing.remaining < 3.0, "a safe stop starts the crossing countdown")
 	var d := CarChaseRules.itinerary(-1,true)
 	check(d.route.seed == 42, "invalid seed fallback")
 	d.route.seed = -1

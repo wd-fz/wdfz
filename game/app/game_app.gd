@@ -6194,7 +6194,7 @@ func _present_drive(chase: Dictionary, role: String = "") -> void:
 	_drive_view.focus_sanity(school().san, settings.get_int("distortion"), settings.get_int("reduce_flash") == 1)
 	var incident: Dictionary = chase.get("incidents", {}).get("active", {})
 	var reply: bool = incident.get("kind") == "rear_breath"
-	var prompt := "后座有人。等待驾驶员应答。" if reply and not _at_wheel else DrivingIncidents.prompt(incident)
+	var prompt := "后座有人。等待驾驶员应答。" if reply and not _at_wheel else DrivingIncidents.prompt(incident, chase)
 	if prompt.is_empty(): prompt = RoadItinerary.guidance(chase, phone().navigating(items().has("phone")))
 	ui.show_drive_incident(prompt, _at_wheel and reply)
 	ui.show_pressure(school().san, false)

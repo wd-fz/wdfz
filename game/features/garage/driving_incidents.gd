@@ -9,6 +9,8 @@ const LANE_HAZARDS := ["obstruction", "detour", "oncoming"]
 const REPLY_SECONDS := 4.0
 const ROAD_WARNING := 4.5
 const ROAD_COOLDOWN := 8.0
+# A full stop slightly early still yields. Never require creeping up to a single line.
+const YIELD_ZONE := 18.0
 
 static func create(seed_value: int, nightmare: bool) -> Dictionary:
 	return {"seed": seed_value, "nightmare": nightmare, "time": 0.0, "draw": 0,
@@ -103,7 +105,7 @@ static func advance(s: Dictionary, d: Dictionary, input: Dictionary, dt: float, 
 	var kind := String(e["kind"])
 	var before := float(e["at"]) - float(d["distance"])
 	if kind == "crossing":
-		if before <= 11.0 and float(d["speed"]) <= 2.0 and float(input.get("braking", 0.0)) >= 0.25:
+		if before <= YIELD_ZONE and float(d["speed"]) <= 2.0 and float(input.get("braking", 0.0)) >= 0.25:
 			e["crossing"] = true
 		if e["crossing"]:
 			e["remaining"] = maxf(0.0, float(e["remaining"]) - dt)
@@ -153,13 +155,19 @@ static func _finish(s: Dictionary, in_cabin: bool) -> void:
 	s["cool_until"] = float(s["time"]) + wait
 
 
-static func prompt(e: Dictionary) -> String:
+static func prompt(e: Dictionary, car: Dictionary = {}) -> String:
 	match e.get("kind"):
 		"rear_breath": return "后座有人贴近耳边。应答（E） · %.1f 秒" % float(e["remaining"])
 		"obstruction", "detour", "oncoming":
 			var title := {"obstruction": "前方有障碍", "detour": "前方施工", "oncoming": "对面有车开过来"}
 			return "%s · 向%s变道" % [title[e["kind"]], "右" if int(e["blocked"]) < 0 else "左"]
-		"crossing": return "等同学走过 · %.1f 秒" % float(e["remaining"]) if e["crossing"] else "行人横穿 · 请刹车，停在白线前"
+		"crossing":
+			if e["crossing"]: return "等同学走过 · %.1f 秒" % float(e["remaining"])
+			if not car.is_empty():
+				var gap := float(e["at"]) - float(car["distance"])
+				if gap > YIELD_ZONE and float(car["speed"]) <= 2.0:
+					return "距白线 %d 米 · 缓慢靠近后刹车" % ceili(gap)
+			return "行人横穿 · 请刹车，停在白线前"
 		"rough": return "路面不平"
 		"skid": return "路面湿滑 · 放缓转向"
 		"bump": return "前方减速带"
