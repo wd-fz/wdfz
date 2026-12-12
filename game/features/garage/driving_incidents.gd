@@ -27,22 +27,26 @@ static func valid(s: Dictionary) -> bool:
 	if e.is_empty(): return true
 	return e.get("kind") in CABIN + ROAD + ["bump"] and SaveSchema.is_integer(e.get("id"), 0, 2147483647) \
 		and SaveSchema.number_in(e.get("remaining"), 0.0, 6.0) and SaveSchema.number_in(e.get("duration"), 0.0, 6.0) \
-		and SaveSchema.number_in(e.get("at"), 0.0, CarChaseRules.DISTANCE) and SaveSchema.is_integer(e.get("blocked"), -1, 1) \
+		and SaveSchema.number_in(e.get("at"), 0.0, 2000.0) and SaveSchema.is_integer(e.get("blocked"), -1, 1) \
 		and e.get("crossing") is bool
 
 
 static func minimum_room(d: Dictionary) -> float:
 	var s := float(d["distance"])
 	var next_fork := int(d["nextFork"])
-	var stop := CarChaseRules.DISTANCE - 10.0
+	var stop := CarChaseRules.length_m(d) - 10.0
 	if int(d["branch"]) != 0: return 0.0
-	if next_fork > 0 and s < float(CarChaseRules.FORKS[next_fork - 1][0]) + CarChaseRules.FORK_END:
+	if next_fork > 0 and s < float(CarChaseRules.forks(d)[next_fork - 1][0]) + CarChaseRules.FORK_END:
 		return 0.0
-	if next_fork < CarChaseRules.FORKS.size():
-		stop = minf(stop, float(CarChaseRules.FORKS[next_fork][0]) - CarChaseRules.FORK_START)
+	if next_fork < CarChaseRules.forks(d).size():
+		stop = minf(stop, float(CarChaseRules.forks(d)[next_fork][0]) - CarChaseRules.FORK_START)
+	if d.has("route"):
+		for section: Array in d.route.sections:
+			if section[0] not in ["circle","crossing"]: continue
+			if s < float(section[1]) + 27: stop = minf(stop,float(section[1])-75)
 	var obstacle := int(d["nextObstacle"])
-	if obstacle < CarChaseRules.OBSTACLES.size():
-		stop = minf(stop, float(CarChaseRules.OBSTACLES[obstacle][0]) - 9.0)
+	if obstacle < CarChaseRules.obstacles(d).size():
+		stop = minf(stop, float(CarChaseRules.obstacles(d)[obstacle][0]) - 9.0)
 	return stop - s
 
 
@@ -69,7 +73,7 @@ static func start(s: Dictionary, d: Dictionary, kind: String, rng: RandomNumberG
 	elif kind in ["rough", "skid"]:
 		duration = rng.randf_range(2.0, 3.0)
 	var event := {"id": int(s["draw"]), "kind": kind, "remaining": duration, "duration": duration,
-		"at": clampf(distance, 0.0, CarChaseRules.DISTANCE), "blocked": -1 if rng.randf() < 0.5 else 1,
+		"at": clampf(distance, 0.0, CarChaseRules.length_m(d)), "blocked": -1 if rng.randf() < 0.5 else 1,
 		"crossing": false}
 	s["active"] = event
 	return {"type": "incident", "incident": kind}
@@ -87,7 +91,7 @@ static func advance(s: Dictionary, d: Dictionary, input: Dictionary, dt: float, 
 		var nightmare := bool(s["nightmare"])
 		if key == "road_due" and (not nightmare or gap < 35.0 or float(d["speed"]) < 6.0): continue
 		if key == "bump_due" and (gap < 14.0 or float(d["speed"]) < 6.0): continue
-		if key == "cabin_due" and (int(d["branch"]) != 0 or float(d["distance"]) >= CarChaseRules.DISTANCE - 25.0): continue
+		if key == "cabin_due" and (gap < 30 or int(d["branch"]) != 0 or float(d["distance"]) >= CarChaseRules.length_m(d) - 25.0): continue
 		var rng := _draw(s)
 		var probability := 0.60 if key == "road_due" else (0.30 if key == "bump_due" else (0.45 if nightmare else 0.35))
 		if rng.randf() >= probability: continue
@@ -145,7 +149,7 @@ static func reply(s: Dictionary, id: int) -> bool:
 
 static func _finish(s: Dictionary, in_cabin: bool) -> void:
 	s["active"] = {}
-	var wait := (10.0 if s["nightmare"] else 12.0) if in_cabin else ROAD_COOLDOWN
+	var wait := (16.0 if s["nightmare"] else 20.0) if in_cabin else ROAD_COOLDOWN
 	s["cool_until"] = float(s["time"]) + wait
 
 

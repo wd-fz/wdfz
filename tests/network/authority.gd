@@ -484,6 +484,10 @@ func whitelist() -> void:
 		if form.current_index() != index: return
 		check(command(b, "choice", {"index": form.option_order(index).find(0)}).get("ok", false),
 			"the host accepts the current admin verification answer")
+	check(b.choice.get("source")=="access_code","the authority requires a code")
+	command(b,"choice",{"index":0,"digits":"0"})
+	check(b.choice.get("source")=="access_code","bad code keeps the prompt open")
+	command(b,"choice",{"index":0,"digits":(a.feature(&"story.routes") as RoutesModule).access.code})
 	check((a.feature(&"story.routes") as RoutesModule).data_synced, "teammate can perform second shared route step")
 	for p: CooperativeActor in [a, b]: place(p, "out", (CampusGeometry.gate_center(CampusData.campus(), "w") + Vector2(1,2)))
 	sim.gameplay.apply_result(a, {"gate": "w"})
@@ -543,7 +547,7 @@ func car() -> void:
 	check(a.vehicle and not b.vehicle and garage.driving(), "a driver can leave while the other player stays on foot")
 	sim.gameplay.apply_result(b, {"car": [int(spot[0]), int(spot[1])]})
 	check(b.vehicle and sim.gameplay.passengers == ["a", "b"], "interacting with the stationary car lets a teammate opt in")
-	for i in 2800:
+	for i in 6000:
 		if garage.chase == null: break
 		var d: Dictionary = garage.chase
 		var axis: Vector2 = preload("res://tests/support/chase_driver.gd").axis(d)

@@ -78,6 +78,8 @@ var fullscreen_toggle_allowed := GameSettings.can_toggle_fullscreen()
 var choice_panel: PanelContainer
 var selection_panel: SelectionPanel
 var lift_close_button: Button
+var access_digits := ""
+var _keypad_prompt := ""
 var _choice_box: VBoxContainer
 var _choice_scroll: TouchScroll
 var _choice_text: Label
@@ -3298,7 +3300,43 @@ func flash_hurt(strength: float) -> void:
 var _choice_cancellable := true
 
 
+func show_keypad(prompt: String) -> void:
+	show_choice(prompt, [])
+	_keypad_prompt = prompt
+	access_digits = ""
+	var pad := GridContainer.new()
+	pad.columns = 4
+	pad.add_theme_constant_override("h_separation", 8)
+	pad.add_theme_constant_override("v_separation", 6)
+	_choice_box.add_child(pad)
+	for key: String in ["1","2","3","退格","4","5","6","0","7","8","9","确认"]:
+		var b := Button.new()
+		b.text = key
+		b.focus_mode = Control.FOCUS_NONE
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size.y = 48
+		if key=="确认": b.theme_type_variation = "PrimaryButton"
+		b.pressed.connect(keypad_press.bind(key))
+		pad.add_child(b)
+	keypad_press("")
+	_fit_choice()
+
+
+func keypad_press(key: String) -> void:
+	if _keypad_prompt.is_empty(): return
+	if key == "确认":
+		if access_digits.length() == 8: choice_selected.emit(0)
+		return
+	if key == "退格":
+		access_digits = access_digits.left(maxi(0,access_digits.length()-1))
+	elif key.length()==1 and key in "0123456789" and access_digits.length()<8:
+		access_digits += key
+	var shown := access_digits.rpad(8,"_")
+	_choice_text.text = _keypad_prompt + "\n" + shown.left(4) + "    " + shown.right(4)
+
+
 func show_choice(text: String, labels: Array, cancellable: bool = true, illustrations: Array = []) -> void:
+	_keypad_prompt = ""
 	glass.set_overlay(true)
 	if notes_open(): notes_panel.hide()
 	if is_instance_valid(map_panel): map_panel.hide()
@@ -3372,6 +3410,7 @@ func _refit_choice_later() -> void:
 
 
 func hide_choice() -> void:
+	_keypad_prompt = ""
 	glass.set_overlay(false)
 	choice_panel.visible = false
 	if is_instance_valid(selection_panel): selection_panel.hide()
@@ -3449,6 +3488,13 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if not choice_open() or not event is InputEventKey or not event.pressed or event.echo:
 		return
 	var key := (event as InputEventKey).physical_keycode
+	if not _keypad_prompt.is_empty() and key != KEY_ESCAPE:
+		if key >= KEY_0 and key <= KEY_9: keypad_press(str(key-KEY_0))
+		elif key >= KEY_KP_0 and key <= KEY_KP_9: keypad_press(str(key-KEY_KP_0))
+		elif key in [KEY_ENTER,KEY_KP_ENTER]: keypad_press("确认")
+		elif key == KEY_BACKSPACE: keypad_press("退格")
+		get_viewport().set_input_as_handled()
+		return
 	if _paper_read and key in [KEY_E,KEY_ENTER,KEY_KP_ENTER]:
 		choice_selected.emit(0)
 		get_viewport().set_input_as_handled()

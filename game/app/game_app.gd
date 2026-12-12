@@ -890,6 +890,7 @@ func _install_session(candidate: GameSession, pose: Dictionary) -> void:
 		_unwire(session)
 		session.stop()
 	session = candidate
+	if routes()!=null and phone()!=null: routes().bind_run(phone().run_seed)
 	var mark_file:=_window_mark_file()
 	ui.glass.state.restore_limiter(_read_side(mark_file) if not mark_file.is_empty() else null)
 	_map_route = ""
@@ -1041,7 +1042,7 @@ func _resume_pose(world_id: String, pose: Dictionary) -> Dictionary:
 func _restore_loaded_world() -> void:
 	var bag := items()
 	if bag != null:
-		CampusSpace.resume_ground_items(bag.ground, CampusData.rooms())
+		CampusSpace.resume_ground_items(bag.ground, CampusData.rooms(),router.resident.space if is_instance_valid(router.resident) else null)
 	if bag != null and bag.is_bound("phone") and not bag.has("phone"):
 		var found := bag.ground.find_custom(func(entry: Dictionary) -> bool: return entry["id"] == "phone")
 		if found >= 0: bag.ground.remove_at(found)
@@ -1315,6 +1316,8 @@ func _update_campus_lighting(world: CampusWorld, delta: float, senses_enabled: b
 	var weird := anomaly()
 	var flicker := watcher.flick if watcher != null else 0.0
 	var red := watcher.red if watcher != null else 0.0
+	if not flash_reduced and phone()!=null and (weird==null or not weird.is_active()):
+		red = maxf(red, phone().warning_light())
 	var blackout := weird != null and weird.blackout_now()
 	var weather := weird.overcast_target() if weird != null else 0.0
 	var regions: Array[CampusWorld] = [world]
@@ -1655,6 +1658,18 @@ func _apply_result(result: Dictionary, unit: int = 0) -> void:
 	if result.has("podium") and items() != null:
 		var said := items().podium(session.world_id, int(result["podium"][0]), int(result["podium"][1]))
 		text = String(said.get("notice", text))
+	if result.has("office_visit"):
+		_office_day(true)
+		return
+	if result.has("office_note") and campus().office.open:
+		campus().office.note = true
+		ui.show_notice("收起了《写有 SSH 信息的纸条》。背面写着：回机房。")
+		save_game(true)
+		return
+	if result.has("paper_bin"):
+		routes().collect_paper()
+		_apply_route_events(routes())
+		return
 	if result.has("identity_gap"):
 		items().search_identity("gap")
 		_record_identity_cards()
@@ -1681,7 +1696,7 @@ func _apply_result(result: Dictionary, unit: int = 0) -> void:
 		var lab: Dictionary = campus().room("lab3")
 		var tile := CampusGeometry.tile_center(lab, int(result["facility"][1]), int(result["facility"][2]))
 		phone().set_context(_phone_context())
-		phone().computer_menu(tile.x, tile.y)
+		phone().computer_menu(tile.x, tile.y, campus().office)
 		_apply_phone_events()
 		return
 	if result.has("phone") and phone() != null:
@@ -2611,7 +2626,7 @@ func kill(msg: String, fx: String, source: String, retargeted: bool = false) -> 
 	if not result.get("dead", false):
 		return
 	_set_device_brightness(-1)
-	if source == "car_chase" or source in CarChaseRules.DEATHS:
+	if driving() or source == "car_chase" or source in CarChaseRules.DEATHS:
 		audio.stop_owned("car_engine")
 		audio.drive_pursuit(0.0, 0.0, 0.0)
 		audio.stop_owned("car_radio")
@@ -2820,7 +2835,7 @@ func _finish_death() -> void:
 		if keep_exam_charge: save_game(true)
 		_present_dream_wake(left)
 		return
-	if fate.death_source == "car_chase" or fate.death_source in CarChaseRules.DEATHS:
+	if _drive_view != null or fate.death_source == "car_chase" or fate.death_source in CarChaseRules.DEATHS:
 		garage().cancel_chase()
 		_leave_drive()
 	_death_phase = "card"
@@ -4213,6 +4228,8 @@ func _phone_action(action: String) -> void:
 			net.toggle_wireless()
 		"download":
 			net.toggle_download()
+		"navigation":
+			if not net.download_map(): ui.show_notice("下载需要校园网络及充足电量")
 		"sync":
 			net.set_context(_phone_context())
 			if not net.available() or not bool(net.device["network"]):
@@ -4302,6 +4319,9 @@ func _phone_copy() -> String:
 	var w: Dictionary = d["wireless"]
 	var copy := ""
 	match net.page:
+		"xor": copy = net.xor_screen()
+		"navigation":
+			copy = "已下载离线地图。驾驶时显示里程、方向、前方路口与警告。没电时请看路牌。" if d.get("road_map",false) else "接入校园网后下载公路地图，消耗 1% 电量。断网后仍可导航。"
 		"home":
 			copy = "工具查看时不能移动，世界仍在运行。收起手机后，后台任务继续。原教室的充电速度比机房接线快，运行无线任务会增加耗电。"
 		"wireless":
@@ -4354,6 +4374,10 @@ func _phone_paint() -> void:
 	var label := ""
 	var disabled := false
 	match net.page:
+		"navigation":
+			action = "navigation"
+			disabled = d.get("road_map",false) or not d.network or d.battery <= 1
+			label = "已下载" if d.get("road_map",false) else ("下载离线地图" if d.network else "等待联网")
 		"wireless":
 			var ws := String(d["wireless"]["status"])
 			action = "wireless"
@@ -5682,6 +5706,15 @@ func _apply_phone_events() -> void:
 			"hand_action": _play_hand_action(e.action, e.get("item", ""), e.get("contact", {}))
 			"record":
 				_record(e)
+			"warning":
+				if not _dread_context().busy and dread().allow(1):
+					dread().note("radio",1)
+					audio.play("dread.radio",{"k":.4+float(e.stage)*.15})
+					ui.show_notice(e.text)
+			"sweep":
+				if patrol()!=null and not _dread_context().busy:
+					patrol().set_context(_patrol_context(campus().room(session.world_id),player.capture_pose()))
+					patrol().reveal_wireless()
 			"toast", "notice":
 				ui.show_notice(String(e["text"]))
 			"save":
@@ -5718,6 +5751,10 @@ func _apply_phone_events() -> void:
 					n.set_context(_phone_context())
 					if menu == "phone":
 						n.phone_choose(index)
+					elif menu=="office":
+						if index>=0: n.office_choose(campus().office,cx,cy,index)
+					elif index==5:
+						n.office_choose(campus().office,cx,cy)
 					else:
 						n.computer_choose(index, cx, cy)
 					_apply_phone_events()
@@ -5915,7 +5952,7 @@ func _garage_context() -> Dictionary:
 	var weird := anomaly()
 	var bag := items()
 	return {"scene": session.world_id, "x": w.x, "y": w.y, "ang": CampusGeometry.ang_from_yaw(float(pose["yaw"])),
-		"pitch": pose["pitch"], "eye_y": player.scene_camera_transform().origin.y, "run": player.sprinting,
+		"pitch": pose["pitch"], "eye_y": player.scene_camera_transform().origin.y, "san": school().san, "run": player.sprinting,
 		"operation_duration_mul": wuda_kid().factor(-0.15), "diff": story().diff,
 		"torch": bag != null and bag.torch_on, "has_key": bag != null and bag.has("key"), "hotwire": talent() != null and talent().has("drive"), "dead": story().dead, "enter_cool": _enter_cool,
 		"busy": (weird != null and weird.is_active()) or (school() != null and school().inspection_pending()),
@@ -5968,14 +6005,18 @@ func _apply_garage_events() -> void:
 		return
 	for e: Dictionary in cars.take_events():
 		match e["kind"]:
+			"road_cost", "san":
+				var amount := -float(e.amount) if e.kind == "road_cost" else float(e.amount)
+				school().change_san(amount, float(e.get("min", 0.0)))
+				if school().san <= 0 and _drive_view != null:
+					kill("我认不出路，也想不起握着方向盘的是谁。", "vignette", "san")
+					return
 			"drive_incident": _drive_incident(String(e["incident"]))
 			"hand_action": _play_hand_action(e.action, e.get("item", ""))
 			"record":
 				_record(e)
 			"notice", "toast":
 				ui.show_notice(String(e["text"]))
-			"san":
-				school().change_san(float(e["amount"]), float(e.get("min", -INF)))
 			"step":
 				var room: Variant = campus().room(session.world_id)
 				var s := CampusGeometry.to_scene(room, Vector2(float(e["x"]), float(e["y"])))
@@ -6058,6 +6099,7 @@ func _show_drive(driver: bool) -> void:
 	if _drive_view != null: return
 	_clear_talent_view()
 	_drive_view = CarChaseView.new()
+	if garage().chase is Dictionary: _drive_view.initial_road = garage().chase.get("route", {})
 	_drive_view.name = "CarChaseView"
 	_drive_view.position = CarChaseView.STAGE_ORIGIN
 	add_child(_drive_view)
@@ -6101,7 +6143,9 @@ func driving() -> bool:
 
 func _drive_step(delta: float) -> void:
 	var cars := garage()
+	if get_tree().paused or delta <= 0 or story().dead: return
 	cars.set_context(_garage_context())
+	phone().navigation_tick(delta, items().has("phone"))
 	cars.chase_step(delta, _drive_input())
 	_apply_garage_events()
 	if cars.chase != null and not story().dead:
@@ -6136,6 +6180,7 @@ func _drive_incident(kind: String) -> void:
 	if settings.get_int("horror_audio") != 0:
 		match kind:
 			"windscreen": audio.play("world.creak", {"k": .42})
+			"road_repeat": audio.play("dread.radio", {"k": .24, "owner":"car_radio"})
 			"rear_tap": audio.play("dread.knock", {"k": .48, "pan": -.36})
 			"rear_breath", "reply_missed": audio.play("threat.breath", {"k": .46, "pan": .48})
 			"bump_contact": audio.play("step.garage", {"k": .40})
@@ -6145,16 +6190,22 @@ func _drive_incident(kind: String) -> void:
 func _present_drive(chase: Dictionary, role: String = "") -> void:
 	_drive_view.horror_enabled = settings.get_int("horror_visual") != 0
 	_drive_view.update(chase)
+	_drive_view.focus_sanity(school().san, settings.get_int("distortion"), settings.get_int("reduce_flash") == 1)
 	var incident: Dictionary = chase.get("incidents", {}).get("active", {})
 	var reply: bool = incident.get("kind") == "rear_breath"
 	var prompt := "后座有人。等待驾驶员应答。" if reply and not _at_wheel else DrivingIncidents.prompt(incident)
+	if prompt.is_empty(): prompt = RoadItinerary.guidance(chase, phone().navigating(items().has("phone")))
 	ui.show_drive_incident(prompt, _at_wheel and reply)
 	ui.show_pressure(school().san, false)
-	ui.show_status("校外高速" + role, "%d km/h · 车况 %d/3 · %d%%" % [roundi(float(chase["speed"]) * 3.6), int(chase["hp"]), roundi(float(chase["distance"]) / CarChaseRules.DISTANCE * 100.0)], "warn" if CarChaseRules.shadow_gap(chase) < 16.0 else "", "")
+	ui.show_status("校外高速" + role, "%d km/h · 车况 %d/3 · %d%%" % [roundi(float(chase["speed"]) * 3.6), int(chase["hp"]), roundi(float(chase["distance"]) / CarChaseRules.length_m(chase) * 100.0)], "warn" if CarChaseRules.shadow_gap(chase) < 16.0 else "", "")
 
 
 func _open_admin_form() -> void:
 	var form := session.modules.get_module(&"school.admin_form") as AdminForm
+	if form.day == school().day and form.phase == "graded" and form.score >= AdminForm.PASS:
+		routes().use_data("admin3")
+		_apply_route_events(routes())
+		return
 	if not form.begin(school().day, phone().run_seed):
 		ui.show_notice("今天两次录入都没通过。")
 		return
@@ -6176,7 +6227,17 @@ func _open_admin_form() -> void:
 
 
 ## Escape routes: delayed lines, terminals, gates, the face quiz and endings.
+func _office_day(knock: bool) -> void:
+	var line := campus().office_day(school().day,phone().run_seed,knock)
+	if not line.is_empty():
+		audio.play("dread.radio" if campus().office.open else "ui.click")
+		ui.show_notice(line)
+	save_game(true)
+
+
 func _routes_step(delta: float) -> void:
+	if campus().office.total>=3 and not campus().office.open and campus().office.day < school().day:
+		_office_day(false)
 	var route := routes()
 	if route == null:
 		return
@@ -6196,6 +6257,18 @@ func _apply_route_events(route: RoutesModule, hand_contact: Dictionary = {}) -> 
 	for e: Dictionary in route.take_events():
 		match e["kind"]:
 			"hand_action": _play_hand_action(e.action, e.get("item", ""), (e.get("contact", {}) as Dictionary).merged(hand_contact))
+			"access_code":
+				_close_phone()
+				_choice_handler = func(index: int) -> void:
+					if index != 0 or route != routes() or _dead(): return
+					if e.channel == "terminal" and session.world_id != "admin3": return
+					if e.channel == "phone":
+						phone().set_context(_phone_context())
+						if not phone().available() or not phone().device.network: return
+					route.sync(e.channel,ui.access_digits)
+					_apply_route_events(route)
+				_lock_document()
+				ui.show_keypad(e.text)
 			"gate_chime":
 				var world := _campus_world()
 				if world != null: world.show_west_trial(school().seat_card.trial_stage())

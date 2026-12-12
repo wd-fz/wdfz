@@ -256,6 +256,7 @@ static func _gameplay(g: Dictionary, actors: Dictionary) -> String:
 	if not SaveSchema.is_integer(g.get("anomaly_round"), 0, 2147483647): return "合作异象序列无效。"
 	var lift := ElevatorModule.new(CampusData.rooms())
 	for host: String in ElevatorModule.HOSTS:
+		if host == "admin" and not g.lift_engines.has(host) and not g.lifts.get("lifts", {}).has(host): continue
 		if not g["lift_engines"].get(host) is Dictionary or not lift.validate(g["lift_engines"][host]).is_empty(): return "合作电梯无效。"
 	var extra: Dictionary = g["extra"]
 	for key: String in ["radio", "escort_lag", "escort_lost"]:

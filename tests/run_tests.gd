@@ -58,6 +58,11 @@ func _run() -> void:
 
 
 func _run_features() -> void:
+	var updates := preload("res://tests/suites/route_update.gd").new(self)
+	print("CASE: routes")
+	updates.test_itinerary()
+	updates.test_access()
+	updates.test_internal()
 	var plans := preload("res://tests/suites/v080_gameplay.gd").new(self)
 	print("CASE: v080_gameplay")
 	plans.test_branch_layouts()
@@ -521,6 +526,7 @@ func _run_features() -> void:
 	campus.test_action_targets()
 	print("CASE: campus._test_elevator_rules")
 	campus._test_elevator_rules()
+	campus.test_public_landings()
 	print("CASE: school._test_school_rules")
 	school._test_school_rules()
 	school.test_rollcall_card()
