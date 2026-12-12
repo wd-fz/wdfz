@@ -162,7 +162,7 @@ static func archive_ops(extent: Vector2i, vertical: bool, st: Dictionary, measur
 	var lh := fs*1.42
 	var s := int(st["s"])
 	if s>=1:
-		_add_text(ops,"AnthroPrank AI · 安抄派智能　校园试点档案",Vector2(pad,pad),roundi(fs*1.05),"#9fd6b4",true)
+		_add_text(ops,"AnthroPrank AI · 安超派智能　校园试点档案",Vector2(pad,pad),roundi(fs*1.05),"#9fd6b4",true)
 		_add_text(ops,"控制系统：已终止",Vector2(pad,pad+lh*1.15),roundi(fs*.9),"#62d38c",false,true)
 	var top := pad+lh*2.6
 	var col_w := w-pad*2 if vertical else (w-pad*3)/2

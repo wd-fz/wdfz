@@ -415,9 +415,20 @@ func hint(world_id: String, pose: Dictionary) -> String:
 	return interaction_prompt(world_id, pose).text
 
 
+func _server_gap(world_id: String, pose: Dictionary) -> bool:
+	if world_id != "lab3": return false
+	var room: Dictionary = _rooms["lab3"]
+	var spot := CampusGeometry.to_scene(room, CampusGeometry.tile_center(room, 42, 12))
+	var p: Array = pose["position"]
+	var facing := Basis(Vector3.UP, float(pose["yaw"])) * Vector3.FORWARD
+	var gap := spot - Vector2(p[0], p[2])
+	return gap.length() <= 1.25 and (gap.length() < .35 or gap.normalized().dot(Vector2(facing.x, facing.z)) >= .48)
+
+
 func interaction_prompt(world_id: String, pose: Dictionary, cooperative: bool = false) -> Dictionary:
 	var site := observation_at(world_id, pose)
 	if not site.is_empty(): return {"text": "查看" + String(site.title), "reading": true}
+	if _server_gap(world_id, pose): return {"text": "查看服务器后方的缝隙"}
 	return {"text": _ordinary_hint(world_id, pose, cooperative)}
 
 
@@ -485,6 +496,7 @@ func _exit_is_open(r: Dictionary, w: Vector2) -> bool:
 func interact_at(world_id: String, pose: Dictionary) -> Dictionary:
 	var site := observation_at(world_id, pose)
 	if not site.is_empty(): return {"observation": site}
+	if _server_gap(world_id, pose): return {"identity_gap": true}
 	var p: Array = pose["position"]
 	var ang := CampusGeometry.ang_from_yaw(float(pose["yaw"]))
 	if world_id == "out":

@@ -3,6 +3,7 @@ extends Node
 ## Presents the normal classroom, personal exam and wake-up before starting the campus clock.
 var app: GameApp
 var panel: EntranceExamPanel
+var course_panel: EntranceExamPanel
 var _cut := false
 var _waiting_for_team := false
 var _wake_sent := false
@@ -10,6 +11,88 @@ var _wake_sent := false
 
 func paper() -> EntranceExam:
 	return app.session.modules.feature(&"school.entrance_exam") as EntranceExam
+
+
+func course() -> CourseExam:
+	return app.session.modules.feature(&"school.course_exam") as CourseExam
+
+
+func course_visible() -> bool:
+	return is_instance_valid(course_panel) and course_panel.visible
+
+
+func open_course(from_host: bool = false) -> bool:
+	if not _can_use_course(): return false
+	if not from_host and not course().open(app.school(), app.phone().run_seed): return false
+	if not is_instance_valid(course_panel):
+		course_panel = EntranceExamPanel.new()
+		app.ui.get_node("Root").add_child(course_panel)
+		course_panel.action.connect(_course_action)
+	course_panel.index = 0
+	course_panel.move_to_front()
+	course_panel.show()
+	app._lock_document()
+	update_course()
+	if not from_host: app.save_game(true)
+	return true
+
+
+func close_course(restore_input: bool = true) -> void:
+	if not course_visible(): return
+	course_panel.hide()
+	course_panel.queue_free()
+	course_panel = null
+	if restore_input: app._close_document()
+
+
+func _can_use_course() -> bool:
+	if app.session == null or app.story().over(): return false
+	var world := app.session.world_id
+	var point := CampusGeometry.to_world(app.campus().room(world), app.player.position.x, app.player.position.z)
+	return course().can_use(app.school(), world, point)
+
+
+func update_course(host_now: float = -1.0, repaint: bool = true) -> void:
+	var exam := course()
+	var school := app.school()
+	var current := exam.current(school)
+	if not current and exam.phase == "writing" and not app.lan.playing():
+		exam.submit()
+		app.save_game(true)
+	if not course_visible(): return
+	if not current or not _can_use_course() or exam.phase == "done":
+		close_course()
+		return
+	if not repaint: return
+	var remaining := SchoolClock.real_seconds_between(school.tsec, float(SchoolClock.period_at(school.tsec)[1]))
+	var now := host_now if host_now >= 0.0 else Time.get_unix_time_from_system()
+	course_panel.present(exam, OpeningStory.student_name(app.session.character_id), remaining if exam.phase == "writing" else -1.0,
+		_assistance(app.talent().has("tech")), now)
+
+
+func _course_action(operation: String, index: int, option: int) -> void:
+	if operation in ["course_close", "exam_wake"]:
+		close_course()
+		return
+	var exam := course()
+	if not course_visible() or not _can_use_course() or not exam.current(app.school()) or exam.phase != "writing": return
+	if app.lan.playing():
+		app.lan.send("course_" + operation.trim_prefix("exam_"), {"index": index, "option": option, "day": exam.exam_day, "slot": exam.slot})
+		return
+	var clock := app.school().game_clock()
+	var now := Time.get_unix_time_from_system()
+	match operation:
+		"exam_answer":
+			if exam.answer(index, option, now, clock): app.save_game(true)
+		"exam_submit":
+			if exam.submit(): app.save_game(true)
+		"exam_peek":
+			if not app.talent().has("tech") or not app.items().has("phone"): return
+			app.phone().set_context(app._phone_context())
+			if not _settle_peek(exam.peek(index, now, app.phone(), app.story().diff, clock)):
+				update_course()
+			return
+	update_course()
 
 
 func active() -> bool:
@@ -68,11 +151,13 @@ func _present(seconds_left: float) -> void:
 			app._show_classmates(app.classmates(), room, CampusGeometry.to_world(room, app.player.position.x, app.player.position.z), 0)
 			_lighting(true)
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	var assistance := {}
-	if app.talent().id == "tech" and app.items().has("phone"):
-		var device := app.phone().device
-		assistance = {"battery": device["battery"], "powered": device["powered"], "cost": EntranceExam.peek_cost(app.story().diff)}
-	panel.present(paper(), OpeningStory.student_name(app.session.character_id), seconds_left, assistance)
+	panel.present(paper(), OpeningStory.student_name(app.session.character_id), seconds_left, _assistance(app.talent().id == "tech"))
+
+
+func _assistance(allowed: bool) -> Dictionary:
+	if not allowed or not app.items().has("phone"): return {}
+	var device := app.phone().device
+	return {"battery": device["battery"], "powered": device["powered"], "cost": ExamPaper.peek_cost(app.story().diff)}
 
 
 func _action(operation: String, index: int, option: int) -> void:
@@ -106,7 +191,10 @@ func _peek(index: int, now: float) -> bool:
 	if app.talent().id != "tech" or not app.items().has("phone"): return false
 	var phone := app.phone()
 	phone.set_context(app._phone_context())
-	var result := paper().peek(index, now, phone, app.story().diff)
+	return _settle_peek(paper().peek(index, now, phone, app.story().diff))
+
+
+func _settle_peek(result: ExamPaper.PeekResult) -> bool:
 	if result == EntranceExam.PeekResult.REVEALED:
 		app.save_game(true)
 	if result != EntranceExam.PeekResult.CAUGHT: return false
@@ -137,8 +225,8 @@ func _record_perfect() -> void:
 	_record_fact({"kind": "entrance_exam", "score": paper().score})
 
 
-func record_caught_in_coop() -> void:
-	_record_fact({"kind": "death", "source": EntranceExam.CAUGHT_SOURCE})
+func record_death_in_coop(source: String) -> void:
+	_record_fact({"kind": "death", "source": source})
 
 
 func _record_fact(fact: Dictionary) -> void:
@@ -179,6 +267,7 @@ func team_state(pending: bool, remaining: float) -> void:
 
 
 func cancel() -> void:
+	close_course(false)
 	if is_instance_valid(panel):
 		panel.hide()
 		panel.queue_free()

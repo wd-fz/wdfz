@@ -106,6 +106,19 @@ static func shade(parent: Control, opacity: float, tint: Color = SHADE) -> Color
 	return backdrop
 
 
+static func modal_shade(parent: Control, opacity: float) -> ColorRect:
+	var backdrop := shade(parent, opacity)
+	backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://content/ui/modal_blur.gdshader")
+	backdrop.material = material
+	var copy := BackBufferCopy.new()
+	copy.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT
+	copy.show_behind_parent = true
+	backdrop.add_child(copy)
+	return backdrop
+
+
 static func touch_safe_area(viewport: Viewport) -> Rect2:
 	var view := viewport.get_visible_rect()
 	if not OS.has_feature("mobile"): return view

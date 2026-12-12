@@ -18,7 +18,10 @@ func test_sites() -> void:
 	var worlds := CampusData.rooms().keys() + ["out"]
 	for world: String in worlds:
 		var sites := rules.observations(world)
-		if world in SPECIAL or world.begins_with("link1_") or world == "link2_1" or world.begins_with("dorm_link"):
+		# Only the original link1/link2 have their own exhibits. Passage
+		# extensions and the alternate worlds must not clone a campus clue.
+		var passage := world in CampusSpace.BRIDGES and world not in ["link1", "link2"]
+		if world in SPECIAL or world in OtherworldBranch.WORLDS or passage or world in CampusSpace.DORM_PASSAGES:
 			check(sites.is_empty(), world + " is a transit or special space without a separate collectible")
 			continue
 		check(not sites.is_empty(), world + " has an observation")
@@ -77,7 +80,11 @@ func test_sites() -> void:
 		check(trial.paper_sample() == selected, "saving and rereading cannot punch a second sheet")
 		for id: String in RoutesModule.ENDINGS:
 			var card := RoutesModule.card(id, null, selected)
-			var confirmed: bool = RoutesModule.ENDINGS[id].get("true", false)
+			# The server ending resolves inside the lab, without visiting the gatehouse.
+			var confirmed: bool = RoutesModule.ENDINGS[id].get("true", false) and id != "boss_true"
+			if id == "boss_true":
+				check(card.evidence.is_empty() and card.lines == RoutesModule.ENDINGS[id].l and card.tag == "真 结 局",
+					"shutting down the server never fabricates a return to the gatehouse")
 			check(card.evidence.has("sample") == confirmed, id + " only a witnessed waking can show the real box")
 			if confirmed:
 				var joined := "".join(card.lines)

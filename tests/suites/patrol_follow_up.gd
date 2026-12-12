@@ -108,6 +108,15 @@ func test_solo_capture() -> void:
 			app.wuda_kid().on = gift
 			if has_knife: app.items().add("small_knife")
 			app.player.restore_pose(_campus_pose(room, at, 0.0))
+			if gift:
+				for count in [1, 2]:
+					_near(app.patrol(), at)
+					var before := app.school().san
+					for tick in 28:
+						app._campus_step(0.1)
+						if app.wuda_kid().patrol_captures == count: break
+					check(app.wuda_kid().patrol_captures == count and app.school().san < before and not app.story().over()
+						and not app.knife_flow.captured() and app.items().has("small_knife") == has_knife, label + " survives encounter %d" % count)
 			_near(app.patrol(), at)
 			for tick in 28:
 				app._campus_step(0.1)
@@ -170,6 +179,16 @@ func test_coop_capture() -> void:
 			guest.wuda_kid().on = gift
 			sim.actor("host").wuda_kid().on = gift
 			if has_knife: guest.bag().add("small_knife")
+			if gift:
+				for count in [1, 2]:
+					_near(sim.patrol.main, _at())
+					var before := guest.school().san
+					for tick in 180:
+						sim.tick(1.0 / 60.0)
+						if guest.wuda_kid().patrol_captures == count: break
+					check(guest.wuda_kid().patrol_captures == count and guest.school().san < before and not guest.fate().over()
+						and sim.actor("host").wuda_kid().patrol_captures == 0 and guest.bag().has("small_knife") == has_knife,
+						label + " resolves only the guest's encounter %d" % count)
 			_near(sim.patrol.main, _at())
 			if gift and has_knife:
 				var knife := guest.feature(&"story.knife") as KnifeModule

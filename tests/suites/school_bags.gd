@@ -59,7 +59,7 @@ func test_rules() -> void:
 	event.tick(10.0)
 	check(is_equal_approx(float(event.an["next"]), 39.0), "a locked forecast keeps its original countdown")
 	event.an["locked"] = false
-	event.an["pre"] = "cup"
+	event.an["pre"] = "rain"
 	event.tick(10.0)
 	check(is_equal_approx(float(event.an["next"]), 29.0), "a scheduled warning keeps its original timing while wearing the bag")
 	restored.add("leave")
@@ -74,6 +74,8 @@ func test_rules() -> void:
 	old.erase("pack")
 	old.erase("pack_uid")
 	old.erase("layout")
+	old.erase("equipment_charge")
+	old.erase("coat_on")
 	old["ground"] = []
 	old["bag"] = ["pill"]
 	old["counts"] = {"pill": 20}
@@ -306,8 +308,25 @@ func test_cooperation() -> void:
 		var packed: Dictionary = sim.inventory.ground.back()
 		check(packed["units"]["phone"] == phone and packed["units"]["pill"] == pill, "readback preserves each stored item's identity")
 		var reachable := func(_a: CooperativeActor, _e: Dictionary) -> bool: return true
-		check(sim.inventory.pickup(b, packed["uid"], reachable), "a teammate can equip the dropped bag")
-		check(sim.inventory.current_uid(b.id, "phone") == phone and sim.inventory.current_uid(b.id, "pill") == pill, "team pickup transfers exact item UIDs")
-		check((b.feature(&"phone.network") as PhoneModule).device["battery"] == 37.0, "a phone keeps its charge while inside a dropped backpack")
+		check(not sim.inventory.pickup(b, packed["uid"], reachable), "a teammate cannot take the owner's dropped bag")
+		check(sim.inventory.pickup(a, packed["uid"], reachable), "the owner recovers the protected bag after loading")
+		b.pose = a.pose.duplicate(true)
+		sim.physics.place(b)
+		var offer := sim.gameplay._offer_pack(a, b.id)
+		check(offer.get("ok", false) and b.bag().worn_pack.is_empty(), "transfer first requires a choice from the recipient")
+		room.disconnect_member(a.id)
+		sim.disconnect_member(a.id)
+		check(b.choice.is_empty() and b.bag().worn_pack.is_empty() and a.bag().pack_uid == packed["uid"],
+			"disconnecting the owner immediately cancels a pending offer without releasing the pack")
+		check(room.reconnect(a.id) and sim.gameplay._offer_pack(a, b.id).get("ok", false), "the same owner can offer the pack after reconnecting")
+		sim.gameplay.choose(b, 0)
+		check(sim.inventory.current_uid(b.id, "phone") == phone and sim.inventory.current_uid(b.id, "pill") == pill, "accepted transfer moves the exact item UIDs")
+		check((b.feature(&"phone.network") as PhoneModule).device["battery"] == 37.0, "a phone keeps its charge across drop, load and transfer")
+		sim.inventory.recover(b)
+		var recovered: Dictionary = sim.inventory.ground.back()
+		check(recovered["pack_owner"] == b.id and recovered["uid"] == packed["uid"] and not sim.inventory.pickup(a, recovered["uid"], reachable),
+			"terminal recovery still protects the original pack and does not let a former owner reclaim it")
+		check(sim.inventory.pickup(a, phone, reachable) and (a.feature(&"phone.network") as PhoneModule).device["battery"] == 37.0,
+			"the phone is recoverable with its charge independently of the protected pack")
 	sim.queue_free()
 	await _frames(2)

@@ -31,12 +31,14 @@ var events: Array = []
 
 var _c: Dictionary = {}
 var _rooms: Dictionary = {}
+var _campus: Dictionary
 var _inventory: InventoryModule
 var _kid: WudaKidModule
 
 
-func _init(rooms: Dictionary = {}, inventory: InventoryModule = null, kid: WudaKidModule = null) -> void:
+func _init(rooms: Dictionary = {}, inventory: InventoryModule = null, kid: WudaKidModule = null, campus: Dictionary = {}) -> void:
 	_rooms = rooms
+	_campus = campus
 	_inventory = inventory
 	_kid = kid
 	if _inventory != null: _inventory.item_removed.connect(_item_removed)
@@ -137,7 +139,7 @@ func hurt(n: float, why: String) -> void:
 	_emit("hurt_fx")
 	_emit("fact", {"what": "injury", "amount": amount, "total": injury, "source": why})
 	if injury >= 100.0:
-		_emit("kill", {"msg": "我摔得太重，爬不起来了。", "fx": "campus_fall", "source": "campus_fall"})
+		_emit("kill", {"msg": "我摔得太重，爬不起来了。", "fx": "campus_fall", "source": "campus_fall", "vault": why == "fall"})
 
 
 ## The railing in front of the player, or {} (Body.target).
@@ -147,7 +149,9 @@ func target() -> Dictionary:
 		return {}
 	var r: Dictionary = _rooms[scene]
 	var kind := "roof" if scene == "teach6" else ("link" if r.get("host") in ["c1", "c2"] else "")
-	if kind == "":
+	if kind.is_empty() and r.get("host") == "teach" and r.get("flags", {}).get("gallery", false):
+		kind = "gallery"
+	if kind.is_empty():
 		return {}
 	var ang := float(_c.get("ang", 0.0))
 	var d := 0.85 * float(r["tw"])
@@ -159,7 +163,19 @@ func target() -> Dictionary:
 		return {}
 	var rows := int(r["rows"])
 	var cols := int(r["cols"])
-	var edge := (row == 0 or row == rows - 1 or c == 0 or c == cols - 1) if kind == "roof" else (c == 0 or c == cols - 1)
+	var edge: bool
+	match kind:
+		"roof": edge = row == 0 or row == rows - 1 or c == 0 or c == cols - 1
+		"gallery":
+			var aisle := String(grid[-2])
+			edge = row == rows - 1 and c >= aisle.find(".") and c <= aisle.rfind(".")
+			if edge:
+				for link: Dictionary in CampusPortals.link_ports(_campus.get("campus_link", {}), _rooms, scene):
+					var port: Dictionary = link["self"]
+					var normal: Vector2 = port["n"]
+					if absf((p - port["p"]).dot(normal.orthogonal())) < float(port["half"]) + 5.0 and p.distance_to(port["p"]) < 35.0:
+						edge = false
+		_: edge = c == 0 or c == cols - 1
 	if not edge:
 		return {}
 	return {"kind": kind, "room": scene, "side": -1 if c == 0 else (1 if c == cols - 1 else 0), "c": c, "r": row}
@@ -178,7 +194,7 @@ func ask_vault() -> bool:
 	var t := target()
 	if t.is_empty():
 		return false
-	_emit("choice", {"text": "栏杆外面什么都没有。往下看，是很远的地面。" if t["kind"] == "roof" else "栏杆外面悬空，下面是一层楼高的地面。", "labels": ["翻过去", "算了"]})
+	_emit("choice", {"text": "栏杆外面什么都没有。往下看，是很远的地面。" if t["kind"] == "roof" else "栏杆外面悬空。落地时可能受伤。", "labels": ["翻过去", "算了"]})
 	return true
 
 
@@ -270,10 +286,12 @@ func tick(dt: float) -> void:
 		if float(f["t"]) >= dur:
 			fall = null
 			if f["kind"] == "roof":
-				_emit("kill", {"msg": "手离开了栏杆。楼下的地面一下子近了。", "fx": "campus_fall", "source": "campus_fall", "back": f["from"]})
+				_emit("kill", {"msg": "手离开了栏杆。楼下的地面一下子近了。", "fx": "campus_fall", "source": "campus_fall", "back": f["from"], "vault": true})
 			else:
-				_emit("land", {"room": f["room"], "side": int(f["side"])})
-				hurt(LINK_INJURY, "fall")
+				_emit("land", {"room": f["room"], "side": int(f["side"]), "from": f["from"]})
+				var floor_number := int(_rooms[f["room"]].get("floor", 2))
+				var impact := LINK_INJURY + 18.0 * maxi(0, floor_number - 2) if f["kind"] == "gallery" else LINK_INJURY
+				hurt(impact, "fall")
 				if injury < 100.0:
 					_say("我：我摔在地上。腿一阵剧痛，还能走。")
 					_emit("fact", {"what": "landed", "kind": "link"})

@@ -152,6 +152,17 @@ func spend_charge(amount: float) -> bool:
 	return true
 
 
+func receive_charge(offered: float) -> float:
+	if not bool(_c.get("held", false)) or offered <= 0.0: return 0.0
+	acquire()
+	var supplied := minf(offered, 100.0 - float(device["battery"]))
+	device["battery"] = float(device["battery"]) + supplied
+	var changes: Array = []
+	PhoneEnergy.update_power(device, changes, true)
+	_energy_feedback(changes)
+	return supplied
+
+
 func connected_computer() -> bool:
 	if connection is Dictionary:
 		var here := Vector2(float(_c.get("x", 0.0)), float(_c.get("y", 0.0)))
@@ -218,7 +229,7 @@ func toggle_download() -> void:
 	_emit("save")
 
 
-func tick(dt: float, advance_shared: bool = true) -> void:
+func tick(dt: float, advance_shared: bool = true, game_minutes: float = 0.0) -> void:
 	if not (dt > 0.0):
 		return
 	acquire()
@@ -228,6 +239,8 @@ func tick(dt: float, advance_shared: bool = true) -> void:
 		"wireless_speed": 1.0 / _factor(-.25), "download_speed": 1.0 / _factor(-.15),
 		"drain_factor": _factor(-.15), "charge_factor": _factor(.15)}
 	_energy_feedback(PhoneEnergy.advance(device, dt, energy))
+	if computer and connection.get("charging", false) and not bool(_c.get("blackout", false)):
+		receive_charge(game_minutes * 2.0)
 	if advance_shared: tick_termination(dt)
 	if terminal_open and (not available() or not connected_computer()):
 		terminal_open = false
@@ -306,7 +319,7 @@ func phone_choose(index: int) -> void:
 
 ## The lab3 computer (PhoneNetwork.computerMenu).
 func computer_menu(x: float, y: float) -> void:
-	_emit("choice", {"menu": "computer", "x": x, "y": y, "text": "机房电脑", "labels": ["玩贪吃蛇", "连接手机", "打开服务器终端", "断开手机"]})
+	_emit("choice", {"menu": "computer", "x": x, "y": y, "text": "机房电脑", "labels": ["玩贪吃蛇", "连接手机", "打开服务器终端", "断开手机", "为手机接通电源"]})
 
 
 func computer_choose(index: int, x: float, y: float) -> void:
@@ -319,6 +332,12 @@ func computer_choose(index: int, x: float, y: float) -> void:
 			open_terminal(x, y)
 		3:
 			disconnect_phone()
+		4:
+			if bool(_c.get("blackout", false)):
+				_toast("插线板没有电。")
+			elif connect_at(x, y):
+				connection["charging"] = true
+				_toast("正在通过机房插线板充电。")
 
 
 func open_terminal(x: float, y: float) -> bool:

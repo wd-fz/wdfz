@@ -6,6 +6,7 @@ const ACTION_COOLDOWN_CHANGE := -0.10
 const CHANCE := .03
 const TELL_AFTER := 6.0
 const LINE := "我：书包侧袋里有一支手电。……小时候在珞珈山上跑，天一黑就得带着它。"
+var patrol_captures := 0
 var on := false
 var told := false
 var t := 0.0
@@ -38,6 +39,7 @@ func module_id() -> StringName:
 
 
 func reset() -> void:
+	patrol_captures = 0
 	on=false
 	told=false
 	t=0
@@ -45,10 +47,11 @@ func reset() -> void:
 
 
 func capture() -> Dictionary:
-	return {"on":on,"told":told,"t":t,"via":via}
+	return {"on":on,"told":told,"t":t,"via":via,"patrol_captures":patrol_captures}
 
 
 func validate(data: Dictionary) -> String:
+	if not SaveSchema.is_integer(data.get("patrol_captures", 0), 0, 2): return "巡察捕获记录无效"
 	if not data.get("on") is bool or not data.get("told") is bool or not SaveSchema.number_in(data.get("t"),0,1e12) or not data.get("via") in ["","menu","chance"]:
 		return "开局侧袋状态无效"
 	return ""
@@ -59,6 +62,7 @@ func restore(data: Dictionary) -> void:
 	told=data["told"]
 	t=data["t"]
 	via=data["via"]
+	patrol_captures = int(data.get("patrol_captures", 0))
 
 
 func start(armed: bool, roll: float, speedrun: bool, bag: InventoryModule = null) -> bool:
@@ -73,6 +77,12 @@ func start(armed: bool, roll: float, speedrun: bool, bag: InventoryModule = null
 		if bag.add("torch") and (bag.worn_pack.is_empty() or bag.hot[0] == null): bag.set_hot(0, "torch")
 		bag.take_notices()
 	return on
+
+
+func withstand_capture() -> bool:
+	if not on: return false
+	patrol_captures = (patrol_captures + 1) % 3
+	return patrol_captures > 0
 
 
 func tick(dt: float) -> String:

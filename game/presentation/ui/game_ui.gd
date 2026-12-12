@@ -25,6 +25,8 @@ signal item_drop_requested(id: String)
 signal item_move_requested(key: String, cell: int, rotated: bool)
 signal bag_sort_requested()
 signal pack_drop_requested()
+signal pack_store_requested(id: String)
+signal torch_charge_requested
 signal achievements_requested
 signal archive_requested
 signal archive_omen_requested(id: String)
@@ -341,6 +343,7 @@ func _resize() -> void:
 
 var _sheet_shade: ColorRect
 var _sheet_return_focus: WeakRef
+var _menu_covered := false
 var menu_screen: SideMenu
 var pause_screen: MenuScreen
 
@@ -376,12 +379,9 @@ func _build_side_menu() -> SideMenu:
 	menu.add_child(side)
 	side.setup(content)
 	side.visibility_changed.connect(func() -> void: scrim.visible = side.visible)
-	_sheet_shade = ColorRect.new()
+	_sheet_shade = UISkin.modal_shade($Root, 0.50)
 	_sheet_shade.name = "MenuSheetShade"
-	_sheet_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_sheet_shade.color = Color(UISkin.SHADE, 0.64)
 	_sheet_shade.hide()
-	menu.add_child(_sheet_shade)
 	menu_preview.load_failed.connect(func() -> void:
 		side.set_backdrop_orbit(false)
 		cover_dust.visible = not reduce_motion
@@ -394,40 +394,79 @@ func _build_side_menu() -> SideMenu:
 	return side
 
 
-## Short menu dialogs share the corridor. Hide the controls underneath until the last sheet closes.
+## Menu dialogs keep the underlying page visible and suspend its input.
 func _add_menu_sheet(sheet: Control) -> void:
 	$Root.add_child(sheet)
 	sheet.visibility_changed.connect(_sync_menu_sheets)
 	_sync_menu_sheets()
 
 
-## The same scene shade sits behind gameplay documents. The pause menu already shades the scene.
+var _world_sheets: Array[Control] = []
+var _world_shade: ColorRect
+var _world_blur: ColorRect
+
+
 func add_world_sheet(sheet: Control) -> void:
-	var shade := UISkin.shade($Root, 0.76)
+	if not is_instance_valid(_world_shade):
+		_world_shade = UISkin.shade($Root, 0.76)
+		_world_shade.mouse_filter = Control.MOUSE_FILTER_STOP
+		_world_blur = UISkin.modal_shade($Root, 0.48)
+		$Root.child_order_changed.connect(_sync_world_sheets.call_deferred)
 	$Root.add_child(sheet)
-	var sync_shade := func() -> void: shade.visible = _mode == "play" and sheet.is_visible_in_tree()
-	sheet.visibility_changed.connect(sync_shade)
-	sheet.tree_exiting.connect(shade.queue_free)
-	sync_shade.call()
+	_world_sheets.append(sheet)
+	sheet.visibility_changed.connect(_sync_world_sheets)
+	sheet.tree_exited.connect(func() -> void: _world_sheets.erase(sheet))
+	_sync_world_sheets()
+
+
+func _sync_world_sheets() -> void:
+	if not is_instance_valid(_world_shade) or not is_inside_tree(): return
+	var visible_sheets: Array[Control] = []
+	var top: Control
+	if _mode == "play":
+		for sheet: Control in _world_sheets:
+			if not is_instance_valid(sheet) or not sheet.is_visible_in_tree(): continue
+			visible_sheets.append(sheet)
+			if top == null or sheet.get_index() > top.get_index(): top = sheet
+	for sheet: Control in _world_sheets:
+		if not is_instance_valid(sheet): continue
+		var has_modal: bool = (sheet == bag_panel and is_instance_valid(_bag_transfer_panel)) or (sheet is PhonePanel and sheet.photo_open())
+		var covered: bool = (visible_sheets.has(sheet) and sheet != top) or has_modal
+		sheet.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED if covered else Control.MOUSE_BEHAVIOR_INHERITED
+		sheet.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED if covered else Control.FOCUS_BEHAVIOR_INHERITED
+	_world_shade.visible = visible_sheets.size() == 1
+	_world_blur.visible = visible_sheets.size() >= 2
+	if top != null:
+		var shade := _world_blur if _world_blur.visible else _world_shade
+		var index := top.get_index() - int(shade.get_index() < top.get_index())
+		if index != shade.get_index(): $Root.move_child(shade, index)
 
 
 func _sync_menu_sheets() -> void:
 	if not is_instance_valid(pause_screen) or not is_instance_valid(_sheet_shade) or not is_inside_tree(): return
-	var covered := false
+	var sheets: Array = [choice_panel, ach_panel, _import_panel, records_panel, results_panel, settings_panel, _layout_editor]
+	var top: Control
 	if menu.visible or pause_panel.visible:
-		covered = choice_panel.visible
-		for sheet: Variant in [ach_panel, _import_panel, records_panel, results_panel, settings_panel]:
-			if is_instance_valid(sheet) and sheet.is_visible_in_tree():
-				covered = true
-				break
-	var settings_open := is_instance_valid(settings_panel) and settings_panel.visible
-	_sheet_shade.visible = covered and not settings_open
-	if menu_screen.visible != covered: return
+		for sheet: Variant in sheets:
+			if is_instance_valid(sheet) and sheet.is_visible_in_tree() and sheet.get_parent() == $Root:
+				if top == null or sheet.get_index() > top.get_index(): top = sheet
+	var covered := top != null
 	var focus := get_viewport().gui_get_focus_owner()
-	if covered and focus != null and (menu_screen.is_ancestor_of(focus) or pause_screen.is_ancestor_of(focus)):
+	if covered and not _menu_covered and focus != null and (menu_screen.is_ancestor_of(focus) or pause_screen.is_ancestor_of(focus)):
 		_sheet_return_focus = weakref(focus)
-	menu_screen.visible = not covered
-	pause_screen.visible = not covered
+	_menu_covered = covered
+	for base: Control in [menu_screen, pause_screen]:
+		base.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED if covered else Control.FOCUS_BEHAVIOR_INHERITED
+		base.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED if covered else Control.MOUSE_BEHAVIOR_INHERITED
+	for sheet: Variant in sheets:
+		if not is_instance_valid(sheet): continue
+		var blocked: bool = covered and sheet != top and sheet.is_visible_in_tree()
+		sheet.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED if blocked else Control.FOCUS_BEHAVIOR_INHERITED
+		sheet.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED if blocked else Control.MOUSE_BEHAVIOR_INHERITED
+	_sheet_shade.visible = covered
+	if covered:
+		var insertion := top.get_index() - int(_sheet_shade.get_index() < top.get_index())
+		$Root.move_child(_sheet_shade, insertion)
 	if not covered and _sheet_return_focus != null:
 		var previous := _sheet_return_focus.get_ref() as Control
 		_sheet_return_focus = null
@@ -1510,6 +1549,19 @@ func _show_bag_detail() -> void:
 			if free.is_empty(): show_bag_notice("我：书包里没有空格。")
 			else: _place_bag_stack(stack, free[0], free[1]))
 		_bag_actions.add_child(pocket)
+	if hot < 0 and _bag_capacity != BagPacking.HANDS and not bool(entry.get("bound", false)):
+		var transfer := Button.new()
+		transfer.name = "BagTransfer"
+		transfer.text = "转移"
+		transfer.custom_minimum_size = Vector2(84, 48)
+		transfer.pressed.connect(pack_store_requested.emit.bind(id))
+		_bag_actions.add_child(transfer)
+	if id == "torch":
+		var charge := Button.new()
+		charge.text = "用手机补电"
+		charge.custom_minimum_size = Vector2(100, 48)
+		charge.pressed.connect(torch_charge_requested.emit)
+		_bag_actions.add_child(charge)
 	if hot < 0 and size_in_cells.x != size_in_cells.y:
 		var rotate := Button.new()
 		rotate.name = "BagRotate"
@@ -1542,10 +1594,68 @@ func show_bag_notice(text: String) -> void:
 
 func hide_bag() -> void:
 	glass.set_overlay(false)
+	_close_bag_transfer()
 	_cancel_drop()
 	bag_panel.visible = false
 	_caption_stack.show()
 	_refresh_play_controls()
+
+
+var _bag_transfer_panel: ColorRect
+
+
+func choose_bag_target(labels: Array[String], selected: Callable) -> void:
+	_close_bag_transfer()
+	var page := UISkin.modal_shade($Root, 0.42)
+	_bag_transfer_panel = page
+	bag_panel.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
+	bag_panel.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
+	var box := PanelContainer.new()
+	box.add_theme_stylebox_override("panel", UISkin.bag_panel(16))
+	page.add_child(box)
+	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	box.offset_left = 44
+	box.offset_right = -44
+	box.offset_top = 26
+	box.offset_bottom = -26
+	var column := VBoxContainer.new()
+	box.add_child(column)
+	var title := Label.new()
+	title.text = "转移到哪只书包？"
+	title.theme_type_variation = "HeadingLabel"
+	column.add_child(title)
+	var scroll := TouchScroll.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	column.add_child(scroll)
+	var buttons := VBoxContainer.new()
+	buttons.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(buttons)
+	for i in labels.size():
+		var target := Button.new()
+		target.text = labels[i]
+		target.custom_minimum_size.y = 48
+		target.pressed.connect(func() -> void:
+			_close_bag_transfer()
+			selected.call(i))
+		buttons.add_child(target)
+	var cancel := Button.new()
+	cancel.text = "返回书包"
+	cancel.custom_minimum_size.y = 44
+	cancel.pressed.connect(_close_bag_transfer)
+	column.add_child(cancel)
+	cancel.grab_focus()
+
+
+func _close_bag_transfer() -> void:
+	if not is_instance_valid(_bag_transfer_panel): return
+	_bag_transfer_panel.hide()
+	_bag_transfer_panel.queue_free()
+	_bag_transfer_panel = null
+	bag_panel.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED
+	bag_panel.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_INHERITED
+	var transfer := bag_panel.find_child("BagTransfer", true, false) as Button
+	if is_instance_valid(transfer) and transfer.is_visible_in_tree(): transfer.grab_focus()
 
 
 func _cancel_drop() -> void:
@@ -2499,6 +2609,8 @@ func show_touch_layout_editor() -> void:
 	_layout_editor.layout = _touch_layout.duplicate(true)
 	_layout_editor.percent = _touch_percent
 	$Root.add_child(_layout_editor)
+	_sync_menu_sheets()
+	_layout_editor.tree_exited.connect(_sync_menu_sheets.call_deferred)
 	if is_instance_valid(settings_panel):
 		settings_panel.set_process_input(false)
 		_layout_editor.tree_exited.connect(func() -> void:
@@ -3319,6 +3431,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		if bag_open():
+			if is_instance_valid(_bag_transfer_panel):
+				_close_bag_transfer()
+				get_viewport().set_input_as_handled()
+				return
 			bag_closed.emit()
 			get_viewport().set_input_as_handled()
 			return
@@ -3365,6 +3481,49 @@ func movement_touch() -> Vector2:
 	return stick._value if _touch_enabled and touch_controls.is_visible_in_tree() else Vector2.ZERO
 
 
+signal drive_reply_requested
+signal branch_abandon_requested
+
+var _branch_jump: TouchActionButton
+var _branch_exit: Button
+var _branch_jump_on := false
+
+
+func set_branch_controls(active: bool, can_jump: bool) -> void:
+	if not active and not is_instance_valid(_branch_exit): return
+	if not is_instance_valid(_branch_exit):
+		_branch_exit = Button.new()
+		_branch_exit.text = "放弃挑战"
+		_branch_exit.focus_mode = Control.FOCUS_NONE
+		hud.add_child(_branch_exit)
+		_branch_exit.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+		_branch_exit.offset_left = -190.0
+		_branch_exit.offset_right = -95.0
+		_branch_exit.offset_top = 28.0
+		_branch_exit.offset_bottom = 59.0
+		_branch_exit.pressed.connect(func() -> void: branch_abandon_requested.emit())
+		_branch_jump = TouchActionButton.new()
+		_branch_jump.text = "跳跃"
+		_branch_jump.focus_mode = Control.FOCUS_NONE
+		_branch_jump.theme_type_variation = "TouchButton"
+		touch_controls.add_child(_branch_jump)
+		_branch_jump.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+		_branch_jump.offset_left = -210.0
+		_branch_jump.offset_right = -132.0
+		_branch_jump.offset_top = -114.0
+		_branch_jump.offset_bottom = -48.0
+		_branch_jump.button_down.connect(func() -> void: _branch_jump_on = true)
+		_branch_jump.button_up.connect(func() -> void: _branch_jump_on = false)
+	_branch_exit.visible = active
+	_branch_jump.visible = active and can_jump and _touch_enabled
+	if not _branch_jump.visible: _branch_jump_on = false
+
+
+func branch_jump_held() -> bool:
+	return _branch_jump_on and is_instance_valid(_branch_jump) and _branch_jump.is_visible_in_tree()
+
+var _drive_label: Label
+var _drive_reply: TouchActionButton
 var _drive_mode := ""
 var _drive_pedals: HBoxContainer
 var _drive_gas := false
@@ -3402,8 +3561,41 @@ func set_drive_controls(mode: String) -> void:
 			pedal.custom_minimum_size = Vector2(94, 74)
 			_drive_pedals.add_child(pedal)
 	_drive_mode = mode
+	if mode.is_empty(): show_drive_incident("", false)
 	_refresh_play_controls()
 	_refit_touch()
+
+
+func show_drive_incident(message: String, reply: bool) -> void:
+	if message.is_empty() and not is_instance_valid(_drive_label): return
+	if not is_instance_valid(_drive_label):
+		var prompt := VBoxContainer.new()
+		hud.add_child(prompt)
+		prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+		prompt.offset_left = -265.0
+		prompt.offset_top = -225.0
+		prompt.offset_right = 265.0
+		prompt.offset_bottom = -126.0
+		prompt.alignment = BoxContainer.ALIGNMENT_CENTER
+		prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_drive_label = Label.new()
+		_drive_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_drive_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_drive_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_drive_label.add_theme_color_override("font_outline_color", Color("#0b0909"))
+		_drive_label.add_theme_constant_override("outline_size", 9)
+		_drive_label.add_theme_font_size_override("font_size", 23)
+		prompt.add_child(_drive_label)
+		_drive_reply = TouchActionButton.new()
+		_drive_reply.text = "应答"
+		_drive_reply.theme_type_variation = "TouchButton"
+		_drive_reply.custom_minimum_size = Vector2(124, 52)
+		_drive_reply.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		_drive_reply.pressed.connect(func() -> void: drive_reply_requested.emit())
+		prompt.add_child(_drive_reply)
+	_drive_label.text = message.replace("（E）", "（%s）" % interact_key) if not _touch_enabled else message.replace("（E）", "")
+	_drive_label.visible = not message.is_empty()
+	_drive_reply.visible = reply and _touch_enabled
 
 
 func drive_touch() -> Vector2:
@@ -3461,19 +3653,19 @@ func show_paper_time(seconds: float, total_seconds: float = PaperPlaneModule.REA
 	_paper_progress.show()
 
 
-func clear_touch() -> void:
+func clear_touch(keep_sprint: bool = false) -> void:
 	_drive_gas = false
 	_drive_brake = false
 	stick.clear()
 	look_pad.clear()
-	_touch_run_latched = false
 	_touch_run_started = -1
 	_touch_run_tap = false
 	for button: Node in touch_controls.find_children("*", "TouchActionButton", true, false):
 		button.cancel_touch()
 	for id: String in TOP_TOUCH_IDS:
 		(touch_control(id) as TouchActionButton).cancel_touch()
-	_request_touch_sprint(false)
+	if not keep_sprint or not _touch_run_latched:
+		_request_touch_sprint(false)
 	if is_instance_valid(_paper_pad): _paper_pad.clear()
 
 
@@ -3553,6 +3745,7 @@ func set_mode(mode: String) -> void:
 		for panel in [map_panel,notes_panel,_import_panel,settings_panel,records_panel,results_panel]:
 			if is_instance_valid(panel): panel.hide()
 	_mode = mode
+	_sync_world_sheets()
 	if _sense != null:
 		_sense.visible = mode != "menu"
 	if ach_panel != null:

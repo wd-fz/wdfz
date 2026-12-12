@@ -53,7 +53,7 @@ func sense(a: CooperativeActor, observation: Dictionary) -> void:
 
 func _take_report(candidates: Array[String], contexts: Dictionary, precise_only: bool) -> Dictionary:
 	# Preserve precise network pings, then use nearby sounds or coarser SAN reports.
-	for kind: String in ([""] if precise_only else ["", "sprint", "san"]):
+	for kind: String in ([""] if precise_only else ["", "cola", "sprint", "san"]):
 		for i in reports.size():
 			var entry: Dictionary = reports[i]
 			var signal_data: Dictionary = entry["signal"]

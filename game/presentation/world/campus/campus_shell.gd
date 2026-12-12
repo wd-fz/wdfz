@@ -9,7 +9,8 @@ const FOOTPRINT_CELL := 32.0
 
 
 static func partition(model: Node3D, space: CampusSpace) -> Dictionary:
-	var holes := space.bridge_volumes(true)
+	# Link 2's enclosed ground-floor corridor still uses its original street proxy.
+	var holes := space.bridge_volumes(CampusSpace.BRIDGES.filter(func(id: String) -> bool: return id != "link2_1"))
 	holes.append_array(space.bridge_openings())
 	for opening in space.garage_openings():
 		# The exported kiosk has a solid front across the upper landing. Clear

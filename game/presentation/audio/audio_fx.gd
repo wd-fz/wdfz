@@ -52,6 +52,7 @@ var _audition_rng := RandomNumberGenerator.new()
 var _preview_voices: Array[AudioStreamPlayer] = []
 var _next := 0
 var _next3 := 0
+var _drive_step_t := 0.0
 var _beds: Dictionary = {}      # name → {player, gain}
 var _delayed: Array = []        # [time, id, opts]
 var _voice_fades: Dictionary = {} # pooled voice -> cancellable fade; reuse must revoke it
@@ -443,6 +444,19 @@ func step_on(surface: String, k: float = 1.0, opts: Dictionary = {}) -> void:
 		play("step.wet", o)
 
 
+func drive_pursuit(delta: float, near: float, intensity: float) -> void:
+	if near <= .08 or intensity <= 0.0:
+		if _drive_step_t > 0.0: stop_owned("car_pursuit")
+		_drive_step_t = 0.0
+		return
+	_drive_step_t -= delta
+	if _drive_step_t > 0.0: return
+	_drive_step_t = lerpf(.9, .28, near)
+	play("step.road", {"owner": "car_pursuit", "pan": _rng.randf_range(-.3, .3),
+		"lp": lerpf(.45, .75, near), "pitch": lerpf(.84, .98, near),
+		"k": intensity * lerpf(.35, 1.0, near)})
+
+
 ## tune: AtmosModule.bell_tune (A5) — only the last note sinks / lengthens as the days pass.
 func school_bell(kind: String, outdoor: bool, tune: Dictionary = {}) -> void:
 	var v := 0.45 if outdoor else 1.0
@@ -639,6 +653,7 @@ func _menu(delta: float, duck_k: float) -> void:
 func _body(delta: float, ctx: Dictionary) -> void:
 	var body := float(ctx.get("body", 0.0))
 	var bpm := float(ctx.get("bpm", 0.0))
+	var intensity := float(ctx.get("horror_audio", 1.0))
 	pulse_t += delta
 	inhale_t += delta
 	if bpm > 0.0:
@@ -646,14 +661,14 @@ func _body(delta: float, ctx: Dictionary) -> void:
 		if _beat_t <= 0.0:
 			_beat_t = 60.0 / bpm
 			pulse_t = 0.0
-			play("threat.heartPat" if bool(ctx.get("chase", false)) else "threat.heartLow", {"k": 0.35 + body * 0.35})
+			play("threat.heartPat" if bool(ctx.get("chase", false)) else "threat.heartLow", {"k": (0.35 + body * 0.35) * intensity})
 	else:
 		_beat_t = 0.0
 	_breath_t -= delta
 	if body > 0.08 and _breath_t <= 0.0:
 		_breath_t = 6.0 - body * 2.0
 		inhale_t = 0.0
-		play("threat.breath", {"k": 0.25 if bool(ctx.get("threat", false)) else 0.45 + body * 0.25})
+		play("threat.breath", {"k": (0.25 if bool(ctx.get("threat", false)) else 0.45 + body * 0.25) * intensity})
 
 
 func _steps(delta: float, ctx: Dictionary) -> void:

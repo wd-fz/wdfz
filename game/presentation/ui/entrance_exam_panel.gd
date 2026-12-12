@@ -5,7 +5,10 @@ signal action(operation: String, index: int, option: int)
 signal expired
 
 var index := 0
-var _exam: EntranceExam
+var _exam: ExamPaper
+var _attention_origin := 0.0
+var _attention_ms := 0
+var _course := false
 var _sheet := PanelContainer.new()
 var _title := Label.new()
 var _clock := Label.new()
@@ -19,6 +22,7 @@ var _assistance: Dictionary = {}
 var _prev := Button.new()
 var _next := Button.new()
 var _submit := Button.new()
+var _put_down := Button.new()
 var _scroll := TouchScroll.new()
 var _phase := ""
 var _confirming := false
@@ -93,6 +97,11 @@ func _ready() -> void:
 	_next.text = "下一题"
 	_next.pressed.connect(func() -> void: _go(index + 1))
 	_submit.pressed.connect(_commit)
+	_put_down.text = "放下试卷"
+	_put_down.custom_minimum_size.y = 44
+	_put_down.pressed.connect(func() -> void: action.emit("course_close", -1, -1))
+	nav.add_child(_put_down)
+	_put_down.hide()
 
 
 func _fit() -> void:
@@ -103,11 +112,14 @@ func _fit() -> void:
 	_sheet.offset_bottom = -_sheet.offset_top if _phase == "writing" else -6
 
 
-func present(exam: EntranceExam, student: String, seconds_left: float, assistance: Dictionary = {}) -> void:
+func present(exam: ExamPaper, student: String, seconds_left: float, assistance: Dictionary = {}, attention_now: float = -1.0) -> void:
 	_exam = exam
+	_course = exam is CourseExam
 	_assistance = assistance
-	_title.text = "武大附中　·　高二综合测验　　　姓名　" + student
-	_until_ms = Time.get_ticks_msec() + roundi(seconds_left * 1000) if seconds_left >= 0.0 else -1
+	_title.text = ("武大附中　·　课堂测验" if _course else "武大附中　·　高二综合测验") + "　　姓名　" + student
+	_attention_ms = Time.get_ticks_msec()
+	_attention_origin = attention_now if attention_now >= 0.0 else exam.deadline - seconds_left
+	_until_ms = _attention_ms + roundi(seconds_left * 1000) if seconds_left >= 0.0 else -1
 	if _phase != exam.phase:
 		_confirming = false
 		_submitted = false
@@ -120,7 +132,7 @@ func present(exam: EntranceExam, student: String, seconds_left: float, assistanc
 
 
 func _go(target: int) -> void:
-	index = clampi(target, 0, EntranceExam.COUNT - 1)
+	index = clampi(target, 0, _exam.question_count() - 1)
 	_scroll.scroll_vertical = 0
 	_paint()
 
@@ -152,6 +164,7 @@ func _commit() -> void:
 
 func _paint() -> void:
 	var writing := _phase == "writing"
+	var count := _exam.question_count()
 	var reading := writing and not _confirming
 	_peek_row.visible = reading and not _assistance.is_empty()
 	_clock.visible = _until_ms >= 0 and _phase in ["waiting", "writing", "graded"]
@@ -160,7 +173,8 @@ func _paint() -> void:
 	_prev.disabled = _submitted or (not _confirming and index == 0)
 	_prev.text = "返回答题" if _confirming else "上一题"
 	_next.visible = reading
-	_next.disabled = index == EntranceExam.COUNT - 1
+	_next.disabled = index == count - 1
+	_put_down.visible = _course and writing
 	_submit.visible = _phase in ["waiting", "writing", "graded"]
 	_submit.disabled = _submitted or (writing and _expired)
 	match _phase:
@@ -172,12 +186,12 @@ func _paint() -> void:
 		var q := _exam.question(index)
 		var selected := int(_exam.answers[index])
 		_prompt.text = q.text
-		if _pages.item_count != EntranceExam.COUNT:
+		if _pages.item_count != count:
 			_pages.clear()
-			for n in EntranceExam.COUNT: _pages.add_item("")
-		for n in EntranceExam.COUNT:
-			var subject: String = EntranceExamBank.SUBJECTS[floori(float(n) / EntranceExam.PER_SUBJECT)]
-			var label := "%s　%02d / 30　·　%s" % [subject, n + 1, "已答" if int(_exam.answers[n]) >= 0 else "待答"]
+			for n in count: _pages.add_item("")
+		for n in count:
+			var subject: String = EntranceExamBank.SUBJECTS[_exam.subject_for(n)]
+			var label := "%s　%02d / %d　·　%s" % [subject, n + 1, count, "已答" if int(_exam.answers[n]) >= 0 else "待答"]
 			if _pages.get_item_text(n) != label: _pages.set_item_text(n, label)
 		_pages.select(index)
 		var peeked := _exam.peeked_option(index)
@@ -191,7 +205,7 @@ func _paint() -> void:
 	elif _phase == "waiting":
 		_prompt.text = "监考老师把试卷放上课桌。姓名栏右侧少了一小截横线。\n「先写姓名。六科各五题，注意看时间。交卷前可以改答案。」"
 	elif _phase == "graded":
-		_prompt.text = "得分　%d / %d" % [_exam.score, EntranceExam.COUNT]
+		_prompt.text = "得分　%d / %d" % [_exam.score, count]
 	else:
 		_prompt.text = "我的试卷已经交了。等待队友收卷并醒来……"
 
@@ -201,9 +215,9 @@ func _paint_peek(peeked: int) -> void:
 	var cost := int(_assistance["cost"])
 	var has_charge := bool(_assistance["powered"]) and battery >= cost
 	# The deadline and remaining time share the host's clock in co-op.
-	var now := _exam.deadline - (_until_ms - Time.get_ticks_msec()) / 1000.0
+	var now := _attention_origin + (Time.get_ticks_msec() - _attention_ms) / 1000.0 if _course else _exam.deadline - (_until_ms - Time.get_ticks_msec()) / 1000.0
 	var risky := peeked < 0 and _exam.consecutive_peek(index, now)
-	_peek_status.text = "电量 %d%%　监考注意 %d/100" % [floori(battery), ceili(_exam.attention(now))]
+	_peek_status.text = "电量 %d%%　监考注意 %d/100\n查题 +%d　独立答新题 −5" % [floori(battery), ceili(_exam.attention(now)), 20 if cost == 8 else 10]
 	if risky:
 		_peek_status.text += "\n连看有风险。先独立答新题或等注意归零。"
 	_peek_button.disabled = _submitted or _expired or peeked >= 0 or not has_charge
@@ -223,7 +237,7 @@ func _process(_dt: float) -> void:
 		_clock.text = "%02d:%02d" % [floori(left / 60.0), left % 60]
 		_last_second = left
 		if _peek_row.visible: _paint_peek(_exam.peeked_option(index))
-	if left == 0 and _phase == "writing" and not _expired:
+	if left == 0 and not _course and _phase == "writing" and not _expired:
 		_expired = true
 		_peek_button.disabled = true
 		expired.emit()

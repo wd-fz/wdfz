@@ -248,7 +248,9 @@ func rest_out(w: Vector2) -> String:
 	return "run" if within_field else ""
 
 
-static func rest_hint(key: String, cooperative: bool = false) -> String:
+static func rest_hint(key: String, cooperative: bool = false, time: float = 0.0) -> String:
+	if key == "sleep" and time >= SchoolClock.LIGHTS_OUT:
+		return "同意睡到清晨" if cooperative else "睡到次日 06:30"
 	var a: Dictionary = SAN_ACTS[key]
 	return String(a["n"]) if cooperative else "%s（%d 分钟）" % [a["n"], int(a["min"])]
 
@@ -264,7 +266,14 @@ func rest(key: String) -> void:
 	if cooldowns.has(key) and _clock() < float(cooldowns[key]):
 		_say("我：刚做过。现在没那个心情。")
 		return
+	var overnight := key == "sleep" and float(_c.get("tsec", 0.0)) >= SchoolClock.LIGHTS_OUT
+	if overnight and bool(_c.get("busy", false)):
+		_say("我：得先等眼前这件事结束，才能睡过去。")
+		return
 	if rest_intercept.is_valid() and bool(rest_intercept.call(key)):
+		return
+	if overnight:
+		_emit("sleep_overnight")
 		return
 	var minutes := 0.0 if _c.get("cooperative", false) else float(a["min"])
 	if minutes > 0.0: _emit("advance", {"minutes": minutes})
@@ -286,12 +295,22 @@ func rest(key: String) -> void:
 	_toast(String(a["n"]) + " · 休息结束")
 
 
+func finish_overnight() -> void:
+	var rest: Dictionary = SAN_ACTS["sleep"]
+	var cooldowns: Dictionary = _c.get("rest_cool", act_cool)
+	cooldowns["sleep"] = _clock() + float(rest["cd"]) * float(_c.get("action_cooldown_mul", 1.0))
+	_emit("rest_gain", {"base": float(rest["san"])})
+	_emit("stamina", {"amount": 25.0})
+	_emit("fact", {"key": "sleep"})
+	_say("我：06:30。天已经亮了。")
+
+
 # ---- hints for tiles whose text depends on state ----
 
 func hint(room: Variant, ch: String) -> String:
 	var r := rest_for(room, ch)
 	if r != "":
-		return rest_hint(r, bool(_c.get("cooperative", false)))
+		return rest_hint(r, bool(_c.get("cooperative", false)), float(_c.get("tsec", 0.0)))
 	var host := String(room.get("host", "")) if room != null else ""
 	match ch:
 		"k":
@@ -554,7 +573,7 @@ func _guard() -> void:
 	if not _has("torch"):
 		line += " 抽屉里的手电带上了，用手电键开关。" if _add("torch") else " 手电还在抽屉里，腾出一格再来拿。"
 	if first:
-		line += " 安抄派的 17 号工单上，还钉着半圆形的纸屑。"
+		line += " 安超派的 17 号工单上，还钉着半圆形的纸屑。"
 	_say(line)
 	_emit("save")
 

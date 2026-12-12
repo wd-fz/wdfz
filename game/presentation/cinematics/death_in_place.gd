@@ -773,6 +773,8 @@ void fragment() {
 """
 
 func _build_frost_here() -> void:
+	if c.fx == "snow_weather":
+		p["snow_sleeve"] = _player_double(Vector3(-.53, -1.5, 1.42))
 	# Frost closes in from the edges of the view; in front, an empty school jacket hangs, turning slowly.
 	var pane := MeshInstance3D.new()
 	var quad := QuadMesh.new()
@@ -815,6 +817,13 @@ static func _hidden() -> Material:
 
 func _show_frost_here(t: float) -> void:
 	(p["frost"].material_override as ShaderMaterial).set_shader_parameter("grow",c.ss(t,.12,.86))
+	if p.has("snow_sleeve"):
+		var figure: StudentAvatar = p["snow_sleeve"]
+		figure.position.y = lerpf(-1.52, -1.79, c.ss(t, .46, .89))
+		figure.advance("idle", 0.0)
+		p["jacket"].hide()
+		_pose(t, -.22 * c.ss(t, .35, .89))
+		return
 	var jacket: Node3D = p["jacket"]
 	jacket.visible = t>.15
 	jacket.rotation = Vector3(0,.5*sin(t*2.5)+PI*c.ss(t,.55,.8),.03*sin(t*3.1))

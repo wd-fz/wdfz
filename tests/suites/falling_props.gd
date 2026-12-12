@@ -29,7 +29,14 @@ func _differences(props: FallingProps, state: Dictionary) -> Array:
 	var errors:=[]
 	var nodes:={"cup":props.body,"can":props.body,"ring":props.ring,"core":props.core,"lidWrap":props.lid_wrap,"lid":props.lid,"pool":props.pool}
 	for key: String in nodes:
-		if state.has(key): _compare(nodes[key],state[key],key,errors)
+		if not state.has(key): continue
+		var reference: Dictionary = state[key]
+		# EVENT-01 halves the footprint to a 0.50 m radius. Retain the
+		# captured timing and compare both pulse axes at the new scale.
+		if state.has("cup") and key in ["ring", "core"] and float(reference["s"][0]) != 1.0:
+			reference = reference.duplicate(true)
+			for axis in [0, 2]: reference["s"][axis] *= 0.50 / 0.95
+		_compare(nodes[key],reference,key,errors)
 	if props.particles.size()!=state["particles"].size(): errors.append("particle count")
 	else:
 		for i in props.particles.size(): _compare(props.particles[i],state["particles"][i],"particle %d" % i,errors)

@@ -8,18 +8,24 @@ const ENTRY_PROPS := ["res://assets/campus/props/school_objects.glb", "res://ass
 var _textures: Dictionary = {}
 var _report: Dictionary = {}
 var _output := ""
+var _staged_fallback := ""
 
 
 func _get_name() -> String:
 	return "WdfzLosslessPackage"
 
 
-func _export_begin(_features: PackedStringArray, _debug: bool, path: String, _flags: int) -> void:
+func _export_begin(features: PackedStringArray, debug: bool, path: String, _flags: int) -> void:
 	_textures.clear()
 	_output = path
+	_staged_fallback = OS.get_environment("WDFZ_STAGED_FALLBACK") if debug and "android" in features else ""
 	_report = {"policy": POLICY, "output": path, "scenes": 0, "scene_bytes_before": 0, "scene_bytes_after": 0,
 		"textures": 0, "unique_textures": 0, "texture_bytes_before": 0, "texture_bytes_after": 0, "lossless_verified": 0}
 	add_file("res://assets/package_policy.json", JSON.stringify(POLICY).to_utf8_buffer(), false)
+	if not _staged_fallback.is_empty():
+		var chunks := _staged_fallback.path_join("chunks")
+		for name: String in DirAccess.get_files_at(chunks):
+			add_file("res://assets/packed_fallback/".path_join(name), FileAccess.get_file_as_bytes(chunks.path_join(name)), false)
 	_add_exteriors()
 
 
@@ -63,7 +69,11 @@ func _export_file(path: String, type: String, features: PackedStringArray) -> vo
 			or path.begins_with("res://assets/campus/figures/otherworld/") or path.begins_with("res://assets/campus/hands/articulated/")
 			or path in ENTRY_PROPS)
 		if entry_model and path.ends_with(".glb"):
-			add_file(path + ".source", FileAccess.get_file_as_bytes(path), false)
+			var source := path
+			if not _staged_fallback.is_empty():
+				var staged := _staged_fallback.path_join(path.trim_prefix("res://") + ".source")
+				if FileAccess.file_exists(staged): source = staged
+			add_file(path + ".source", FileAccess.get_file_as_bytes(source), false)
 		elif path.begins_with("res://assets/campus_q0/textures/") and path.ends_with(".png"):
 			add_file(path, FileAccess.get_file_as_bytes(path), false)
 		elif path == "res://assets/ui/menu_panorama.jpg":

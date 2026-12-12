@@ -9,11 +9,24 @@ func ids(entries: Array) -> Array: return entries.map(func(e: Dictionary) -> Str
 func test_reference() -> void:
 	var original := fixture()
 	var rules := ArchiveRules.new(CampusData.archive())
+	var new_deaths := ["snow_weather", "frost_weather", "fog_weather"] + CarChaseRules.DEATHS
+	var new_cuts := ["end:jump", "end:boss_true"]
+	for group: String in ["deaths", "cuts"]:
+		var number := 0
+		for entry: Dictionary in rules.catalogue[group]:
+			number += 1
+			check(entry.get("no") == number and entry.has("cut") == (group == "cuts"), "number and type for " + entry.id)
+	for source: String in new_deaths:
+		rules.restore(null)
+		check(rules.record(source, "grip", false, false, null, 123456) == source, "first real death is recorded: " + source)
+		var saved := rules.state.duplicate(true)
+		rules.restore(saved)
+		check(rules.is_open(rules.entries[source]) and rules.state.count[source] == 1, "record survives reload: " + source)
 	for sample: Dictionary in original["migrations"]:
 		rules.restore(null)
 		rules.migrate(sample["log"])
 		check(same_json(rules.state,sample["state"]),"original once-only archive migration")
-		check(same_json(ids(rules.visible("deaths")),sample["visible"]),"original secret death visibility")
+		check(same_json(ids(rules.visible("deaths")),sample["visible"] + new_deaths),"original secret death visibility")
 		var snapshot := rules.state.duplicate(true)
 		rules.migrate({"sources":{"san":100},"counts":{"san":100}})
 		check(same_json(rules.state,snapshot),"later debug logs never reimport")
@@ -25,11 +38,12 @@ func test_reference() -> void:
 		check(first == str(sample["first"] if sample["first"] != null else "") and second == str(sample["second"] if sample["second"] != null else "") and same_json(rules.state,sample["state"]),"original real/developer/replay archive record "+str(sample["source"]))
 	rules.restore(null)
 	rules.migrate({})
-	check(same_json(ids(rules.visible("deaths")),original["before"]["deaths"]) and same_json(ids(rules.visible("cuts")),original["before"]["cuts"]),"original unopened archive list")
+	check(same_json(ids(rules.visible("deaths")),original["before"]["deaths"] + new_deaths) and same_json(ids(rules.visible("cuts")),original["before"]["cuts"]),"unopened archive keeps previous entries and appends public deaths")
 	check(not rules.mark_seen("cut:void_in",true) and rules.mark_seen("cut:void_in") and not rules.mark_seen("cut:void_in"),"maze cut marks once only outside replay")
 	var locked := rules.locked(original["ends"], original["opening"])
-	check(same_json(rules.state, original["seen"]) and locked.has(EntranceExam.CAUGHT_SOURCE)
-		and same_json(locked.filter(func(id: String) -> bool: return id != EntranceExam.CAUGHT_SOURCE), original["locked"] + ["end:false_normal"]),
+	var additions := [EntranceExam.CAUGHT_SOURCE] + new_deaths + new_cuts
+	check(same_json(rules.state, original["seen"]) and additions.all(func(id: String) -> bool: return locked.has(id))
+		and same_json(locked.filter(func(id: String) -> bool: return not additions.has(id)), original["locked"] + ["end:false_normal"]),
 		"new archive entries extend the legacy unlock list while the retired paper ending stays out")
 	check(ids(rules.visible("cuts", {"face": 1, "facePaper": 1})).has("end:facePaper") and not rules.real(rules.entries["end:face"], {"face": 1, "facePaper": 1}, false), "historic paper replays still open without unlocking the electronic ending")
 	rules.grant(rules.locked())

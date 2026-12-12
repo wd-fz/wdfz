@@ -30,6 +30,11 @@ var _app_header: HBoxContainer
 var _app_icon: TextureRect
 var _app_title: Label
 var _selected_app := ""
+var _photo_cover: ColorRect
+var _photo: TextureRect
+var _photo_caption: Label
+var _photo_return: Button
+var _photo_close: Button
 
 
 func _init() -> void:
@@ -183,6 +188,7 @@ func battery(value: float) -> void:
 
 func select(app: String, action: String, label: String, disabled: bool) -> void:
 	if app != _selected_app:
+		close_photo()
 		_nav_scroll.stop_motion()
 		_body_scroll.stop_motion()
 		_selected_app = app
@@ -213,6 +219,7 @@ func show_album(photos: Array, flash_on: bool) -> void:
 		return
 	album.set_meta("key", key)
 	for c in album.get_children():
+		album.remove_child(c)
 		c.queue_free()
 	for p: Dictionary in photos:
 		var row := HBoxContainer.new()
@@ -229,7 +236,70 @@ func show_album(photos: Array, flash_on: bool) -> void:
 		cap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cap.add_theme_font_size_override("font_size", 12)
 		row.add_child(cap)
+		var view := Button.new()
+		view.text = "查看"
+		view.custom_minimum_size.y = 44
+		view.disabled = tex.texture == null
+		view.pressed.connect(_open_photo.bind(tex.texture, cap.text, view))
+		row.add_child(view)
 		album.add_child(row)
+
+
+func _open_photo(texture: Texture2D, caption: String, from: Button) -> void:
+	if texture == null: return
+	if not is_instance_valid(_photo_cover):
+		_photo_cover = UISkin.modal_shade(get_parent() as Control, 0.5)
+		_photo_cover.name = "PhotoViewer"
+		var frame := PanelContainer.new()
+		frame.add_theme_stylebox_override("panel", UISkin.frameless(14))
+		_photo_cover.add_child(frame)
+		frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		frame.offset_left = 24
+		frame.offset_right = -24
+		frame.offset_top = 14
+		frame.offset_bottom = -14
+		var column := VBoxContainer.new()
+		frame.add_child(column)
+		_photo = TextureRect.new()
+		_photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_photo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		_photo.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		column.add_child(_photo)
+		var footer := HBoxContainer.new()
+		column.add_child(footer)
+		_photo_caption = Label.new()
+		_photo_caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_photo_caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		footer.add_child(_photo_caption)
+		_photo_close = Button.new()
+		_photo_close.text = "返回相册"
+		_photo_close.custom_minimum_size.y = 44
+		_photo_close.pressed.connect(close_photo)
+		footer.add_child(_photo_close)
+		tree_exiting.connect(_photo_cover.queue_free)
+	_photo_return = from
+	_photo.texture = texture
+	_photo_caption.text = caption
+	focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
+	mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
+	_photo_cover.move_to_front()
+	_photo_cover.show()
+	_photo_close.grab_focus()
+
+
+func photo_open() -> bool:
+	return is_instance_valid(_photo_cover) and _photo_cover.visible
+
+
+func close_photo() -> bool:
+	if not photo_open(): return false
+	_photo_cover.hide()
+	_photo.texture = null
+	focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED
+	mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_INHERITED
+	if is_instance_valid(_photo_return) and is_visible_in_tree(): _photo_return.grab_focus()
+	_photo_return = null
+	return true
 
 
 class PlaneView extends Control:

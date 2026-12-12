@@ -29,6 +29,8 @@ class AndroidManifestTests(unittest.TestCase):
             "assets/campus/layout/campus.json": b'{"start_room": "out"}',
             "assets/campus/layout/instance_finishes.json": b'{"scenes": {}, "slots": {}, "faces": {}}',
             "assets/campus/layout/out.json": b'{"id": "out"}',
+            "assets/campus/layout/bridge3.json": b'{"id": "bridge3"}',
+            "assets/campus/room_models.json": b'{"bridge3": "out"}',
             "assets/ui/menu_panorama.jpg": b"panorama fixture",
         }
         with TemporaryDirectory() as folder, ZipFile(BytesIO(), "w") as archive:
@@ -44,6 +46,9 @@ class AndroidManifestTests(unittest.TestCase):
                 archive.writestr("assets/assets/campus/scenes/out.glb.remap", 'path="res://.godot/imported/out.scn"\n')
                 archive.writestr("assets/.godot/imported/out.scn", b"exported scene fixture")
                 verify_campus_assets(archive)
+                (root / "assets/campus/room_models.json").write_text('{"bridge3": "other"}', encoding="utf-8")
+                with self.assertRaisesRegex(RuntimeError, "aliases differ"):
+                    verify_campus_assets(archive)
 
     def test_android_requires_vulkan_and_exports_mobile_renderer(self):
         tree = '''E: manifest

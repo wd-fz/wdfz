@@ -31,6 +31,12 @@ const PAGES := [
 		["ui_size", "界面大小", "缩放菜单、暂停和设置界面，默认 100%。", [["60%",60],["70%",70],["85%",85],["100%",100],["125%",125]]],
 		["text", "界面文字大小", "", [85,150,5]],
 		["shake", "镜头晃动", "控制走路和环视时的镜头起伏。", []],
+		["camera_motion", "镜头摇晃强度", "", [0,100,10]],
+		["horror_visual", "恐怖视觉强度", "减弱非必要的 SAN 画面效果。", [0,100,10]],
+		["horror_audio", "恐怖音效强度", "调整心跳与喘气声，服从主音量。", [0,100,10]],
+		["hallucination", "幻影强度", "", [0,100,10]],
+		["auto_brightness", "允许自动调整设备亮度", "Android 使用游戏窗口亮度，其余平台使用游戏画面亮度。", []],
+		["brightness_cap", "自动亮度上限", "自动亮度开启后适用。", [20,90,5]],
 		["distortion", "视野扭曲", "控制异象及感官变化时的画面扭曲。", [["关闭",0],["减弱",1],["完整",2]]],
 		["reduce_flash", "减少闪光", "减弱强光、界面动效和手印。", []],
 		["sub", "提示文字与字幕", "调整提示和字幕字号。小档关闭环境声字幕。", [["小",0],["中",1],["大",2]]],
@@ -120,7 +126,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	theme = UISkin.THEME.duplicate()
-	UISkin.shade(self, 0.76)
+	UISkin.shade(self, 0.32)
 	shell = PanelContainer.new()
 	shell.name = "SettingsCard"
 	shell.add_theme_stylebox_override("panel", UISkin.frameless(12))

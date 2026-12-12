@@ -38,6 +38,9 @@ const EXPLANATIONS := [
 ]
 ## story.js ENDINGS (public ones): title, true ending, lines.
 const ENDINGS := {
+	"jump": {"t": "《JUMP》", "fake": true, "secret": true, "l": ["巡查者把人抬离了楼下。", "广播临时改成了放学通知。", "同学从门口一排排走过，谁也没有回头。"]},
+	"boss_true": {"t": "《一个谜》", "true": true, "secret": true, "l": ["我按下安超派智能的服务器开关。", "走廊里不再出现第二个同样的人。", "门外传来放学铃。我终于记起了它原本的声音。"]},
+	"boss_failed": {"t": "挑战中止", "l": ["只剩下机柜风扇的声音。", "我的这场挑战已经结束。"]},
 	"inception":{"t":"《盗梦空间》","secret":true,"l":["我睁开眼，摸到床沿上小时候磕出的那道豁口。","阳光照在床头的课本上，窗外没有广播。","桌上的陀螺还在转。","我没有等它停下来。"]},
 	"knife":{"t":"《管制刀具》","secret":true,"fake":true,"l":["压在头顶的手停住了。","「管制刀具。」它把小刀收进一个透明袋子，递给你一张登记单。","登记单上早就填好了你的名字，后面写着：留校。","东西被收走了。你还在这里。"]},
 	"beast": {"t":"《先 辈》", "secret":true, "l":["门是被从外面撞开的。","你看清了那个背影——穿着很多年前的校服，一直在往外跑。","你跟着他跑出隔间。脚下还是那一层过道，尽头的窗子亮了。","整座学校，第一次有了颜色。"]},
@@ -197,10 +200,17 @@ func tick(dt: float) -> void:
 
 # ---- terminals (interact.js useTerminal / useData, WhitelistSync) ----
 
-func use_terminal(scene: String, has_access: bool, day: int, physical_usb: bool = true) -> void:
+func use_terminal(scene: String, has_access: bool, day: int, physical_usb: bool = true, cards: Array = []) -> void:
 	if scene != "lab3":
 		_say("我：这台终端连不上。")
 		return
+	for id: String in cards:
+		if id not in InventoryModule.IDENTITY_ITEMS: continue
+		var title := id.trim_prefix("id_").to_upper()
+		var line := "SAM 的访客编号引向一组撤场封条。他记录了纸片如何在现实侧脱落。" if id == "id_sam" else "JENSEN 的复核签名指向校内未移交的机柜。日志最后留着达奥里的批注。"
+		_emit("record", {"id": "dossier:" + id, "text": line, "kind": "验证", "source": "安超派智能 · " + title})
+		_say(line)
+
 	if hacked:
 		_say("我：白名单里已经有我那一行了。光标还在闪，像在等我再写点什么。")
 		return
@@ -456,13 +466,13 @@ static func card(id: String, paper: RollcallCard = null, sample: String = "") ->
 		return {}
 	var lines: Array = e["l"]
 	var evidence := {}
-	if paper != null:
+	if paper != null and id != "boss_true":
 		if e.get("true", false) and paper.trial_done():
 			var edge: String = RollcallCard.PUNCH_EDGES[paper.trial_punch]
 			evidence["ticket"] = edge
 			lines = lines.duplicate()
 			lines.append("我在现实课桌底下找到一张复写纸。%s多了个半圆缺口，和西小门那次试走留下的位置一样。" % edge)
-	if e.get("true", false) and sample in ["甲", "乙"]:
+	if id != "boss_true" and e.get("true", false) and sample in ["甲", "乙"]:
 		evidence["sample"] = sample
 		lines = lines.duplicate()
 		var inspection := "甲纸上边少了半圆，纸屑落在盒底。乙纸还是整张。" if sample == "甲" else "甲、乙两张纸的上边都很平。实验室里，乙纸明明缺了一块。"

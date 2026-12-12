@@ -149,7 +149,7 @@ func run() -> void:
 					requested_character = true
 					network.select_character("xu")
 				return
-			if not network.room.members[network.local_id]["ready"]: network.ready(true, "ear")
+			if not network.room.members[network.local_id]["ready"]: network.ready(true, "immune" if soak else "ear")
 		if role == "host" and not began and network.room.members.size() == count and network.room.can_start():
 			began = true
 			check(network.start().is_empty(), "host starts ready room"))
@@ -214,6 +214,10 @@ func _process(dt: float) -> bool:
 		finish()
 		return false
 	if network == null: return false
+	if soak and network.room != null and network.room.phase == "ended":
+		check(false, "soak room ended after %.1fs of play" % elapsed)
+		finish()
+		return false
 	if role == "host": _observe_guest_connection()
 	if reconnecting and startup - disconnected_at > (3.0 if restore_test else 1.5):
 		reconnecting = false
@@ -494,10 +498,18 @@ func _ending_member(dt: float) -> void:
 	route_timer += dt
 	if route_timer < 0.35: return
 	route_timer = 0.0
+	var choice: Dictionary = state.get("choice", {})
 	if role != "host" and state["session"]["world_id"] == "admin3":
 		var route: Dictionary = state["session"]["modules"]["story.routes"]["data"]
-		if not route["data"]: network.command("interact", {"scene": state["scene"]})
-	var choice: Dictionary = state.get("choice", {})
+		if choice.get("source") == "admin_form" and int(choice.id) != last_choice:
+			var form := AdminForm.new()
+			form.restore(state.session.modules["school.admin_form"].data)
+			var index := form.current_index()
+			if index < 0: return
+			last_choice = int(choice.id)
+			network.command("choice", {"scene": state.scene, "choice_id": choice.id, "index": form.option_order(index).find(0)})
+		elif choice.is_empty() and not route["data"]:
+			network.command("interact", {"scene": state["scene"]})
 	if role != "host" and state.session.world_id == "lab1":
 		if choice.get("source") == "investigation":
 			network.command("choice", {"scene": state.scene, "choice_id": choice.id, "index": 1})
@@ -509,13 +521,17 @@ func _ending_member(dt: float) -> void:
 		var quiz: Dictionary = route["face_quiz"]
 		var answer := 0 if int(quiz["done"]) == 3 else int(RoutesModule.QUESTIONS[quiz["order"][int(quiz["done"])]] ["answer"])
 		network.command("choice", {"scene": state["scene"], "choice_id": choice["id"], "index": answer})
+	# A teammate's escape now offers an optional branch. Stay on this route.
+	if choice.get("source") == "boss_offer" and int(choice.id) != last_choice:
+		last_choice = int(choice.id)
+		network.command("choice", {"scene": state.scene, "choice_id": choice.id, "index": 1})
 	if role != "host" and choice.is_empty() and state.session.world_id == "out" and network.room.members[network.room.host_id].state == "escaped" and state.life.ended.is_empty():
 		network.command("interact", {"scene": state["scene"]})
 
 
 func _soak_scenario() -> void:
-	# Explicit diagnostic fixture, not a natural playthrough: protect stats so damage
-	# does not end the network/region lifecycle workload before 30 real minutes.
+	# Keep the network/region workload running for the full interval. Refresh the
+	# existing protection for the fixture so active patrol still exercises rescues.
 	var sim := network.simulation
 	sim.room.debug_run = true
 	var regions := ["teach1", "lab3", "admin3", "dorm1", "out"]
@@ -526,6 +542,7 @@ func _soak_scenario() -> void:
 		a.school().tt = 0
 		a.school().viol = 0
 		a.fate().wakes = 0
+		a.talent().consumed.erase("fatalProtection")
 		if period != soak_period:
 			sim.travel(a, regions[(i + period) % regions.size()], sim.spawn(regions[(i + period) % regions.size()]))
 	soak_period = period

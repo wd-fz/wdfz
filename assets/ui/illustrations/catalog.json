@@ -1,5 +1,8 @@
 {
   "items": {
+    "id_sam": "res://assets/ui/illustrations/items/id_sam.tres",
+    "id_jensen": "res://assets/ui/illustrations/items/id_jensen.tres",
+    "power_bank": "res://assets/ui/illustrations/items/power_bank.tres",
     "card": "res://assets/ui/illustrations/items/card.tres",
     "phone": "res://assets/ui/illustrations/items/phone.tres",
     "chalk": "res://assets/ui/illustrations/items/chalk.tres",
@@ -127,7 +130,16 @@
     "rules.p.survive": "res://assets/ui/illustrations/achievements/rules_p_survive.tres",
     "rules.h.reply": "res://assets/ui/illustrations/achievements/rules_h_reply.tres",
     "h.perfect_paper": "res://assets/ui/illustrations/achievements/h_perfect_paper.tres",
-    "h.exam_caught": "res://assets/ui/illustrations/achievements/h_exam_caught.tres"
+    "h.exam_caught": "res://assets/ui/illustrations/achievements/h_exam_caught.tres",
+    "e.drive_caught": "res://assets/ui/illustrations/achievements/e_drive_caught.tres",
+    "e.drive_crash": "res://assets/ui/illustrations/achievements/e_drive_crash.tres",
+    "e.drive_return_school": "res://assets/ui/illustrations/achievements/e_drive_return_school.tres",
+    "n.snow_weather": "res://assets/ui/illustrations/achievements/n_snow_weather.tres",
+    "n.frost_weather": "res://assets/ui/illustrations/achievements/n_frost_weather.tres",
+    "n.fog_weather": "res://assets/ui/illustrations/achievements/n_fog_weather.tres",
+    "h.jump": "res://assets/ui/illustrations/achievements/h_jump.tres",
+    "h.boss_true": "res://assets/ui/illustrations/achievements/h_boss_true.tres",
+    "h.rain_moth": "res://assets/ui/illustrations/achievements/h_rain_moth.tres"
   },
   "memories": {
     "misread": "res://assets/ui/illustrations/memories/misread.tres",
@@ -172,7 +184,15 @@
     "cut:void_out": "res://assets/ui/illustrations/memories/cut_void_out.tres",
     "end:facePaper": "res://assets/ui/illustrations/memories/end_facePaper.tres",
     "end:false_normal": "res://assets/ui/illustrations/memories/end_false_normal.tres",
-    "exam_caught": "res://assets/ui/illustrations/memories/exam_caught.tres"
+    "exam_caught": "res://assets/ui/illustrations/memories/exam_caught.tres",
+    "drive_caught": "res://assets/ui/illustrations/memories/drive_caught.tres",
+    "drive_crash": "res://assets/ui/illustrations/memories/drive_crash.tres",
+    "drive_return_school": "res://assets/ui/illustrations/memories/drive_return_school.tres",
+    "snow_weather": "res://assets/ui/illustrations/memories/snow_weather.tres",
+    "frost_weather": "res://assets/ui/illustrations/memories/frost_weather.tres",
+    "fog_weather": "res://assets/ui/illustrations/memories/fog_weather.tres",
+    "end:jump": "res://assets/ui/illustrations/memories/end_jump.tres",
+    "end:boss_true": "res://assets/ui/illustrations/memories/end_boss_true.tres"
   },
   "grades": {
     "F": "res://assets/ui/illustrations/grades/F.tres",

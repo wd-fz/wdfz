@@ -12,12 +12,17 @@ on:
       - 'CLAUDE.md'
       - 'CONTRIBUTING.md'
   workflow_dispatch:
+    inputs:
+      share_fallback_images:
+        description: "Share identical embedded images in the debug recovery models"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: android-debug-${{ github.ref }}
+  group: android-debug-${{ github.ref }}-${{ inputs.share_fallback_images && 'shared' || 'normal' }}
   cancel-in-progress: true
 
 jobs:
@@ -46,10 +51,17 @@ jobs:
           path: ~/.android/wdfz-debug.keystore
           key: wdfz-android-debug-keystore-v1
       - name: Export and verify signed debug APK
-        run: python tools/export_android.py --build-only
+        env:
+          SHARE_FALLBACK_IMAGES: ${{ inputs.share_fallback_images }}
+        run: |
+          options=(--build-only)
+          if [[ "$SHARE_FALLBACK_IMAGES" == "true" ]]; then
+            options+=(--share-fallback-images)
+          fi
+          python tools/export_android.py "${options[@]}"
       - uses: actions/upload-artifact@v4
         with:
-          name: wdfz-android-debug-arm64-${{ github.sha }}
+          name: wdfz-android-debug-arm64-${{ github.sha }}${{ inputs.share_fallback_images && '-shared-fallback' || '' }}
           path: |
             build/packages/wdfz-android-debug-arm64.apk
             build/packages/wdfz-android-debug-arm64.apk.sha256
