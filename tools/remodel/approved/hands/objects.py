@@ -44,6 +44,10 @@ def torch(lib):
     switch_axis = unit(.94*X+.34*Y)
     m.lathe(case,button,switch_axis,[(16,12),(21,12),(22.8,10.8),(23.1,9.8),(22.2,8.8)],32)
     m.cylinder(switch,button+switch_axis*20,button+switch_axis*23.3,8.7)
+    # Two fine turned grooves on the lamp head and the recessed rubber switch.
+    for h in (-107.,-104.8):
+        m.lathe(seal,c,Z,[(h-.48,30.84),(h-.35,31.14),(h+.29,31.14),(h+.44,30.84)],56)
+    m.lathe(seal,button,switch_axis,[(23.16,5.),(23.48,5.3),(23.41,5.8),(23.08,6.)],24)
     m.export('torch')
 
 
@@ -73,6 +77,9 @@ def umbrella(lib):
         tension = np.sin(PI*u)
         rad = 430*v*(1-.052*tension**2)
         y = 516-143*v**2+12*tension*np.sqrt(v)+tension*v**2*np.sin(u*32+v*3)*1.7
+        # Each inset panel takes a different load near the outer seam.
+        # sin(pi*u) vanishes on both shared ribs, keeping the joins closed.
+        y += tension*v**3*(1.44*np.sin(k*2.3+13*u+9*v)+.72*np.cos(21*u-k))
         pts = np.dstack([rad*np.cos(theta),y,rad*np.sin(theta)])
         # Radial UV follows each cut; the folds stretch with the bent ribs.
         uv = np.dstack([.5+(u-.5)*(.2+.8*v),v])
@@ -109,6 +116,13 @@ def phone(lib):
     m.box(trim,[38,6,-18],17,3.,1.4,1.,X,Z)
     m.cylinder(trim,[-22,1,-58],[-22,0,-58],7.4)
     m.cylinder(dark,[-22,0,-58],[-22,-.35,-58],5.7)
+    # The reference screen is blank. Sink the grille in the original earpiece
+    # and bevel the return at the glass edge, outside the LCD.
+    for x in np.linspace(-6.4,6.4,9):
+        m.box(trim,[x,13.27,-65],.52,1.46,.12,.14,steps=2)
+    m.cylinder(dark,[11.8,12.69,-65],[11.8,13.01,-65],1.28,14)
+    for side in [-1,1]:
+        m.box(trim,[33.39*side,12.76,0],.32,111.7,.29,.12,steps=2)
     m.export('phone')
 
 
@@ -146,6 +160,9 @@ def folded_map(lib):
     u,v = np.meshgrid(np.linspace(0,1,49),np.linspace(0,1,25))
     fold = np.abs((u*4)%2-1)
     h = 7*fold+1.2*np.sin(2*PI*v+u*18)+.41*np.cos(PI*v*7)
+    # Rolled crease and a narrow high side along each mountain fold.
+    for i in range(1,4):
+        h += (-1)**i*.69*np.exp(-((u-i/4)/.029)**2)*(.83+.17*np.cos(6*v+i))
     sag = 11*(1-abs(u*2-1))*(1-v)**2
     front = np.dstack([324*u-162,h,219*v-108+.9*np.cos(22*u)+sag])
     m.grid(ink,front,np.dstack([u,v]),flip=True)
@@ -175,6 +192,12 @@ def tin(lib):
     m.box(rolled,[0,23.9,31.76],9.4,1.6,.56,.59,Z)
     for x in (-35,24):
         m.cylinder(rolled,[x,28,-31.6],[x+12,28,-31.6],1.45,12)
+    # Single pressed perimeter inside the folded lip of the lid.
+    pts = []
+    for i,(sx,sz) in enumerate(((1,1),(-1,1),(-1,-1),(1,-1))):
+        for t in np.linspace(i*PI/2,(i+1)*PI/2,6):
+            pts.append([42*sx+3.4*np.cos(t),40.26,25*sz+3.4*np.sin(t)])
+    m.tube(rolled,np.array(pts+pts[:1]),.27,6)
     m.export('chalk_box')
 
 
@@ -204,6 +227,9 @@ def usb(lib):
         m.box(black,[19,10.3,z],3.45,2.48,.33,.3)
     m.cylinder(steel,[-5,12.5,0],[-5,13.1,0],5.6)
     m.cylinder(black,[-5,13.1,0],[-5,13.3,0],4.45)
+    # The worn swivel is hollow, with a rolled rim around the pin.
+    m.lathe(steel,[-5,0,0],Y,[(13.04,4.63),(13.37,4.52),(13.5,4.04),(13.18,3.84)],32)
+    m.box(black,[-12.3,12.65,0],1.6,6.4,.33,.68)
     m.export('usb')
 
 
@@ -225,6 +251,7 @@ def medicine(lib):
     bottle.tube(mat,thread,.69,6)
     for x,z,h in [(-5,1,41),(5,-5,45),(4,6,47),(-6,-6,46)]:
         bottle.cylinder(chalky,[x,h,z],[x,h+3.4,z],5.,16)
+    bottle.lathe(mat,[0,0,0],Y,[(54.,13.96),(54.21,14.7),(55.,14.7),(55.34,13.27)],48)
     bottle.export('medicine_bottle')
     m = Shapes(lib)
     m.lathe(mat,[0,0,0],Y,[(-6,14.2),(-6,15.7),(-5.3,16.2),(5.,16.2),(6.,15.8),(6.3,15.)],96,
@@ -232,9 +259,12 @@ def medicine(lib):
     m.disk(mat,[0,6.3,0],Y,15)
     m.disk(mat,[0,4.4,0],-Y,14.2)
     m.lathe(mat,[0,0,0],Y,[(4.4,14.2),(-6,14.2)],48)
+    # Inside return of the closure, just inside the moulded wall.
+    t = np.linspace(0,PI*4.6,61)
+    m.tube(mat,np.c_[14.14*np.cos(t),-4.3+t*.48,14.14*np.sin(t)],.27,6)
     m.export('bottle_cap')
     m = Shapes(lib)
-    m.lathe(chalky,[0,0,0],Y,[(-2.4,4.9),(-2.,5.6),(-1.45,5.85),(1.45,5.85),(2.,5.6),(2.4,4.9)],36)
+    m.lathe(chalky,[0,0,0],Y,[(-2.4,4.9),(-2.24,5.32),(-2.,5.6),(-1.45,5.85),(-.11,5.85),(0,5.79),(.11,5.85),(1.45,5.85),(2.,5.6),(2.24,5.32),(2.4,4.9)],36)
     for sign in (-1,1):
         m.disk(chalky,Y*(2.4*sign),Y*sign,4.9)
         m.box(hollow,Y*(2.42*sign),9.84,.42,.09,.08)
@@ -268,7 +298,9 @@ def wrapper(lib):
         x[:,-1] -= serration[:,-1]*1.25
         y = 7.+curve(np.sin(a))*(.65+8.6*crimp)+.45*serration*(1-crimp)
         v = np.sin(a*9+x*.16)*np.cos(x*.17+a*2)+.7*np.sin(a*4-x*.22)
-        y += crimp*v*.84
+        # Thin folds fan from each heat seal, with a longer torn side.
+        tension = np.sin(u*PI)*np.exp(-5*np.minimum(u,1-u))
+        y += crimp*v*.84+tension*np.sin(a*11+u*(12 if opened else 7))*2.6
         z += crimp*np.sin(x*.34+a*6)*.73
         uv = np.dstack([a/PI,u])
         m.grid(film,np.dstack([x,y,z]),uv)
@@ -276,8 +308,8 @@ def wrapper(lib):
             m.tube(edge,np.stack([x[:,u0],y[:,u0],z[:,u0]],axis=1),.47,5)
         m.export('open_snack' if opened else 'snack')
     m = Shapes(lib)
-    u,v = np.meshgrid(np.linspace(0,1,8),np.linspace(0,1,19))
-    m.grid(film,np.dstack([-13+14*u+1.24*np.sin(v*PI*17),3.2*np.sin(PI*u)+1.2*np.sin(v*PI*4)-u*4,-13+25*v]))
+    u,v = np.meshgrid(np.linspace(0,1,11),np.linspace(0,1,32))
+    m.grid(film,np.dstack([-13+14*u+1.24*np.sin(v*PI*17),3.2*np.sin(PI*u)+1.2*np.sin(v*PI*4)-u*4+.48*np.cos(19*u+6*v),-13+25*v]))
     m.export('foil_tab')
 
 
@@ -305,6 +337,8 @@ def pack(lib):
                                        (101,63,47),(97,59,48),(92,56,41),(88,54,9)]]
         m.grid(fabric,rows)
         m.box(lining,Y*7,178,111,9,16)
+        # Tension welt at the foot of the pouch follows its rounded contour.
+        m.tube(lining,rows[2],1.22,6)
         m.tube(lining,rows[4],2.25,8)
         m.tube(teeth,rows[5],1.16,7)
         for t in np.linspace(-78,78,37):
@@ -345,6 +379,10 @@ def pack(lib):
     m = Shapes(lib)
     m.cylinder(cotton,-Y*18,Y*18,14.5)
     for y in range(-15,17,4): m.cylinder(plaster,Y*y,Y*(y+.37),14.71)
+    t = np.linspace(0.,5.6*PI,81)
+    r = np.linspace(4.5,13.66,len(t))
+    for end in (-1,1):
+        m.tube(plaster,np.c_[r*np.cos(t),np.full_like(t,end*18.),r*np.sin(t)],.28,5)
     m.export('dressing')
 
 
@@ -353,14 +391,19 @@ def small_items(lib):
     white = patch(6,[107,430,127,438,124,445,105,436],128,60,1.05)
     mat = lib.material('V06_Chalk',image=white,normal=micro_normal(white,amount=2.),rough=.94)
     m.lathe(mat,Y*5,Z,[(-34,4.5),(-33.4,5),(26,4.8),(32.7,4.6),(34,3.4)],28,
-            relief=lambda a,h:.12*np.sin(a*7+h*.3))
+            relief=lambda a,h:.12*np.sin(a*7+h*.3)-.29*np.exp(-((h-32)/3.)**2)*np.cos(3*a)**4)
     m.disk(mat,[0,5,34],Z,3.55)
     m.disk(mat,[0,5,-34],-Z,4.62)
     m.export('chalk')
     m = Shapes(lib)
     surface = patch(6,[761,443,810,435,813,474,766,479],176,136,.99)
     mat = lib.material('V06_Card',image=surface,rough=.73)
-    m.box(mat,Y*2.4,90,60,1.16,4.1)
+    m.box(mat,Y*2.4,90,60,.76,4.1)
+    # Both broad faces of the white pass stay unprinted, as in V06f.
+    # Pale laminate projects by a tenth of a millimetre around the dark core.
+    laminate = lib.material('V06_Laminate','787a82',rough=.62)
+    for d in (-1.,1.):
+        m.box(laminate,Y*(2.4+d*.27),90.22,60.22,.17,4.18)
     m.export('card')
 
 

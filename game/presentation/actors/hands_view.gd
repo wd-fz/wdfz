@@ -6,6 +6,17 @@ const Rig := preload("res://game/presentation/actors/articulated_hand.gd")
 const Gestures := preload("res://game/presentation/actors/hand_gestures.gd")
 const SIZE := {"lin":1.0, "shen":1.0391, "qiao":.9665, "xu":.9218}
 
+# Grip corrections in the prop frame, in millimetres. The four hands have
+# different finger envelopes even after scaling the wrist to the same length.
+const USB_PAD := {
+	"lin": Vector3(2.47,5.24,-9.65), "shen": Vector3(2.28,6.63,-7.81),
+	"qiao": Vector3(2.43,6.59,-9.39), "xu": Vector3(2.19,6.94,-9.04),
+}
+const PASS_PAD := {
+	"lin": Vector3(-9.43,-1.03,6.41), "shen": Vector3(-8.37,-.68,6.73),
+	"qiao": Vector3(-9.37,-.50,6.92), "xu": Vector3(-9.56,-.57,7.04),
+}
+
 var _hands := {}
 var _holding := {"L":"", "R":""}
 var _character := StudentCast.DEFAULT
@@ -228,6 +239,22 @@ func _gesture(side: String, t: float, ratio: float, target: Vector3, held_item: 
 	return Gestures.reaching(_action,t,_item,target,left,ratio,global_basis.inverse()*Vector3.UP)
 
 
+## The V05/V06 prop follows the existing insertion path. Roll the projected
+## fingers at the contact corner in the prop frame. Mirror the axial vector
+## and the two polar offsets when an umbrella occupies the left hand.
+func _finger_fit(prop: Transform3D, usb: bool, right: bool) -> Transform3D:
+	var corner := Vector3(-16,5,0) if usb else Vector3(-37,3,20)
+	var offset: Vector3 = USB_PAD[_character] if usb else PASS_PAD[_character]
+	var turn := Vector3(-12.69,86.60,-90.69) if usb else Vector3(31.77,-12.32,-4.82)
+	if not usb and right:
+		corner.x *= -1.
+		offset.x *= -1.
+		turn *= Vector3(1,-1,-1)
+	var rotation := Basis(turn.normalized(),deg_to_rad(turn.length()))
+	var fit := Transform3D(rotation,(corner - rotation * corner + offset) * .001)
+	return prop * fit * prop.affine_inverse()
+
+
 func _draw(t: float, moving: bool, running: bool) -> void:
 	var ratio: float = SIZE[_character]
 	var contact := Vector3.INF
@@ -256,6 +283,14 @@ func _draw(t: float, moving: bool, running: bool) -> void:
 			var roll := Basis(Vector3.RIGHT, deg_to_rad(lerpf(99.0, 50.0, _sprint_grip)))
 			pos += b * (pivot - roll * pivot)
 			b = b * roll
+		if hand.projected:
+			var usb: bool = _action == "usb" and state.object == "usb"
+			var pass_card: bool = _action == "card" and _item == "receipt" and state.object == "card"
+			if usb or pass_card:
+				var fit := _finger_fit(prop,usb,side == "R")
+				pos += b * fit.origin
+				b = b * fit.basis
+				prop = fit.affine_inverse() * prop
 		var braced: bool = side=="L" and _action.is_empty() and _crouched and _brace.origin.is_finite() and not _driving and _holding.L==""
 		if _action.is_empty() and not _driving and not braced:
 			var q := _phase+(1. if side=="L" else 0.)

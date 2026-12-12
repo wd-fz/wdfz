@@ -15,6 +15,7 @@ sys.path[:0] = [str(HERE), str(TOOLS)]
 import blender_reference_props as workshop
 from reference_prop_details import detailed_objects, detailed_vehicle, fixtures, revolve
 from reference_props import Object
+from small_fittings import desk_items, fittings, folded_stocks, instruments, sundries, trim_surfaces, wheels
 from fittings import banner, cabin_trim, documents, meniscus, wrap_leather
 
 with (TOOLS / 'reference_surfaces.csv').open(encoding='utf-8') as stream:
@@ -37,6 +38,17 @@ def metric(mapping):
                 uv[generic] = sample[generic] * (1, -1 if axis != 1 else 1) / PERIOD[code] + .5
             # One exposed print per photo or stamp. The plate's measurements
             # are independent of the repeating grain of the silver stock.
+            if code == 'M04':
+                # Run the grain down the stock. Wrap across the narrow faces
+                # without projecting the pores through a sharp corner.
+                order = np.argsort(np.ptp(v,axis=0))
+                wide,along = order[1:]
+                thin = order[0]
+                for start,count in part.polygons:
+                    span = slice(start,start+count)
+                    cross = wide if np.ptp(v[span,wide]) > np.ptp(v[span,thin]) else thin
+                    plane = (along,cross) if np.ptp(v[span,along]) > .0001 else (wide,thin)
+                    uv[span] = v[span][:,plane] / PERIOD[code] + (.47,.56)
             if name == 'campus_print' and code == 'P07':
                 uv = v[:, (0, 2)] / (.035, .046) + .5
             if name in ('map', 'atlas') and code == 'J08':
@@ -160,6 +172,9 @@ def objects():
             return (r*cos(a+b), .037+r*sin(a+b), z)
         umbrella.path('K09', [rail(0, .004, -.25), rail(.44, .021, -.205),
                                rail(.44, .035, .089), rail(.44, .023, .136)], .00061, '81969b', 5)
+    folded_stocks(models)
+    sundries(models)
+    desk_items(models)
     return metric(models)
 
 
@@ -195,6 +210,8 @@ def vehicle():
     for side in (-1, 1):
         for level in (.020, .028, .036):
             wheel.box('N02', (.119*side, level, .0101), (.021, .0038, .0016), '71797b')
+    instruments(dash, wheel)
+    wheels(models)
     return metric(models)
 
 
@@ -218,6 +235,8 @@ def hardware():
     face = models['clock_face']
     revolve(face, 'K05', [(.187, .0616), (.189, .0621), (.190, .0619)],
             'z', n=64, tint='9e9a8b', close=False)
+    fittings(models)
+    trim_surfaces(models)
     return metric(models)
 
 

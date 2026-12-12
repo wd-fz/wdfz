@@ -56,7 +56,7 @@ def banner():
     # Keep the print in [0,1] across the entire cloth. The narrow folded
     # returns coincide with the top and bottom six pixels of DayBanner.
     cloth = Object()
-    columns = np.linspace(0., 1., 53)
+    columns = np.linspace(0., 1., 87)
     rows = np.array([0., .005, .014, .049, .057, .0625, .071, .20, .40,
                      .60, .80, .929, .9375, .943, .951, .986, .995, 1.])
     seams = {0.: -.0018, .005: .0023, .014: .0036, .049: .0021,
@@ -65,6 +65,8 @@ def banner():
         fall = sin(tau * .5 * u)
         height = (.5 - v) * 1.1 - (.095 + .015 * v) * fall
         ripple = .032 * sin(u*tau*5 + .14*v) + .028 * v * sin(u*tau*9 + v)
+        # Puckering follows both sewn hems and fades into the belly.
+        ripple += .0034*sin(u*tau*24+v*1.5)*np.exp(-9*min(v,1.-v))
         depth = ripple * fall + seams.get(round(min(v, 1.-v), 5), 0.)
         return ((u-.5)*13, height, depth)
 

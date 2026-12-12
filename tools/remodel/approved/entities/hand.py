@@ -142,10 +142,18 @@ def hand(actor):
         x += mix * ((165 - uv[:, 0]) * 0.00073 - x)
         z += mix * ((uv[:, 1] - 565) * 0.000734 - z)
         y += 0.0025 * np.exp(-(((z + 0.093) / 0.016) ** 2)) * smooth(-0.01, 0.025, y)
+        # Tendons fan out from the wrist to the four metacarpals.
+        # The nail beds and knuckles share this warp through finger flexion.
+        bend = smooth(.018,-.049,z)*smooth(-.119,-.087,z)
+        above = smooth(-.002,.014,y+.23*z)
+        fan = sum(np.exp(-((x-(.004+f*smooth(.018,-.095,z)))/.0042)**2)
+                  for f in [-.034,-.017,.001,.024])
+        y += .00125*bend*above*fan
+        y -= .00074*above*np.exp(-((z+.115)/.0022)**2)
         # Restore the mass of the wrist without moving the digit hinges.
         fullness = smooth(-.064, -.021, z) * smooth(.050, .014, z)
-        x *= 1 + .16 * fullness
-        y *= 1 + .24 * fullness
+        x *= 1 + .21 * fullness
+        y *= 1 + .29 * fullness
         z -= np.maximum(0, z - .074) * .28
         forearm = smooth(-.021, .006, z)
         dx, dy = x - .09*z, y - .068*z

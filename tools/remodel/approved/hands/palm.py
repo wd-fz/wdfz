@@ -106,7 +106,10 @@ def complexion(role):
     area = cv2.fillConvexPoly(np.zeros(r.shape,np.uint8),hull,1)
     valid = (area>0)&(r>b+12)&(r>g+5)&(g>b-5)&(b>32)
     assert valid.sum()>15000
-    return np.median(img[valid],axis=0).astype(np.float32)
+    base = np.median(img[valid],axis=0).astype(np.float32)
+    # V01 is backlit and warmer than the neutral palm. Drop the warm spill
+    # once here so that the lamp can tint skin, forearm and nails together.
+    return base*np.array([.952,.964,.979],np.float32)
 
 
 def chart_blend(skin):
@@ -241,6 +244,26 @@ def anatomy(role):
     for cx,cy in MM[9::4]:
         mound += np.exp(-((x-cx)/8.3)**2-((y-cy+4.)/10.8)**2)
     p[:,2] += 1.82*mound*np.clip((z+9)/9,0,1)
+    # Sculpt in each finger's own longitudinal frame. The V05 pinch
+    # sits on the volar pads, so only raise / hollow the dorsal surface.
+    relief = dict(lin=.94,shen=1.10,qiao=.85,xu=.76)[role]
+    for finger in range(1,5):
+        joints = MM[5+4*finger:9+4*finger]
+        active = w[:,3+3*finger:6+3*finger].sum(axis=1)
+        for i,width in ((1,6.3),(2,5.1)):
+            direction = joints[i+1]-joints[i-1]
+            u,v = direction/np.linalg.norm(direction)
+            dx,dy = x-joints[i,0],y-joints[i,1]
+            lateral = dx*v-dy*u
+            along = dx*u+dy*v + .045*lateral**2
+            ridge = np.exp(-(lateral/width)**2)
+            crown = .85*np.exp(-(along/5.1)**2)
+            fold = .52*np.exp(-((along-1.8)/1.2)**2)+.36*np.exp(-((along+1.2)/1.1)**2)
+            p[:,2] += (crown-fold)*active*ridge*relief*np.clip((z+3)/7,0,1)
+    # Cross-palm hollow at the thumb saddle and the two carpal prominences.
+    saddle = np.exp(-((x+16.)/8.)**2-((y-69.+.19*x)/18.)**2)
+    p[:,2] -= relief*saddle*soft*dorsal
+    p[:,2] += relief*np.exp(-((x-18)/6)**2-((y+2)/10)**2)*np.clip(z/8,0,1)
     # Converging extensor and flexor tendons continue below the base of the palm.
     raised = np.exp(-((x+.12*y+5)/3.4)**2)+.62*np.exp(-((x-.10*y-8)/3.9)**2)
     p[:,2] += .84*np.exp(-((y+13)/33)**2)*raised*np.tanh(z/8)

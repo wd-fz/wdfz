@@ -94,7 +94,7 @@ def radial_surface(pos, tri, center, raster):
     return surface
 
 
-def locks(role, skin, points, raster):
+def locks(role, skin, points, raster, crown=False):
     rng = np.random.default_rng(501 + list(HEADS).index(role))
     center, part, arc = HEADS[role]
     surface = radial_surface(points, skin["indices"], np.array(center), raster)
@@ -195,6 +195,16 @@ def locks(role, skin, points, raster):
                 sweep(
                     az, el, rng.uniform(0.00038, 0.00073), rng.uniform(0.0016, 0.0027)
                 )
+    if crown:
+        # A second whorl breaks the continuous highlight on the cap. These
+        # roots start behind the part and follow the scalp into the fringe.
+        for sign in (-1,1):
+            for i in range(50):
+                r = (i+rng.random())/50
+                spread = .28 if role=='qiao' else .16
+                az = part + sign*(.13+1.5*r+spread*t+.13*np.sin(4*t+i))
+                el = 1.51-r*.28-t*(.54+.32*r)+rng.uniform(-.09,.04)
+                sweep(az,el,rng.uniform(.0007,.0020),rng.uniform(.003,.006))
     v = np.vstack(verts)
     top = points[:, 1].max()
     v[:, 1] -= max(0, v[:, 1].max() - top) * rise((v[:, 1] - top + 0.025) / 0.024)

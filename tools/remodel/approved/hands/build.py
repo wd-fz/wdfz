@@ -35,7 +35,12 @@ def manicure(lib,skin,role,mirror,shade):
         def curve(t): return np.sign(t)*np.abs(t)**.64
         norm = np.c_[curve(np.cos(theta.ravel())),curve(np.sin(theta.ravel()))]*r.ravel()[:,None]
         norm = np.vstack([[0.,0.],norm])
-        xy = center+norm*[span,length]
+        # Narrow the lunula end. The tips turn very slightly towards
+        # the middle finger, with a shorter little-finger free edge.
+        u,v = norm.T
+        arc = u*(1-.095*np.maximum(-v,0)**2)
+        arc += (.013,.044,.012,-.035,-.060)[i]*v
+        xy = center+np.c_[arc*span,(v-.062*u*u)*length]
         tri = local[faces]
         v = tri[:,1:,:2]-tri[:,:1,:2]
         ok = np.abs(np.linalg.det(v))>1e-6
@@ -53,7 +58,9 @@ def manicure(lib,skin,role,mirror,shade):
             xy[index] = xy[prev]
             winner[index] = winner[prev]
             z[:,index] = z[:,prev]
-        lift = .18+.13*(1-np.minimum(1,np.linalg.norm(norm,axis=1)))
+        # Transverse arch, tucked cuticle and the thin translucent lip.
+        u,v = norm.T
+        lift = .082+.205*(1-u*u)*(1-.59*v*v)+.094*np.maximum(v,0)**5
         pos = tip + np.c_[xy,z.max(0)+lift]@axes
         start = len(geo.vertices)
         for p,uv in zip(pos,norm):
@@ -72,7 +79,9 @@ def manicure(lib,skin,role,mirror,shade):
     y,x = np.indices(image.shape[:2])
     lip = np.clip((11.+13.*(x/48.-1)**2-y)/4.,0,1)[:,:,None]
     image = rgb(image+lip*(shade+[38,43,45]-image)*.61)
-    material = lib.material('Natural nail',image=image,rough=.56)
+    lunula = np.clip((y-121-19*(x/48-1)**2)/5.,0,1)
+    image = rgb(image+lunula[:,:,None]*[5,9,10])
+    material = lib.material('Natural nail',image=image,rough=.48)
     emit(lib,geo,material,mirror)
 
 

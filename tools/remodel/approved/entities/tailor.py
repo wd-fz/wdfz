@@ -366,7 +366,7 @@ class Tailor:
         if i == 7:
             # The striped sleeves and trousers come from the dark side
             # view. Keep the cool highlights on the tracksuit weave.
-            albedo = (0.84, 1.10, 1.41)[part] if self.a.role == "x07" else (0.60, .81, 1.07)[part]
+            albedo = (.81, 1.04, 1.35)[part] if self.a.role == "x07" else (.57, .81, 1.07)[part]
             if part == 2:
                 # Preserve the outer piping from the side view.
                 albedo -= .33 * smooth(.71, .98, side * s)
@@ -391,6 +391,15 @@ class Tailor:
         if part:
             gather += 0.62 * np.exp(-(((t - 0.52) / 0.092) ** 2))
         crease += 1.8 * gather * np.sin(0.47 * y + 2.5 * np.cos(angle * 2) + angle * 3)
+        # Hanging coats pull vertically from the fasteners, the thinner
+        # school jacket pulls diagonally from the cuffs and waistband.
+        phase = {1:.45,2:1.15,3:-.25,4:.76,5:1.5,6:-.8,7:.1}[i]
+        if part == 0:
+            crease += (1.16 if i in (1,2,4) else .78)*np.sin(14*angle+phase+1.3*t)*smooth(.19,.64,t)
+            y += 1.7*np.sin(3*angle+phase)*smooth(.72,1,t)
+        else:
+            bend = np.exp(-((t-(.54 if part==1 else .62))/.124)**2)
+            crease += bend*1.28*np.cos(31*t+side*angle*3+phase)
         if part == 0 and i <= 2:
             y[-1] += 1.5 * np.sin(angle[-1] * 13) + 0.75 * self.rng.normal(size=cols)
         if part == 2 and i <= 2:
@@ -486,7 +495,7 @@ class Tailor:
             (1 - r) * np.interp(q, knots, edges[:, j]) + r * np.interp(q, knots, edges[:, j + 2])
             for j in (0, 1)
         ]
-        p, uv = self.front(x, y, depth + 0.004 * np.sin(np.pi * r))
+        p, uv = self.front(x, y, depth + 0.0056 * np.sin(np.pi * r) + .0013 * np.sin(np.pi * r * 2))
         p = p.reshape(-1, 3)
         self.a.add(0, p, grid(*x.shape), material, uv.reshape(-1, 2), binding(self.a, p, 0))
 
@@ -516,6 +525,12 @@ class Tailor:
         }[i]
         for side in [-1, 1]:
             self.panel(np.array(fold) * [side, 1, side, 1], mat)
+            if i == 7 and self.a.role == "x07":
+                # Pale inset at the shirt opening, the rolled edge sits above it.
+                self.panel(
+                    np.array([(14,103,16,105),(11,119,15,119),(1,136,3,136)]) * [side,1,side,1],
+                    self.trim, .009
+                )
             if i == 1:
                 self.panel(
                     np.array([(16, 106, 18, 106), (10, 143, 13, 143), (0, 179, 3, 179)]) * [side, 1, side, 1],
@@ -523,6 +538,9 @@ class Tailor:
                     0.018,
                 )
         if i == 1:
+            for side in [-1, 1]:
+                self.panel(np.array([(2,174,3,174),(2,180,3,180)]) * [side,1,side,1], self.metal, .022)
+            self.panel([(-3,174,3,174),(-3,175,3,175)], self.metal, .022)
             self.panel([(-2, 178, 2, 178), (-2, 198, 2, 198)], self.metal, 0.018)
             self.panel([(-9, 193, 9, 193), (-9, 213, 9, 213)], mat, 0.022)
         if i == 4:
@@ -662,7 +680,7 @@ class Tailor:
         i = self.id
         self.trim = self.a.mat("Frayed warp", rgb="625c51")
         self.lining = self.a.mat("Lining", rgb="15151a")
-        self.cord = self.a.mat("Lanyard", rgb="454851")
+        self.cord = self.a.mat("Lanyard", rgb="25262b")
         self.metal = self.a.mat("Clasp", rgb="968e89", rough=0.5, metal=0.55)
         self.button = self.a.mat("Fasteners", rgb="1c1c21", rough=0.7)
         mat = len(self.a.doc["materials"])

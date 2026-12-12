@@ -147,8 +147,8 @@ def portrait_texture(a):
     hair = smooth(edge + 11, edge - 6, y)
     skin = np.uint8(skin * (1 - 0.62 * hair[..., None]))
     band = np.uint8(band * (1 - 0.64 * smooth(46, 12, y)[..., None]))
-    pigment = {1: .81, 2: .76, 3: .83, 4: .95, 5: .97, 6: .85, 7: .94, 8: .93}[a.item]
-    return np.uint8(np.hstack([skin, cv2.resize(band, (256, h))]) * pigment)
+    pigment = {1: .73, 2: .76, 3: .83, 4: .95, 5: .97, 6: .85, 7: (.87 if a.role == "x07" else .84), 8: .93}[a.item]
+    return np.uint8(np.clip(np.hstack([skin, cv2.resize(band, (256, h))]) * pigment, 0, 255))
 
 
 class Head:
@@ -214,6 +214,23 @@ class Head:
             z -= 0.003 * np.exp(-(((y + 0.049) / 0.035) ** 2) - (x / 0.043) ** 2) * front
         if self.i == 6:
             z -= 0.003 * np.exp(-(((y - 0.018) / 0.02) ** 2) - ((abs(x) - 0.052) / 0.02) ** 2) * front
+        # Changes in the cheek plane must carry the wound bed, not just
+        # its painted shadow. Leave the lid margins and tooth line in place.
+        hollow, ridge, tilt = {
+            "patroller": (.0037,.0028,-.18), "roam": (.0049,.0041,.25),
+            "corridor": (.0018,.0014,.09), "teacher": (.0032,.0036,-.13),
+            "person": (.0022,.0026,.17), "sit": (.0022,.0026,.17),
+            "perimeter": (.0042,.0032,.10), "x07": (.0018,.0020,-.06),
+            "x07b": (.0038,.0025,-.18), "wide": (.0032,.0027,.11),
+            "offset": (.0045,.0042,-.39), "mouthless": (.0027,.0024,.07),
+        }[a.role]
+        arch = self.eye - .022 + tilt*x + .11*abs(x)
+        cheek = np.exp(-((abs(x)-.052)/.022)**2)
+        z += front*cheek*(hollow*np.exp(-((y-arch+.032)/.022)**2)
+                          -ridge*np.exp(-((y-arch)/.013)**2))
+        if a.role == 'mouthless':
+            # Rounded continuation into the chin instead of a flat seal.
+            z -= front*.0021*np.exp(-((y+.066)/.017)**2-(x/.036)**2)
         # Keep the scalp underneath the custom cap at the parting and sides.
         scalp = smooth(0.087, 0.135, y)
         x *= 1 - 0.08 * scalp
@@ -280,7 +297,7 @@ class Head:
         eye_parts = [q for q in a.parts if q["material"] in ("Sunken iris", "Opaque cloudy cornea")]
         if not eye_parts:
             return
-        mat = a.mat("X%02d Opaque cloudy cornea" % self.i, self.mask[:, :768], rough=0.82)
+        mat = a.mat("X%02d Opaque cloudy cornea" % self.i, self.mask[:, :768], rough=0.55)
         for j, q in enumerate(eye_parts):
             centre = np.array(a.doc["nodes"][5 + j]["translation"]) if a.close else np.zeros(3)
             p = q["POSITION"].astype(float) + centre
@@ -316,6 +333,8 @@ class Head:
             return self.depth(x, y)
 
         h = 0.009 if a.role in ("wide", "roam", "x07b") else 0.0045
+        if a.role in ('wide','x07b'):
+            h *= .79
         t, k = np.mgrid[-1:1:41j, -1:1:8j]
         x = span * t
         y = seam(t) + k * h * np.sqrt(np.clip(1 - t * t, 0, 1))
@@ -337,7 +356,7 @@ class Head:
         mesh = "Enamel" if self.i == 2 else "Mouth" if a.close else self.m
         for tooth, pos in enumerate(np.linspace(-0.78, 0.78, 10)):
             a0, b0 = np.mgrid[-np.pi * 0.5 : np.pi * 0.5 : 7j, 0 : np.pi * 2 : 11j]
-            width = span * (0.079 + 0.009 * np.sin(tooth * 2.4))
+            width = span*(.088 + .006*np.sin(tooth*2.4) - .008*abs(pos))
             factor = np.sqrt(1 - pos**2)
             length = h * (0.63 + 0.14 * np.sin(2.6 * tooth)) * factor
             if a.role == "wide":
@@ -346,19 +365,28 @@ class Head:
                 length *= 0.87 - .23 * pos
                 if tooth in (4, 7):
                     length *= .69
-            c = np.cos(a0) ** 0.6
+            # Break the picket-fence edge. Each incisor changes tilt and
+            # crown height, the outer teeth recede into the corner shadow.
+            c = np.cos(a0) ** .53
             x = span * pos + width * c * np.cos(b0)
             y = seam(x / span) + length * (0.38 + np.sin(a0))
-            y += .0008 * np.sin(4.1 * tooth)
-            z = arch_z(x, y) - 0.0035 - 0.0019 * c * np.sin(b0)
+            y += .00053*np.sin(4.1*tooth) + (x-span*pos)*(.12+.1*np.sin(tooth))
+            if a.role in ('wide','roam','x07b'):
+                y -= .0011*(.72+np.sin(3.5*tooth))
+                x += .00041*np.sin(a0)*np.cos(tooth)
+            z = arch_z(x,y) - .0032 - .00155*c*np.sin(b0) + .0014*pos**2
             p = np.stack([x, y, z], -1).reshape(-1, 3)
             a.add(mesh, p, grid(*x.shape), pmat)
         # Lip edge, with albedo projected independently of the enamel.
         for sign in (-1, 1):
             x = np.linspace(-span, span, 48)
             y = seam(x / span) + sign * h * np.sqrt(1 - (x / span) ** 2)
-            z = arch_z(x, y) - 0.0027
-            p, t = tubes([np.stack([x, y, z], -1)], 0.00127, 6)
+            z = arch_z(x,y) - .0027
+            lip = np.sqrt(np.maximum(.0,1-(x/span)**2))
+            roll = (.00089 + .0015*lip) * (.93 if sign>0 else 1.07)
+            z -= .00085*lip
+            y += sign*.00056*lip*np.cos(x*92)
+            p,t=tubes([np.stack([x,y,z],-1)],roll,7)
             a.add(self.m, p, t, self.face_mat, self.uv(p))
 
     def cracks(self):
@@ -548,7 +576,7 @@ class Head:
         rng = self.rng
         # Interleaved tapered locks and flyaways. Flyaways use a thinner
         # radius and separate specular response, not alpha-tested planes.
-        for batch, count in enumerate((86, 56)):
+        for batch, count in enumerate((112, 66)):
             start = rng.uniform(-np.pi, np.pi, (count, 1))
             end = rng.uniform(0.70, 1.11, (count, 1))
             phase = rng.uniform(0, 6.28, (count, 1))
@@ -564,7 +592,7 @@ class Head:
                 paths[:, :, 1], top - 0.0019 - 0.002 * (1 + np.sin(phase + length * 4))
             )
             paths[:, -2:, 1] -= rng.uniform(0.002, 0.026, (count, 1)) * [0.27, 1]
-            radius = (0.00127 if batch == 0 else 0.00039) * (0.07 + np.sin(np.pi * length) ** 0.46)
+            radius = (0.00089 if batch == 0 else 0.00029) * (0.07 + np.sin(np.pi * length) ** 0.46)
             pts, tri = tubes(paths, radius, 4)
             a.add(1, pts, tri, self.hairshade if batch == 0 else self.highlight)
         # Layer clumped locks under the thin flyaways. Keep the swept part
@@ -586,6 +614,12 @@ class Head:
             length = {1: .042, 2: .075, 3: .069, 4: .043, 5: .089, 6: .055, 7: .080, 8: .122}[i]
             fall = rng.uniform(0.008, length, (count, 1))
             path[:, :, 1] -= fall * t**2.8
+            # Draw damp locks away from the optical centres. Shorter on
+            # the tied-back students, broken and asymmetric on the coats.
+            clear = {1:.013,2:.006,3:.004,4:.014,5:.021,6:.009,7:.014,8:.028}[i]
+            at_face=smooth(.012,-.055,path[:,:,2])*smooth(.11,.031,path[:,:,1])
+            path[:,:,0]+=side*clear*at_face*t
+            path[:,:,1]+=clear*.58*at_face*t
             # Keep each raised lock inside the original character height.
             path[:, :, 1] = np.minimum(path[:, :, 1], top - 0.004 - 0.0015 * np.sin(6 * t + start))
             path[:, :, 2] -= 0.012 * t * np.cos(angle)
@@ -603,6 +637,10 @@ class Head:
             elif i == 2:
                 x1 = rng.uniform(-0.04, 0.076, (n, 1)) * sign
             yy = rng.uniform(-0.048, 0.055, (n, 1)) if long else rng.uniform(0.012, 0.087, (n, 1))
+            if a.role == "x07b":
+                # Longer soaked fringe trapped between the brow and the glass.
+                x1 *= .80
+                yy -= .016
             if i == 4:
                 yy += 0.022
             t = np.linspace(0, 1, 11)[None, :]
@@ -622,12 +660,12 @@ class Head:
             for sign in (-1, 1):
                 start = rng.uniform(.45, .97, (22, 1))
                 theta = sign * (start + rng.uniform(.13, .46, (22, 1)) * np.sin(t * 2.3))
-                drop = rng.uniform(.029, .131 if i == 8 else .074, (22, 1))
+                drop = rng.uniform(.023, .095 if i == 8 else .062, (22, 1))
                 strands = shell(.33 + t * .67, theta, .005 + .006 * np.sin(2.7*t))
                 strands[:, :, 1] -= drop * t**2
                 strands[:, :, 0] += sign * .007 * np.sin(8*t + 25*drop)
                 strands[:, :, 2] -= .011 * t
-                radii = rng.uniform(.00085, .00265, (22, 1)) * (.03 + (1-t)**.62)
+                radii = rng.uniform(.00056, .00186, (22, 1)) * (.03 + (1-t)**.62)
                 pts, tri = tubes(strands, radii, 4)
                 a.add(1, pts, tri, self.hairshade)
             u, t = np.mgrid[0:1:33j, -np.pi : np.pi : 33j]

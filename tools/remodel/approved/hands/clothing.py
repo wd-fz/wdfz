@@ -20,8 +20,11 @@ def timepiece(lib, worn=False, ratio=1.):
     # The physical hands and index bars sit above the crystal on this model.
     v,u = np.indices(dial.shape[:2])
     middle = np.hypot(v-80,u-80)<74
-    dial[middle] = rgb(np.clip(dial[middle],12,35))
-    face = lib.material('V03_Crystal',image=dial,rough=.48)
+    # Suppress the photographed hands under the real hands. The tracing on
+    # the crystal stays at the rim, with radial falloff over the dial.
+    dark_dial = np.median(np.clip(dial[middle],9,26),axis=0)
+    dial[middle] = rgb(dark_dial*(.71+.22*np.hypot(v[middle]-80,u[middle]-80)[:,None]/74))
+    face = lib.material('V03_Crystal',image=dial,rough=.61)
     rx,rz = (27.0,20.5) if worn else (32.7*ratio,24.8*ratio)
     t = np.linspace(0,2*np.pi,81)
     def band(u,d):
@@ -43,10 +46,17 @@ def timepiece(lib, worn=False, ratio=1.):
     m.lathe(trim,origin,Z,[(-.5,15),(0,17),(1,18),(5.5,18),(6.8,17.3),(7.05,16.7),(6.5,15.7)],64)
     m.disk(face,origin+Z*6.6,Z,15.75,64,first=Y)
     m.cylinder(trim,origin+Y*17+Z*3.6,origin+Y*20+Z*3.6,2.4,20)
+    # Recessed minute scale. Keep the twelve hour batons above it.
+    m.lathe(trim,origin,Z,[(6.52,15.0),(6.8,15.1),(6.91,15.5),(6.55,16.1)],64)
+    for i in range(60):
+        if i%5:
+            phi = 2*np.pi*i/60
+            v = np.array([np.cos(phi),np.sin(phi),0])
+            m.box(ink,origin+v*14.23+Z*6.72,.80,.16,.12,.047,Z,v,steps=1)
     for i in range(12):
         r = 2*np.pi*i/12
         v = np.array([np.cos(r),np.sin(r),0])
-        m.box(ink,origin+v*13.5+Z*6.74,2.35,.36,.15,.08,Z,v,steps=1)
+        m.box(ink,origin+v*13.5+Z*6.74,2.7,.64 if i%3==0 else .39,.15,.08,Z,v,steps=1)
     for delta,z in [([9.3,8.2,0],6.86),([6.7,2.5,0],7.02),([-8.,-10.,0],7.22)]:
         m.cylinder(ink,origin+Z*z,origin+Z*z+delta,.17 if z>7.1 else .34,8)
     m.cylinder(trim,origin+Z*6.76,origin+Z*7.52,1.1,14)
@@ -120,6 +130,14 @@ def sew(lib,role,mirror,stock):
             amp = dict(lin=.018,shen=.037,xu=.0025,qiao=.003)[role]
             ribs = 64 if role=='lin' else 32
             radius = 1+amp*np.cos(ribs*a+.28*np.sin(9*a+.082*d))+.006*np.sin(12*a-.07*d)
+            # Two stitched folds straddle the main weave. The thinner
+            # blouse has a pressed hem, the track jacket is gathered.
+            offset = dict(lin=4.,shen=4.2,qiao=5.,xu=3.)[role]
+            dist = np.minimum(d-d.min(),d.max()-d)
+            pinch = dist-offset+.22*np.sin(a*7)
+            radius += (.011 if role=='xu' else .019)*(
+                np.exp(-((pinch+1.18)/.83)**2)-.74*np.exp(-(pinch/.73)**2))
+            radius += .0054*np.sin(6*a+.08*d)*np.sin(np.pi*dist/np.ptp(d))
         else:
             # Compression folds buckle towards the seam rather than parallel cylinders.
             pleats = .064*np.cos(9*a-.09*d)+.035*np.cos(13*a+.133*d)
@@ -136,7 +154,13 @@ def sew(lib,role,mirror,stock):
         detail = micro_normal(image,stock if cuff else None,amount=1.22)
         mat = lib.material('Sewn cuff' if cuff else 'School sleeve',image=image,rough=.89,normal=detail,both=True)
         if cuff:
-            band(mat,CUFFS[role],256 if role=='lin' else 160,mode='cuff')
+            # Add rings at the seam without losing the rolled-back inner rim.
+            rows = CUFFS[role]
+            refined = [rows[0]]
+            for left,right in zip(rows,rows[1:]):
+                steps = max(1,int(np.ceil(abs(right[0]-left[0])/1.15)))
+                refined.extend(np.linspace(left,right,steps+1)[1:])
+            band(mat,refined,160 if role=='lin' else 96,mode='cuff')
         else:
             start = dict(lin=44,shen=68,qiao=195,xu=99)[role]
             rx,rz = (45,38) if role=='qiao' else ((41,34) if role=='xu' else (35,27))

@@ -226,10 +226,19 @@ for step in 1 2 3 4 5; do
 done
 WDFZ_NATIVE_CELLS=1 python3 "$src/entities/capture.py" "$work/X" class_boy
 python3 "$src/balance_people.py" "$REF" "$raw" "$work/input" "$out" class_boy "${feedback[@]}" --lineup "$work/X/shots/class_boy-base.png"
+# 用上步完成校色的模型作为输入。已精修的文件不可重复执行 shape。
+actors=(lin shen qiao xu class_boy teacher)
+mkdir -p "$work/sculpt"
+python3 "$src/finish_people.py" shape "$out" "$work/sculpt" "${actors[@]}"
+python3 "$src/capture_people.py" "$work/shape_views" "${actors[@]}" --models "$work/sculpt"
+python3 "$src/finish_people.py" bake "$work/sculpt" "$out" "${actors[@]}" --frames "$work/shape_views" --originals "$REF"
+PYTHONPATH="$src" python3 -c 'import sys, pathlib, shen_collar as c; c.verify_clearance(pathlib.Path(sys.argv[1]))' "$out/shen.glb"
 python3 "$src/seated.py" "$out/class_boy.glb" "$out/class_girl.glb" "$out/classmates.glb"
 godot --headless --path . --import
 godot --headless --path . --script res://tools/remodel/approved/check_delivery.gd
 ```
+
+若只重现最后一轮，先从 `3eb6804` 提取 `assets/characters/approved/` 中的模型到临时输出目录，设置上面的 `src`、`REF`、`work` 和 `out`，从 `actors=(...)` 开始。`finish_mesh.py` 在绑定姿势下变形并按局部雅可比矩阵的逆转置更新法线。`finish_people.py` 只处理所列六人，用变形后的 Godot 复拍结果校正同一人物的共用图集。女同学保持原样。共用坐姿由两份动态模型生成。要在主工程验证，请使用工程内的拓展目录作为 `out`。
 
 需要图形设备的复拍命令如下。头像命令会写入拓展目录，追加 `--xu-only` 可单独更新许棠。教室命令将帧写到 `build/previews/approved/`。
 
