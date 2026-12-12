@@ -73,6 +73,8 @@ func run() -> void:
 	await fresh()
 	await mobility()
 	await fresh()
+	administrative_lift()
+	await fresh()
 	whitelist()
 	await fresh()
 	portal()
@@ -468,6 +470,38 @@ func mobility() -> void:
 	check(b.school().active_seconds > bbefore, "one personal modal never freezes teammate")
 
 
+func administrative_lift() -> void:
+	var legacy := sim.capture()
+	legacy.gameplay.lifts.lifts.erase("admin")
+	legacy.gameplay.lift_engines.erase("admin")
+	legacy.gameplay.lift_riders.erase("admin")
+	for host: String in legacy.gameplay.lift_engines:
+		legacy.gameplay.lift_engines[host].lifts.erase("admin")
+	check(CooperativeValidation.validate(legacy).is_empty(), "old two-lift cooperative save remains valid")
+	sim.restore(legacy)
+	var a := sim.actor("a")
+	var b := sim.actor("b")
+	var engine: ElevatorModule = sim.gameplay.lift_engines.admin
+	var hall := engine.world("admin1", 1.2, 0.0)
+	place(a, "admin1", hall)
+	engine.use_at("admin1", hall)
+	for i in 90: sim.gameplay._lift_tick(1.0 / 60.0)
+	check(engine.door_amount("admin", 1) > .9, "the new call button works after migration")
+	place(a, "admin1", engine.world("admin1", -1.2, -.35))
+	place(b, "admin1", engine.world("admin1", -1.2, .35))
+	sim.gameplay._lift_tick(.1)
+	engine.ride.rare = false
+	engine.press(5, "admin1", a.pose)
+	for i in 105: sim.gameplay._lift_tick(1.0 / 60.0)
+	check(a.location() == "lift_admin" and b.location() == "lift_admin", "both players board the same car")
+	var moving: Dictionary = JSON.parse_string(JSON.stringify(sim.capture()))
+	var reason := CooperativeValidation.validate(moving)
+	check(reason.is_empty(), "in-flight elevator checkpoint validates " + reason)
+	sim.restore(moving)
+	for i in 420: sim.gameplay._lift_tick(1.0 / 60.0)
+	check(a.location() == "admin5" and b.location() == "admin5", "both riders resume on the selected floor")
+
+
 func whitelist() -> void:
 	var a := sim.actor("a")
 	var b := sim.actor("b")
@@ -487,6 +521,16 @@ func whitelist() -> void:
 	check(b.choice.get("source")=="access_code","the authority requires a code")
 	command(b,"choice",{"index":0,"digits":"0"})
 	check(b.choice.get("source")=="access_code","bad code keeps the prompt open")
+	var prompt: Dictionary = JSON.parse_string(JSON.stringify(sim.capture()))
+	var reason := CooperativeValidation.validate(prompt)
+	check(reason.is_empty(), "a password retry can be saved " + reason)
+	var bad := prompt.duplicate(true)
+	bad.actors.b.choice.channel = "other"
+	check(not CooperativeValidation.validate(bad).is_empty(), "restored keypads require a real sync channel")
+	var before := String((a.feature(&"story.routes") as RoutesModule).access.code)
+	sim.restore(prompt)
+	check(b.choice.get("source") == "access_code" and (b.feature(&"story.routes") as RoutesModule).access.code == before,
+		"authority restores both the prompt and the original code")
 	command(b,"choice",{"index":0,"digits":(a.feature(&"story.routes") as RoutesModule).access.code})
 	check((a.feature(&"story.routes") as RoutesModule).data_synced, "teammate can perform second shared route step")
 	for p: CooperativeActor in [a, b]: place(p, "out", (CampusGeometry.gate_center(CampusData.campus(), "w") + Vector2(1,2)))
@@ -550,6 +594,14 @@ func car() -> void:
 	for i in 6000:
 		if garage.chase == null: break
 		var d: Dictionary = garage.chase
+		if i == 480:
+			var point: Dictionary = JSON.parse_string(JSON.stringify(sim.capture()))
+			var reason := CooperativeValidation.validate(point)
+			check(reason.is_empty(), "moving vehicle checkpoint validates " + reason)
+			sim.restore(point)
+			check(garage.driving() and garage.chase.route.seed == d.route.seed
+				and is_equal_approx(garage.chase.distance, d.distance) and sim.gameplay.driver == "a"
+				and sim.gameplay.passengers == ["a", "b"], "resume the same road with the same driver and passenger")
 		var axis: Vector2 = preload("res://tests/support/chase_driver.gd").axis(d)
 		a.input["x"] = axis.x
 		a.input["y"] = axis.y

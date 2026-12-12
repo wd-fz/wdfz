@@ -19,6 +19,8 @@ var puzzle: Dictionary = {}
 var termination: Dictionary = {}
 var terminal_open := false
 var page := "home"           # the app open on the phone (PhoneNetwork.page)
+# A cue belongs to the player who received it, even when the clock is shared.
+var warned_wave := 0
 var plane := PlaneGame.new()
 var events: Array = []
 
@@ -40,6 +42,7 @@ func state_version() -> int:
 
 
 func reset() -> void:
+	warned_wave = 0
 	device = PhoneEnergy.fresh()
 	connection = null
 	attempt_id = 1
@@ -61,7 +64,7 @@ func set_seed(value: int) -> void:
 
 func capture() -> Dictionary:
 	return {"run_seed": run_seed, "attempt_id": attempt_id, "device": device.duplicate(true), "puzzle": puzzle.duplicate(true),
-		"termination": termination.duplicate(), "random": RandomState.capture(_rng)}
+		"termination": termination.duplicate(), "warned_wave": warned_wave, "random": RandomState.capture(_rng)}
 
 
 func validate(data: Dictionary) -> String:
@@ -70,6 +73,7 @@ func validate(data: Dictionary) -> String:
 	if not (data.get("device") is Dictionary) or not (data.get("termination") is Dictionary):
 		return "手机状态无效"
 	var t: Dictionary = data["termination"]
+	if not SaveSchema.is_integer(data.get("warned_wave", 0), 0, SURVIVE): return "状态无效"
 	if t.get("status") == "accepted":
 		if not t.get("direct",false) is bool: return "状态无效"
 		if t.get("requestId") != "%s:%d:shutdown" % [data["run_seed"], int(data["attempt_id"])] or not SaveSchema.number_in(t.get("remaining"), 0, SURVIVE):
@@ -78,6 +82,7 @@ func validate(data: Dictionary) -> String:
 
 
 func restore(data: Dictionary) -> void:
+	warned_wave = int(data.get("warned_wave", 0))
 	RandomState.restore(_rng, data)
 	run_seed = String(data["run_seed"])
 	attempt_id = int(data["attempt_id"])
@@ -321,18 +326,21 @@ func _pulse(before: float, elapsed: float) -> void:
 	for start: int in WAVES:
 		if before < start and elapsed >= start and elapsed < start+6:
 			var stage := 0 if start<180 else (1 if start<420 else 2)
-			_emit("warning",{"stage":stage,"text":["广播：请留在原地，巡察员正在靠近。","广播：走廊已封闭。正在核对最后位置。","广播：我看见你了。"][stage]})
+			_emit("warning",{"wave":start, "stage":stage,"text":["广播：请留在原地，巡察员正在靠近。","广播：走廊已封闭。正在核对最后位置。","广播：我看见你了。"][stage]})
 		elif before < start+6 and before >= start and elapsed >= start+6:
-			_emit("sweep")
+			_emit("sweep", {"wave":start})
+
+
+func consume_warning(wave: int) -> bool:
+	if wave <= 0 or warned_wave != wave: return false
+	warned_wave = 0
+	return true
 
 
 func warning_light() -> float:
-	if not termination.get("direct",false) or termination.status!="accepted": return 0.0
-	var elapsed := SURVIVE - float(termination.remaining)
-	for start: int in WAVES:
-		var t := elapsed - start
-		if t>0 and t<6: return sin(t * PI / 6.0)*.32
-	return 0.0
+	if warned_wave == 0 or not termination.get("direct",false) or termination.status!="accepted": return 0.0
+	var t := SURVIVE - float(termination.remaining) - warned_wave
+	return sin(t * PI / 6.0) * .32 if t > 0 and t < 6 else 0.0
 
 ## Status line of the phone (the phone shell header).
 func status_text() -> String:

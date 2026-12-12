@@ -998,12 +998,15 @@ func apply_event(a: CooperativeActor, source: String, e: Dictionary) -> void:
 		"warning", "sweep":
 			for member: CooperativeActor in sim.active_actors():
 				if member.fate().over() or member.vehicle or member.branch().engaged() or CooperativeContext.base(member).busy: continue
+				var receiver := member.feature(&"phone.network") as PhoneModule
 				if e.kind=="sweep":
+					if not receiver.consume_warning(e.wave): continue
 					member.watcher().set_context(CooperativeContext.patrol(member,CooperativeContext.base(member)))
 					sim.patrol.report(member)
 					continue
 				var budget := member.feature(&"story.dread") as DreadModule
 				if budget.allow(1):
+					receiver.warned_wave = e.wave
 					budget.note("radio",1)
 					member.event("notice",{"text":e.text})
 					member.event("sound",{"cue":"dread.radio","options":{"k":.4+float(e.stage)*.15}})

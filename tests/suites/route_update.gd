@@ -219,7 +219,14 @@ func test_internal() -> void:
 			check(net.validate(state)=="","C05")
 			net.restore(state)
 		for e: Dictionary in net.take_events():
-			if e.kind=="warning" and not stages.has(e.stage): stages.append(e.stage)
+			if e.kind == "warning":
+				if not stages.has(e.stage): stages.append(e.stage)
+				if e.wave != 12: net.warned_wave = e.wave
+				if e.wave == 70:
+					var pending: Dictionary = JSON.parse_string(JSON.stringify(net.capture()))
+					net.restore(pending)
+			if e.kind == "sweep":
+				check(net.consume_warning(e.wave) == (e.wave != 12) and not net.consume_warning(e.wave), "C05")
 	check(net.termination.remaining==1 and stages==[0,1,2],"C05")
 	var before := net.capture()
 	net.tick_termination(1)

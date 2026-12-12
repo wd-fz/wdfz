@@ -266,6 +266,7 @@ func _run_features() -> void:
 	print("CASE: interface.test_theme_and_clock")
 	interface.test_chinese_fonts()
 	await interface.test_theme_and_clock()
+	await interface.test_access_keypad()
 	print("CASE: interface.test_records_layout")
 	await interface.test_records_layout()
 	var rules_dlc:=preload("res://tests/suites/rules_dlc.gd").new(self)

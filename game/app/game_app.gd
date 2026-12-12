@@ -5708,11 +5708,12 @@ func _apply_phone_events() -> void:
 				_record(e)
 			"warning":
 				if not _dread_context().busy and dread().allow(1):
+					net.warned_wave = e.wave
 					dread().note("radio",1)
 					audio.play("dread.radio",{"k":.4+float(e.stage)*.15})
 					ui.show_notice(e.text)
 			"sweep":
-				if patrol()!=null and not _dread_context().busy:
+				if net.consume_warning(e.wave) and patrol()!=null and not _dread_context().busy:
 					patrol().set_context(_patrol_context(campus().room(session.world_id),player.capture_pose()))
 					patrol().reveal_wireless()
 			"toast", "notice":

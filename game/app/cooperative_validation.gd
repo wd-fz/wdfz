@@ -192,7 +192,9 @@ static func _runtime(a: Dictionary) -> String:
 		if not CampusData.rooms().has(job.get("room")) or not SaveSchema.is_integer(job.get("c"), 0, 1000) or not SaveSchema.is_integer(job.get("r"), 0, 1000) or not SaveSchema.number_in(job.get("t"), 0, InventoryModule.SEARCH_SECONDS) or not SaveSchema.number_in(job.get("x"), -100000, 100000) or not SaveSchema.number_in(job.get("y"), -100000, 100000): return "搜索进度无效。"
 	var choice: Dictionary = a["choice"]
 	if not choice.is_empty():
-		if choice.get("source") not in ["lift", "seat_card", "paper_gate", "pack_transfer", "battery", "boss_offer", "boss_abandon", "admin_form"] and not CooperativeGameplay.SOURCES.has(choice.get("source")): return "选择来源无效。"
+		if choice.get("source") not in ["lift", "seat_card", "paper_gate", "pack_transfer", "battery", "boss_offer", "boss_abandon", "admin_form", "access_code"] and not CooperativeGameplay.SOURCES.has(choice.get("source")): return "选择来源无效。"
+		if choice.get("source") == "access_code" and choice.get("channel") not in ["phone", "terminal"]:
+			return "门禁同步来源无效。"
 		if choice.get("source") == "pack_transfer" and (not choice.get("owner") is String or not choice.get("pack_uid") is String): return "书包转让内容无效。"
 		if choice.get("source") == "paper_gate" and not choice.get("reference") is String: return "底联凭据无效。"
 		if choice.get("source") == "seat_card" and choice.has("target"):
