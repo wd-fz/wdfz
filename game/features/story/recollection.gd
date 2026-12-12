@@ -32,7 +32,9 @@ func discover(id: String, text: String, source: String, day: int, first: int) ->
 
 
 func ready_to_link() -> bool:
-	return CHAIN.all(entries.has)
+	for id: String in CHAIN:
+		if not entries.has(id): return false
+	return true
 
 
 func connect_piece(id: String) -> bool:
