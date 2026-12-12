@@ -62,7 +62,9 @@ func _make(id: String) -> CampusWorld:
 
 
 static func permanent_model(id: String) -> bool:
-	return id in ["out", "link1", "link2", "link2_3", "link2_4"]
+	# Only the two main spans have permanent exhibits. Upper decks use
+	# exterior proxies until a connected threshold comes into view.
+	return id in ["out", "link1", "link2"]
 
 
 func prepare(id: String, with_model: bool = true) -> CampusWorld:

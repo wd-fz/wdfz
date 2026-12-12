@@ -9,7 +9,7 @@ const TERMINAL_CONTROLS := "res://assets/campus/props/terminal_controls.glb"
 const TEACHER_TABLETOP := Vector3(-.055,.93,.155)
 const GALLERY := preload("res://assets/campus/architecture/gallery.glb")
 const ORANGE_WALK := preload("res://assets/campus/architecture/orange_walk.glb")
-const ADMIN_BRIDGE_PROXIES := ["link1_1", "link1_3", "link1_4"]
+const BRIDGE_PROXIES := ["link1_1", "link1_3", "link1_4", "link2_3", "link2_4"]
 const ENTRY_NAMES := {"admin1": "行政楼", "lab1": "实验楼"}
 const FURNITURE := preload("res://assets/campus/architecture/furnishings.glb")
 const COURTYARD_COLLISION := preload("res://assets/campus/architecture/courtyard_collision.tscn")
@@ -23,13 +23,23 @@ static func bridge_scene(id: String) -> PackedScene:
 	return ORANGE_WALK if id.begins_with("link2") else GALLERY
 
 
+static func _bridge_model(id: String) -> Node3D:
+	var bridge := bridge_scene(id).instantiate() as Node3D
+	# Only the top storey has a roof. The pitched ridge would otherwise
+	# protrude into the room above, including when both floors are streamed.
+	if id not in ["link1_4", "link2_4"]:
+		const CEILING := 3.2 - 0.17 - 0.01 # Storey rise minus deck and clearance.
+		CampusPreview.clip(bridge, Plane(Vector3.DOWN, -CEILING))
+	return bridge
+
+
 static func refit(model: Node3D, id: String) -> Node3D:
 	# A raw GLB recovered on Android bypasses the Godot editor importer.
 	var source := model.scene_file_path
 	if source == "": source = CampusData.MOBILE_SCENE_DIR + id + ".glb"
 	SURFACE_SLOTS.prepare(model, source)
 	if id in CampusSpace.BRIDGES and id != "link2_1":
-		var bridge := bridge_scene(id).instantiate() as Node3D
+		var bridge := _bridge_model(id)
 		# Keep the game's two ceiling-mounted emergency signs and their live faces.
 		for old: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 			var bounds := old.get_aabb()
@@ -222,15 +232,10 @@ static func add_courtyard(model: Node3D, resident: bool, quality: int = 2, space
 		space = CampusSpace.new(CampusData.rooms(), CampusData.layout("out"), CampusData.campus())
 	if resident:
 		var facades: Dictionary = model.get_meta("facades")
-		for id: String in ADMIN_BRIDGE_PROXIES:
+		for id: String in BRIDGE_PROXIES:
 			var old := facades.get(id) as Node3D
 			if old != null: old.free()
-			var proxy := bridge_scene(id).instantiate() as Node3D
-			if id != "link1_4":
-				# The next storey's deck covers this roof. Keep the proxy clear of
-				# the walking surface even when the upper corridor is occupied.
-				var roof := space.floor_height(id) - CampusSpace.BRIDGE_SLAB_MARGIN
-				CampusPreview.clip(proxy, Plane(Vector3.DOWN, -roof))
+			var proxy := _bridge_model(id)
 			proxy.name = "Facade_" + id
 			proxy.transform = space.frame(id)
 			SceneMaterials.apply(proxy, quality)
@@ -240,7 +245,7 @@ static func add_courtyard(model: Node3D, resident: bool, quality: int = 2, space
 		# Resident worlds do this in CampusShell.partition and display the actual bridge regions.
 		CampusShell.carve_boxes(model, space.bridge_volumes())
 		for id: String in CampusSpace.BRIDGES:
-			var bridge := CampusData.instantiate_model(id) if id == "link2_1" else bridge_scene(id).instantiate() as Node3D
+			var bridge := CampusData.instantiate_model(id) if id == "link2_1" else _bridge_model(id)
 			if bridge == null: continue
 			SceneMaterials.apply(bridge, quality)
 			bridge.transform = space.frame(id)
