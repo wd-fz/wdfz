@@ -82,9 +82,38 @@ func test_mesh_loading_backend() -> void:
 	CampusData.tier = previous_tier
 
 
+func _check_ground_patches() -> void:
+	# The floor spans the query with no local vertices. A distant raised surface
+	# shares the mesh and must become hittable when the next item is far away.
+	var mesh := ArrayMesh.new()
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3(-20,0,-5), Vector3(20,0,-5), Vector3(0,0,10)])
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3(6,.75,-1), Vector3(10,.75,-1), Vector3(8,.75,1)])
+	var indices := PackedInt32Array()
+	for i in 2048: indices.append_array(PackedInt32Array([0,1,2]))
+	arrays[Mesh.ARRAY_INDEX] = indices
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var ground := VisualGround.new()
+	var xf := Transform3D.IDENTITY
+	var first := ground._hit(mesh, xf, Vector3.UP, Vector3.DOWN, true)
+	check(is_zero_approx(first) and ground._patches.has(mesh), "first drop keeps the spanning floor triangle")
+	var nearby := ground._hit(mesh, xf, Vector3(.5,1,0), Vector3(.5,-1,0), true)
+	check(is_zero_approx(nearby) and ground._trees[mesh].get_faces().size() == 3, "nearby drops reuse the local tree")
+	var far := ground._hit(mesh, xf, Vector3(8,1,0), Vector3(8,-1,0), true)
+	check(is_equal_approx(far, .75) and ground._patches.is_empty(), "a distant query promotes the index and hits the raised surface")
+	ground.set_model(null)
+	ground._hit(mesh, xf, Vector3.UP, Vector3.DOWN, true)
+	check(ground._patches.has(mesh), "a replacement model starts with a fresh local index")
+	ground.set_model(null)
+	check(ground._trees.is_empty() and ground._patches.is_empty(), "unloading ground releases both indexes")
+
+
 ## The exporter folds small furniture batches into static geometry on lower tiers.
 ## Every table still needs exactly one replacement at its playable tile.
 func test_campus_fittings() -> void:
+	_check_ground_patches()
 	for tier in [0, 2, 3]:
 		var canteen := CampusArchitecture.refit(CampusData.instantiate_model("canteen1", tier), "canteen1")
 		var dining := canteen.find_child("CanteenTable", true, false) as MultiMeshInstance3D

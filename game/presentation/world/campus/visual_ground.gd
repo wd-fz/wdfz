@@ -6,6 +6,7 @@ var outdoor_layout: Dictionary
 var _model: Node3D
 var _nodes: Array[GeometryInstance3D]=[]
 var _trees: Dictionary={}
+var _patches: Dictionary[Mesh, AABB] = {}
 var _instances: Dictionary={}
 
 
@@ -13,20 +14,64 @@ func set_model(model: Node3D) -> void:
 	_model = model
 	_nodes.clear()
 	_trees.clear()
+	_patches.clear()
 	_instances.clear()
 	if model == null: return
 	for n: Node in model.find_children("*","GeometryInstance3D",true,false):
 		if n is MeshInstance3D or n is MultiMeshInstance3D: _nodes.append(n)
 
 
-func _hit(mesh: Mesh, transform: Transform3D, begin: Vector3, end: Vector3) -> float:
+## A single dropped item can touch the bounds of every material batch on a floor.
+## Build only the nearby portion of large static batches on the first query. Keep
+## whole triangles crossing the patch even if all their vertices lie outside it.
+func _first_patch(mesh: ArrayMesh, bounds: AABB) -> bool:
+	if CampusBatches.triangle_count(mesh) < 2048: return false
+	var lo := bounds.position
+	var hi := bounds.end
+	var faces := PackedVector3Array()
+	for surface in mesh.get_surface_count():
+		if mesh.surface_get_primitive_type(surface) != Mesh.PRIMITIVE_TRIANGLES: return false
+		var arrays := mesh.surface_get_arrays(surface)
+		if arrays.is_empty() or not arrays[Mesh.ARRAY_VERTEX] is PackedVector3Array: return false
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+		if indices.is_empty(): indices = PackedInt32Array(range(vertices.size()))
+		if indices.size() % 3 != 0: return false
+		for i in range(0, indices.size(), 3):
+			var u := vertices[indices[i]]
+			var v := vertices[indices[i+1]]
+			var w := vertices[indices[i+2]]
+			if u.x < lo.x and v.x < lo.x and w.x < lo.x: continue
+			if u.x > hi.x and v.x > hi.x and w.x > hi.x: continue
+			if u.z < lo.z and v.z < lo.z and w.z < lo.z: continue
+			if u.z > hi.z and v.z > hi.z and w.z > hi.z: continue
+			faces.append(u)
+			faces.append(v)
+			faces.append(w)
+	var tree: TriangleMesh
+	if not faces.is_empty():
+		tree = TriangleMesh.new()
+		tree.create_from_faces(faces)
+	_trees[mesh] = tree
+	_patches[mesh] = bounds
+	return true
+
+
+func _hit(mesh: Mesh, transform: Transform3D, begin: Vector3, end: Vector3, local_patch: bool = false) -> float:
 	if mesh==null: return -INF
 	var inverse:=transform.affine_inverse()
 	var a:=inverse*begin
 	var b:=inverse*end
 	if mesh.get_aabb().intersects_segment(a,b)==null: return -INF
-	if not _trees.has(mesh): _trees[mesh]=mesh.generate_triangle_mesh()
+	if not _trees.has(mesh):
+		if not (local_patch and mesh is ArrayMesh and _first_patch(mesh, AABB(a, Vector3.ZERO).expand(b).grow(1.5))):
+			_trees[mesh] = mesh.generate_triangle_mesh()
+	elif _patches.has(mesh) and not (_patches[mesh].has_point(a) and _patches[mesh].has_point(b)):
+		# Promote once for scattered queries instead of rescanning on each move.
+		_patches.erase(mesh)
+		_trees[mesh] = mesh.generate_triangle_mesh()
 	var tree: TriangleMesh=_trees[mesh]
+	if tree == null: return -INF
 	var hit:=tree.intersect_segment(a,b)
 	return (transform*(hit["position"] as Vector3)).y if not hit.is_empty() else -INF
 
@@ -42,7 +87,7 @@ func height(x: float, z: float) -> float:
 		if not is_instance_valid(n) or not n.is_visible_in_tree(): continue
 		var xf := inverse_frame * n.global_transform
 		if n is MeshInstance3D:
-			highest=maxf(highest,_hit(n.mesh,xf,begin,end))
+			highest=maxf(highest,_hit(n.mesh,xf,begin,end,outdoor_layout.is_empty()))
 		else:
 			var mm: MultiMesh=n.multimesh
 			var inverse:=xf.affine_inverse()

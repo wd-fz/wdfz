@@ -98,3 +98,67 @@ func test_dressed() -> void:
 		"the rig drives one modeled face through the cinematic head pivot")
 	shots.root.free()
 	DeathShots.clear_cache()
+	_check_prop_fallbacks()
+
+
+func _check_prop_fallbacks() -> void:
+	var old_detail := CampusData.selected_model_detail
+	var old_tier := CampusData.tier
+	CampusData.selected_model_detail = 1
+	var stock := SchoolObjectModels.raw_mesh("torch")
+	CampusData.selected_model_detail = 2
+	CampusData.tier = 2
+	var fine := SchoolObjectModels.raw_mesh("torch")
+	var battery := SchoolObjectModels.raw_mesh("battery")
+	var key := CampusData.actor_key(SchoolObjectModels.OBJECTS)
+	check(stock != null and fine != null and fine != stock and battery != null, "two populated prop catalogues")
+	if fine != null and fine != stock:
+		# Simulate a partially delivered GLB without changing imported files.
+		var full := SchoolObjectModels._catalogue(key)
+		var partial := full.duplicate()
+		partial.erase("torch")
+		var sample := fine.duplicate() as ArrayMesh
+		var material := StandardMaterial3D.new()
+		material.resource_name = "Finish_missing"
+		sample.surface_set_material(0, material)
+		partial["sample"] = sample
+		SchoolObjectModels._catalogue_lock.lock()
+		SchoolObjectModels._catalogues[key] = partial
+		SchoolObjectModels._catalogue_lock.unlock()
+		var fallback := SchoolObjectModels.raw_mesh("torch")
+		var other := SchoolObjectModels.raw_mesh("battery")
+		var finished := SchoolObjectModels.finished_mesh("sample", SchoolObjectModels.OBJECTS, 2)
+		SchoolObjectModels._catalogue_lock.lock()
+		SchoolObjectModels._catalogues[key] = full
+		SchoolObjectModels._catalogue_lock.unlock()
+		check(fallback == stock and other == battery, "only the absent part falls back to the original")
+		check(finished != null and finished.surface_get_material(0) == material, "unavailable finish keeps the GLB material")
+	var base := ReferenceFinishes.material("A06", 0)
+	var high := ReferenceFinishes.material("A06", 2)
+	check(high.albedo_texture != null and high.albedo_texture != base.albedo_texture and high.normal_enabled and high.ao_enabled,
+		"available colour, normal and packed maps still apply at high detail")
+	var missing := base.duplicate() as StandardMaterial3D
+	ReferenceFinishes._apply_detail_maps(missing, "missing")
+	check(missing.albedo_texture == base.albedo_texture and missing.roughness == base.roughness and not missing.normal_enabled and not missing.ao_enabled,
+		"missing maps leave the original colour and roughness intact")
+
+	var drops := GroundItems.new()
+	root.add_child(drops)
+	var list := [{"id": "torch", "x": .3, "y": 0.0, "z": 1.0}]
+	drops.sync(list)
+	drops.set_focus(0)
+	var item := drops.get_child(0).get_node("Art") as MeshInstance3D
+	var high_mesh := item.mesh
+	var before := item.global_transform
+	CampusData.selected_model_detail = 1
+	CampusData.tier = 1
+	drops.sync(list)
+	check(item.mesh != null and item.mesh != high_mesh and item.global_transform == before and drops.focus() == 0,
+		"lowering detail updates an existing drop in place without resetting the pickup target")
+	CampusData.selected_model_detail = 2
+	CampusData.tier = 2
+	drops.sync(list)
+	check(item.mesh == high_mesh, "restoring detail reuses the live high-detail mesh")
+	drops.free()
+	CampusData.selected_model_detail = old_detail
+	CampusData.tier = old_tier

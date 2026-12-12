@@ -106,11 +106,22 @@ static func shade(parent: Control, opacity: float, tint: Color = SHADE) -> Color
 	return backdrop
 
 
+## Transparent modal controls use the shared copy directly below the top page.
+static func modal_content() -> ColorRect:
+	var page := ColorRect.new()
+	page.color = Color.TRANSPARENT
+	page.mouse_filter = Control.MOUSE_FILTER_STOP
+	page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	page.hide()
+	return page
+
+
 static func modal_shade(parent: Control, opacity: float) -> ColorRect:
 	var backdrop := shade(parent, opacity)
 	backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
 	var material := ShaderMaterial.new()
 	material.shader = preload("res://content/ui/modal_blur.gdshader")
+	material.set_shader_parameter(&"compact", OS.has_feature("mobile"))
 	backdrop.material = material
 	var copy := BackBufferCopy.new()
 	copy.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT

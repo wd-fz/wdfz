@@ -698,6 +698,7 @@ func _key_buttons_hit(at: Vector2) -> bool:
 
 
 func _input(event: InputEvent) -> void:
+	if focus_behavior_recursive == Control.FOCUS_BEHAVIOR_DISABLED: return
 	if not visible: return
 	if not _capturing.is_empty():
 		if event is InputEventKey and event.pressed and not event.echo:

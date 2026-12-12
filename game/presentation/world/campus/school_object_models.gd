@@ -12,8 +12,7 @@ static var _material_lock := Mutex.new()
 static var _finishes: Dictionary[String, WeakRef] = {}
 
 
-static func _catalogue(path: String) -> Dictionary:
-	var key := CampusData.actor_key(path)
+static func _catalogue(key: String) -> Dictionary:
 	_catalogue_lock.lock()
 	var cached: Variant = _catalogues.get(key)
 	_catalogue_lock.unlock()
@@ -21,12 +20,17 @@ static func _catalogue(path: String) -> Dictionary:
 	# RenderingServer may need the main thread while a streaming worker loads or
 	# duplicates a mesh. Only hold the cache lock while reading or publishing it.
 	var meshes := {}
-	var packed := CampusData.actor_scene(path)
+	# The caller has already resolved the tier. Never label a fallback as
+	# approved or resolve a different tier if settings changed on a worker.
+	var packed := CampusData.actor_scene(key, false)
 	if packed:
 		var scene := packed.instantiate()
-		for part: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
-			meshes[String(part.name)] = part.mesh
-		scene.free()
+		if scene:
+			for part: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
+				if part.mesh != null and part.mesh.get_surface_count() > 0:
+					meshes[String(part.name)] = part.mesh
+			scene.free()
+	if meshes.is_empty(): return meshes
 	_catalogue_lock.lock()
 	cached = _catalogues.get(key)
 	if cached == null: _catalogues[key] = meshes
@@ -35,14 +39,15 @@ static func _catalogue(path: String) -> Dictionary:
 
 
 static func finish(id: String, quality: int, vertex_tints := false, polished := false) -> StandardMaterial3D:
-	var stock := ReferenceFinishes.material(id, quality)
-	if not vertex_tints or not stock: return stock
+	if not vertex_tints: return ReferenceFinishes.material(id, quality)
 	var key := "%s/%d/%d" % [id, ReferenceFinishes.detail_level(quality), int(polished)]
 	_material_lock.lock()
 	var entry := _finishes.get(key) as WeakRef
 	var cached := entry.get_ref() as StandardMaterial3D if entry != null else null
 	_material_lock.unlock()
 	if cached != null: return cached
+	var stock := ReferenceFinishes.material(id, quality)
+	if not stock: return null
 	var material := stock.duplicate() as StandardMaterial3D
 	material.resource_name = stock.resource_name
 	material.vertex_color_use_as_albedo = true
@@ -85,19 +90,24 @@ static func finish(id: String, quality: int, vertex_tints := false, polished := 
 
 
 static func raw_mesh(id: String, path: String = OBJECTS) -> Mesh:
-	return _catalogue(path).get(id) as Mesh
+	# A valid multi-object scene can still be missing one named part.
+	var key := CampusData.actor_key(path)
+	var mesh := _catalogue(key).get(id) as Mesh
+	if mesh == null and key != path:
+		mesh = _catalogue(path).get(id) as Mesh
+	return mesh
 
 
 static func make(id: String, path: String = OBJECTS, quality: int = -1) -> MeshInstance3D:
 	var item := MeshInstance3D.new()
 	item.name = id
 	var tier := CampusData.tier if quality < 0 else quality
-	item.mesh = _finished_mesh(id, path, tier)
+	item.mesh = finished_mesh(id, path, tier)
 	item.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return item
 
 
-static func _finished_mesh(id: String, path: String, tier: int) -> ArrayMesh:
+static func finished_mesh(id: String, path: String, tier: int) -> ArrayMesh:
 	var stock := raw_mesh(id, path) as ArrayMesh
 	if stock == null: return null
 	var key := "%s/%s/%d" % [stock.get_instance_id(), id, ReferenceFinishes.detail_level(tier)]
@@ -113,7 +123,8 @@ static func _finished_mesh(id: String, path: String, tier: int) -> ArrayMesh:
 		if source and source.resource_name.begins_with("Finish_"):
 			var id_finish := source.resource_name.trim_prefix("Finish_")
 			var machined := id_finish == "K06" and id in ["torch", "sedan", "sedan_low"]
-			mesh.surface_set_material(surface, finish(id_finish, tier, true, machined))
+			var material := finish(id_finish, tier, true, machined)
+			if material != null: mesh.surface_set_material(surface, material)
 	_catalogue_lock.lock()
 	entry = _mesh_variants.get(key) as WeakRef
 	cached = entry.get_ref() as ArrayMesh if entry != null else null
@@ -153,7 +164,7 @@ static func refit_garage(model: Node3D, room: Dictionary, quality: int) -> void:
 		for xf in batch_frames:
 			frames[xf.origin] = xf
 	if frames.is_empty(): return
-	var mesh := _finished_mesh("sedan_low" if quality < 2 else "sedan", VEHICLE, quality)
+	var mesh := finished_mesh("sedan_low" if quality < 2 else "sedan", VEHICLE, quality)
 	if mesh == null: return
 	var batch := MultiMeshInstance3D.new()
 	batch.name = "ParkedCars"

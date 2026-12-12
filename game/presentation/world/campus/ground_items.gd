@@ -10,6 +10,8 @@ const LIFT := 0.012         # above the floor, clear of z-fighting
 var ground_height: Callable
 var _data: Array = []
 var _models: Array[MeshInstance3D] = []
+var _model_detail := -1
+var _tier := -1
 var _focus := -1
 var _falling: MeshInstance3D
 var _t := 0.0
@@ -28,7 +30,11 @@ func count() -> int:
 
 ## Rebuild only when the list for this scene actually changed (positions and ids).
 func sync(list: Array) -> void:
+	var changed := _model_detail != CampusData.selected_model_detail or _tier != CampusData.tier
+	_model_detail = CampusData.selected_model_detail
+	_tier = CampusData.tier
 	if list == _data:
+		if changed: _refresh_models()
 		return
 	_data = list.duplicate(true)
 	_falling = null
@@ -40,6 +46,18 @@ func sync(list: Array) -> void:
 	_focus = -1
 	for i in _data.size():
 		_build(i, _data[i])
+
+
+## A settings change does not alter the drop list. Preserve the live pickup
+## target, its transform and any ongoing fall instead of rebuilding the nodes.
+func _refresh_models() -> void:
+	for i in _models.size():
+		var id := String(_data[i].id)
+		if InventoryModule.is_pack(id): continue
+		var mesh := SchoolObjectModels.finished_mesh(id, SchoolObjectModels.OBJECTS, _tier)
+		if mesh == null or mesh == _models[i].mesh: continue
+		_models[i].mesh = mesh
+		_fit_shadow(_models[i].get_node("../Shadow") as Sprite3D, mesh)
 
 
 static func find_unit(entries: Array, id: String, at: Vector3, uid: String) -> int:
@@ -101,10 +119,13 @@ func _build(i: int, entry: Dictionary) -> void:
 	art.name = "Art"
 	art.position.y = LIFT
 	holder.add_child(art)
-	if art.mesh != null:
-		var bounds := art.mesh.get_aabb()
-		shadow.scale = Vector3(maxf(.06, bounds.size.x) / SIZE, 1.0, maxf(.06, bounds.size.z) / SIZE)
+	if art.mesh != null: _fit_shadow(shadow, art.mesh)
 	_models.append(art)
+
+
+static func _fit_shadow(shadow: Sprite3D, mesh: Mesh) -> void:
+	var bounds := mesh.get_aabb()
+	shadow.scale = Vector3(maxf(.06, bounds.size.x) / SIZE, 1.0, maxf(.06, bounds.size.z) / SIZE)
 
 
 static func _pack_model(id: String) -> MeshInstance3D:

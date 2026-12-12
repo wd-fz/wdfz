@@ -479,6 +479,7 @@ static func build_visual(id: String, quality: int) -> Node3D:
 	var model := CampusData.instantiate_model(id)
 	if model == null: return null
 	model = CampusArchitecture.refit(model, id)
+	StairLining.fit_landings(model, id)
 	StairLining.add_to_model(model, id)
 	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		if mesh.has_meta("extras") and (mesh.get_meta("extras") as Dictionary).has("wdfz_instances"):
@@ -807,7 +808,7 @@ func _prepare_instances(model: Node3D) -> void:
 
 
 func _prepare_structure(model: Node3D, pending: Array[Node], deadline: int) -> bool:
-	if resident and scene_id in ["lift_teach", "lift_lab"]:
+	if resident and scene_id in ElevatorModule.CARS:
 		CampusPreview.clip(model, Plane(Vector3.BACK, -1.04))
 		CampusShell.carve_box(model,AABB(Vector3(-.49,0,-1.1),Vector3(.98,2.4,.3)))
 		_car_leaves(model)
@@ -823,6 +824,7 @@ func _prepare_structure(model: Node3D, pending: Array[Node], deadline: int) -> b
 		CampusPreview.clip(model, Plane(Vector3.RIGHT, -outer))
 		CampusPreview.clip(model, Plane(Vector3.LEFT, -outer))
 		CampusPreview.clip(model, Plane(Vector3.BACK, StairLining.THRESHOLD))
+	StairLining.fit_landings(model, scene_id)
 	StairLining.add_to_model(model, scene_id)
 	if resident and scene_id == "teach6":
 		CampusShell.carve_box(model, AABB(Vector3(-2.85,0,7.5),Vector3(1.7,4,3)))
@@ -983,7 +985,17 @@ func apply_doors(open_doors: Dictionary) -> void:
 
 
 func apply_lift_doors(lift: ElevatorModule) -> void:
-	set_lift_doors(float(lift.lifts.get(scene_id.trim_prefix("lift_"), {}).get("door", 0)) if resident and scene_id in ["lift_teach", "lift_lab"] else lift.door_amount_in(scene_id))
+	if scene_id.begins_with("admin") or scene_id == "lift_admin":
+		var display := get_node_or_null("Model/LandingIndicator") as Label3D
+		if display != null and lift.lifts.has("admin"):
+			var state: Dictionary = lift.lifts.admin
+			var floor_no := int(state.floor)
+			if lift.ride.get("host") == "admin" and lift.ride.phase == "moving":
+				var end := int(lift.ride.target)
+				var duration := float(ElevatorModule.CFG.travel) + absf(end - floor_no) * float(ElevatorModule.CFG.per_floor)
+				floor_no = roundi(lerpf(floor_no, end, clampf(1.0 - float(lift.ride.remaining) / duration, 0, 1)))
+			display.text = "%02d F" % floor_no
+	set_lift_doors(float(lift.lifts.get(scene_id.trim_prefix("lift_"), {}).get("door", 0)) if resident and scene_id in ElevatorModule.CARS else lift.door_amount_in(scene_id))
 	_preview_lifts = _preview_lifts.filter(func(entry: Dictionary) -> bool: return is_instance_valid(entry["node"]))
 	for entry: Dictionary in _preview_lifts:
 		var leaf: Node3D = entry["node"]
@@ -1491,7 +1503,7 @@ func _build_collision() -> void:
 	if scene_id == "lift_dream":
 		MazePhysics.build(body, CampusData.maze_geometry())
 		return
-	if resident and scene_id in ["lift_teach", "lift_lab"]:
+	if resident and scene_id in ElevatorModule.CARS:
 		_build_resident_car(body)
 		return
 	if rules.is_stairwell(scene_id):
@@ -2058,11 +2070,11 @@ func _build_resident_car(body: StaticBody3D) -> void:
 	_lift_bodies.append(_add_box(doors, Rect2(-.47,-1.07,.94,.08),0,2.4,"car_door"))
 
 
-func _car_leaves(model: Node3D) -> void:
+static func _car_leaves(model: Node3D, at := Vector3(0, 0, -1.03)) -> void:
 	for side: int in [-1,1]:
 		var holder := Node3D.new()
 		holder.name = "CarDoorLeft" if side < 0 else "CarDoorRight"
-		holder.position = Vector3(side * .235,1.2,-1.03)
+		holder.position = at + Vector3(side * .235,1.2,0)
 		holder.set_meta("extras", {"liftLeaf":true,"ox":side * .65,"oz":0.0})
 		var leaf := MeshInstance3D.new()
 		var box := BoxMesh.new()

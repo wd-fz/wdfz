@@ -46,7 +46,7 @@ func _run() -> void:
 	CampusData.tier = tier
 	CampusLighting.quality = tier
 	var space := CampusSpace.new(CampusData.rooms(), CampusData.layout("out"), CampusData.campus())
-	for id: String in ["teach1", "lab4", "admin4", "link2_3", "garage1"]:
+	for id: String in ["teach1", "lab4", "admin4", "link2_3", "garage1", "lift_admin", "stair_admin_e", "stair_lab_e"]:
 		var scene := CampusData.load_scene(id, tier)
 		if scene == null:
 			quit(1)

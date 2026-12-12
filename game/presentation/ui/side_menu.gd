@@ -459,6 +459,7 @@ func reveal(button: Control) -> void:
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
+	if focus_behavior_recursive == Control.FOCUS_BEHAVIOR_DISABLED: return
 	if _open_group.is_empty() or not is_visible_in_tree(): return
 	if event.is_action_pressed("ui_cancel") and not event.is_echo():
 		var focus := get_viewport().gui_get_focus_owner()

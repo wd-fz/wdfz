@@ -32,38 +32,20 @@ static func _get_finish(id: String, detail: int, world_projection: bool) -> Stan
 	if not ResourceLoader.exists(path): return null
 	var base := load(path) as StandardMaterial3D
 	if not base: return null
-	var use_normal := detail > 0 and float(base.get_meta(&"reference_relief_mm", 0)) > 0.0
-	var use_orm := detail > 0 and base.has_meta(&"reference_orm")
-	var near_color := detail > 0 and base.has_meta(&"reference_near_color")
+	var detail_maps := detail > 0 and (float(base.get_meta(&"reference_relief_mm", 0)) > 0.0
+		or base.has_meta(&"reference_orm") or base.has_meta(&"reference_near_color"))
 	var result := base
-	if world_projection or use_normal or use_orm or near_color or detail == 2:
+	if world_projection or detail_maps or detail == 2:
 		result = base.duplicate()
 		result.resource_name = base.resource_name
 	if detail == 2:
 		result.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	if near_color:
-		result.albedo_texture = load(DIRECTORY + "maps/" + id + "_detail.png")
+	if detail_maps: _apply_detail_maps(result, id)
 	if world_projection:
 		result.uv1_triplanar = true
 		result.uv1_world_triplanar = true
 		result.uv1_triplanar_sharpness = 5.0
 		result.uv1_scale = Vector3.ONE / float(base.get_meta(&"reference_span_m"))
-	if use_normal:
-		result.normal_texture = load(DIRECTORY + "maps/" + id + "_normal.png")
-		result.normal_enabled = result.normal_texture != null
-	if use_orm:
-		var orm := load(DIRECTORY + "maps/" + id + "_orm.png") as Texture2D
-		if orm:
-			result.ao_enabled = true
-			result.ao_texture = orm
-			result.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
-			result.roughness_texture = orm
-			result.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
-			result.roughness = 1
-			if base.metallic > 0.0:
-				result.metallic_texture = orm
-				result.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
-				result.metallic = 1
 	# Builds for adjoining storeys can overlap. Load outside the lock and use
 	# the same live material if the other streaming thread populated it first.
 	_cache_lock.lock()
@@ -72,3 +54,33 @@ static func _get_finish(id: String, detail: int, world_projection: bool) -> Stan
 	if not existing: _variants[key] = weakref(result)
 	_cache_lock.unlock()
 	return existing if existing else result
+
+
+static func _optional_map(id: String, suffix: String) -> Texture2D:
+	var path := DIRECTORY + "maps/" + id + suffix + ".png"
+	return ResourceLoader.load(path, "Texture2D") as Texture2D if ResourceLoader.exists(path, "Texture2D") else null
+
+
+## A missing detail map must leave the authored base colour and scalar values intact.
+static func _apply_detail_maps(result: StandardMaterial3D, id: String) -> void:
+	if result.has_meta(&"reference_near_color"):
+		var near_color := _optional_map(id, "_detail")
+		if near_color: result.albedo_texture = near_color
+	if float(result.get_meta(&"reference_relief_mm", 0)) > 0.0:
+		var normal := _optional_map(id, "_normal")
+		if normal:
+			result.normal_texture = normal
+			result.normal_enabled = true
+	if result.has_meta(&"reference_orm"):
+		var orm := _optional_map(id, "_orm")
+		if orm:
+			result.ao_enabled = true
+			result.ao_texture = orm
+			result.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+			result.roughness_texture = orm
+			result.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
+			result.roughness = 1
+			if result.metallic > 0.0:
+				result.metallic_texture = orm
+				result.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
+				result.metallic = 1

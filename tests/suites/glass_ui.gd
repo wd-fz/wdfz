@@ -151,6 +151,93 @@ func test_interface() -> void:
 		for i in 3: await process_frame
 		check(ui.settings_panel.controls.has("glass") and ui.settings_panel._close.is_visible_in_tree() and root.get_visible_rect().grow(1.0).encloses(ui.settings_panel._close.get_global_rect()),"T-U8 large text keeps the close button reachable "+str(dimensions))
 	root.size=original_size
+	ui.set_menu_presentation(true, false)
+	ui.apply_glass_settings(GameSettings.normalize({"quality":0}))
+	var shade := ui._sheet_shade
+	var copy := shade.get_child(0) as BackBufferCopy
+	var close := ui.settings_panel._close
+	close.grab_focus()
+	ui.show_touch_layout_editor()
+	await process_frame
+	check(shade.is_visible_in_tree() and shade.get_index()+1 == ui._layout_editor.get_index()
+		and copy.copy_mode == BackBufferCopy.COPY_MODE_VIEWPORT and copy.show_behind_parent
+		and (shade.material as ShaderMaterial).get_shader_parameter(&"compact"),
+		"FIX-11 low quality and reduced motion keep a compact full-screen blur below layout controls")
+	check(close.get_focus_mode_with_override() == Control.FOCUS_NONE
+		and close.get_mouse_filter_with_override() == Control.MOUSE_FILTER_IGNORE,
+		"FIX-11 covered settings cannot receive focus or pointer input")
+	ui._layout_editor.cancelled.emit()
+	for i in 2: await process_frame
+	check(shade.get_index()+1 == ui.settings_panel.get_index() and root.gui_get_focus_owner() == close,
+		"FIX-11 closing layout restores settings and the previous focus")
+	ui.settings_panel.dismiss()
+	check(not shade.visible, "FIX-11 closing settings removes the menu capture")
+	ui.show_selection("选择天赋", "测试", [])
+	var selection := ui.selection_panel
+	selection.cast_button.grab_focus()
+	selection.list_scroll._velocity = Vector2(0, 720)
+	selection.list_scroll.set_process(true)
+	selection.cast_picker.open(StudentCast.IDS[0])
+	var picker_blur := selection.cast_picker.get_node("PickerBlur") as ColorRect
+	check(not selection.list_scroll.is_processing() and selection.list_scroll._velocity == Vector2.ZERO,
+		"UI-02 opening character selection stops the covered list's inertia")
+	check(picker_blur.is_visible_in_tree() and not shade.visible,
+		"UI-01 only the picker copies the underlying talent list")
+	ui.show_settings(GameSettings.normalize({"quality":0}))
+	check(not picker_blur.is_visible_in_tree() and shade.visible and shade.get_index()+1 == ui.settings_panel.get_index(),
+		"UI-01 another modal above the picker retains only the top capture")
+	var shortcut := InputEventKey.new()
+	shortcut.physical_keycode = KEY_2
+	shortcut.pressed = true
+	root.push_input(shortcut)
+	check(selection.cast_picker.selected == StudentCast.IDS[0],
+		"UI-02 character shortcuts cannot fire underneath settings")
+	var escape := InputEventKey.new()
+	escape.physical_keycode = KEY_ESCAPE
+	escape.keycode = KEY_ESCAPE
+	escape.pressed = true
+	root.push_input(escape)
+	check(not ui.settings_panel.visible and picker_blur.is_visible_in_tree() and not shade.visible
+		and root.gui_get_focus_owner() == selection.cast_picker.cards[StudentCast.IDS[0]],
+		"UI-02 closing settings restores the picker focus and its own capture")
+	selection.cast_picker.close()
+	check(shade.visible and root.gui_get_focus_owner() == selection.cast_button,
+		"UI-02 closing the picker restores talent selection")
+	ui.hide_choice()
+	ui.show_choice("选择", ["甲", "乙"])
+	var choices: Array[int] = []
+	var capture_choice := func(index: int) -> void: choices.append(index)
+	ui.choice_selected.connect(capture_choice)
+	ui.show_settings(GameSettings.normalize({"quality":0}))
+	root.push_input(shortcut)
+	check(choices.is_empty(), "UI-02 global number keys cannot trigger a covered choice")
+	ui.settings_panel.dismiss()
+	root.push_input(shortcut)
+	check(choices == [1], "UI-02 returning to the choice re-enables number keys")
+	ui.choice_selected.disconnect(capture_choice)
+	ui.hide_choice()
+	ui.set_mode("play")
+	ui.bag_panel.show()
+	ui.choose_bag_target(["目标"], func(_index: int) -> void: pass)
+	check(shade.visible and not ui._world_shade.visible and shade.get_index()+1 == ui._bag_transfer_panel.get_index(),
+		"FIX-11 transfer uses one blur above the bag")
+	ui._close_bag_transfer()
+	check(not shade.visible and ui._world_shade.visible, "FIX-11 returning to the bag releases the modal copy")
+	var phone := PhonePanel.new()
+	ui.add_world_sheet(phone)
+	phone.show()
+	ui.bag_panel.hide()
+	ui.bag_panel.show()
+	check(shade.visible and shade.get_index()+1 == ui.bag_panel.get_index() and phone.get_index() < shade.get_index(),
+		"FIX-11 reopening an earlier panel moves it above a later one")
+	ui.hide_bag()
+	phone.select("camera","","",false)
+	phone._open_photo(UIArt.item("phone"),"照片",phone.flash_button)
+	check(shade.visible and shade.get_index()+1 == phone._photo_cover.get_index()
+		and phone._photo_cover.material == null, "FIX-11 photo viewer shares the frontmost capture")
+	ui.set_mode("pause")
+	check(not phone.photo_open() and not shade.visible, "FIX-11 mode change clears the photo overlay")
+	phone.hide()
 	ui.set_mode("play")
 	check(not marks.is_visible_in_tree(), "gameplay hides screen stains")
 	check(not ui._status_line.text.to_lower().contains("san") and not ui._status_card.find_child("*San*",true,false),"T-U9 status contains no numerical sanity display")

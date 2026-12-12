@@ -500,7 +500,7 @@ func update_lifts(lifts: ElevatorModule) -> void:
 		_lift_landing = "%s%d" % [lifts.ride.host, int(lifts.ride.get("target", 0))]
 	for world: CampusWorld in regions.values():
 		if not world._lift_bodies.is_empty() or not world._lift_leaves.is_empty(): world.apply_lift_doors(lifts)
-	for id: String in ["lift_teach", "lift_lab"]:
+	for id: String in ElevatorModule.CARS:
 		var cabin := regions.get(id) as CampusWorld
 		var frame := space.frame(id)
 		if cabin != null and cabin.transform != frame:

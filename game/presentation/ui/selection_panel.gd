@@ -39,7 +39,7 @@ var _return_focus: WeakRef
 func _ready() -> void:
 	name = "SelectionPanel"
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	UISkin.shade(self, 0.64, UISkin.SHADE)
+	UISkin.shade(self, 0.3, UISkin.SHADE)
 	shell = PanelContainer.new()
 	shell.add_theme_stylebox_override("panel", UISkin.frameless(18))
 	add_child(shell)
@@ -127,6 +127,12 @@ func _ready() -> void:
 	footer.add_child(cast_button)
 	cast_picker = StudentPicker.new()
 	add_child(cast_picker)
+	cast_picker.visibility_changed.connect(func() -> void:
+		if cast_picker.visible:
+			list_scroll.stop_motion()
+			detail_scroll.stop_motion()
+		shell.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED if cast_picker.visible else Control.FOCUS_BEHAVIOR_INHERITED
+		shell.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED if cast_picker.visible else Control.MOUSE_BEHAVIOR_INHERITED)
 	cast_picker.picked.connect(func(id: String) -> void:
 		character_id = id
 		character_confirmed = true
@@ -266,6 +272,7 @@ func _cancel() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if focus_behavior_recursive == Control.FOCUS_BEHAVIOR_DISABLED: return
 	if not visible or cast_picker.visible or not event is InputEventKey or not event.pressed or event.echo: return
 	var key: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
 	if key == KEY_TAB:

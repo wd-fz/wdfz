@@ -34,7 +34,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	layout = TouchLayout.normalize(layout)
 	var back := ColorRect.new()
-	back.color = Color(.035, .035, .035, .96)
+	back.color = Color(.035, .035, .035, .34)
 	back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(back)

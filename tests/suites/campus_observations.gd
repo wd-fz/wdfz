@@ -1,6 +1,6 @@
 extends "res://tests/support/test_suite.gd"
 
-const SPECIAL := ["lift_lab", "lift_teach", "dream_top", "lift_dream"]
+const SPECIAL := ElevatorModule.CARS + [ "dream_top", "lift_dream"]
 
 
 static func reading_pose(site: Dictionary, distance: float = 1.08) -> Dictionary:

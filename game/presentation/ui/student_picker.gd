@@ -19,13 +19,16 @@ var _local_id := ""
 var _labels := {}
 var _from: WeakRef
 var _scene_box: MarginContainer
+var _backdrop: ColorRect
 
 
 func _ready() -> void:
 	name = "CharacterPicker"
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_STOP
-	UISkin.shade(self, .97, UISkin.SHADE)
+	_backdrop = UISkin.modal_shade(self, .68)
+	_backdrop.name = "PickerBlur"
+	(_backdrop.material as ShaderMaterial).set_shader_parameter(&"compact", true)
 	_scene_box = MarginContainer.new()
 	_scene_box.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(_scene_box)
@@ -192,6 +195,12 @@ func close() -> void:
 	var prior := _from.get_ref() as Control if _from != null else null
 	if is_instance_valid(prior) and prior.is_visible_in_tree(): prior.grab_focus()
 	dismissed.emit()
+
+
+## A later modal owns both the screen copy and global keyboard shortcuts.
+func set_covered(covered: bool) -> void:
+	_backdrop.visible = not covered
+	set_process_input(not covered)
 
 
 func _input(event: InputEvent) -> void:

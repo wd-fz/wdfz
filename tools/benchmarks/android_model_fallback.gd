@@ -1,7 +1,7 @@
 extends SceneTree
 ## Verify the packaged original-resource path by forcing the native scene to be absent.
 
-const ROOMS := ["teach1", "link2_3", "garage1", "out"]
+const ROOMS := ["teach1", "link2_3", "garage1", "out", "lift_admin", "stair_admin_e", "stair_lab_e"]
 
 
 func _initialize() -> void:
@@ -51,7 +51,7 @@ func _run() -> void:
 		var equal := not expected.size.is_zero_approx() and expected.is_equal_approx(actual)
 		print("FALLBACK ", id, " extent=", equal, " ms=", duration)
 		failed = failed or not equal
-	# Only the synthetic pack deliberately omits this fifth backup.
+	# Only the synthetic pack deliberately omits one additional backup.
 	if not packaged:
 		var absent := CampusData.instantiate_loaded_model(null, "lab2", 0)
 		if absent != null:
@@ -59,8 +59,10 @@ func _run() -> void:
 			failed = true
 	var diagnostic := CampusEntryLog.report()
 	print(diagnostic)
-	var expected_count := "4/4" if packaged else "4/5"
-	failed = failed or not diagnostic.contains("房间模型导入  成功 4/4") or not diagnostic.contains("房间 glTF 回退  成功 " + expected_count)
+	var total := ROOMS.size()
+	var expected_native := "房间模型导入  成功 %d/%d" % [total, total]
+	var expected_fallback := "房间 glTF 回退  成功 %d/%d" % [total, total if packaged else total + 1]
+	failed = failed or not diagnostic.contains(expected_native) or not diagnostic.contains(expected_fallback)
 	if not packaged: DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	print("ANDROID MODEL FALLBACK: ", "failed" if failed else "passed")
 	quit(int(failed))

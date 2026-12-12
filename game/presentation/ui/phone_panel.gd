@@ -10,7 +10,7 @@ signal closed
 signal shoot_pressed
 signal flash_pressed
 
-const APPS := [["home", "主页"], ["wireless", "无线接入"], ["location", "巡察查询"], ["sync", "门禁同步"], ["container", "容器状态"], ["camera", "相机"], ["plane", "纸飞机"]]
+const APPS := [["home", "主页"], ["wireless", "无线接入"], ["location", "巡察查询"], ["sync", "门禁同步"], ["navigation", "公路导航"], ["xor", "XOR 工具"], ["container", "容器状态"], ["camera", "相机"], ["plane", "纸飞机"]]
 
 var status: Label
 var copy: Label
@@ -35,6 +35,7 @@ var _photo: TextureRect
 var _photo_caption: Label
 var _photo_return: Button
 var _photo_close: Button
+var add_overlay: Callable
 
 
 func _init() -> void:
@@ -166,6 +167,8 @@ func _init() -> void:
 	add_child(box)
 	minimum_size_changed.connect(func() -> void: _fit.call_deferred())
 	visibility_changed.connect(func() -> void: _fit.call_deferred())
+	visibility_changed.connect(func() -> void:
+		if not visible: close_photo())
 
 
 func _ready() -> void:
@@ -248,7 +251,11 @@ func show_album(photos: Array, flash_on: bool) -> void:
 func _open_photo(texture: Texture2D, caption: String, from: Button) -> void:
 	if texture == null: return
 	if not is_instance_valid(_photo_cover):
-		_photo_cover = UISkin.modal_shade(get_parent() as Control, 0.5)
+		if add_overlay.is_valid():
+			_photo_cover = UISkin.modal_content()
+			add_overlay.call(_photo_cover)
+		else:
+			_photo_cover = UISkin.modal_shade(get_parent() as Control, 0.5)
 		_photo_cover.name = "PhotoViewer"
 		var frame := PanelContainer.new()
 		frame.add_theme_stylebox_override("panel", UISkin.frameless(14))
@@ -280,8 +287,9 @@ func _open_photo(texture: Texture2D, caption: String, from: Button) -> void:
 	_photo_return = from
 	_photo.texture = texture
 	_photo_caption.text = caption
-	focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
-	mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
+	if not add_overlay.is_valid():
+		focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
+		mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
 	_photo_cover.move_to_front()
 	_photo_cover.show()
 	_photo_close.grab_focus()
@@ -295,8 +303,9 @@ func close_photo() -> bool:
 	if not photo_open(): return false
 	_photo_cover.hide()
 	_photo.texture = null
-	focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED
-	mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_INHERITED
+	if not add_overlay.is_valid():
+		focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED
+		mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_INHERITED
 	if is_instance_valid(_photo_return) and is_visible_in_tree(): _photo_return.grab_focus()
 	_photo_return = null
 	return true

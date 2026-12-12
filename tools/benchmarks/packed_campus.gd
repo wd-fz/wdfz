@@ -13,6 +13,12 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	if "--tiers" in OS.get_cmdline_user_args():
+		# Exercise low-tier selection before a complete scan can warm extended models.
+		_check_tiers()
+		CampusData.clear_caches()
+		quit(int(_failed))
+		return
 	_scan("res://assets")
 	print("NATIVE MODELS ", _models)
 	for tier: int in CampusData.MODEL_TIERS:
@@ -70,3 +76,67 @@ func _walk(node: Node) -> void:
 				_hasher.update(var_to_bytes([format, mesh.surface_get_arrays(i), material.resource_name if material else ""]))
 		_hasher.update(var_to_bytes(_meshes[id]))
 	for child in node.get_children(): _walk(child)
+
+
+func _expect(ok: bool, message: String) -> void:
+	if not ok:
+		_failed = true
+		printerr("Pack check failed: ", message)
+
+
+func _check_tiers() -> void:
+	var space := CampusSpace.new(CampusData.rooms(), CampusData.layout("out"), CampusData.campus())
+	_expect(space.frames.size() == 52, "resident region count")
+	for tier: int in CampusData.MODEL_TIERS:
+		CampusData.tier = tier
+		CampusData.selected_model_detail = tier
+		var details := tier >= CampusData.EXTENDED_MIN_DETAIL
+		var props := 0
+		for letter in "ABCDEFGHIJKLMNOPQ":
+			for index in range(1, 10):
+				var key := "%s%02d" % [letter, index]
+				var mat := ReferenceFinishes.material(key, tier)
+				var world := ReferenceFinishes.world_material(key, tier)
+				if mat == null or mat.albedo_texture == null or world == null:
+					_expect(false, "missing finish " + key)
+					continue
+				_expect(world != mat and world.uv1_triplanar and world.uv1_world_triplanar and
+					not mat.uv1_triplanar and world.albedo_texture == mat.albedo_texture, "projection " + key)
+				var close := details and mat.has_meta(&"reference_near_color")
+				var normal := details and float(mat.get_meta(&"reference_relief_mm", 0)) > 0
+				var orm := details and mat.has_meta(&"reference_orm")
+				_expect(mat.albedo_texture.resource_path.ends_with("_detail.png") == close, "color " + key)
+				_expect(mat.normal_enabled == normal and (mat.normal_texture != null) == normal, "normal " + key)
+				_expect(mat.ao_enabled == orm and (mat.ao_texture != null) == orm and
+					mat.ao_texture == mat.roughness_texture, "ORM " + key)
+		for path: String in CampusData.EXTENDED_MODELS:
+			var expected := String(CampusData.EXTENDED_MODELS[path] if details else CampusData.ORIGINAL_ACTORS.get(path, path))
+			var scene := CampusData.actor_scene(path)
+			_expect(scene != null and scene.resource_path == expected, "model tier " + path)
+			if not details:
+				_expect(not ResourceLoader.has_cached(CampusData.EXTENDED_MODELS[path]), "unneeded high model " + path)
+			_check_meshes(scene.instantiate() if scene != null else null, path)
+		for path: String in [SchoolObjectModels.OBJECTS, SchoolObjectModels.FIXTURES, SchoolObjectModels.VEHICLE]:
+			var active := SchoolObjectModels._catalogue(CampusData.actor_key(path))
+			for id: String in SchoolObjectModels._catalogue(path):
+				var mesh := SchoolObjectModels.finished_mesh(id, path, tier)
+				_expect(active.has(id) and mesh != null and mesh.get_surface_count() > 0, "missing prop " + id)
+				props += 1
+		for id: String in space.frames:
+			var suffix := "" if tier == 2 else "_q%d" % tier
+			var path := "res://assets/campus%s/scenes/%s.glb" % [suffix, CampusData.model_id(id)]
+			var native := CampusData.load_scene(id, tier)
+			_expect(native != null and native.resource_path == path, "native region " + id)
+			_check_meshes(native.instantiate() if native != null else null, id)
+		for id: String in ["lift_admin", "stair_admin_e", "stair_lab_e"]:
+			var model := CampusWorld.build_visual(id, tier)
+			var part := "LandingIndicator" if id == "lift_admin" else "StairEntranceLining"
+			_expect(model != null and model.has_node(part), "fitted visual " + id)
+			if model != null: model.free()
+		print("MODEL TIER ", tier, " regions=", space.frames.size(), " actors=", CampusData.EXTENDED_MODELS.size(),
+			" props=", props, " finishes=153 failed=", _failed)
+
+
+func _check_meshes(node: Node, path: String) -> void:
+	_expect(node != null and not node.find_children("*", "MeshInstance3D", true, false).is_empty(), "geometry " + path)
+	if node != null: node.free()
