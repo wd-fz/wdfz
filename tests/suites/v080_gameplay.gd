@@ -147,10 +147,22 @@ func test_progression_items() -> void:
 	var form := AdminForm.new()
 	check(form.begin(1, "test"), "admin registration offers five questions")
 	for i in AdminForm.QUESTIONS: form.select((form.option_order(i).find(0) + 1) % 4)
+	check(form.validate(form.capture()).is_empty(), "a failed registration can be checkpointed before the makeup attempt")
 	check(form.score == 0 and form.begin(1, "test"), "failed registration offers one makeup attempt")
 	var saved := form.capture()
 	check(form.validate(saved).is_empty(), "started makeup attempt serializes")
-	for i in AdminForm.QUESTIONS: form.select(form.option_order(i).find(0))
+	form.restore(JSON.parse_string(JSON.stringify(saved)))
+	check(form.current_index() == 0, "JSON restoration preserves the first unanswered registration question")
+	for i in AdminForm.QUESTIONS:
+		form.select(form.option_order(i).find(0))
+		if i == 0:
+			form.restore(JSON.parse_string(JSON.stringify(form.capture())))
+			check(form.current_index() == 1, "a reconnected student continues with the next question")
+	var graded: Dictionary = JSON.parse_string(JSON.stringify(form.capture()))
+	check(form.validate(graded).is_empty(), "a passed admin checkpoint survives a network round trip")
+	form.restore(graded)
+	graded["score"] = AdminForm.QUESTIONS + 1
+	check(not form.validate(graded).is_empty(), "impossible admin scores are rejected")
 	check(form.score == AdminForm.QUESTIONS and not form.begin(1, "test"), "makeup attempt cannot be replayed")
 	var kid := WudaKidModule.new()
 	kid.start(true, 1.0, false)

@@ -158,8 +158,10 @@ func restore(data: Dictionary) -> void:
 	phase = data.phase
 	score = int(data.score)
 	deadline = float(data.get("deadline", 0))
-	paper = data.get("paper", []).duplicate()
-	answers = data.get("answers", []).duplicate()
+	# JSON snapshots decode every number as a float. Restore integer option
+	# IDs before finding unanswered questions and comparing recorded answers.
+	paper = Array(PackedInt32Array(data.get("paper", [])))
+	answers = Array(PackedInt32Array(data.get("answers", [])))
 	_peeked.clear()
 	for index: Variant in data.get("peeked", []): _peeked.append(int(index))
 	_independent_index = int(data.get("independent_index", -1))

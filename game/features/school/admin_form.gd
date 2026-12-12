@@ -71,7 +71,9 @@ func capture() -> Dictionary:
 
 
 func validate(data: Dictionary) -> String:
-	if data.get("phase") not in ["done", "writing"]: return "录入阶段无效"
+	if data.get("phase") not in ["done", "writing", "graded"]: return "录入阶段无效"
+	if not SaveSchema.is_integer(data.get("score"), -1, QUESTIONS): return "录入成绩无效"
+	if (data.phase == "graded") != (int(data.score) >= 0): return "录入成绩与阶段不符"
 	if not SaveSchema.is_integer(data.get("day"), 0, 100000) or not SaveSchema.is_integer(data.get("attempts"), 0, 2) or not SaveSchema.is_integer(data.get("subject"), 0, 2):
 		return "行政楼录入状态无效"
 	return validate_paper(data, QUESTIONS, 1.0, int(data["subject"]))

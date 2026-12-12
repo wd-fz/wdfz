@@ -587,7 +587,6 @@ func _snapshot(data: Dictionary) -> void:
 		_patrol_motion = PatrolMotionView.new()
 		_host_ack = int(data.get("input_seq", -1))
 		_input_seq = maxi(0, _host_ack)
-		network._command_seq = int(data.get("command_seq", 0)) + 1
 		loaded.call_deferred()
 	else:
 		var album := app.camera().capture()

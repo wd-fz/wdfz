@@ -433,7 +433,14 @@ func _test_whitelist_route(app: GameApp) -> void:
 	check(await _press_terminal(app, "lab3"), "E at the lab3 terminal reaches the route rules")
 	check(app.routes().hacked, "the USB drive hacks the whitelist through the real interaction")
 	check(await _press_terminal(app, "admin3"), "E at the admin3 data machine reaches the route rules")
-	check(app.routes().data_synced, "and syncs it")
+	var form := app.session.modules.get_module(&"school.admin_form") as AdminForm
+	for index in AdminForm.QUESTIONS:
+		check(not app.routes().data_synced and app.ui.choice_open() and form.current_index() == index,
+			"the admin terminal asks each verification question before syncing")
+		if form.current_index() != index: return
+		app._choice_made(form.option_order(index).find(0))
+		await _frames(2)
+	check(app.routes().data_synced, "passing the admin verification syncs the whitelist")
 	var gate := CampusGeometry.to_scene(null, (CampusGeometry.gate_center(CampusData.campus(), "w") + Vector2(1,2)))
 	app.travel("out", {"position": [gate.x, 0.05, gate.y], "yaw": 0.0, "pitch": 0.0}, false)
 	await _frames(3)
