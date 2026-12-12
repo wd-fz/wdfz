@@ -292,7 +292,7 @@ class Head:
             self.a.add(self.m, p, grid(*yy.shape), self.dark)
         # Separate enamel crowns around a curved dental arch. X02 and X08
         # expose dedicated mesh handles to the animation and lighting code.
-        pmat = a.mat("Damp enamel", rgb="66583e" if self.i == 2 else "51483e", rough=0.68)
+        pmat = a.mat("Damp enamel", rgb="493d2e" if self.i == 2 else "51483e", rough=0.68)
         mesh = "Enamel" if self.i == 2 else "Mouth" if a.close else self.m
         for tooth, pos in enumerate(np.linspace(-0.78, 0.78, 10)):
             a0, b0 = np.mgrid[-np.pi * 0.5 : np.pi * 0.5 : 7j, 0 : np.pi * 2 : 11j]
@@ -444,9 +444,16 @@ class Head:
                 line + 0.008 * np.cos(5 * theta + 0.9)
             ) * front
             end += 0.023 * np.exp(-(((abs(theta) - 1.53) / 0.22) ** 2))
+            if i == 2:
+                # Open the swept part on the brow. Short broken clumps cross it.
+                end += front * (0.044 - 0.012 * np.sin(4 * theta + 0.5) + 0.008 * np.sin(13 * theta))
+            if i == 5:
+                end += front * (0.014 * np.exp(-((theta / 0.30) ** 2)) - 0.012)
             arc = np.arccos(np.clip((end - base) / (top - base), -0.97, 0.94))
             phi = arc * t
             ripple = 0.0017 * np.sin(23 * theta + 2.5 * t) + 0.0014 * np.cos(12 * theta - 5 * t)
+            if i == 2:
+                ripple += 0.0035 * np.sin(9 * theta - 4 * t) + 0.003 * np.cos(7 * theta + 2.3 * t)
             r = (1 + ripple / rx) * np.sin(phi)
             xx = (rx + extra) * r * np.sin(theta)
             yy = base + (top - base + extra) * np.cos(phi) - 0.001 * t
@@ -503,6 +510,28 @@ class Head:
             radius = (0.00127 if batch == 0 else 0.00039) * (0.07 + np.sin(np.pi * length) ** 0.46)
             pts, tri = tubes(paths, radius, 4)
             a.add(1, pts, tri, self.hairshade if batch == 0 else self.highlight)
+        if i in (2, 5):
+            # Build discrete tapering locks, sweeping away from a displaced part.
+            count = 54 if i == 2 else 40
+            t = np.linspace(0, 1, 13)[None, :]
+            side = rng.choice([-1., 1.], (count, 1))
+            start = rng.uniform(-0.22, 0.16, (count, 1))
+            width = rng.uniform(0.25 if i == 2 else 0.48, 1.65, (count, 1))
+            sweep = width * side * np.sin(t * np.pi * 0.57)
+            angle = start + sweep + rng.uniform(-0.27, 0.27, (count, 1)) * t**2
+            if i == 2:
+                angle += 0.12 * np.sin(10 * t + start * 9)
+            v = 0.19 + t * 0.86
+            spread = rng.uniform(0.004, 0.019 if i == 2 else 0.009, (count, 1))
+            path = shell(v, angle, 0.002 + spread * np.sin(t * 2.55))
+            fall = rng.uniform(0.008, 0.075 if i == 2 else 0.089, (count, 1))
+            path[:, :, 1] -= fall * t**2.8
+            # Keep each raised lock inside the original character height.
+            path[:, :, 1] = np.minimum(path[:, :, 1], top - 0.004 - 0.0015 * np.sin(6 * t + start))
+            path[:, :, 2] -= 0.012 * t * np.cos(angle)
+            radius = rng.uniform(0.0011, 0.0034, (count, 1)) * (0.02 + (1 - t)**0.6)
+            pts, tri = tubes(path, radius, 5)
+            a.add(1, pts, tri, self.hairshade)
         # Wisps arch above the brow and droop in front of the cheek or ear.
         for b in range(2):
             n = 18 if b == 0 else 14

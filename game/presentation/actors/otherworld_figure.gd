@@ -13,11 +13,13 @@ var _patrol_time := 0.0
 
 
 static func make(kind: String, packed: PackedScene = null, variant: int = 0, apparent: bool = true) -> OtherworldFigure:
-	var actor := OtherworldFigure.new()
-	var path := DIRECTORY % kind
+	var alias := CampusData.ORIGINAL_ACTORS.has(kind)
+	var path := kind if alias else DIRECTORY % kind
 	var scene := CampusData.extended_actor_scene(path)
-	if scene == null and CampusData.ORIGINAL_ACTORS.has(path):
-		return make("person", packed, variant, apparent)
+	if scene == null and alias:
+		kind = "person"
+		path = DIRECTORY % kind
+	var actor := OtherworldFigure.new()
 	if scene == null:
 		scene = _models.get(kind, packed) as PackedScene
 		if scene == null or not scene.can_instantiate(): scene = CampusData.actor_scene(path, false)

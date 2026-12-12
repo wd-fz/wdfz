@@ -196,7 +196,16 @@ class Actor:
             }
             self.names = list(self.bones)
             if role == "sit":
-                transforms = posed_bones(self.bones, *pose("sit", 0.22))
+                # X05 has both forearms above the knees, nearly horizontal.
+                # Keep the held seat and head anchors identical to the original.
+                shift, angles = pose("sit", 0.22)
+                for side, sign in (("L", 1), ("R", -1)):
+                    angles["Arm" + side] = (65, sign * 10, 0)
+                    angles["Elbow" + side] = (31, 0, -sign * 5)
+                    angles["Hand" + side] = (-5, 0, 0)
+                transforms = posed_bones(self.bones, shift, angles)
+                for side in ("L", "R"):
+                    assert 0.74 < transforms["Fingers" + side][1, 3] < 0.79
                 self.seated = np.array(list(transforms.values())) @ inv
                 assert np.allclose(transforms["Head"][:3, 3], self.doc["nodes"][2]["translation"])
 

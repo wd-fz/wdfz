@@ -14,6 +14,14 @@ func _initialize() -> void:
 
 func shot(id: String, role: String, action: String, t: float, item := "", yaw := 0., pitch := 0., fov := 50.) -> void:
 	if sheet != "" and not id.begins_with(sheet): return
+	if OS.get_environment("WDFZ_NATIVE_CELLS") == "1":
+		root.content_scale_size = Vector2i.ZERO
+		root.size = Vector2i(768, 512)
+		if id.begins_with("V02"):
+			root.size = Vector2i(512, 1024)
+			fov = {"V02a": 78., "V02b": 91., "V02c": 111.}[id]
+		elif id.left(3) in ["V04", "V05", "V06"]:
+			root.size = Vector2i(512, 512)
 	hands.set_character(role)
 	hands.cancel_action()
 	hands.set_driving(false)

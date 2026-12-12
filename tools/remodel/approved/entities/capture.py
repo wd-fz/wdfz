@@ -111,7 +111,11 @@ def main():
             path = ROOT / "assets/characters/approved/class_boy.glb"
             if not path.exists():
                 path = ROOT / "assets/characters/class_boy.glb"
-        data["models"].append(dict(file=str(path), role=role, shots=shots(role, path, args.quick)))
+        views = shots(role, path, args.quick)
+        if os.getenv("WDFZ_NATIVE_CELLS") == "1":
+            from cells import native_shots
+            views = native_shots(role, views)
+        data["models"].append(dict(file=str(path), role=role, shots=views))
     cfg = work / "stage.json"
     cfg.write_text(json.dumps(data))
     env = os.environ.copy()

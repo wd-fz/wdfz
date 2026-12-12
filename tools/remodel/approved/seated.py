@@ -49,6 +49,10 @@ def compact(p):
     idx = p["indices"].astype(np.uint32).ravel()
     kind = p["material"]
     fraction = .22 if "casualsuit" in kind else .26
+    if kind == "Skin":
+        fraction = .48
+    if kind == "R05_Braid":
+        fraction = .50
     if kind == "high-poly":
         fraction = .55
     if kind == "teeth_base" or "Fringe" in kind or "Slider" in kind:

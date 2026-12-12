@@ -85,15 +85,41 @@ def prims(parts,add_prim,first,orient_outward):
     plait.braid(parts,add_prim,first+2)
     trim.geometry(parts,add_prim,first+3,yy_start=.862,yy_end=1.375,zip_x=-.0006)
     sleeve.geometry(parts,add_prim,first+5)
+    underlayer(parts,add_prim,first+6)
 
 
 def images(add_image,work):
     import dental, trim, plait, sleeve
-    return {'Teeth':dental.texture(add_image,work,MOUTH), 'Hair':plait.texture(add_image,work),
+    from PIL import Image
+    Image.open(work+'panel_close.png').crop((254,962,279,1004)).save(work+'jersey.png')
+    return {'Shirt':add_image(work+'jersey.png','PNG'), 'Teeth':dental.texture(add_image,work,MOUTH), 'Hair':plait.texture(add_image,work),
             'Trim':trim.images(add_image,work), 'Sleeve':sleeve.image(add_image,work)}
 
 
 def materials(tex):
     import dental, trim, plait, sleeve
     return [dental.material(tex['Teeth']),plait.material('R05_Wisps',tex['Hair']),
-            plait.material('R05_Braid',tex['Hair'])] + trim.materials(tex['Trim']) + [sleeve.material(tex['Sleeve'])]
+            plait.material('R05_Braid',tex['Hair'])] + trim.materials(tex['Trim']) + [sleeve.material(tex['Sleeve']),
+            {'name':'R05_Jersey','pbrMetallicRoughness':{'baseColorTexture':{'index':tex['Shirt']},
+            'metallicFactor':0., 'roughnessFactor':.95},'doubleSided':True}]
+
+
+def underlayer(parts, add_prim, index):
+    from scipy.spatial import cKDTree
+    from meshutil import vertex_normals
+    # The ivory shirt folds behind the jacket's open zip and over the base of the throat.
+    u,v = np.meshgrid(np.linspace(-1,1,49),np.linspace(0,1,16))
+    x = (.028+v*.034)*u
+    y = 1.360+v*(.050+.030*abs(u)**1.35)
+    z = -.118+.019*v+.027*u*u*v-.0018*np.sin(11*u+.8*v)
+    rim = np.exp(-((1-v)/.085)**2)
+    z -= .0025*rim
+    p = np.column_stack([x.ravel(),y.ravel(),z.ravel()])
+    k = np.arange(len(p)).reshape(u.shape)[:-1,:-1].ravel()
+    t = np.vstack([np.column_stack([k,k+49,k+1]),np.column_stack([k+1,k+49,k+50])])
+    uv = np.column_stack([(.5+.45*u).ravel(),(.91-.85*v).ravel()])
+    jacket = parts['jacket']
+    d,j = cKDTree(jacket['V']).query(p,5)
+    weight = 1/np.maximum(d,.0001)**2
+    w = (jacket['W'][j]*weight[...,None]).sum(1)/weight.sum(1,keepdims=True)
+    add_prim(p,vertex_normals(p,t),uv,t,w,index)

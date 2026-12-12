@@ -200,6 +200,8 @@ for pair in lin:r01 shen:r02 qiao:r03; do
   item=${pair#*:}
   python3 "$src/relief.py" "build/approved/$item/${name}_$item.glb" "$out/$name.glb"
 done
+python3 -m pip install python-fcl==0.7.0.11
+python3 "$src/shen_collar.py" "$out/shen.glb" "$out/shen.glb" --verify
 for who in boy girl; do
   python3 "$src/relief.py" "build/approved/$who/class_${who}_r05.glb" "$out/class_$who.glb"
 done
@@ -216,3 +218,55 @@ godot --path . --script res://tools/capture/capture_approved_classroom.gd
 ```
 
 核对缺件时在一次性工程副本中暂存 `assets/characters/approved/lin.glb` 及其 `.import` 到工程外，运行 `godot --headless --path . --script res://tools/remodel/approved/check_delivery.gd -- --missing-lin`，检查低档模型和头像回退。恢复两个文件并重新导入，再执行完整的交付检查。
+
+### 对照原始 PNG 复核
+
+在工程根目录运行。`REF` 是含 `原图校验.sha256` 及四个分组目录的原图包。`FRAMES` 使用绝对路径，检测时要求 Godot 4.7.2、有图形显示服务和读写目录权限。先按上节完成导入。
+
+```bash
+src=tools/remodel/approved
+REF=/path/to/wdfz-建模参考原图
+FRAMES="$(mktemp -d)"
+export WDFZ_NATIVE_CELLS=1
+python3 "$src/capture_people.py" "$FRAMES/R"
+python3 "$src/entities/capture.py" "$FRAMES/X"
+godot --path . --windowed --rendering-method forward_plus --script "res://$src/hands/studio.gd" -- "$FRAMES/V"
+godot --path . --windowed --rendering-method forward_plus --script res://tools/capture/capture_reference_finishes.gd -- "$FRAMES/AQ"
+godot --path . --windowed --rendering-method forward_plus --script "res://$src/surfaces/objects_preview.gd" -- "$FRAMES/AQ"
+unset WDFZ_NATIVE_CELLS
+python3 "$src/pixel_review.py" "$REF" "$FRAMES" "$FRAMES/review.csv"
+```
+
+`reference_views.json` 固定人物机位，包括各自的原图分栏尺寸。`entities/cells.py` 记录实体原图区域。X09 把身高对照分为两个三人组，各按自己的窗口核对。画面机位在对比之前设定。`WDFZ_NATIVE_CELLS` 只改变拍摄脚本的输出画幅和取景。复拍要求输出尺寸与原图窗口一致，摄像机、渲染驱动、光照及背景对结果均有影响。
+
+`pixel_review.py` 读取原始 PNG 和未压缩为 JPEG 的 Godot 帧。原图窗口左上角计入，右下边界不计入。脚本逐个比较 RGB 通道，不重采样、不遮罩、不调色。任一视角存在差异，写入 CSV 后退出码为 1。结构、文件哈希或尺寸不匹配时抛出错误。独立的 [PR 66 数据表](../../pictures/审定原图逐项重建模/原图像素复核.csv) 包含每个窗口的精确范围、RGB 哈希和差异统计。
+
+单独检验导入是否稳定时，执行两次下列命令，使用不同输出目录。`inspect_imports.gd` 拆开同坐标的姿势和物件库，并在拍摄时冻结 Godot 由 `_vehicle` 后缀生成的物理节点。游戏内物理行为不受影响。
+
+```bash
+for run in first second; do
+  godot --path . --windowed --rendering-method gl_compatibility --script "res://$src/inspect_imports.gd" -- "$FRAMES/$run"
+done
+diff -qr "$FRAMES/first" "$FRAMES/second"
+```
+
+两次导入复拍一致只能表明同环境下结果可重复，逐像素验收仍以原图为准。
+
+### 全库 GLB 检查
+
+`catalogue.gd` 接收两条绝对路径，分别指向每行一个相对 GLB 路径的清单和输出 CSV。主工程已导入后，在根目录执行以下命令。已停用的最高档另用临时工程检查，避免更改主工程的 `.gdignore`。
+
+```bash
+tmp="$(mktemp -d)"
+git ls-files 'assets/*.glb' | grep -v '^assets/campus_q4/' > "$tmp/live.txt"
+godot --headless --path . --script res://tools/remodel/approved/catalogue.gd -- "$tmp/live.txt" "$tmp/live.csv"
+q="$tmp/archive"
+mkdir -p "$q/assets/campus_q4/scenes" "$q/assets/campus_q4/textures"
+cp assets/campus_q4/scenes/*.glb "$q/assets/campus_q4/scenes/"
+cp assets/campus_q4/textures/*.png "$q/assets/campus_q4/textures/"
+cp tools/remodel/approved/catalogue.gd "$q/"
+printf 'config_version=5\n[application]\nconfig/name="Isolated archive"\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n' > "$q/project.godot"
+git ls-files 'assets/campus_q4/*.glb' > "$tmp/archive.txt"
+godot --headless --path "$q" --import
+godot --headless --path "$q" --script res://catalogue.gd -- "$tmp/archive.txt" "$tmp/archive.csv"
+```

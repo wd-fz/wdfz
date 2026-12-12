@@ -75,6 +75,8 @@ func _run() -> void:
 	for id: String in SHOTS:
 		if not selection.is_empty() and not id in selection:
 			continue
+		if OS.get_environment("WDFZ_NATIVE_CELLS") == "1":
+			root.size = Vector2i(512, 342 if int(id.right(2)) in [4, 5, 6] else 341)
 		var group := Node3D.new()
 		studio.add_child(group)
 		var shot: Array = SHOTS[id]

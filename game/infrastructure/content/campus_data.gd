@@ -12,7 +12,7 @@ const MOBILE_SCENE_DIR := "res://assets/campus_q0/scenes/"
 const DEFAULT_TIER := 2
 const MODEL_TIERS := [0, 1, 2, 3]
 static var tier := DEFAULT_TIER
-## Register only reviewed alternatives here, with shipped asset paths as keys.
+## Register only reviewed alternatives here, keyed by shipped path or a role in ORIGINAL_ACTORS.
 const EXTENDED_MODELS := {
 	"res://assets/campus/figures/otherworld/corridor.glb": "res://assets/campus/figures/otherworld/approved/corridor.glb",
 	"res://assets/campus/figures/otherworld/hand.glb": "res://assets/campus/figures/otherworld/approved/hand.glb",
@@ -25,8 +25,8 @@ const EXTENDED_MODELS := {
 	"res://assets/campus/figures/otherworld/sit.glb": "res://assets/campus/figures/otherworld/approved/sit.glb",
 	"res://assets/campus/figures/otherworld/teacher.glb": "res://assets/campus/figures/otherworld/approved/teacher.glb",
 	"res://assets/campus/figures/otherworld/wide.glb": "res://assets/campus/figures/otherworld/approved/wide.glb",
-	"res://assets/campus/figures/otherworld/x07.glb": "res://assets/campus/figures/otherworld/approved/x07.glb",
-	"res://assets/campus/figures/otherworld/x07b.glb": "res://assets/campus/figures/otherworld/approved/x07b.glb",
+	"x07": "res://assets/campus/figures/otherworld/approved/x07.glb",
+	"x07b": "res://assets/campus/figures/otherworld/approved/x07b.glb",
 	"res://assets/campus/hands/articulated/lin_L.glb": "res://assets/campus/hands/approved/lin_L.glb",
 	"res://assets/campus/hands/articulated/lin_R.glb": "res://assets/campus/hands/approved/lin_R.glb",
 	"res://assets/campus/hands/articulated/qiao_L.glb": "res://assets/campus/hands/approved/qiao_L.glb",
@@ -50,8 +50,8 @@ const EXTENDED_MODELS := {
 }
 ## The two X07 variants previously shared one original. Their keys are logical roles.
 const ORIGINAL_ACTORS := {
-	"res://assets/campus/figures/otherworld/x07.glb": "res://assets/campus/figures/otherworld/person.glb",
-	"res://assets/campus/figures/otherworld/x07b.glb": "res://assets/campus/figures/otherworld/person.glb",
+	"x07": "res://assets/campus/figures/otherworld/person.glb",
+	"x07b": "res://assets/campus/figures/otherworld/person.glb",
 }
 const EXTENDED_MIN_DETAIL := DEFAULT_TIER
 static var selected_model_detail := 0
