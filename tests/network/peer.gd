@@ -498,10 +498,18 @@ func _ending_member(dt: float) -> void:
 	route_timer += dt
 	if route_timer < 0.35: return
 	route_timer = 0.0
+	var choice: Dictionary = state.get("choice", {})
 	if role != "host" and state["session"]["world_id"] == "admin3":
 		var route: Dictionary = state["session"]["modules"]["story.routes"]["data"]
-		if not route["data"]: network.command("interact", {"scene": state["scene"]})
-	var choice: Dictionary = state.get("choice", {})
+		if choice.get("source") == "admin_form" and int(choice.id) != last_choice:
+			var form := AdminForm.new()
+			form.restore(state.session.modules["school.admin_form"].data)
+			var index := form.current_index()
+			if index < 0: return
+			last_choice = int(choice.id)
+			network.command("choice", {"scene": state.scene, "choice_id": choice.id, "index": form.option_order(index).find(0)})
+		elif choice.is_empty() and not route["data"]:
+			network.command("interact", {"scene": state["scene"]})
 	if role != "host" and state.session.world_id == "lab1":
 		if choice.get("source") == "investigation":
 			network.command("choice", {"scene": state.scene, "choice_id": choice.id, "index": 1})
@@ -513,6 +521,10 @@ func _ending_member(dt: float) -> void:
 		var quiz: Dictionary = route["face_quiz"]
 		var answer := 0 if int(quiz["done"]) == 3 else int(RoutesModule.QUESTIONS[quiz["order"][int(quiz["done"])]] ["answer"])
 		network.command("choice", {"scene": state["scene"], "choice_id": choice["id"], "index": answer})
+	# A teammate's escape now offers an optional branch. Stay on this route.
+	if choice.get("source") == "boss_offer" and int(choice.id) != last_choice:
+		last_choice = int(choice.id)
+		network.command("choice", {"scene": state.scene, "choice_id": choice.id, "index": 1})
 	if role != "host" and choice.is_empty() and state.session.world_id == "out" and network.room.members[network.room.host_id].state == "escaped" and state.life.ended.is_empty():
 		network.command("interact", {"scene": state["scene"]})
 
