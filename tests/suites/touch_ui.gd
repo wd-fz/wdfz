@@ -77,6 +77,20 @@ func test_controls() -> void:
 	root.add_child(ui)
 	await _frames(3)
 	ui.set_mode("play")
+	ui.step_crossing("teach2", 0.4)
+	ui.step_crossing("", 0.0)
+	check(not is_instance_valid(ui._crossing_veil), "ready on next frame never flashes, even after a stall")
+	for i in 24: ui.step_crossing("lab1", 1.0 / 60.0)
+	var veil := ui._crossing_veil
+	check(veil.visible and veil.mouse_filter == Control.MOUSE_FILTER_IGNORE and veil.get_index() < ui.hud.get_index(), "cold crossing stays under HUD and passes input")
+	ui.step_crossing("lab2", 0.01)
+	check(not veil.visible, "different destination clears old veil without waiting")
+	ui.reduce_motion = true
+	for i in 20: ui.step_crossing("lab2", 0.02)
+	check(veil.visible and veil.material.get_shader_parameter("flow_time") == 0.0, "reduced motion holds the crossing still")
+	ui.reduce_motion = false
+	ui.step_crossing("", 0.0)
+	check(not veil.visible and not ui.loading(), "model adoption clears the veil immediately")
 	ui.set_touch_enabled(false)
 	check(ui.get_node("%PauseButton").visible and ui.find_child("HUDVisibility", true, false) == null,
 		"keyboard play shows pause without a visibility button")
@@ -260,13 +274,19 @@ func test_app_actions() -> void:
 	await _frames(3)
 	await _tap(app.ui._touch_buttons["manual"])
 	check(app.ui.notes_open() and not app.player.enabled,"mobile manual opens through the running app")
-	if app.ui.notes_open():
-		for button: Button in app.ui.notes_panel.entries.find_children("*", "Button", true, false):
-			if button.text != "背包": continue
-			app.ui.notes_panel._body.ensure_control_visible(button)
-			await _tap(button)
-			break
-	check(app.ui.bag_open() and not app.ui.notes_open() and not app.player.enabled,"manual opens the bag with no keyboard")
+	var labels: Array[String] = []
+	for button: Button in app.ui.notes_panel.entries.find_children("*", "Button", true, false):
+		labels.append(button.text)
+	check("背包" not in labels and "课堂互动" not in labels and "地图" in labels and "逃生思路" in labels, "handbook keeps map and thinking")
+	app._touch_primary("bag")
+	check(not app.ui.bag_open(), "a covered HUD cannot bypass the handbook")
+	app.ui.notes_panel.hide()
+	app.ui.documents_closed.emit()
+	await _frames(2)
+	await _tap(app.ui._touch_buttons["lesson"])
+	check(not app.ui.choice_open() and app.player.enabled, "outside class the lesson button leaves movement available")
+	await _tap(app.ui._touch_buttons["bag"])
+	check(app.ui.bag_open() and not app.ui.notes_open() and not app.player.enabled,"primary bag needs no keyboard")
 	await _tap(app.ui.bag_panel.find_child("BagClose",true,false))
 	check(app.player.enabled and not app.ui.bag_open(),"touch closing the bag returns gameplay input")
 	app.items().add("torch")

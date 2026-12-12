@@ -43,7 +43,15 @@ func _save(model: Node3D, path: String) -> Error:
 	var facades: Dictionary = model.get_meta("facades", {})
 	if facades.is_empty(): return ERR_INVALID_DATA
 	var paths := {}
-	for id: String in facades: paths[id] = model.get_path_to(facades[id])
+	for id: String in facades:
+		var facade: Node3D = facades[id]
+		paths[id] = model.get_path_to(facade)
+		# A flattened bridge can no longer report its GLB through scene_file_path.
+		# Keep its actual input for the same source check as a raw street view.
+		if id in CampusArchitecture.BRIDGE_PROXIES:
+			if facade.scene_file_path != CampusArchitecture.bridge_scene(id).resource_path:
+				return ERR_INVALID_DATA
+			facade.set_meta(Exterior.BRIDGE_SOURCE, facade.scene_file_path)
 	model.remove_meta("facades")
 	model.set_meta(Exterior.FACADES, paths)
 	# Flatten instance ownership so the native scene includes every runtime

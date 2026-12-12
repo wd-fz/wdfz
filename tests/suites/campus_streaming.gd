@@ -71,15 +71,76 @@ func test_mesh_loading_backend() -> void:
 		var floor_body := region.get_node("Collision")
 		resident.warm_entry_models(PackedStringArray([id]))
 		resident._start_model(id)
-		check((resident._worker != null) == has_renderer and region.geometry_ready != has_renderer,
+		check((resident._worker != null) == has_renderer and not region.geometry_ready,
 			"the renderer determines whether the cold scene is read asynchronously: " + id)
 		var deadline := Time.get_ticks_msec() + 30000
 		while resident.entry_models_left() > 0 and Time.get_ticks_msec() < deadline:
 			await _frames(1)
 		check(region.geometry_ready and region.visual_tier == 0 and region.get_node("Collision") == floor_body,
 			"raw or baked geometry installs on the original collision body: " + id)
+		check(resident.last_visual_costs.has("mount") and resident.last_visual_costs.has("clip"), "mount and clipping are timed separately")
+	var partial := resident.prepare("admin2", false)
+	var body := partial.get_node("Collision")
+	resident.warm_entry_models(PackedStringArray(["admin2"]))
+	resident._start_model("admin2")
+	var end := Time.get_ticks_msec() + 30000
+	while resident._candidate == null and Time.get_ticks_msec() < end: await _frames(1)
+	check(resident._candidate != null and not partial.geometry_ready, "instantiation yields before publishing")
+	resident.cancel_entry_models()
+	check(resident._candidate == null and resident._staging == null and not partial.has_node("Model") and partial.get_node("Collision") == body, "cancelling a detached candidate keeps physics")
+	resident.warm_entry_models(PackedStringArray(["admin2"]))
+	resident._start_model("admin2")
+	CampusData.tier = 1
+	while resident.entry_models_left() > 0 and Time.get_ticks_msec() < end: await _frames(1)
+	check(partial.geometry_ready and partial.visual_tier == 1 and partial.get_node("Collision") == body and resident.cancelled_requests >= 2, "a stale tier cannot replace the requested model")
+	var by_size := {}
+	var reused := 0
+	for node: CollisionShape3D in body.get_children():
+		var box := node.shape as BoxShape3D
+		if box == null: continue
+		if by_size.get(box.size) == box: reused += 1
+		by_size[box.size] = box
+	check(reused > 0, "static colliders share immutable shapes without merging state")
+	await _check_opening_worker(resident)
 	resident.free()
 	CampusData.tier = previous_tier
+
+
+func _check_opening_worker(resident: CampusResident) -> void:
+	for id: String in ["teach1", "admin1", "lab2", "teach3", "lab3", "teach4", "lab4"]:
+		var world := resident._make(id)
+		world.layout = CampusData.layout(id)
+		var original := CampusData.instantiate_model(id, 0)
+		var staged := CampusData.instantiate_model(id, 0)
+		for phase: String in ["refit", "instances", "clip", "landings"]:
+			original = world.advance_visual(original, 0, phase)
+			var work: CampusShell.OpeningWork
+			if phase in ["clip", "landings"]: work = world.start_openings(staged, phase)
+			if work != null:
+				var deadline := Time.get_ticks_msec() + 20000
+				while not work.apply(staged, Time.get_ticks_usec() + 1):
+					if Time.get_ticks_msec() > deadline:
+						work.join()
+						check(false, "opening worker timed out")
+						break
+					await _frames(1)
+			staged = world.advance_visual(staged, 0, phase, work != null)
+		var a := original.find_children("*", "MeshInstance3D", true, false)
+		var b := staged.find_children("*", "MeshInstance3D", true, false)
+		var same := a.size() == b.size()
+		for n in mini(a.size(), b.size()):
+			var old: Mesh = a[n].mesh
+			var current: Mesh = b[n].mesh
+			if old == current: continue
+			if old == null or current == null or old.get_surface_count() != current.get_surface_count():
+				same = false
+				break
+			for slot in old.get_surface_count():
+				if old.surface_get_arrays(slot) != current.surface_get_arrays(slot): same = false
+		check(same, id + " staged opening surfaces match the synchronous preview")
+		original.free()
+		staged.free()
+		world.free()
 
 
 ## The exporter folds small furniture batches into static geometry on lower tiers.

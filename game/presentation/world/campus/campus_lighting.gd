@@ -240,13 +240,25 @@ func _select_local_lights(camera: Camera3D) -> void:
 
 
 static func select_local_lights(lights: Array[OmniLight3D], at: Vector3, limit: int) -> void:
-	lights.sort_custom(func(a: OmniLight3D, b: OmniLight3D) -> bool: return a.global_position.distance_squared_to(at) < b.global_position.distance_squared_to(at))
-	var active := 0
-	for l: OmniLight3D in lights:
-		# Do not spend the budget on dark or already distance-culled lights.
-		l.visible = l.light_energy > .001 and l.global_position.distance_squared_to(at) < 18.0 * 18.0 and active < limit
-		l.shadow_enabled = false
-		if l.visible: active += 1
+	# Cache distances once, reject dark/distant bulbs, and keep the nearest K.
+	# Preserve input order at equal distance so neighbouring lights do not flicker.
+	var nearest: Array[OmniLight3D] = []
+	var distances := PackedFloat32Array()
+	for lamp: OmniLight3D in lights:
+		if lamp.shadow_enabled: lamp.shadow_enabled = false
+		if limit <= 0 or lamp.light_energy <= .001: continue
+		var distance := lamp.global_position.distance_squared_to(at)
+		if distance >= 18.0 * 18.0: continue
+		var pos := distances.bsearch(distance, false)
+		if pos >= limit: continue
+		distances.insert(pos, distance)
+		nearest.insert(pos, lamp)
+		if nearest.size() > limit:
+			distances.remove_at(limit)
+			nearest.pop_back()
+	for lamp: OmniLight3D in lights:
+		var show_lamp := nearest.has(lamp)
+		if lamp.visible != show_lamp: lamp.visible = show_lamp
 
 
 func local_light_count() -> int:

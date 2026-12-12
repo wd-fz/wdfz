@@ -260,6 +260,69 @@ func test_stair_entrances() -> void:
 	CampusData.tier = initial_tier
 
 
+## The street facade alone stays clear even when the resident room still draws
+## a wall or a knee-high rail. Inspect both sides before and after streaming.
+func test_upper_orange_walk() -> void:
+	var tier := CampusData.tier
+	CampusData.tier = 0
+	var campus := CampusResident.new()
+	campus.space = CampusSpace.new(CampusData.rooms(), CampusData.layout("out"), CampusData.campus())
+	root.add_child(campus)
+	campus.set_process(false)
+	campus.prepare("out")
+	for id: String in ["link2_3", "link2_4"]:
+		var bridge := campus.prepare(id)
+		var ports := CampusPortals.link_ports(campus.space.campus.campus_link, campus.space.rooms, id)
+		check(ports.size() == 2, id + " retains both ends")
+		for link: Dictionary in ports:
+			var room := campus.prepare(link.peer.room, false)
+			var endpoint := CampusGeometry.to_scene(bridge.layout, link.self.p)
+			var center := bridge.to_global(Vector3(endpoint.x, 0, endpoint.y))
+			var forward := bridge.global_basis * Vector3(link.self.n.x, 0, link.self.n.y)
+			var from := center - forward * .80
+			var to := center + forward * 1.40
+			campus.select(id)
+			campus.update_view(from + Vector3.UP * .05)
+			var collision := room.get_node("Collision")
+			await _frames(2)
+			check(room.has_node("ColdGeometry"), "bridge sees unloaded " + room.scene_id)
+			_check_walk_sightlines(campus, from, to, room.scene_id + " cold")
+			campus.prepare(room.scene_id)
+			check(room.geometry_ready and not room.has_node("ColdGeometry") and room.get_node("Collision") == collision,
+				"warming " + room.scene_id + " replaces only its visual surfaces")
+			_check_walk_sightlines(campus, from, to, room.scene_id + " warm")
+			campus.select(room.scene_id)
+			campus.update_view(to + Vector3.UP * .05)
+			_check_walk_sightlines(campus, to, from, room.scene_id + " reverse")
+			for pair: Array in [[link.self, link.peer], [link.peer, link.self]]:
+				var port: Dictionary = pair[0]
+				var data: Dictionary = campus.space.rooms[port.room]
+				var approach: Vector2 = port.p - port.n * (CampusGeometry.TTILE * .5)
+				var pose := _campus_pose(data, approach, port.n.angle())
+				check(CampusGeometry.tile_at(data, approach) == "." and campus.space.resume_pose(port.room, pose) == pose,
+					"saved threshold remains open on " + port.room)
+				var crossing := CampusData.rules().crossing(port.room, _campus_pose(data, port.p + port.n * .5, port.n.angle()))
+				check(crossing.get("world") == pair[1].room and crossing.get("seamless", false),
+					"continuous upper bridge transfer from " + port.room)
+	campus.free()
+	CampusData.tier = tier
+
+
+func _check_walk_sightlines(campus: CampusResident, from: Vector3, to: Vector3, label: String) -> void:
+	var physics := root.world_3d.direct_space_state
+	for offset: float in [-1.0, 0, 1.0]:
+		for height: float in [.09, .60, 1.08, 1.65, 2.25]:
+			var a := from + Vector3(offset, height, 0)
+			var b := to + Vector3(offset, height, 0)
+			var ray := PhysicsRayQueryParameters3D.create(a, b, 1)
+			check(physics.intersect_ray(ray).is_empty() and not _mesh_hit(campus, a, b) and not _mesh_hit(campus, b, a),
+				"%s has no wall, curb or rail at x %.2f h %.2f" % [label, offset, height])
+		var foot := from.lerp(to, .58) + Vector3(offset, .20, 0)
+		var ground := foot - Vector3.UP * .35
+		check(not physics.intersect_ray(PhysicsRayQueryParameters3D.create(foot, ground, 1)).is_empty(),
+			"solid bridge footing at " + label)
+
+
 ## A separate room preview cannot reproduce a far facade obstructing a resident room.
 func test_resident_doorways() -> void:
 	var original_tier := CampusData.tier
@@ -294,7 +357,12 @@ func test_resident_doorways() -> void:
 			"the distant bridge follows its resident streaming policy: " + link)
 		if link in ["link1_1", "link1_3", "link1_4", "link2_3", "link2_4"]:
 			var facade_scene := CampusArchitecture.ORANGE_WALK if link.begins_with("link2") else CampusArchitecture.GALLERY
-			check(not model.is_visible_in_tree() and shell != null and shell.is_visible_in_tree() and shell.scene_file_path == facade_scene.resource_path,
+			var source := ""
+			if shell != null:
+				source = shell.scene_file_path
+				if outside.get_node("Model").has_meta(CampusWorld.BakedExterior.FACADES):
+					source = shell.get_meta(CampusWorld.BakedExterior.BRIDGE_SOURCE, "")
+			check(not model.is_visible_in_tree() and shell != null and shell.is_visible_in_tree() and source == facade_scene.resource_path,
 				"the distant deck uses its own exterior without a visible duplicate room: " + link)
 		check(_mesh_hit(model if model.visible else outside, a + Vector3.UP * .05, a - Vector3.UP * .25),
 			"the distant view retains a deck on its registered storey: " + link)

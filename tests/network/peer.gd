@@ -508,6 +508,9 @@ func _ending_member(dt: float) -> void:
 			if index < 0: return
 			last_choice = int(choice.id)
 			network.command("choice", {"scene": state.scene, "choice_id": choice.id, "index": form.option_order(index).find(0)})
+		elif choice.get("source")=="access_code" and int(choice.id)!=last_choice:
+			last_choice = int(choice.id)
+			network.command("choice",{"scene":state.scene,"choice_id":choice.id,"index":0,"digits":route.access.code})
 		elif choice.is_empty() and not route["data"]:
 			network.command("interact", {"scene": state["scene"]})
 	if role != "host" and state.session.world_id == "lab1":

@@ -387,7 +387,7 @@ func _test_phantoms() -> void:
 	var cam := Vector3(17.3, 1.7, 1.4)
 	var stand := func(_w: Vector2) -> bool: return true
 	ph.hallucinate(1.0, true, 80.0, cam, 0.0, room, 0.0, stand)
-	check(not ph.hallu_visible(), "no hallucination while SAN is above 32")
+	check(not ph.hallu_visible() and ph._hallu == null, "no hidden mesh is built while SAN is above 32")
 	var seen := false
 	for i in 120:
 		ph.hallucinate(1.0, true, 10.0, cam, 0.0, room, 0.0, stand)
@@ -399,7 +399,7 @@ func _test_phantoms() -> void:
 	ph.hallucinate(0.01, true, 10.0, cam, a_to, room, 0.0, stand)
 	check(not ph.hallu_visible(), "looking at it makes it gone")
 	ph.apparition(1.0, false, true, false, 50.0, cam, 0.0, room, 0.0, stand, func(_a: Vector2, _b: Vector2) -> bool: return true)
-	check(not ph.appar_visible(), "no apparition when something else is going on")
+	check(not ph.appar_visible() and ph._appar == null, "no invisible corridor rig allocated on entry")
 	var shown := false
 	for i in 200:
 		ph.apparition(1.0, true, true, false, 50.0, cam, 0.0, room, 0.0, stand, func(_a: Vector2, _b: Vector2) -> bool: return true)
