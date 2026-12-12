@@ -10,7 +10,7 @@ func test_sheets() -> void:
 		var id := DeathCG.resolve(String(entry.id),String(entry.fx))
 		check(DeathSceneCatalog.DIRECTION.has(id) and not identities.has(id),"unique live direction "+id)
 		identities[id] = true
-		check(DeathSceneCatalog.PRECUE.has(entry.id),"earned source has its signal "+id)
+		check(not String(DeathSceneCatalog.PRECUE.get(entry.id, "")).strip_edges().is_empty(),"earned source has its signal "+id)
 		var beats: Dictionary = DeathSceneCatalog.BEATS[id]
 		budget[beats.budget] += 1
 		check((beats.jolt < 0) == (beats.budget == "quiet"),"one budgeted impact "+id)
@@ -22,8 +22,8 @@ func test_sheets() -> void:
 			var here := DeathSceneCatalog.sample_time(id,at,"short")
 			var phase := String(DeathSceneCatalog.beat(id,here).name)
 			check(phase==("omen" if at<.6 else ("loss" if at<1.2 else "coda")),"short selects exact authored segment "+id)
-	check(identities.size() == 29 and budget == {"strong": 9, "soft": 11, "quiet": 9},
-		"29 causes share the authored impact budget")
+	check(identities.size() == 35 and budget == {"strong": 10, "soft": 13, "quiet": 12},
+		"35 causes including weather and driving share the authored impact budget")
 	check(DeathSceneCatalog.SHORT_SECONDS<=2.4 and DeathSceneCatalog.PREVIEW_FAMILIES.size()==20,"short timing and legacy catalogue")
 	for id: String in DeathCG.CAUSES:
 		var end := 0.
