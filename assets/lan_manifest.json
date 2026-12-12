@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "digest": "fccde2fc086f28b25317dbeda4bdcdc4fa7ee79e985503f67cda474c041bf296",
+  "digest": "4b4ab4c234696c7a5b321492cce3f60ca00cf2c2aa7f8a9dd724de9d598cde46",
   "files": {
     "assets/campus/architecture/courtyard_collision.tscn": "1bd06375b4157430215bc1826bb5c3f6572d5ee9b58aa00e30343c13687034a7",
-    "assets/campus/archive.json": "1170d3ec6dc103b4a2beaef0aee769ee9f3d55497ebc716a8e79699bad86fddc",
+    "assets/campus/archive.json": "44d2080eb148f08890dc8b04aae4bcdbf93d32c53ba48d3e597f7fd5ef3d83da",
     "assets/campus/death_geometry.json": "5b7a718919d12b00fa380efc95ffa2ed41262d680d11714d218603053cd52326",
     "assets/campus/hands/place.json": "1d185b928b1d777f340c4011a7cec39a8ad303a4d0b9c051153ad311bf355d64",
     "assets/campus/layout/admin1.json": "8534fa180e18d399f9fa2c1624509944771d08623532b88ba038deb45189e986",

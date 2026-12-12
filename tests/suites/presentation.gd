@@ -109,7 +109,9 @@ func _test_link_view() -> void:
 	var cw := CampusWorld.new()
 	cw.scene_id = "link1"
 	check(CampusPortals.link_ports(CampusData.campus()["campus_link"], CampusData.rooms(), "link1").size() == 2, "the first bridge has a port at each end")
-	check(CampusPortals.link_ports(CampusData.campus()["campus_link"], CampusData.rooms(), "teach3").is_empty(), "a room off the bridges has no neighbour to show")
+	check(CampusPortals.link_ports(CampusData.campus()["campus_link"], CampusData.rooms(), "teach5").is_empty(), "a room off the bridges has no neighbour to show")
+	for floor_id in ["teach3", "teach4"]:
+		check(not CampusPortals.link_ports(CampusData.campus()["campus_link"], CampusData.rooms(), floor_id).is_empty(), "new teaching bridge neighbour: " + floor_id)
 	cw.free()
 
 
@@ -287,10 +289,10 @@ func _test_model_tiers() -> void:
 	for t in [0, 1, 3]:
 		CampusData.tier = t
 		var n := 0
-		for id: String in CampusData.rooms():
+		for id: String in CampusData.room_ids():
 			if ResourceLoader.exists(CampusData.scene_path(id)) and CampusData.scene_path(id).contains("campus_q%d" % t):
 				n += 1
-		check(n == CampusData.rooms().size(), "tier %d has a model for every room (%d)" % [t, n])
+		check(n == CampusData.room_ids().size(), "tier %d has a model for every authored room (%d)" % [t, n])
 	CampusData.tier = 4
 	check(CampusData.scene_path("teach1") == "res://assets/campus_q3/scenes/teach1.glb", "retired model tier 4 safely resolves to tier 3")
 	CampusData.tier = was

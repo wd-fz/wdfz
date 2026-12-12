@@ -414,7 +414,9 @@ func test_cancel_focus() -> void:
 	await _frames(4)
 	app._speedrun_menu()
 	await _frames(4)
-	check(root.gui_get_focus_owner() == app.ui._choice_box.get_child(0) and not app.ui.menu_screen.is_visible_in_tree(), "a menu dialog takes keyboard focus away from the commands behind it")
+	check(root.gui_get_focus_owner() == app.ui._choice_box.get_child(0) and app.ui.menu_screen.is_visible_in_tree()
+		and app.ui._sheet_shade.is_visible_in_tree() and app.ui.menu_screen.focus_behavior_recursive == Control.FOCUS_BEHAVIOR_DISABLED,
+		"a menu dialog takes keyboard focus away from the visible commands behind the blur")
 	await _tap(app.ui._choice_box.get_child(0))
 	await _frames(3)
 	await _tap(app.ui.selection_panel.back_button)

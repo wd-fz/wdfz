@@ -1597,6 +1597,8 @@ func hide_bag() -> void:
 	_close_bag_transfer()
 	_cancel_drop()
 	bag_panel.visible = false
+	_caption_stack.show()
+	_refresh_play_controls()
 
 
 var _bag_transfer_panel: ColorRect
@@ -1654,8 +1656,6 @@ func _close_bag_transfer() -> void:
 	bag_panel.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_INHERITED
 	var transfer := bag_panel.find_child("BagTransfer", true, false) as Button
 	if is_instance_valid(transfer) and transfer.is_visible_in_tree(): transfer.grab_focus()
-	_caption_stack.show()
-	_refresh_play_controls()
 
 
 func _cancel_drop() -> void:

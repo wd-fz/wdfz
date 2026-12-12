@@ -127,6 +127,12 @@ const PREVIEW_FAMILIES := {
 	"face": "laugh",
 }
 const PRECUE := {
+	"snow_weather": "雪落在袖口一直没化。手指发麻时，该进屋了。",
+	"frost_weather": "没下雪，呼出的白气却越来越浓。穿上外套，或者先回屋。",
+	"fog_weather": "雾越浓，越难认清自己。先进屋，等雾散开。",
+	"drive_caught": "后视镜里的那双手，刚才还够不到车门。",
+	"drive_crash": "轮胎压上了白线。护栏的反光一格一格掠过车窗。",
+	"drive_return_school": "岔路前的路牌一闪而过。你选的那条路通回了学校。",
 	"misread": "稿纸上的墨水颜色和日期，和播音记录本对不上。",
 	"patrol": "灯按拍子闪了，走廊里有不属于你的脚步。",
 	"garage": "它一直没动。是你在往前走。",

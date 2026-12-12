@@ -624,7 +624,7 @@ func _test_car_route(app: GameApp) -> void:
 	app.set_physics_process(false)
 	app.school().day = 2
 	_drive_app_until(app, 1800, 1)
-	check(app.story().dead and app.story().death_source == "car_chase" and app.story().death_msg.contains("闸门"), "the wrong ramp drives back toward school before the fatal result")
+	check(app.story().dead and app.story().death_source == "drive_return_school" and app.story().death_msg.contains("闸门"), "the wrong ramp drives back toward school before the fatal result")
 	check(not app.audio._pool.any(func(voice: AudioStreamPlayer) -> bool:
 		return voice.playing and voice.get_meta("sound_owner", "") == "car_engine"), "a fatal route stops the looping engine during the death scene")
 	app._finish_death()
@@ -1055,6 +1055,9 @@ func _test_sensory_app(app: GameApp) -> void:
 	check(not app.ui.sensory_on(), "a calm start draws no low-SAN picture")
 	app.school().san = 10.0
 	await _frames(40)
+	var onset := float(app._sense_view["tunnel"])
+	await _frames(60)
+	check(onset > 0.0 and onset < float(app._sense_view["tunnel"]), "narrowing ramps in over the sensory easing interval")
 	check(app.ui.sensory_on() and float(app._sense_view["tunnel"]) > 0.5 and float(app._sense_view["bpm"]) > 100.0, "low SAN narrows the picture and quickens the heart, with no number on the HUD")
 	check(float(app._sense_view["halo"]) > 0.5 and float(app._sense_view["warp"]) > 0.0, "low SAN also blooms the lamps and warps the picture")
 	app.audio.pulse_t = 0.0
@@ -1110,7 +1113,7 @@ func _test_settings_app(app: GameApp) -> void:
 	check(rendered_size.x * rendered_size.y <= (409601.0 if OS.get_name() in ["Android","iOS"] else 230401.0) and app.get_viewport().scaling_3d_scale <= 1.0, "the 流畅 tier respects the platform pixel budget at the actual window size")
 	app.ui.setting_changed.emit("distortion", 0)
 	app.school().san = 10.0
-	await _frames(30)
+	await _frames(100)
 	check(float(app._sense_view["warp"]) == 0.0 and float(app._sense_view["tunnel"]) > 0.5, "distortion off keeps the static narrowing but stops the warping")
 	var saved := GameSettings.new(app.settings.path)
 	saved.load_file()

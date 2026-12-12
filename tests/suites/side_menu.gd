@@ -196,6 +196,10 @@ func test_app_boot() -> void:
 	var shown: GameApp = APP.instantiate()
 	shown.saves = SaveStore.new(_test_path.get_base_dir() + "/side-menu-boot/slot.json")
 	shown.settings = GameSettings.new(_test_path.get_base_dir() + "/side-menu-boot/settings.json")
+	# Fresh profiles reduce flashing. Exercise the full entrance using a saved opt-in.
+	check(shown.settings.get_int("reduce_flash") == 1, "fresh settings suppress the boot blink")
+	shown.settings.set_value("reduce_flash", 0)
+	check(shown.settings.save_file(), "the full-motion boot preference is persisted")
 	shown.play_boot = true
 	root.add_child(shown)
 	await _frames(3)

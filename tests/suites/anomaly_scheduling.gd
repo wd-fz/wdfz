@@ -165,7 +165,11 @@ func test_reachability() -> void:
 			a.an["rained"] = true
 			a.tick(60.01)
 			if not a.is_active(): a.tick(8.01)
-			if a.is_active(): reached[a.active_id()] = true
+			if a.is_active():
+				reached[a.active_id()] = true
+				# The swarm now appears inside rain. Verify the real exposure state.
+				if a.active_id() == "rain" and a.seen.has("moth") and a.an.data.has("moth_acc") and a.an.data.has("src"):
+					reached["moth"] = true
 	for id: String in AnomalyModule.IDS:
 		if id == "cola": continue # The natural debt chain is tested above.
 		check(reached.has(id), "%s remains naturally reachable at its appropriate place/time" % id)

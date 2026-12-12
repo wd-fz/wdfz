@@ -156,6 +156,12 @@ public final class WdfzEntryDiagnostics extends GodotPlugin implements Component
         notes.edit().putString("asset", detail).apply();
     }
 
+    @UsedByGodot public void assetMeasurements(String details) {
+        if (details.isEmpty()) return;
+        notes.edit().putString("asset_measurements", details)
+                .putInt("asset_measurements_pid", Process.myPid()).apply();
+    }
+
     @UsedByGodot public String report() {
         StringBuilder text = new StringBuilder(packageName).append(" · Android ")
                 .append(Build.VERSION.RELEASE).append(" · ").append(Build.MANUFACTURER)
@@ -163,6 +169,9 @@ public final class WdfzEntryDiagnostics extends GodotPlugin implements Component
         long time = notes.getLong("time", 0);
         if (time != 0) text.append("\n最近入校  ").append(new Date(time)).append("  ").append(notes.getString("stage", ""));
         if (notes.contains("asset")) text.append("\n资源  ").append(notes.getString("asset", ""));
+        if (notes.contains("asset_measurements") && notes.getInt("asset_measurements_pid", 0) != Process.myPid()) {
+            text.append("\n前一进程模型加载\n").append(notes.getString("asset_measurements", ""));
+        }
         if (Build.VERSION.SDK_INT < 30) return text.append("\n此系统版本未提供进程退出记录。").toString();
         try {
             boolean found = false;

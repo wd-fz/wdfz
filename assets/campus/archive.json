@@ -262,29 +262,33 @@
       "stage": "out",
       "ext": 1,
       "no": 31
+    },
+    {
+      "id": "drive_caught",
+      "fx": "grip",
+      "n": "后窗有人",
+      "d": "玻璃上多出一双手，随后有人从后面拉开了车门。",
+      "stage": "out",
+      "no": 32
+    },
+    {
+      "id": "drive_crash",
+      "fx": "grip",
+      "n": "碎在挡风玻璃上",
+      "d": "轮胎擦过护栏。停下来的时候，双闪还在跳。",
+      "stage": "out",
+      "no": 33
+    },
+    {
+      "id": "drive_return_school",
+      "fx": "grip",
+      "n": "路灯又亮了",
+      "d": "电台播的是下课铃。岔道尽头，学校的闸门在身后合上。",
+      "stage": "out",
+      "no": 34
     }
   ],
   "cuts": [
-    {
-      "id": "end:jump",
-      "end": "jump",
-      "secret": true,
-      "cut": "jump",
-      "n": "《JUMP》",
-      "d": "巡查者把人抬走后，广播叫所有人提前放学。",
-      "stage": "teach1",
-      "ext": 1
-    },
-    {
-      "id": "end:boss_true",
-      "end": "boss_true",
-      "secret": true,
-      "cut": "boss_true",
-      "n": "《一个谜》",
-      "d": "最后一台机柜停转。校门外响起了放学铃。",
-      "stage": "lab1",
-      "ext": 1
-    },
     {
       "id": "cut:opening",
       "cut": "opening",
@@ -425,28 +429,26 @@
       "no": 14
     },
     {
-      "id": "drive_caught",
-      "fx": "grip",
-      "n": "后窗有人",
-      "d": "玻璃上多出一双手，随后有人从后面拉开了车门。",
-      "stage": "out",
-      "no": 32
+      "id": "end:jump",
+      "end": "jump",
+      "secret": true,
+      "cut": "jump",
+      "n": "《JUMP》",
+      "d": "巡查者把人抬走后，广播叫所有人提前放学。",
+      "stage": "teach1",
+      "ext": 1,
+      "no": 15
     },
     {
-      "id": "drive_crash",
-      "fx": "grip",
-      "n": "碎在挡风玻璃上",
-      "d": "轮胎擦过护栏。停下来的时候，双闪还在跳。",
-      "stage": "out",
-      "no": 33
-    },
-    {
-      "id": "drive_return_school",
-      "fx": "grip",
-      "n": "路灯又亮了",
-      "d": "电台播的是下课铃。岔道尽头，学校的闸门在身后合上。",
-      "stage": "out",
-      "no": 34
+      "id": "end:boss_true",
+      "end": "boss_true",
+      "secret": true,
+      "cut": "boss_true",
+      "n": "《一个谜》",
+      "d": "最后一台机柜停转。校门外响起了放学铃。",
+      "stage": "lab1",
+      "ext": 1,
+      "no": 16
     }
   ],
   "outdoor": {
