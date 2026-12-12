@@ -419,7 +419,8 @@ func _focus_default() -> void:
 			if child is Button and child.is_visible_in_tree() and not child.disabled:
 				first = child
 				break
-	first.grab_focus()
+	if first.is_visible_in_tree() and not first.disabled and first.get_focus_mode_with_override() != Control.FOCUS_NONE:
+		first.grab_focus()
 
 
 func _show_page(id: String, restore_focus: bool = true) -> void:
