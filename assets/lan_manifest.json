@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "digest": "324d89d0de2b20ae8d1510cf9ab94e4bcff86e0f11c7f3b9f7a5947dec018107",
+  "digest": "1e2fb72fdca7b3b79d45cc7daae08428018cdf45f33af35de3f338a3998b6c1a",
   "files": {
     "assets/campus/architecture/courtyard_collision.tscn": "1bd06375b4157430215bc1826bb5c3f6572d5ee9b58aa00e30343c13687034a7",
     "assets/campus/archive.json": "44d2080eb148f08890dc8b04aae4bcdbf93d32c53ba48d3e597f7fd5ef3d83da",
@@ -213,13 +213,13 @@
     "game/presentation/world/campus/atmos_fx.gd": "09f36583103f82be0faf85d208be2b2bc79135c801f519bf957d897a0f63be38",
     "game/presentation/world/campus/baked_exterior.gd": "e00a96f9d1cd07a0d82b2d48de143fc5a1da9f8c9e41a8df4727e5fac890f050",
     "game/presentation/world/campus/broadcast_props.gd": "fd05f5c715f4d7520425ddb1cf4f9a611e10ebd6cb2e1ee9ddba23fb8eed94ba",
-    "game/presentation/world/campus/campus_architecture.gd": "d622df453ad8b4f2d5de322fb436568cf85c35cb54937827e6c8c00e54345772",
+    "game/presentation/world/campus/campus_architecture.gd": "a1b29dc859c87dc46f8e1999f1d1e0923a35064422254d545cc1a84786eaa396",
     "game/presentation/world/campus/campus_batches.gd": "06c0302ca7933ec7f49841f46381a0b215135aad201071dfbd0e5ba83dee78c2",
     "game/presentation/world/campus/campus_connections.gd": "eb65fbb995fbece15909e0699ed5a53c2935e94eb253f1f74da8cab084158b36",
     "game/presentation/world/campus/campus_lighting.gd": "95668dfe576bac779021cf8552f5dcb9ed75cdf028673dd1bbc0ed8a0f88379a",
     "game/presentation/world/campus/campus_mesh_cells.gd": "2ccf679b6119c54b11171a6948dc25f80ec80d8cc09fde451add1a7ab7485d5c",
     "game/presentation/world/campus/campus_preview.gd": "06588d1f9fa5a0929d619ada897cba7d17c78babc7abba2e51ffad0b13983f51",
-    "game/presentation/world/campus/campus_resident.gd": "1eb2aa044caa2ce3646d49085329a30da17e8ee2e2c108bbb49b61b74ec2b50a",
+    "game/presentation/world/campus/campus_resident.gd": "87aa95c8f9a8b5b8fb834f7773622a7a00f726e3ed5b86db27cd34bb67ce5c64",
     "game/presentation/world/campus/campus_shell.gd": "03f34c0917ddb03025f0a18b1c4c85dd9cf5bba15027a9c50819f0a967dbffe1",
     "game/presentation/world/campus/campus_stream.gd": "df1fd5174bb865527be0811e4608aeb210d92b25a4ea575ba8845a04c41b75a0",
     "game/presentation/world/campus/campus_surface_slots.gd": "323a01a771ae424b7c087ad79eedcb4d4783274af47ac9fbe781d6e315ca7fc2",

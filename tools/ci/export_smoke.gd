@@ -77,6 +77,10 @@ func _check_baked_exteriors() -> void:
 			continue
 		var facades: Dictionary = model.get_meta("facades", {})
 		_check(facades.has("teach1") and facades.has("lab1") and model.has_node(CampusShell.ROOFLINE), "exterior lost storey visibility groups: %d" % tier)
+		for link: String in ["link2_3", "link2_4"]:
+			var deck := facades.get(link) as Node3D
+			_check(deck != null and deck.transform.is_equal_approx(space.frame(link)) and deck.get_child_count() > 0,
+				"missing or displaced upper walkway in the packaged exterior: %s tier %d" % [link, tier])
 		if tier == 0 and facades.has("teach1"):
 			var facade: Node3D = facades["teach1"]
 			var walls := facade.get_node_or_null("OpaqueWallOccluder") as OccluderInstance3D
