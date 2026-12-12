@@ -64,9 +64,18 @@ func test_menus() -> void:
 	await _frames(3)
 	await _tap(ui.menu_screen.find_child("ImportMenu",true,false))
 	check(ui._import_panel.visible, "old-save import is reachable from the reorganized menu")
-	check(not ui.menu_screen.is_visible_in_tree() and ui._sheet_shade.is_visible_in_tree(), "an open import sheet covers the underlying title actions")
+	# FIX-11 preserves the real menu for the blur pass but isolates its input.
+	var under := ui.menu_screen.find_child("ImportMenu", true, false) as Button
+	check(ui.menu_screen.is_visible_in_tree() and ui._sheet_shade.is_visible_in_tree()
+		and ui._sheet_shade.get_index() + 1 == ui._import_panel.get_index()
+		and under.get_focus_mode_with_override() == Control.FOCUS_NONE
+		and under.get_mouse_filter_with_override() == Control.MOUSE_FILTER_IGNORE,
+		"the import sheet covers the rendered title and disables both pointer and keyboard input underneath")
 	ui._import_panel.hide()
-	check(ui.menu_screen.is_visible_in_tree() and not ui._sheet_shade.visible, "closing the sheet restores the current menu page")
+	check(ui.menu_screen.is_visible_in_tree() and not ui._sheet_shade.visible
+		and under.get_focus_mode_with_override() != Control.FOCUS_NONE
+		and under.get_mouse_filter_with_override() != Control.MOUSE_FILTER_IGNORE,
+		"closing the sheet restores the current menu page and its input")
 	ui.show_list("档案",[{"id":"first","text":"一个回忆","memo":"条目说明","on":true,"action":func() -> void: pass}])
 	await _frames(4)
 	ui.focus_list_entry("first")
