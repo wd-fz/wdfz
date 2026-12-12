@@ -320,5 +320,63 @@
       null,
       "exam_caught"
     ]
+  ],
+  [
+    "v080_campus",
+    "memories",
+    3,
+    3,
+    [
+      "drive_caught",
+      "drive_crash",
+      "drive_return_school",
+      "snow_weather",
+      "frost_weather",
+      "fog_weather",
+      "end:jump",
+      "end:boss_true",
+      null
+    ]
+  ],
+  [
+    "v080_campus",
+    "achievements",
+    3,
+    3,
+    [
+      "e.drive_caught",
+      "e.drive_crash",
+      "e.drive_return_school",
+      "n.snow_weather",
+      "n.frost_weather",
+      "n.fog_weather",
+      "h.jump",
+      "h.boss_true",
+      null
+    ]
+  ],
+  [
+    "deaths_01",
+    "achievements",
+    4,
+    4,
+    [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      "h.rain_moth",
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
   ]
 ]
