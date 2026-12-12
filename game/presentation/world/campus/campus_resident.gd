@@ -38,6 +38,7 @@ var _reading_raw_exterior := false
 var _loaded: PackedScene
 var _candidate: Node3D
 var _surfaces: SceneMaterials.MaterialPass
+var _openings: CampusShell.OpeningWork
 var _phase := -1
 var _generation := 0
 var _request_generation := 0
@@ -465,6 +466,10 @@ func _valid_request() -> bool:
 func _drop_detached() -> void:
 	# Never wait on a rendering worker from a cancellation or a crossing.
 	if _worker != null or _staging == null: return
+	if _openings != null:
+		if _openings.busy(): return
+		_openings.join()
+		_openings = null
 	if _candidate != null: _candidate.free()
 	_candidate = null
 	_surfaces = null
@@ -533,6 +538,18 @@ func _advance_model() -> void:
 		while _phase < CampusWorld.VISUAL_PHASES.size():
 			var phase: String = CampusWorld.VISUAL_PHASES[_phase]
 			var before := Time.get_ticks_usec()
+			var prepared := phase == "materials"
+			# Dummy entry tickets complete synchronously. Once playing, both
+			# backends can send just the triangle arrays to a CPU worker.
+			if phase in ["clip", "landings"] and (_entry_models.is_empty() or not CampusStream.uses_dummy_renderer()):
+				if _openings == null: _openings = _staging.start_openings(_candidate, phase)
+				if _openings != null:
+					if not _openings.apply(_candidate, start + VISUAL_BUDGET_USEC):
+						_measure[phase] = int(_measure.get(phase, 0)) + Time.get_ticks_usec() - before
+						return
+					_measure[phase + "_wall"] = _openings.wall_usec
+					_openings = null
+					prepared = true
 			if phase == "materials":
 				if _surfaces == null: _surfaces = SceneMaterials.collect(_candidate)
 				var cutoff := 0 if CampusStream.uses_dummy_renderer() else start + VISUAL_BUDGET_USEC
@@ -540,7 +557,7 @@ func _advance_model() -> void:
 					_measure[phase] = int(_measure.get(phase, 0)) + Time.get_ticks_usec() - before
 					return
 				_surfaces = null
-			_candidate = _staging.advance_visual(_candidate, _staging_tier, phase, phase == "materials")
+			_candidate = _staging.advance_visual(_candidate, _staging_tier, phase, prepared)
 			_measure[phase] = int(_measure.get(phase, 0)) + Time.get_ticks_usec() - before
 			_phase += 1
 			if Time.get_ticks_usec() - start >= VISUAL_BUDGET_USEC: return
@@ -588,6 +605,7 @@ func _exit_tree() -> void:
 		thread.wait_to_finish()
 	_worker = null
 	_figure_reader = null
+	if _openings != null: _openings.join()
 	_drop_detached()
 
 

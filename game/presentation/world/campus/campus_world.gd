@@ -750,7 +750,7 @@ func _load_visual_source(tier: int) -> Node3D:
 
 
 ## Both the exporter and the streaming queue must run exactly the same transforms.
-const VISUAL_PHASES := ["refit", "instances", "clip", "materials", "batches", "facades", "cells", "occlusion"]
+const VISUAL_PHASES := ["refit", "instances", "clip", "landings", "materials", "batches", "facades", "cells", "occlusion"]
 
 
 func _prepare_visual(tier: int, model: Node3D = null) -> Node3D:
@@ -761,10 +761,30 @@ func _prepare_visual(tier: int, model: Node3D = null) -> Node3D:
 	return model
 
 
-func advance_visual(model: Node3D, tier: int, phase: String, surfaces_done: bool = false) -> Node3D:
+var _landing_plan := {}
+
+
+func _cabin_opening() -> AABB:
+	var cut := space.cabin_cut(scene_id)
+	if not cut.has_area(): return AABB()
+	return AABB(Vector3(cut.position.x,-.4,cut.position.y),Vector3(cut.size.x,space.floor_height(scene_id)+.5,cut.size.y))
+
+
+func start_openings(model: Node3D, phase: String) -> CampusShell.OpeningWork:
+	if not resident or not is_room() or scene_id in ElevatorModule.CARS: return null
+	if phase == "clip":
+		var hole := _cabin_opening()
+		if hole.has_volume(): return CampusShell.start_openings(model, [hole])
+	elif phase == "landings" and (scene_id.begins_with("admin") or scene_id.begins_with("lab")):
+		_landing_plan = StairLining.prepare_landings(model, scene_id)
+		return CampusShell.start_openings(model, _landing_plan.cuts)
+	return null
+
+
+func advance_visual(model: Node3D, tier: int, phase: String, prepared: bool = false) -> Node3D:
 	if model.has_meta(BakedExterior.FACADES):
 		if phase == "materials":
-			if not surfaces_done: SceneMaterials.apply(model, material_quality())
+			if not prepared: SceneMaterials.apply(model, material_quality())
 			CampusArchitecture.set_tree_bark(model, tier, material_quality())
 		return model
 	match phase:
@@ -779,9 +799,9 @@ func advance_visual(model: Node3D, tier: int, phase: String, surfaces_done: bool
 				CampusPreview.clip(model, Plane(Vector3.BACK, -1.04))
 				CampusShell.carve_box(model,AABB(Vector3(-.49,0,-1.1),Vector3(.98,2.4,.3)))
 				_car_leaves(model)
-			elif resident and is_room():
-				var cut := space.cabin_cut(scene_id)
-				if cut.has_area(): CampusShell.carve_box(model, AABB(Vector3(cut.position.x,-.4,cut.position.y),Vector3(cut.size.x,space.floor_height(scene_id)+.5,cut.size.y)))
+			elif resident and is_room() and not prepared:
+				var hole := _cabin_opening()
+				if hole.has_volume(): CampusShell.carve_box(model, hole)
 			if resident and layout.get("flags", {}).get("stairwell", false):
 				var stair := CampusPortals.stair_config(space.campus.stair_layout, scene_id)
 				var outer := CampusPortals.stair_half_width(stair) + StairLining.SHAFT_WALL_DEPTH
@@ -789,12 +809,17 @@ func advance_visual(model: Node3D, tier: int, phase: String, surfaces_done: bool
 				CampusPreview.clip(model, Plane(Vector3.RIGHT, -outer))
 				CampusPreview.clip(model, Plane(Vector3.LEFT, -outer))
 				CampusPreview.clip(model, Plane(Vector3.BACK, StairLining.THRESHOLD))
-			StairLining.fit_landings(model, scene_id)
+		"landings":
+			if prepared:
+				StairLining.finish_landings(model, _landing_plan)
+				_landing_plan.clear()
+			else:
+				StairLining.fit_landings(model, scene_id)
 			StairLining.add_to_model(model, scene_id)
 			if resident and scene_id == "teach6":
 				CampusShell.carve_box(model, AABB(Vector3(-2.85,0,7.5),Vector3(1.7,4,3)))
 		"materials":
-			if not surfaces_done: SceneMaterials.apply(model, material_quality())
+			if not prepared: SceneMaterials.apply(model, material_quality())
 			if scene_id == "garage1": SchoolObjectModels.refit_garage(model, layout, tier)
 		"batches":
 			if streamed_detail and model.has_node("Furnishings"):

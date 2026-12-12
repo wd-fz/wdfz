@@ -98,6 +98,12 @@ static func fit_landings(model: Node3D, id: String) -> void:
 		_indicator(model, Vector3(.61, 1.78, -.88), 0)
 		return
 	if not (id.begins_with("admin") or id.begins_with("lab")): return
+	var plan := prepare_landings(model, id)
+	if not plan.cuts.is_empty(): CampusShell.carve_boxes(model, plan.cuts)
+	finish_landings(model, plan)
+
+
+static func prepare_landings(model: Node3D, id: String) -> Dictionary:
 	var room := CampusData.layout(id)
 	if id == "admin2":
 		var door := CampusGeometry.to_scene(room,CampusGeometry.tile_center(room,21,16))
@@ -126,7 +132,13 @@ static func fit_landings(model: Node3D, id: String) -> void:
 		var landing := CampusGeometry.to_scene(room, lift.world(id, ElevatorModule.GEO.landing, 0))
 		at = Vector3(landing.x, 0, landing.y)
 		cuts.append(AABB(at + Vector3(-1.36, .008, -.47), Vector3(2.72, 2.83, 1.54)))
-	if not cuts.is_empty(): CampusShell.carve_boxes(model, cuts)
+	return {"cuts": cuts, "stairs": stairs, "at": at, "room": room}
+
+
+static func finish_landings(model: Node3D, plan: Dictionary) -> void:
+	var stairs: Vector3 = plan.stairs
+	var at: Vector3 = plan.at
+	var room: Dictionary = plan.room
 	if stairs != Vector3.ZERO:
 		_reface(model, stairs, 1.84, .85, 2.3)
 		_metal(model, stairs + Vector3(0, -.016, .98), Vector3(1.69, .058, 2.07), Color("736f64"))

@@ -101,8 +101,46 @@ func test_mesh_loading_backend() -> void:
 		if by_size.get(box.size) == box: reused += 1
 		by_size[box.size] = box
 	check(reused > 0, "static colliders share immutable shapes without merging state")
+	await _check_opening_worker(resident)
 	resident.free()
 	CampusData.tier = previous_tier
+
+
+func _check_opening_worker(resident: CampusResident) -> void:
+	for id: String in ["teach1", "admin1", "lab2"]:
+		var world := resident._make(id)
+		world.layout = CampusData.layout(id)
+		var original := CampusData.instantiate_model(id, 0)
+		var staged := CampusData.instantiate_model(id, 0)
+		for phase: String in ["refit", "instances", "clip", "landings"]:
+			original = world.advance_visual(original, 0, phase)
+			var work: CampusShell.OpeningWork
+			if phase in ["clip", "landings"]: work = world.start_openings(staged, phase)
+			if work != null:
+				var deadline := Time.get_ticks_msec() + 20000
+				while not work.apply(staged, Time.get_ticks_usec() + 1):
+					if Time.get_ticks_msec() > deadline:
+						work.join()
+						check(false, "opening worker timed out")
+						break
+					await _frames(1)
+			staged = world.advance_visual(staged, 0, phase, work != null)
+		var a := original.find_children("*", "MeshInstance3D", true, false)
+		var b := staged.find_children("*", "MeshInstance3D", true, false)
+		var same := a.size() == b.size()
+		for n in mini(a.size(), b.size()):
+			var old: Mesh = a[n].mesh
+			var current: Mesh = b[n].mesh
+			if old == current: continue
+			if old == null or current == null or old.get_surface_count() != current.get_surface_count():
+				same = false
+				break
+			for slot in old.get_surface_count():
+				if old.surface_get_arrays(slot) != current.surface_get_arrays(slot): same = false
+		check(same, id + " staged opening surfaces match the synchronous preview")
+		original.free()
+		staged.free()
+		world.free()
 
 
 ## The exporter folds small furniture batches into static geometry on lower tiers.

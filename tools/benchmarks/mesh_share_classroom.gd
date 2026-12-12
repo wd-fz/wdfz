@@ -1,14 +1,20 @@
 extends SceneTree
-## Stage B2 classroom and corridor comparison. Generates native scenes under build/.
+## B2 room comparison. Use the same --room ID on bake, capture and comparison.
 
-const DIR := "res://build/mesh-share-classroom/"
-const SCRATCH := DIR + "signature.res"
+var _folder := "res://build/mesh-share-classroom/"
+var _scratch := ""
 const MATERIALS := &"proof_mesh_materials"
 const SHARED_TIERS := [1, 2]
 const CORRIDOR_MESH := &"teach1_m4"
 const RSCC := preload("res://addons/package_optimizer/rscc.gd")
-const ROOM := "teach1"
-const VIEWS := [[8, 7, 10, 10, "classroom"], [17, 17, 24, 17, "corridor"]]
+const CAMERAS := {
+	"teach1": [[8, 7, 10, 10, "classroom"], [17, 17, 24, 17, "corridor"]],
+	"admin1": [[8, 8, 5, 15, "office"], [15, 18, 29, 18, "corridor"]],
+	"lab2": [[8, 8, 5, 14, "lab"], [12, 17, 25, 17, "corridor"]],
+	"dorm1": [[4, 3, 5, 6, "room"], [7, 8, 22, 8, "corridor"]],
+	"garage1": [[48, 12, 23, 12, "ramp"], [33, 18, 40, 9, "aisle"]],
+}
+var _room := "teach1"
 var failures := 0
 var _space: CampusSpace
 
@@ -24,8 +30,8 @@ func _expect(ok: bool, reason: String) -> void:
 
 
 func _signature(mesh: Mesh) -> String:
-	_expect(ResourceSaver.save(mesh, SCRATCH) == OK, "Could not serialize mesh")
-	return FileAccess.get_sha256(SCRATCH)
+	_expect(ResourceSaver.save(mesh, _scratch) == OK, "Could not serialize mesh")
+	return FileAccess.get_sha256(_scratch)
 
 
 func _geometry(mesh: Mesh) -> Mesh:
@@ -98,7 +104,7 @@ func _inspect_campus(model: Node3D, tier: int, render: bool) -> Dictionary:
 	view.own_world_3d = true
 	root.add_child(view)
 	var room := CampusWorld.new()
-	room.scene_id = ROOM
+	room.scene_id = _room
 	room.space = _space
 	room.resident = true
 	room.streamed_detail = true
@@ -112,7 +118,7 @@ func _inspect_campus(model: Node3D, tier: int, render: bool) -> Dictionary:
 	doors.sort()
 	var samples := []
 	var floors := 0
-	for row: Array in VIEWS:
+	for row: Array in CAMERAS[_room]:
 		var point := CampusGeometry.to_scene(room.layout, CampusGeometry.tile_center(room.layout, row[0], row[1]))
 		var other := CampusGeometry.to_scene(room.layout, CampusGeometry.tile_center(room.layout, row[2], row[3]))
 		var eye := Vector3(point.x, 1.55, point.y)
@@ -138,7 +144,10 @@ func _inspect_campus(model: Node3D, tier: int, render: bool) -> Dictionary:
 				null if opened == null else [opened.transform, opened.visible],
 				null if body == null else [body.transform, body.disabled],
 			]
-		_expect(not doors.is_empty(), "Campus fixture did not bind any doors")
+		if _room == "garage1":
+			_expect(doors.is_empty(), "Unexpected hinged door in the garage")
+		else:
+			_expect(not doors.is_empty(), "Campus fixture did not bind any doors")
 		view.queue_free()
 		return result
 
@@ -152,7 +161,7 @@ func _inspect_campus(model: Node3D, tier: int, render: bool) -> Dictionary:
 	view.add_child(camera)
 	camera.make_current()
 	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	for row: Array in VIEWS:
+	for row: Array in CAMERAS[_room]:
 		var a := CampusGeometry.to_scene(room.layout, CampusGeometry.tile_center(room.layout, row[0], row[1]))
 		var b := CampusGeometry.to_scene(room.layout, CampusGeometry.tile_center(room.layout, row[2], row[3]))
 		camera.position = Vector3(a.x, 1.55, a.y)
@@ -173,10 +182,10 @@ func _compare_collision(before: Node3D, after: Node3D, tier: int) -> void:
 
 func _compare_frames() -> void:
 	for tier in CampusData.MODEL_TIERS:
-		for row: Array in VIEWS:
+		for row: Array in CAMERAS[_room]:
 			var suffix := "-q%d-%s.png" % [tier, row[4]]
-			var before := Image.load_from_file(DIR + "baseline" + suffix)
-			var after := Image.load_from_file(DIR + "candidate" + suffix)
+			var before := Image.load_from_file(_folder + "baseline" + suffix)
+			var after := Image.load_from_file(_folder + "candidate" + suffix)
 			if before == null or after == null or before.is_empty() or before.get_size() != after.get_size():
 				_expect(false, "Frame missing or size differs at Q%d %s" % [tier, row[4]])
 				continue
@@ -186,17 +195,17 @@ func _compare_frames() -> void:
 				for x in before.get_width():
 					changed += int(before.get_pixel(x, y) != after.get_pixel(x, y))
 			_expect(changed == 0, "Frame differs at Q%d %s (%d pixels)" % [tier, row[4], changed])
-	print("CLASSROOM FRAMES: %d compared, %d failures" % [CampusData.MODEL_TIERS.size() * VIEWS.size(), failures])
+	print("CLASSROOM FRAMES: %d compared, %d failures" % [CampusData.MODEL_TIERS.size() * CAMERAS[_room].size(), failures])
 
 
 func _pack(side: String, scenes: Array[String], geometry: Array[String]) -> int:
-	var path := ProjectSettings.globalize_path(DIR + side + ".pck")
+	var path := ProjectSettings.globalize_path(_folder + side + ".pck")
 	var packer := PCKPacker.new()
 	if packer.pck_start(path) != OK:
 		_expect(false, "Could not create " + side + " PCK")
 		return 0
 	for tier in scenes.size():
-		var output := DIR + "capture-%d.scn" % tier
+		var output := _folder + "capture-%d.scn" % tier
 		_expect(packer.add_file(output, ProjectSettings.globalize_path(scenes[tier])) == OK,
 			"Could not pack classroom scene " + scenes[tier])
 	for source: String in geometry:
@@ -213,11 +222,11 @@ func _capture_existing(side: String) -> void:
 	if side not in ["baseline", "candidate"] or DisplayServer.get_name() == "headless":
 		_expect(false, "Use --capture=baseline or --capture=candidate in a rendered window")
 		return
-	if not ProjectSettings.load_resource_pack(ProjectSettings.globalize_path(DIR + side + ".pck")):
+	if not ProjectSettings.load_resource_pack(ProjectSettings.globalize_path(_folder + side + ".pck")):
 		_expect(false, "Generate the room packages before capturing them")
 		return
 	for tier in CampusData.MODEL_TIERS:
-		var fixture := DIR + "capture-%d.scn" % tier
+		var fixture := _folder + "capture-%d.scn" % tier
 		var packed := ResourceLoader.load(fixture, "PackedScene", ResourceLoader.CACHE_MODE_IGNORE) as PackedScene
 		if packed == null:
 			_expect(false, "Could not load " + fixture)
@@ -227,12 +236,21 @@ func _capture_existing(side: String) -> void:
 		var snapshot := await _inspect_campus(model, tier, true)
 		for index in snapshot.frames.size():
 			var frame: Image = snapshot.frames[index]
-			_expect(frame.save_png(DIR + "%s-q%d-%s.png" % [side, tier, VIEWS[index][4]]) == OK,
+			_expect(frame.save_png(_folder + "%s-q%d-%s.png" % [side, tier, CAMERAS[_room][index][4]]) == OK,
 				"Could not save the fixture frame")
 
 
 func _run() -> void:
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(DIR))
+	for argument: String in OS.get_cmdline_user_args():
+		if not argument.begins_with("--room="): continue
+		_room = argument.trim_prefix("--room=")
+		if not CAMERAS.has(_room):
+			printerr("Unknown B2 fixture")
+			quit(1)
+			return
+		if _room != "teach1": _folder = "res://build/mesh-share-" + _room + "/"
+	_scratch = _folder + "signature.res"
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(_folder))
 	if not FileAccess.file_exists("res://build/.gdignore"):
 		FileAccess.open("res://build/.gdignore", FileAccess.WRITE).close()
 	_space = CampusSpace.new(CampusData.rooms(), CampusData.layout("out"), CampusData.campus())
@@ -257,10 +275,10 @@ func _run() -> void:
 	var baseline_sizes := []
 	var original_mesh_ids := {}
 	for tier in CampusData.MODEL_TIERS:
-		var path := CampusData.scene_path(ROOM, tier)
+		var path := CampusData.scene_path(_room, tier)
 		var model := (ResourceLoader.load(path, "PackedScene", ResourceLoader.CACHE_MODE_IGNORE) as PackedScene).instantiate() as Node3D
 		roots.append(model)
-		var base := DIR + "baseline-%d.scn" % tier
+		var base := _folder + "baseline-%d.scn" % tier
 		baseline_files.append(base)
 		baseline_sizes.append(_save_scene(model, base))
 		base_size += int(baseline_sizes.back())
@@ -278,7 +296,7 @@ func _run() -> void:
 		# Sharing this group changes two corridor pixels in an independent process.
 		if group.nodes.any(func(node: MeshInstance3D) -> bool: return node.name == CORRIDOR_MESH): continue
 		shared += 1
-		var path := DIR + "geometry-" + key + ".res"
+		var path := _folder + "geometry-" + key + ".res"
 		bank_size += _save(group.mesh, path)
 		geometry_files.append(path)
 		var geometry := ResourceLoader.load(path, "ArrayMesh") as ArrayMesh
@@ -293,7 +311,7 @@ func _run() -> void:
 	for tier in CampusData.MODEL_TIERS:
 		var candidate: String = baseline_files[tier]
 		if tier in SHARED_TIERS:
-			candidate = DIR + "candidate-%d.scn" % tier
+			candidate = _folder + "candidate-%d.scn" % tier
 			floor_size += _save_scene(roots[tier], candidate)
 		else:
 			floor_size += int(baseline_sizes[tier])
@@ -313,10 +331,10 @@ func _run() -> void:
 		_expect(before_state == after_state, "Mesh or transform differs after reloading Q%d" % tier)
 		await _compare_collision(before, after, tier)
 		roots[tier].free()
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(SCRATCH))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(_scratch))
 	var baseline_pack := _pack("baseline", baseline_files, [])
 	var candidate_pack := _pack("candidate", candidate_files, geometry_files)
-	print("CLASSROOM SHARE: " + JSON.stringify({"identical_geometries": shared, "baseline_bytes": base_size,
+	print("CLASSROOM SHARE: " + JSON.stringify({"room": _room, "identical_geometries": shared, "baseline_bytes": base_size,
 		"scene_bytes": floor_size, "bank_bytes": bank_size, "total_bytes": floor_size + bank_size,
 		"saved_bytes": base_size - floor_size - bank_size, "baseline_pck_bytes": baseline_pack,
 		"candidate_pck_bytes": candidate_pack, "failures": failures}))
