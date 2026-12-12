@@ -50,6 +50,10 @@ func reconcile(a: CooperativeActor) -> void:
 		ground.append(stash.pop_front())
 		revision += 1
 	if not owners.has(a.id): owners[a.id] = {}
+	if not a.bag().worn_pack.is_empty() and a.bag().pack_uid.is_empty():
+		var entry := {}
+		identify_pack(entry)
+		a.bag().pack_uid = entry["uid"]
 	var own: Dictionary = owners[a.id]
 	for item: String in own.keys():
 		if not a.bag().has(item): own.erase(item)
@@ -106,6 +110,7 @@ func prepare_search(a: CooperativeActor) -> void:
 	b.ground = ground
 	b.desk_used = containers["desk_used"]
 	b.pending_loot = containers["pending_loot"]
+	b.identity_search = containers.get("identity_search", {})
 	b.key_miss = int(containers["key_miss"])
 	b.hw_taken = bool(containers["hw_taken"])
 	b._rng.seed = int(containers["rng_seed"])
@@ -116,7 +121,7 @@ func finish_search(a: CooperativeActor, prior_ground_size: int = -1) -> void:
 	var b := a.bag()
 	if prior_ground_size >= 0 and ground.size() > prior_ground_size and InventoryModule.is_pack(ground.back()["id"]):
 		identify_pack(ground.back())
-	containers = {"desk_used": b.desk_used, "pending_loot": b.pending_loot, "key_miss": b.key_miss, "hw_taken": b.hw_taken, "rng_seed": str(b._rng.seed), "rng_state": str(b._rng.state)}
+	containers = {"desk_used": b.desk_used, "pending_loot": b.pending_loot, "identity_search": b.identity_search, "key_miss": b.key_miss, "hw_taken": b.hw_taken, "rng_seed": str(b._rng.seed), "rng_state": str(b._rng.state)}
 	if not b.searching(): release(a.id)
 	reconcile(a)
 
@@ -138,12 +143,14 @@ func release(id: String) -> void:
 
 func drop(a: CooperativeActor, item: String, site: Dictionary = {}, offering: bool = false, unit: int = 0) -> bool:
 	reconcile(a)
+	var power := a.bag().battery(item)
 	if (not offering and ground.size() >= InventoryModule.GROUND_MAX) or not a.bag().remove(item, unit): return false
 	var uid := take_uid(owners[a.id], item, unit)
 	var contact := {}
 	if not offering:
 		var p: Array = site.get("pose", a.pose)["position"]
 		ground.append({"uid": uid, "id": item, "world": site.get("world", a.location()), "x": float(p[0]), "y": float(p[1]), "z": float(p[2])})
+		if power >= 0.0: ground.back()["charge"] = power
 		contact = {"world": site.get("world", a.location()), "position": p, "uid": uid}
 	if item == "phone": _sync_phone(a, "")
 	a.hand_action("drop", item, contact)
@@ -154,9 +161,19 @@ func drop(a: CooperativeActor, item: String, site: Dictionary = {}, offering: bo
 func drop_pack(a: CooperativeActor, site: Dictionary, protect: bool = false) -> bool:
 	if ground.size() >= InventoryModule.GROUND_MAX and not protect: return false
 	reconcile(a)
+	var entry := _detach_pack(a, site)
+	if entry.is_empty(): return false
+	if ground.size() < InventoryModule.GROUND_MAX: ground.append(entry)
+	else: stash.append(entry)
+	revision += 1
+	a.event("notice", {"text": "书包已放下。"})
+	return true
+
+
+func _detach_pack(a: CooperativeActor, site: Dictionary) -> Dictionary:
 	var p: Array = site.get("pose", a.pose)["position"]
 	var change := a.bag().take_off_pack(site.get("world", a.location()), Vector3(p[0], p[1], p[2]))
-	if change.is_empty(): return false
+	if change.is_empty(): return {}
 	var moved := {}
 	var hands := {}
 	var own: Dictionary = owners[a.id]
@@ -168,13 +185,10 @@ func drop_pack(a: CooperativeActor, site: Dictionary, protect: bool = false) -> 
 	owners[a.id] = hands
 	var entry: Dictionary = change.entry
 	entry["units"] = moved
+	entry["pack_owner"] = a.id
 	identify_pack(entry)
-	if ground.size() < InventoryModule.GROUND_MAX: ground.append(entry)
-	else: stash.append(entry)
 	_sync_phone(a, String(hands.get("phone", "")))
-	revision += 1
-	a.event("notice", {"text": "书包已放下。"})
-	return true
+	return entry
 
 
 func _wear_pack(a: CooperativeActor, entry: Dictionary) -> bool:
@@ -196,11 +210,14 @@ func pickup(a: CooperativeActor, uid: String, reachable: Callable) -> bool:
 		if entry["uid"] != uid: continue
 		if not reachable.call(a, entry): return false
 		if InventoryModule.is_pack(entry["id"]):
+			if entry.get("pack_owner", a.id) != a.id:
+				a.bag()._say("这只书包已有主人，请让原主人主动转让。")
+				return false
 			if not _wear_pack(a, entry): return false
 			ground.remove_at(i)
 			revision += 1
 			return true
-		if not a.bag().add(entry["id"]): return false
+		if not a.bag().add(entry["id"], float(entry.get("charge", -1.0))): return false
 		if not owners.has(a.id): owners[a.id] = {}
 		_append_uid(owners[a.id], entry["id"], uid)
 		if entry["id"] == "phone": _sync_phone(a, uid)
@@ -211,6 +228,38 @@ func pickup(a: CooperativeActor, uid: String, reachable: Callable) -> bool:
 	return false
 
 
+func store_in_pack(a: CooperativeActor, pack_uid: String, item: String, unit: int, reachable: Callable) -> String:
+	for entry: Dictionary in ground:
+		if entry["uid"] != pack_uid: continue
+		if entry.get("pack_owner", a.id) != a.id or not reachable.call(a, entry):
+			return "这只书包无法访问。"
+		var reason := a.bag().transfer_into_pack(entry, item, unit)
+		if not reason.is_empty(): return reason
+		entry["pack_owner"] = a.id
+		if not entry.has("units"): entry["units"] = {}
+		_append_uid(entry["units"], item, take_uid(owners[a.id], item, unit))
+		if item == "phone": _sync_phone(a, "")
+		revision += 1
+		return ""
+	return "目标书包已不在原处。"
+
+
+func transfer_pack(a: CooperativeActor, b: CooperativeActor, reachable: Callable) -> bool:
+	if a == b or a.fate().over() or b.fate().over() or not reachable.call(a, b): return false
+	var preview := a.bag().take_off_pack(a.location(), Vector3.ZERO, false)
+	if preview.is_empty() or not b.bag().put_on_pack(preview["entry"], false): return false
+	reconcile(a)
+	reconcile(b)
+	var entry := _detach_pack(a, {})
+	if entry.is_empty(): return false
+	entry["pack_owner"] = b.id
+	if not _wear_pack(b, entry):
+		_wear_pack(a, entry)
+		return false
+	revision += 1
+	return true
+
+
 func recover(a: CooperativeActor) -> void:
 	reconcile(a)
 	var site := _recovery_site(a)
@@ -218,8 +267,10 @@ func recover(a: CooperativeActor) -> void:
 		if a.bag().is_bound(item): continue
 		var p: Array = site.get("pose", a.pose)["position"]
 		for i in a.bag().count(item):
+			var power := a.bag().battery(item)
 			a.bag().remove(item)
 			var entry := {"uid": take_uid(owners[a.id], item), "id": item, "world": site.get("world", a.location()), "x": p[0], "y": p[1], "z": p[2]}
+			if power >= 0.0: entry["charge"] = power
 			if ground.size() < InventoryModule.GROUND_MAX: ground.append(entry)
 			else: stash.append(entry)
 			revision += 1
@@ -253,7 +304,7 @@ func transfer(a: CooperativeActor, b: CooperativeActor, item: String, reachable:
 	var p: Array = a.pose["position"]
 	var q: Array = b.pose["position"]
 	var near: bool = reachable.call(a, b) if reachable.is_valid() else a.location() == b.location() and Vector3(p[0], p[1], p[2]).distance_to(Vector3(q[0], q[1], q[2])) <= 2.0
-	if not near or not b.bag().add(item): return false
+	if not near or not b.bag().add(item, a.bag().battery(item)): return false
 	_append_uid(owners[b.id], item, take_uid(owners[a.id], item))
 	if item == "phone":
 		_sync_phone(a, "")

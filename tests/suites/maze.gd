@@ -75,7 +75,17 @@ func test_app_flow() -> void:
 	var lift := app.elevator()
 	lift.ride = {"host":"teach","origin":2,"target":2,"phase":"cabin","rare":true,"remaining":0.0,"pending":null}
 	app._apply_result(lift._enter_dream("67"))
+	check(app.session.world_id == OtherworldBranch.PATHS and not is_instance_valid(app.maze_flow.cut),
+		"the wrong floor enters the approach before the original maze")
+	var exit_cell := app.branch().layout(false).exit_cell
+	app.player.position = OtherworldLayout.centre(exit_cell)
+	app._campus_interact()
 	var cut := app.maze_flow.cut
+	check(is_instance_valid(cut), "the approach exit starts the cabin sequence")
+	if not is_instance_valid(cut):
+		app.queue_free()
+		await _frames(2)
+		return
 	cut.set_process(false)
 	check(app.session.world_id == "lift_dream" and paused and not app.player.enabled and app.school().san == 95.0, "wrong button spends five SAN and enters a frozen live cinematic")
 	var clock := app.school().tsec

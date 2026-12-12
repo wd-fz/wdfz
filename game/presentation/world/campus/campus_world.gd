@@ -148,6 +148,7 @@ func set_fixed_props_visible(value: bool) -> void:
 			_fixed_props.add_child(observation_props)
 			observation_props.build(scene_id, sites, visual_ground.height)
 		if scene_id == "out":
+			if resident: CampusArchitecture.add_entry_labels(_fixed_props, space)
 			var reader := preload("res://game/presentation/world/campus/west_gate_reader.tscn").instantiate() as Node3D
 			var centre := CampusGeometry.gate_center(CampusData.campus(), "w") + Vector2(RollcallCard.EXIT_OFFSET, -RollcallCard.EXIT_NORTH)
 			var p := CampusGeometry.to_scene(null, centre)
@@ -767,6 +768,11 @@ func _prepare_visual(tier: int, model: Node3D = null) -> Node3D:
 		var cut := space.cabin_cut(scene_id)
 		if cut.has_area(): CampusShell.carve_box(model, AABB(Vector3(cut.position.x,-.4,cut.position.y),Vector3(cut.size.x,space.floor_height(scene_id)+.5,cut.size.y)))
 	if resident and layout.get("flags", {}).get("stairwell", false):
+		var stair := CampusPortals.stair_config(space.campus.stair_layout, scene_id)
+		var outer := CampusPortals.stair_half_width(stair) + StairLining.SHAFT_WALL_DEPTH
+		# Discard the old wings that extended from the shaft into occupied rooms.
+		CampusPreview.clip(model, Plane(Vector3.RIGHT, -outer))
+		CampusPreview.clip(model, Plane(Vector3.LEFT, -outer))
 		CampusPreview.clip(model, Plane(Vector3.BACK, StairLining.THRESHOLD))
 	StairLining.add_to_model(model, scene_id)
 	if resident and scene_id == "teach6":
@@ -801,7 +807,7 @@ func _prepare_visual(tier: int, model: Node3D = null) -> Node3D:
 					CampusBatches.add_occluder(facade)
 		else:
 			CampusBatches.add_occluder(model)
-	if scene_id == "out": CampusArchitecture.add_courtyard(model, resident, material_quality())
+	if scene_id == "out": CampusArchitecture.add_courtyard(model, resident, material_quality(), space)
 	return model
 
 
@@ -1130,22 +1136,27 @@ func set_patrol_sensed(value: bool) -> void:
 
 const CAR_OUTLINE := preload("res://game/presentation/world/car_outline.gdshader")
 var _correct_car_outline: Node3D
-var _outlined_cell := ""
+var _outlined_cells := PackedStringArray()
 
 
 ## Garage models batch car parts across multiple parking spaces. Copy just the instances at the
 ## selected cell so an outline never changes the other cars or the original mesh resources.
 func show_correct_car(cell: String) -> void:
+	show_car_candidates(PackedStringArray() if cell.is_empty() else PackedStringArray([cell]))
+
+
+func show_car_candidates(cells: PackedStringArray) -> void:
 	var model := get_node_or_null("Model") as Node3D
 	if is_instance_valid(_correct_car_outline):
-		if cell == _outlined_cell and _correct_car_outline.get_parent() == model:
+		if cells == _outlined_cells and _correct_car_outline.get_parent() == model:
 			return
 		_correct_car_outline.free()
 	_correct_car_outline = null
-	if cell.is_empty() or model == null:
-		return
-	var tile := CampusGeometry.tile_center(layout, int(cell.get_slice(":", 0)), int(cell.get_slice(":", 1)))
-	var centre := CampusGeometry.to_scene(layout, tile)
+	if cells.is_empty() or model == null: return
+	var centres: Array[Vector2] = []
+	for cell: String in cells:
+		var tile := CampusGeometry.tile_center(layout, int(cell.get_slice(":", 0)), int(cell.get_slice(":", 1)))
+		centres.append(CampusGeometry.to_scene(layout, tile))
 	var outline := Node3D.new()
 	outline.name = "CorrectCarOutline"
 	var highlight := ShaderMaterial.new()
@@ -1156,7 +1167,8 @@ func show_correct_car(cell: String) -> void:
 			var part_frame := batch_frame * CampusPreview.instance_transform(batch, i)
 			var at := part_frame.origin
 			# Two imported cars sit 0.4 m off their tile centres.
-			if absf(at.y) > 0.05 or Vector2(at.x, at.z).distance_squared_to(centre) > 0.45 ** 2:
+			if absf(at.y) > 0.05: continue
+			if not centres.any(func(centre: Vector2) -> bool: return Vector2(at.x, at.z).distance_squared_to(centre) <= 0.45 ** 2):
 				continue
 			var part := MeshInstance3D.new()
 			part.mesh = batch.multimesh.mesh
@@ -1166,7 +1178,7 @@ func show_correct_car(cell: String) -> void:
 			outline.add_child(part)
 	model.add_child(outline)
 	_correct_car_outline = outline
-	_outlined_cell = cell
+	_outlined_cells = cells.duplicate()
 
 
 var _garage_shadow: OtherworldFigure
@@ -1450,6 +1462,13 @@ func _build_collision() -> void:
 	if is_room():
 		var cut := space.cabin_cut(scene_id) if resident else Rect2()
 		var gallery := _gallery_edge(extent)
+		var bridge_cuts: Array[Rect2] = []
+		for link: Dictionary in CampusPortals.link_ports(CampusData.campus().get("campus_link", {}), CampusData.rooms(), scene_id):
+			var port: Dictionary = link["self"]
+			var middle := CampusGeometry.to_scene(layout, port["p"])
+			var normal: Vector2 = port["n"]
+			var half := (Vector2.ONE - normal.abs()) * float(port["half"]) * CampusGeometry.U2M + normal.abs() * 1.25
+			bridge_cuts.append(Rect2(middle - half, half * 2.0))
 		for b: Dictionary in layout["walls"] + layout["boxes"]:
 			var rect := _rect_of(b)
 			var kind := String(b.k)
@@ -1460,6 +1479,11 @@ func _build_collision() -> void:
 				continue
 			var parts: Array[Rect2] = [rect]
 			if cut.has_area(): parts = CampusSpace.subtract_rect(rect, cut)
+			if kind == "wall":
+				for opening: Rect2 in bridge_cuts:
+					var remaining: Array[Rect2] = []
+					for part: Rect2 in parts: remaining.append_array(CampusSpace.subtract_rect(part, opening))
+					parts = remaining
 			for part: Rect2 in parts:
 				if kind == "wall" and gallery.has_area() and gallery.intersects(part):
 					for wall in CampusSpace.subtract_rect(part, gallery):
@@ -1706,7 +1730,7 @@ func _build_stairwell(body: StaticBody3D, surfaces: Array[Dictionary]) -> void:
 	var y1 := top + 3.5
 	var stair := CampusPortals.stair_config(CampusData.campus().stair_layout, scene_id)
 	var half_width := CampusPortals.stair_half_width(stair)
-	var wall_depth := .14 if resident else 1.0
+	var wall_depth := StairLining.SHAFT_WALL_DEPTH if resident else 1.0
 	var outer := half_width + wall_depth
 	var walls: Array[Rect2] = [
 		Rect2(-outer, -1.2, wall_depth, 8.4), Rect2(half_width, -1.2, wall_depth, 8.4),

@@ -2,11 +2,11 @@
 
 后续开发在本仓库进行。[旧 Web 版仓库](https://github.com/wd-fz/wd-fz.github.io)已停止维护，仅作为移植参考。
 
-正式版提供 Android ARM64、Windows／Linux x86_64 正式包，以及供自行签名的 iOS ARM64 IPA。iOS 版使用原生 Metal 渲染。iPhone 和 iPad 需要 iOS／iPadOS 14 或更新版本，使用 AltStore Classic 或 Sideloadly 等工具签名后安装。Android 可覆盖升级此前的正式版，也可与 Debug 包同时安装。[下载正式版](https://github.com/wd-fz/wdfz/releases/latest) · [v0.7.6 发布说明](docs/releases/0.7.6.md)
+正式版提供 Android ARM64、Windows／Linux x86_64 正式包，以及供自行签名的 iOS ARM64 IPA。iOS 版使用原生 Metal 渲染。iPhone 和 iPad 需要 iOS／iPadOS 14 或更新版本，使用 AltStore Classic 或 Sideloadly 等工具签名后安装。Android 可覆盖升级此前的正式版，也可与 Debug 包同时安装。[下载正式版](https://github.com/wd-fz/wdfz/releases/latest) · [v0.8.1 发布说明](docs/releases/0.8.1.md)
 
 **Android 与 iOS 横屏全屏，Windows / Linux 默认窗口化。竖屏不受维护。** 桌面与移动端都以横屏游玩为目标，优先适配常见横屏比例下的视野、界面和触屏操作。竖屏不作为后续迁移、回归或发布验收目标；早期竖屏截图与验证记录仅保留为历史证据。
 
-**当前已具备正式校园与主要公开玩法。** 49 个室内场景、室外校园、楼梯／连廊／电梯、校园日程、背包与调查、巡察与异象、公开结局路线均已接入；声音、演出与设置也已有移植实现。不同系统的验收范围和剩余缺口见[计划目录](docs/plan/README.md)，不能把开发验证包视为完整发行验收。
+**当前已具备正式校园与主要公开玩法。** 51 个预制室内场景及动态生成的里世界区域、室外校园、楼梯／连廊／电梯、校园日程、背包与调查、巡察与异象、公开结局路线均已接入；声音、演出与设置也已有移植实现。不同系统的验收范围和剩余缺口见[计划目录](docs/plan/README.md)，不能把开发验证包视为完整发行验收。
 
 新游戏从正常校园的一次考试开始。选好角色和天赋，坐在自己的课桌前写下姓名。六科共 30 道选择题，限时十分钟，可以提前交卷。看过分数，主角趴在桌上睡着，再睁眼时教室已经变了。低头看名牌可以了解点名。到北门旁的保安岗查底联、拿手电，再按校园图找到西小门核验。跨过白线后，从手册继续调查逃离线索。[首章玩法](docs/plan/替我答到.md)
 

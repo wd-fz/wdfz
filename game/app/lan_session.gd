@@ -534,7 +534,7 @@ func _send_state(peer_id: int, id: String) -> void:
 	_snapshot_seq += 1
 	data["snapshot"] = _snapshot_seq
 	if peer_id == 1:
-		snapshot_received.emit(data)
+		_deliver_snapshot(data)
 		return
 	var chunks := LanChunks.split(data, "%s:%d" % [room.epoch, _snapshot_seq])
 	if chunks.is_empty():
@@ -563,9 +563,16 @@ func _chunk(_peer_id: int, packet: Dictionary) -> void:
 	if snapshot == _last_snapshot: return
 	_last_snapshot = snapshot
 	_receive_room(data["room"])
-	snapshot_received.emit(data)
+	_deliver_snapshot(data)
 	# Synchronous scene installation is local work, not a silent host.
 	_last_heard = Time.get_ticks_msec() / 1000.0
+
+
+func _deliver_snapshot(data: Dictionary) -> void:
+	# Rejoining resets the transport counter but the host retains the student's
+	# command history. Advance before any consumer can reply to a pending choice.
+	_command_seq = maxi(_command_seq, int(data.get("command_seq", -1)))
+	snapshot_received.emit(data)
 
 
 func _peer_left(peer_id: int) -> void:

@@ -132,10 +132,23 @@ func test_talent_effects() -> void:
 	app.talent().pick("drive")
 	app._present_car_highlight(world)
 	var outline := world._correct_car_outline
-	var at := CampusGeometry.to_scene(world.layout, CampusGeometry.tile_center(world.layout, 12, 4))
-	check(is_instance_valid(outline) and outline.get_child_count() > 0 and outline.get_children().all(
-		func(part: MeshInstance3D) -> bool: return Vector2(part.position.x, part.position.z).is_equal_approx(at)),
-		"the highlight covers only the actual vehicle meshes in the correct parking space")
+	var cells := app.garage().candidate_cells()
+	var centres: Array[Vector2] = []
+	for cell: String in cells:
+		var tile := CampusGeometry.tile_center(world.layout, int(cell.get_slice(":", 0)), int(cell.get_slice(":", 1)))
+		centres.append(CampusGeometry.to_scene(world.layout, tile))
+	# EVENT-03 shows the correct car and four decoys. Two imported vehicles
+	# sit 0.4 m off centre, well inside half the distance to the next bay.
+	var covered := {}
+	var outside := 0
+	if is_instance_valid(outline):
+		for part: MeshInstance3D in outline.get_children():
+			var at := Vector2(part.position.x, part.position.z)
+			var match_index := centres.find_custom(func(pos: Vector2) -> bool: return pos.distance_to(at) <= 0.45)
+			if match_index < 0: outside += 1
+			else: covered[cells[match_index]] = true
+	check(cells.size() == 5 and covered.size() == 5 and covered.has("12:4") and outside == 0,
+		"the outline covers all five vehicle meshes and no other parking space: %s / %s" % [cells, covered])
 	app._present_car_highlight(world, false)
 	check(not is_instance_valid(outline), "the car highlight is private to an eligible viewer")
 

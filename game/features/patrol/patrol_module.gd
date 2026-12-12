@@ -349,7 +349,7 @@ func sees() -> bool:
 
 
 static func valid_sense(report: Variant) -> bool:
-	if not report is Dictionary or not report.get("kind") in ["sprint", "san"]: return false
+	if not report is Dictionary or not report.get("kind") in ["sprint", "san", "cola"]: return false
 	return PatrolSearch.valid_point(report.get("point")) and SaveSchema.number_in(report.get("remaining"), 0.0, 70.0)
 
 
@@ -395,11 +395,16 @@ func sanity_report(scene: String, feet: Vector2, now: float) -> Dictionary:
 	return {"kind": "san", "point": point, "remaining": 70.0}
 
 
+func cola_report(scene: String, at: Vector2) -> Dictionary:
+	var point := nav.snap(scene, PatrolNav.point(scene, at.x, at.y))
+	return {"kind": "cola", "point": point, "remaining": 24.0} if not point.is_empty() else {}
+
+
 func use_sense(report: Dictionary) -> void:
 	if report.is_empty(): return
 	var current: Variant = pat["sense"]
 	if current != null:
-		if current["kind"] == "sprint" and report["kind"] == "san": return
+		if current["kind"] in ["sprint", "cola"] and report["kind"] == "san": return
 		if current["kind"] == report["kind"] and current["point"] == report["point"]: return
 	pat["sense"] = report
 	_frame_path = {}

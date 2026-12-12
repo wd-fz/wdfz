@@ -5,7 +5,7 @@ extends RefCounted
 const MAX_MEMBERS := 4
 const RESERVATION_SECONDS := 60.0
 const PAUSE_SECONDS := 120.0
-const ENDINGS := ["face", "car", "portal", "dismissal", "cyber", "international", "beast", "inception"]
+const ENDINGS := ["face", "car", "portal", "dismissal", "cyber", "international", "beast", "inception", "jump", "boss_true"]
 var epoch := ""
 var phase := "lobby"
 var members: Dictionary = {}

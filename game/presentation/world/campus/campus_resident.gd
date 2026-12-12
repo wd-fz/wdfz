@@ -2,6 +2,7 @@ class_name CampusResident
 extends Node3D
 ## The World3D and collision stay live through every ordinary campus crossing.
 const INDOOR_VIEW_DISTANCE := 10.0
+const GARAGE_PREFETCH_DISTANCE := 27.0
 const PORTAL_TRANSITION_DISTANCE := 2.0
 const PORTAL_VIEW_HEIGHT := 1.5
 const MODEL_RETRY_MS := 10000
@@ -61,7 +62,7 @@ func _make(id: String) -> CampusWorld:
 
 
 static func permanent_model(id: String) -> bool:
-	return id in ["out", "link1", "link2"]
+	return id in ["out", "link1", "link2", "link2_3", "link2_4"]
 
 
 func prepare(id: String, with_model: bool = true) -> CampusWorld:
@@ -190,8 +191,20 @@ func _set_wanted_models(prefetch: bool) -> void:
 	if not _lift_landing.is_empty(): _wanted.append(_lift_landing)
 	_wanted.append_array(_visible_neighbours)
 	if prefetch:
+		_prefetch_garage()
 		var local := space.frame(active).affine_inverse() * _view_at
 		_wanted.append_array(CampusConnections.nearby(active, local))
+
+
+func _prefetch_garage() -> void:
+	if active not in ["out", "stair_garage", "garage1"]: return
+	for portal: Dictionary in _portals:
+		if portal["a"] not in ["garage1", "stair_garage"] and portal["b"] not in ["garage1", "stair_garage"]: continue
+		var offset: Vector3 = _view_at - portal["at"]
+		if absf(offset.y) > 5.0 or Vector2(offset.x, offset.z).length() > GARAGE_PREFETCH_DISTANCE: continue
+		for id: String in ["stair_garage", "garage1"]:
+			if id != active and not _wanted.has(id): _wanted.append(id)
+		return
 
 
 func _consume_android_trim() -> void:
@@ -305,6 +318,9 @@ func _refresh_visibility() -> void:
 		if outside == null: continue
 		var facade := outside.shells.get(id) as Node3D
 		if facade == null or id.begins_with("stair_"): continue
+		if id in CampusSpace.BRIDGES:
+			facade.visible = not detail or model == null
+			continue
 		# Street views retain the exterior. At a portal, select it using physical
 		# occupancy so both labels draw the same wall from the same position.
 		var inside := id == active

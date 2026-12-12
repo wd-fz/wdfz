@@ -54,6 +54,10 @@ func feature(key: StringName) -> FeatureModule:
 	return session.modules.get_module(key)
 
 
+func branch() -> OtherworldBranch:
+	return feature(&"story.otherworld_branch") as OtherworldBranch
+
+
 func school() -> SchoolModule:
 	return feature(&"school.day") as SchoolModule
 

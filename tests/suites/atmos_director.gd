@@ -198,7 +198,8 @@ func test_live() -> void:
 		fx.show_event(app, d.director.offer("F1", d, c))
 		fx.step(app, .06)
 		var gain := float(app.ui.scene_post()._parameters.get("atmos_light",0.0))
-		check(gain < 0.0 if reduced else is_equal_approx(gain, 1.0), "reduced flash dims / normal flash peaks")
+		var expected := -0.72 * sin(PI * 0.06 / 0.30) if reduced else 0.72
+		check(is_equal_approx(gain, expected), "reduced flash dims and normal flash peaks at 72% at default visual strength")
 		check(app.ui._sound_caption.text == "（炸响）", "readable impact caption")
 		fx.step(app, 1.0)
 	for shake in 2:

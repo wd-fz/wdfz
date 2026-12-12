@@ -3,12 +3,12 @@ extends RefCounted
 ## One physical campus; region-local coordinates remain the save/rules contract.
 ## Explicit frames put all ordinary rooms in metres in the same physics world.
 
-const BRIDGES := ["link1_1", "link1", "link1_3", "link1_4", "link2", "link2_1"]
+const BRIDGES := ["link1_1", "link1", "link1_3", "link1_4", "link2_1", "link2", "link2_3", "link2_4"]
 const DORM_HOSTS := ["dormN", "dormS", "dormSpine"]
 ## The outdoor deck extends 12 cm below its registered walking surface.
 const BRIDGE_SLAB_MARGIN := .15
 const DORM_PASSAGES := ["dorm_link1", "dorm_link2", "dorm_link3"]
-const SEPARATE := ["dream_top", "lift_dream", "portal_tunnel"]
+const SEPARATE := ["dream_top", "lift_dream", "portal_tunnel"] + OtherworldBranch.WORLDS
 const RESTORE_CLEARANCE := CampusGeometry.PRAD * CampusGeometry.U2M + .02
 var frames: Dictionary = {"out": Transform3D.IDENTITY}
 var rooms: Dictionary
@@ -349,15 +349,12 @@ func cabin_cut(id: String) -> Rect2:
 	return Rect2(a.min(b),(b-a).abs())
 
 
-func bridge_volumes(permanent_only: bool = false) -> Array[AABB]:
+func bridge_volumes(bridges: Array = BRIDGES) -> Array[AABB]:
 	var result: Array[AABB] = []
-	for id: String in BRIDGES:
-		if permanent_only and id not in ["link1", "link2"]: continue
+	for id: String in bridges:
 		if not rooms.has(id): continue
 		var rect := local_bounds(id)
-		# A resident bridge replaces its own deck and roof. The slab belonging
-		# to the next floor must still be visible from across the campus.
-		var top := floor_height(id) - BRIDGE_SLAB_MARGIN if permanent_only else floor_height(id)
+		var top := floor_height(id)
 		result.append(frame(id) * AABB(Vector3(rect.position.x, -BRIDGE_SLAB_MARGIN, rect.position.y),
 			Vector3(rect.size.x, top + BRIDGE_SLAB_MARGIN, rect.size.y)))
 	return result

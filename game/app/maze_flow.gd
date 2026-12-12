@@ -49,13 +49,32 @@ func begin_entry() -> void:
 	app._handle_deaths()
 	if app._dead():
 		return
-	var pose := app.maze().enter()
-	app.travel(MazeModule.ROOM, pose, false)
-	_start_cut("in", {})
+	var pose := app.branch().ordinary_entry()
+	app.travel(OtherworldBranch.PATHS, pose, false)
+	app.ui.show_notice("门外只剩白色的墙。远处的路牌写着出口。")
 	app.save_game(true) # The cinematic has chosen its clear cabin orientation; loading never replays it.
 
 
+func use_path() -> void:
+	if not app.branch().at_exit(app.player.position, false): return
+	var pose := app.maze().enter()
+	app.travel(MazeModule.ROOM, pose, false)
+	_start_cut("in", {})
+	app.save_game(true)
+
+
 func step(dt: float) -> void:
+	if app.session.world_id == OtherworldBranch.PATHS and not app._dead():
+		var branch := app.branch()
+		var trap := branch.hazard(app.player.position)
+		if trap == "pit":
+			app.school().change_san(-3.0, 0.0)
+			app.player.restore_pose(branch.layout(false).spawn())
+			app.ui.show_notice("我又回到了最初的走廊。")
+		elif trap == "echo":
+			app.school().change_san(-2.0, 0.0)
+			app.audio.play("dread.whisper", {"k": .35})
+		return
 	if not here() or app._dead():
 		return
 	var player := app.player

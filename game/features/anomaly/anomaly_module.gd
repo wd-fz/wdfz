@@ -12,13 +12,13 @@ const U2M := CampusGeometry.U2M
 const SC := 2.0
 const ROSTER_REACH := 80.0
 const CUP_H := 10.6
-const CUP_R := 0.95
-const CUP_WOB := {"easy": 0.85, "normal": 0.60, "hard": 0.40}
+const CUP_R := 0.50
 const FORECAST_LEAD := 8.0
 const PACK_COUNTDOWN_SPEED := 1.10
 const COLA_H := 14.0
 const COLA_R := 0.85
-const COLA_WARN := 1.6
+const COLA_COOLDOWN := 30.0
+const COLA_WARN := 1.6 # Visual timing for the old wind-up phase in existing saves.
 const COLA_SETTLE := 2.5
 const TURN_SMILE_P := 0.25
 ## Seconds an unforetold anomaly waits after a chase ends (scare-overlap audit, 2026-11-14).
@@ -54,7 +54,7 @@ const DEFS := {
 	"shadow": {"w": 0.8, "small": true, "dfx": "shadow", "cn": "影子慢一拍", "msg": "我：我的影子慢了半拍。它刚刚，自己动了一下。"},
 	"twin": {"w": 0.55, "lethal": true, "late": true, "dfx": "twin", "cn": "天台的第二个你", "msg": "我：天台的另一头站着一个人。穿着我们学校的校服。他站的姿势，和我一模一样。"},
 	"raindots": {"w": 0.32, "rained": true, "dfx": "water", "cn": "雨点落成的字", "msg": "我：雨点落在地上，没有散开。它们在排队。"},
-	"cup": {"w": 0.8, "lethal": true, "warn": true, "cool": 150.0, "dfx": "floor", "cn": "清华水杯",
+	"cup": {"w": 0.8, "lethal": true, "cool": 150.0, "dfx": "floor", "cn": "清华水杯",
 		"msg": "我：头顶上叮叮当当地响。抬头——四楼的窗台上，一只白色的杯子在晃，盖子是淡紫色的。"},
 	"cola": {"w": 0.0, "warn": true, "dfx": "floor", "cn": "天降可乐", "msg": "我：头顶很高的地方「哐啷」一声，像有人踢翻了一个易拉罐。它还在滚。"},
 }
@@ -70,6 +70,7 @@ var cola_pending: Variant = null
 var cola_seq := 0
 var cola_done := 0
 var cola_wait := 0.0
+var cola_until := 0.0
 var clues: Dictionary = {}
 var events: Array = []
 
@@ -106,6 +107,7 @@ func reset() -> void:
 	cola_seq = 0
 	cola_done = 0
 	cola_wait = 0.0
+	cola_until = 0.0
 	clues = {}
 	events = []
 	_c = {}
@@ -123,11 +125,12 @@ func begin_run(diff: String) -> void:
 
 func capture() -> Dictionary:
 	return {"an": an.duplicate(true), "hist": hist.duplicate(), "seen": seen.duplicate(), "pre_told": pre_told, "rain_heard": rain_heard, "cola_pending": cola_pending,
-		"cola_seq": cola_seq, "cola_done": cola_done, "cola_wait": cola_wait, "clues": clues.duplicate(), "traces": traces.duplicate(true), "rng_seed": str(_rng.seed), "rng_state": str(_rng.state)}
+		"cola_seq": cola_seq, "cola_done": cola_done, "cola_wait": cola_wait, "cola_until": cola_until, "clues": clues.duplicate(), "traces": traces.duplicate(true), "rng_seed": str(_rng.seed), "rng_state": str(_rng.state)}
 
 
 func validate(data: Dictionary) -> String:
 	if not SaveSchema.is_integer(data.get("rain_heard", -1), -1, 2147483647): return "雨声记录无效"
+	if not SaveSchema.number_in(data.get("cola_until", 0.0), 0.0, 1e9): return "可乐计时无效"
 	var a: Variant = data.get("an")
 	if not a is Dictionary or not String(a.get("id", "")) in IDS + [""] or not a.get("active") is bool or not a.get("data") is Dictionary:
 		return "异象状态无效"
@@ -166,6 +169,7 @@ func restore(data: Dictionary) -> void:
 	cola_seq = int(data.get("cola_seq", 0))
 	cola_done = int(data.get("cola_done", 0))
 	cola_wait = float(data.get("cola_wait", 0.0))
+	cola_until = float(data.get("cola_until", 0.0))
 	clues = data.get("clues", {}).duplicate()
 	an["sub"] = int(an.get("sub", 0))
 	an["next0"] = int(an.get("next0", 0))
@@ -383,7 +387,7 @@ func _when(id: String) -> bool:
 			return _in_room() and String(_c["scene"]) != "teach6"
 		"rain":
 			return not _in_room() and String(_c.get("need_where", "")) != "教室"
-		"moth", "raindots":
+		"raindots":
 			return bool(an["rained"])
 		"turn":
 			return true
@@ -423,7 +427,7 @@ func _when(id: String) -> bool:
 			return _on_roof()
 		"cup":
 			var cw := _cup_wall()
-			return not cw.is_empty() and float(cw["m"]) < 2.4 and not under_roof()
+			return not seen.has("cup") and not cw.is_empty() and float(cw["m"]) < 2.4 and not under_roof()
 	return false
 
 
@@ -537,8 +541,7 @@ func _start() -> void:
 		_schedule_next()
 		an["next"] = minf(float(an["next"]), 6.0)
 		return
-	var onsite_warning := id == "cup" and id != planned
-	if DEFS[id].get("warn", false) and id != planned and not onsite_warning:
+	if DEFS[id].get("warn", false) and id != planned and id != "cup":
 		an["pre"] = id
 		an["next"] = FORECAST_LEAD
 		return
@@ -559,16 +562,8 @@ func _start() -> void:
 		an["cool"][id] = float(_c.get("game_clock", 0.0))
 	if DEFS[id].get("rained", false):
 		an["rained"] = true
-	_say("我：又听见滴水了……" if returning_leak else String(DEFS[id]["msg"]))
+	if id != "cup": _say("我：又听见滴水了……" if returning_leak else String(DEFS[id]["msg"]))
 	_on(id)
-	if onsite_warning:
-		# A narrow window-side trigger cannot require staying there for another
-		# eight seconds before anything appears. Show the wobbling cup now, keep
-		# the full lead time, and let walking away dodge the fixed landing point.
-		an["data"]["wob"] = float(an["data"]["wob"]) + FORECAST_LEAD
-		an["data"]["warn_x"] = float(_c["x"])
-		an["data"]["warn_y"] = float(_c["y"])
-
 
 ## What an anomaly leaves on the ground (app/traces.js traceAdd): a puddle where the rain fell, stains of the leak, the remains of
 ## the chalk circle, dead moths, footprint rows, paper, a handprint, a fence, a bowl, chalk dust, the dented cup. Kept in the save,
@@ -631,6 +626,7 @@ func _end() -> void:
 		return
 	var id := String(an["id"])
 	_leave_trace(id)
+	if id == "rain" and an["data"].has("src"): _leave_trace("moth")
 	if id == "roster" and not an["data"].get("done", false):
 		_emit("violation", {"amount": 18.0})
 		_say("我：那张名单我没动。走开的时候，我听见身后有笔尖划过纸的声音。")
@@ -686,6 +682,10 @@ func _on(id: String) -> void:
 	match id:
 		"rain":
 			an["rained"] = true
+			var at := _ahead_point(190.0)
+			d["src"] = {"x": at.x, "y": at.y}
+			d["moth_acc"] = 0.0
+			seen["moth"] = true
 		"moth", "exercise":
 			d["src"] = {"x": float(_c["x"]), "y": float(_c["y"])}
 		"turn":
@@ -741,11 +741,19 @@ func _on(id: String) -> void:
 				d["room"] = String(_c["scene"])
 		"cup":
 			d["wall"] = _cup_wall()
-			d["phase"] = 0
-			d["wob"] = float(CUP_WOB.get(String(_c.get("diff", "easy")), CUP_WOB["normal"])) * float(_c.get("reaction_window_mul", 1.0))
+			_begin_drop(d)
 		"cola":
-			d["phase"] = 0
-			d["warn"] = COLA_WARN * float(_c.get("reaction_window_mul", 1.0))
+			_begin_drop(d)
+			_emit("cola_report", {"scene": String(_c["scene"]), "x": d["lx"], "y": d["ly"]})
+
+
+func _begin_drop(d: Dictionary) -> void:
+	d["phase"] = 1
+	d["unannounced"] = true
+	d["tf"] = float(an["t"])
+	d["fall_mul"] = float(_c.get("reaction_window_mul", 1.0))
+	d["lx"] = float(_c["x"])
+	d["ly"] = float(_c["y"])
 
 
 # ---- damage helpers (anHurt / anKill / sanDrain) ----
@@ -762,9 +770,9 @@ func _hurt(msg: String, loss: float, quiet: bool = false, keep: bool = false) ->
 		_end()
 
 
-func _kill(msg: String, fx: String = "") -> void:
+func _kill(msg: String, fx: String = "", id: String = "") -> void:
 	var f := fx if not fx.is_empty() else String(DEFS.get(String(an["id"]), {}).get("dfx", "vignette"))
-	_emit("kill", {"msg": msg, "fx": f, "source": "an:" + String(an["id"])})
+	_emit("kill", {"msg": msg, "fx": f, "source": "an:" + (String(an["id"]) if id.is_empty() else id)})
 
 
 func _ask(d: Dictionary, text: String, labels: Array, ids: Array) -> void:
@@ -832,9 +840,9 @@ func _cola_owe() -> void:
 
 
 func _cola_safe() -> bool:
-	if cola_pending == null or bool(_c.get("dead", false)):
+	if (cola_pending == null and cola_seq == 0) or bool(_c.get("dead", false)):
 		return false
-	if not bool(_c.get("night", false)) or _in_room():
+	if not bool(_c.get("night", false)) or _in_room() or float(_c.get("active_seconds", 0.0)) < cola_until:
 		return false
 	if an["active"] or bool(_c.get("patrol_chase", false)) or bool(_c.get("hiding", false)):
 		return false
@@ -850,6 +858,7 @@ func _cola_drive(dt: float) -> bool:
 	cola_wait += dt
 	if cola_wait < COLA_SETTLE:
 		return false
+	_cola_owe()
 	return _cola_start()
 
 
@@ -862,18 +871,18 @@ func _cola_start() -> bool:
 	if int(p["seq"]) <= cola_done:
 		return false
 	cola_done = int(p["seq"])
+	cola_until = float(_c.get("active_seconds", 0.0)) + COLA_COOLDOWN
 	var resume := {"pre": an["pre"], "next": an["next"], "locked": an["locked"], "lockWait": an["lockWait"], "preNext": an["preNext"]}
 	an["id"] = "cola"
 	an["t"] = 0.0
 	an["acc"] = 0.0
 	an["active"] = true
-	an["data"] = {"seq": p["seq"], "owed": p["day"], "resume": resume}
+	an["data"] = {"seq": p["seq"], "owed": p["day"], "resume": resume, "scene": String(_c["scene"])}
 	an["sub"] = 0
 	hist.append("cola")
 	hist = hist.slice(maxi(0, hist.size() - 6))
 	seen["cola"] = true
 	an["lastBig"] = true
-	_say(String(DEFS["cola"]["msg"]))
 	_on("cola")
 	return true
 
@@ -920,17 +929,16 @@ func _tick_anomaly(dt: float) -> void:
 			elif float(an["acc"]) * response_mul > (5.0 if hard else 8.0) and not d.get("warn", false):
 				d["warn"] = true
 				_say("我：喘不上气了。得找个有顶的地方——屋檐、柱廊、车棚，哪里都行。")
+			if float(an["acc"]) <= (9.0 if hard else 14.0) and d.has("src") and t <= 24.0:
+				if not _in_room() and t >= 0.8 and not clues.has("rain_moth"):
+					clues["rain_moth"] = true
+					_emit("rain_moth")
+				d["moth_acc"] = _moth_exposure(d, me, float(d.get("moth_acc", 0.0)), exposure_dt, dt, hard)
 			if t > 26.0:
 				_end()
 		"moth":
-			var src := Vector2(float(d["src"]["x"]), float(d["src"]["y"]))
-			if src.distance_to(me) > 120.0:
-				an["acc"] = maxf(0.0, float(an["acc"]) - dt * 1.4)
-			else:
-				an["acc"] = float(an["acc"]) + exposure_dt
-				_drain(1.6, dt)
-			if float(an["acc"]) > (4.5 if hard else 6.5):
-				_kill("蛾群把你裹住了。翅膀上的粉落进你的眼睛里，很痒。然后什么都不痒了。", "swarm")
+			# Installed saves may already be partway through the former standalone event.
+			an["acc"] = _moth_exposure(d, me, float(an["acc"]), exposure_dt, dt, hard, false)
 			if t > 24.0:
 				_end()
 		"turn":
@@ -1122,6 +1130,17 @@ func _tick_anomaly(dt: float) -> void:
 			_tick_cola(d, hard)
 
 
+func _moth_exposure(d: Dictionary, me: Vector2, exposure: float, exposure_dt: float, dt: float, hard: bool, outdoor: bool = true) -> float:
+	var src := Vector2(float(d["src"]["x"]), float(d["src"]["y"]))
+	if (outdoor and _in_room()) or src.distance_to(me) > 120.0:
+		return maxf(0.0, exposure - dt * 1.4)
+	_drain(1.6, dt)
+	var next := exposure + exposure_dt
+	if next > (4.5 if hard else 6.5):
+		_kill("蛾群把你裹住了。翅膀上的粉落进你的眼睛里，很痒。然后什么都不痒了。", "swarm", "moth")
+	return next
+
+
 func _tick_turn(dt: float, d: Dictionary) -> void:
 	var t := float(an["t"])
 	if d.get("smile", false):
@@ -1254,23 +1273,16 @@ func _tick_cup(d: Dictionary, hard: bool) -> void:
 		_end() # indoors it cannot hit you
 		return
 	var fall_time := sqrt(2.0 * CUP_H / 9.8)
-	if int(d["phase"]) == 0 and t >= float(d["wob"]):
-		d["phase"] = 1
-		d["tf"] = t
-		d["fall_mul"] = float(_c.get("reaction_window_mul", 1.0))
-		d["lx"] = float(d.get("warn_x", me.x))
-		d["ly"] = float(d.get("warn_y", me.y))
-		if not d.get("said", false):
-			d["said"] = true
-			_say("我：它掉下来了——", true)
+	if int(d["phase"]) == 0:
+		_begin_drop(d) # The former warning phase may be present in an older save.
 	if int(d["phase"]) == 1 and t - float(d["tf"]) >= fall_time * float(d.get("fall_mul", 1.0)):
 		d["phase"] = 2
 		d["tl"] = t
 		var miss := Vector2(float(d["lx"]), float(d["ly"])).distance_to(me) * U2M
-		if miss < CUP_R and not under_roof():
+		if miss <= CUP_R and not under_roof():
 			_kill("头顶上一声闷响。我最后看见的，是一只白色的杯子，杯身上画着清华的二校门，金色的两个字：清華。它比我想象的要重。", "floor")
 			return
-		if miss < CUP_R:
+		if miss <= CUP_R:
 			_say("我：「当」的一声，砸在头顶的雨棚上，又弹到了地上。")
 		elif miss < 2.6:
 			_emit("san", {"amount": -(9.0 if hard else 6.0)})
@@ -1289,13 +1301,8 @@ func _tick_cola(d: Dictionary, hard: bool) -> void:
 		_say("我：我钻进了楼里。外面「嘭」的一声，接着是很长很长的「嘶——」。")
 		_end()
 		return
-	if int(d["phase"]) == 0 and t >= float(d["warn"]):
-		d["phase"] = 1
-		d["tf"] = t
-		d["fall_mul"] = float(_c.get("reaction_window_mul", 1.0))
-		d["lx"] = me.x
-		d["ly"] = me.y
-		_say("我：有东西从天上掉下来了——", true)
+	if int(d["phase"]) == 0:
+		_begin_drop(d)
 	if int(d["phase"]) == 1 and t - float(d["tf"]) >= fall_time * float(d.get("fall_mul", 1.0)):
 		d["phase"] = 2
 		d["tl"] = t

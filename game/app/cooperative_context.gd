@@ -20,7 +20,7 @@ static func base(a: CooperativeActor) -> Dictionary:
 	var kid := a.wuda_kid()
 	var ctx := {"cooperative": true, "rest_cool": a.rest_cool, "scene": a.location(), "world_id": a.location(), "x": w.x, "y": w.y, "w": w, "height": float(a.pose["position"][1]),
 		"ang": CampusGeometry.ang_from_yaw(float(a.pose["yaw"])), "pitch": float(a.pose["pitch"]), "tsec": s.tsec, "day": s.day,
-		"clock": clock, "game_clock": clock, "dead": a.fate().dead, "diff": a.fate().diff,
+		"clock": clock, "game_clock": clock, "active_seconds": s.active_seconds, "dead": a.fate().dead, "diff": a.fate().diff,
 		"moving": a.moving, "running": a.running, "run": a.running, "seated": s.seated, "san": s.san, "viol": s.viol,
 		"hiding": bool(a.watcher().hide["on"]), "night": SchoolClock.is_night(s.tsec), "need_where": SchoolClock.need_where(s.tsec),
 		"meal": meal, "rollcall_claim": s.seat_card.outstanding(), "rest_mul": float(pressure["rest"]), "pressure_anomaly": float(pressure["anomaly"]), "exam": s.exam,
@@ -28,6 +28,7 @@ static func base(a: CooperativeActor) -> Dictionary:
 		"has": a.bag().has, "add": a.bag().add, "remove": a.bag().remove,
 		"busy": anomaly_active or inspection_pending or patrol_chase,
 		"anomaly": weird.pendulum_info(), "anomaly_active": anomaly_active, "anomaly_id": weird.active_id(), "brolly": a.bag().brolly_up,
+		"blackout": weird.blackout_now(),
 		"patrol_chase": patrol_chase, "choice_open": not a.choice.is_empty(), "inspection_pending": inspection_pending,
 		"inspection_quiet": inspection_pending or inspection_upcoming or float(s.inspection.get("calm", 0)) > 0,
 		"reading_counterfoil": s.seat_card.reading(a.location(), s.active_seconds),

@@ -3,7 +3,7 @@ extends "res://tests/support/test_suite.gd"
 
 func _test_settings_rules() -> void:
 	var d := GameSettings.normalize({})
-	check(d["vol"] == 70 and d["sub"] == 1 and d["amb"] == 1 and d["distortion"] == 2 and d["reduce_flash"] == 0 and d["bright"] == 100 and d["mouse"] == 100,
+	check(d["vol"] == 70 and d["sub"] == 1 and d["amb"] == 1 and d["distortion"] == 2 and d["reduce_flash"] == 1 and d["auto_brightness"] == 0 and d["bright"] == 100 and d["mouse"] == 100,
 		"settings default to volume 70, medium hints, ambience on and full distortion")
 	var bad := GameSettings.normalize({"vol": 250, "bright": 3, "mouse": 9999, "text": 10, "captions": 7, "quality": -1, "unknown": 5, "sub": "x"})
 	check(bad["vol"] == 100 and bad["bright"] == 50 and bad["mouse"] == 250 and bad["text"] == 85 and bad["quality"] == 2 and bad["sub"] == 1 and not bad.has("captions") and not bad.has("unknown"),
@@ -109,7 +109,9 @@ func _test_link_view() -> void:
 	var cw := CampusWorld.new()
 	cw.scene_id = "link1"
 	check(CampusPortals.link_ports(CampusData.campus()["campus_link"], CampusData.rooms(), "link1").size() == 2, "the first bridge has a port at each end")
-	check(CampusPortals.link_ports(CampusData.campus()["campus_link"], CampusData.rooms(), "teach3").is_empty(), "a room off the bridges has no neighbour to show")
+	check(CampusPortals.link_ports(CampusData.campus()["campus_link"], CampusData.rooms(), "teach5").is_empty(), "a room off the bridges has no neighbour to show")
+	for floor_id in ["teach3", "teach4"]:
+		check(not CampusPortals.link_ports(CampusData.campus()["campus_link"], CampusData.rooms(), floor_id).is_empty(), "new teaching bridge neighbour: " + floor_id)
 	cw.free()
 
 
@@ -218,6 +220,18 @@ func _test_chase_dash() -> void:
 	check(far > 55.0 and near < 10.0, "pursuers close the physical gap behind the mirror camera")
 	check(view._speed_needle.rotation.z < idle_needle, "speed moves the dashboard needle")
 	check(view._rear.get_cull_mask_value(CarChaseView.PURSUIT_LAYER) and not view.camera.get_cull_mask_value(CarChaseView.PURSUIT_LAYER), "the rear camera sees the pursuers and does not render the cabin recursively")
+	check(view._highway.find_children("DirectionArrow", "MeshInstance3D", true, false).size() == 5,
+		"the signed branches use directional graphics independent of font coverage")
+	var fog_at_start := view.camera.environment.fog_density
+	d["distance"] = CarChaseRules.DISTANCE - 20.0
+	view.update(d)
+	view._process(1.0 / 60.0)
+	check(view.camera.environment.fog_density < fog_at_start and view._rear.environment == view.camera.environment,
+		"the road regains its natural tint in the same environment as the mirror")
+	d["distance"] = 84.0
+	view.update(d)
+	view._process(1.0 / 60.0)
+	check(is_equal_approx(view.camera.environment.fog_density, fog_at_start), "reloading an earlier road segment restores its atmosphere")
 
 	var gestures := preload("res://game/presentation/actors/hand_gestures.gd")
 	var neutral_wheel := view.camera.global_transform.affine_inverse() * view._wheel.global_transform
@@ -275,10 +289,10 @@ func _test_model_tiers() -> void:
 	for t in [0, 1, 3]:
 		CampusData.tier = t
 		var n := 0
-		for id: String in CampusData.rooms():
+		for id: String in CampusData.room_ids():
 			if ResourceLoader.exists(CampusData.scene_path(id)) and CampusData.scene_path(id).contains("campus_q%d" % t):
 				n += 1
-		check(n == CampusData.rooms().size(), "tier %d has a model for every room (%d)" % [t, n])
+		check(n == CampusData.room_ids().size(), "tier %d has a model for every authored room (%d)" % [t, n])
 	CampusData.tier = 4
 	check(CampusData.scene_path("teach1") == "res://assets/campus_q3/scenes/teach1.glb", "retired model tier 4 safely resolves to tier 3")
 	CampusData.tier = was

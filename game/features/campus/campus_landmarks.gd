@@ -59,3 +59,15 @@ static func bridge_landing(outside: Dictionary, nav: PatrolNav, host: String, si
 	if p.is_empty(): return Vector3.INF
 	var at := Vector2(p["x"], p["y"]) * CampusGeometry.U2M
 	return Vector3(at.x, CampusGeometry.outdoor_height(outside, at) + .05, at.y)
+
+
+static func vault_landing(outside: Dictionary, nav: PatrolNav, room: Dictionary, side: int, from: Dictionary) -> Vector3:
+	if not room.get("flags", {}).get("gallery", false) or from.is_empty():
+		return bridge_landing(outside, nav, String(room.get("host", "")), side)
+	var frame := CampusGeometry.campus_frame(room)
+	var local := CampusGeometry.to_scene(room, Vector2(from["x"], from["y"]))
+	var landing := frame * Vector3(local.x, 0, local.y + 2.7)
+	var p := nav.snap("out", PatrolNav.point("out", landing.x / CampusGeometry.U2M, landing.z / CampusGeometry.U2M))
+	if p.is_empty(): return Vector3.INF
+	var at := Vector2(p["x"], p["y"]) * CampusGeometry.U2M
+	return Vector3(at.x, CampusGeometry.outdoor_height(outside, at) + .05, at.y)

@@ -23,6 +23,8 @@ var lure: Variant = null          # {x, y, t}
 var car_right := ""               # "c:r", picked once per run
 var car_tried: Dictionary = {}
 var car_used := false
+var _highlighted := PackedStringArray()
+var _highlight_target := ""
 var chase: Variant = null         # CarChaseRules state while driving
 var job: Variant = null           # {cell, x, y, t, dur}
 var events: Array = []
@@ -51,6 +53,8 @@ func reset() -> void:
 	car_right = ""
 	car_tried = {}
 	car_used = false
+	_highlighted.clear()
+	_highlight_target = ""
 	chase = null
 	job = null
 	events = []
@@ -68,7 +72,7 @@ func _fresh_roam() -> Dictionary:
 
 func capture() -> Dictionary:
 	return {"roam": roam.duplicate(), "lure": lure, "car_right": car_right, "car_tried": car_tried.duplicate(), "car_used": car_used,
-		"chase": (chase as Dictionary).duplicate() if chase != null else null, "random": RandomState.capture(_rng)}
+		"chase": (chase as Dictionary).duplicate(true) if chase != null else null, "random": RandomState.capture(_rng)}
 
 
 func validate(data: Dictionary) -> String:
@@ -87,6 +91,8 @@ func validate(data: Dictionary) -> String:
 			return "转向状态无效"
 		if ch.has("roadVersion") and not CarChaseRules.valid_state(ch):
 			return "高速驾驶状态无效"
+		if ch.has("incidents") and (not ch["incidents"] is Dictionary or not DrivingIncidents.valid(ch["incidents"])):
+			return "驾驶事件状态无效"
 	return ""
 
 
@@ -158,6 +164,21 @@ func car_right_cell() -> String:
 
 
 ## investigation.js carName: 鄂A· + letter + four digits from the cell.
+
+func candidate_cells() -> PackedStringArray:
+	if car_right.is_empty(): return PackedStringArray()
+	if _highlight_target == car_right: return _highlighted
+	_highlight_target = car_right
+	var options := _cars()
+	options.erase(car_right)
+	options.sort_custom(func(a: String, b: String) -> bool:
+		return hash([str(_rng.seed), a]) < hash([str(_rng.seed), b]))
+	_highlighted = PackedStringArray(options.slice(0, 4))
+	_highlighted.append(car_right)
+	_highlighted.sort()
+	return _highlighted
+
+
 static func car_name(c: int, r: int) -> String:
 	return "鄂A·" + "DFHKM".substr((c + r) % 5, 1) + str(3100 + c * 31 + r)
 
@@ -467,6 +488,7 @@ func throw_coin() -> bool:
 func start_chase(keep_shadow: bool = false) -> void:
 	car_used = true
 	chase = CarChaseRules.new_state()
+	chase["incidents"] = DrivingIncidents.create(_rng.randi_range(0, 2147483647), _c.get("diff") == "hard")
 	if not keep_shadow: roam["on"] = false
 	_emit("drive")
 	_say("我：踩油门上高速。沿 G42 的里程牌走。那些多出来的字……别信。")
@@ -476,6 +498,12 @@ func driving() -> bool:
 	return chase != null
 
 
+func reply_drive(id: int) -> bool:
+	if chase == null or not DrivingIncidents.reply(chase.get("incidents", {}), id): return false
+	_say("我：……我听见了。后座重新安静下来。")
+	return true
+
+
 ## One driving step. input: {throttle, braking, steering}.
 func chase_step(dt: float, input: Dictionary) -> void:
 	if chase == null or bool(_c.get("dead", false)):
@@ -483,7 +511,16 @@ func chase_step(dt: float, input: Dictionary) -> void:
 	var d: Dictionary = chase
 	var result := CarChaseRules.step(d, input, dt)
 	for e: Dictionary in result["events"]:
-		if e["type"] == "hit":
+		if e["type"] == "incident":
+			_emit("drive_incident", {"incident": e["incident"]})
+		elif e["type"] == "reply_missed":
+			_emit("san", {"amount": -5.0})
+			_emit("drive_incident", {"incident": "reply_missed"})
+		elif e["type"] == "bump_contact":
+			_emit("drive_incident", {"incident": "bump_contact"})
+		elif e["type"] == "crossed":
+			_say("同学已经过去。可以继续开了。")
+		elif e["type"] == "hit":
 			_emit("toast", {"text": "撞上路障"})
 		elif e["type"] == "scrape":
 			_emit("toast", {"text": "车身擦上护栏"})
@@ -492,7 +529,7 @@ func chase_step(dt: float, input: Dictionary) -> void:
 	if result.has("failure"):
 		var f: Dictionary = result["failure"]
 		CarChaseRules.reset_to(d, float(f["checkpoint"]))
-		_emit("kill", {"msg": f["message"], "fx": "grip", "source": "car_chase"})
+		_emit("kill", {"msg": f["message"], "fx": "grip", "source": f["source"]})
 		_emit("crash")
 		return
 	if result.get("won", false):

@@ -78,7 +78,7 @@ func test_modes_and_geometry() -> void:
 			var sounds: Array[String] = []
 			cg.sound_output = func(sound: String,_options: Dictionary) -> void: sounds.append(sound)
 			cg.begin_live(id,player,world,ui,DeathCG.duration(id,0),seated)
-			var onsite := id not in ["crowd","void","abyss"]
+			var onsite := id not in ["crowd","void","abyss","drive_return_school"]
 			check(DeathSceneCatalog.uses_live_world(id)==onsite and cg.live_scene and ((cg.shots is DeathInPlace)==onsite), "live entry selects the explicit site/space policy: "+id)
 			if not seated and id == "patrol":
 				var visitor := cg.shots.p.get("visitor") as OtherworldFigure

@@ -477,6 +477,13 @@ func whitelist() -> void:
 	check((b.feature(&"story.routes") as RoutesModule).hacked, "host terminal writes shared whitelist")
 	place(b, "admin3", Vector2(500, 500))
 	sim.gameplay.apply_result(b, {"terminal": true})
+	var form := b.feature(&"school.admin_form") as AdminForm
+	for index in AdminForm.QUESTIONS:
+		check(not (a.feature(&"story.routes") as RoutesModule).data_synced and b.choice.get("source") == "admin_form" and form.current_index() == index,
+			"admin verification remains personal and blocks shared sync until submission")
+		if form.current_index() != index: return
+		check(command(b, "choice", {"index": form.option_order(index).find(0)}).get("ok", false),
+			"the host accepts the current admin verification answer")
 	check((a.feature(&"story.routes") as RoutesModule).data_synced, "teammate can perform second shared route step")
 	for p: CooperativeActor in [a, b]: place(p, "out", (CampusGeometry.gate_center(CampusData.campus(), "w") + Vector2(1,2)))
 	sim.gameplay.apply_result(a, {"gate": "w"})

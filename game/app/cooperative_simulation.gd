@@ -277,13 +277,14 @@ func _step(dt: float) -> void:
 		if a.input_age > 0.25 or not room.members[id]["connected"]: a.clear_input()
 		a.consume_input(id != room.host_id)
 		a.school().advance_game_time(minutes)
+		a.bag().drain_torch(minutes)
 		a.session.clock.advance(dt)
 		if a.school().seated and (absf(float(a.input["x"])) + absf(float(a.input["y"]))) > 0.08 and a.choice.is_empty():
 			var stood := a.school().stand_up()
 			if stood.has("pose"): a.pose = stood["pose"]
 		physics.advance(a, dt)
 		active.append(CooperativePhysics.instance_key(a))
-		gameplay.personal(a, dt)
+		gameplay.personal(a, dt, minutes)
 		if not a.vehicle and not CooperativePhysics.private_world(a.location()): contexts[id] = CooperativeContext.patrol(a)
 	var personal_end := Time.get_ticks_usec()
 	var nightmare := _patrol_observers(contexts, dt) if room.difficulty == "hard" else {}
@@ -521,6 +522,8 @@ func state_for(id: String) -> Dictionary:
 		data["exam_pending"] = true
 		var exam := a.entrance_exam()
 		data["exam_left"] = clampf(exam.deadline - Time.get_unix_time_from_system(), 0, exam.time_limit()) if exam.deadline > 0.0 else -1.0
+	elif (a.feature(&"school.course_exam") as CourseExam).phase == "writing":
+		data["course_now"] = Time.get_unix_time_from_system()
 	var radio: BroadcastModule = shared[&"story.broadcast"]
 	data["radio_live"] = {"held": radio.held, "progress": radio.progress}
 	var observing := observed(id)
