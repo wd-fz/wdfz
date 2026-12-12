@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "digest": "9b59fa0eda60e903c5aeb210acf2dba07478b30a003f0e117602a1139d5d0ea6",
+  "digest": "fccde2fc086f28b25317dbeda4bdcdc4fa7ee79e985503f67cda474c041bf296",
   "files": {
     "assets/campus/architecture/courtyard_collision.tscn": "1bd06375b4157430215bc1826bb5c3f6572d5ee9b58aa00e30343c13687034a7",
     "assets/campus/archive.json": "1170d3ec6dc103b4a2beaef0aee769ee9f3d55497ebc716a8e79699bad86fddc",
@@ -248,7 +248,7 @@
     "game/presentation/world/campus/moth_shape.gd": "2753578ef4dd9dbc398cd014b225b386830792218df0655d0905a38606627884",
     "game/presentation/world/campus/observation_props.gd": "5afafff60e775590a40d2434a1b3af437d97db00458965e4aa9674cfc3840145",
     "game/presentation/world/campus/otherworld_lab_view.gd": "5093ceda83947bca84ca288ccaee86dc2e0e764c2720d0c3893037e9c2390257",
-    "game/presentation/world/campus/otherworld_maze_view.gd": "0141a2ea243894ade518af838dabba915520c8bce1cd2597a4bc654d9935cbcd",
+    "game/presentation/world/campus/otherworld_maze_view.gd": "5d731313ca2ace15f8ceba80ba35a19d11223c54ca37e081fdb37e8993128c93",
     "game/presentation/world/campus/paper_plane_view.gd": "3d5d37f3ab44a1f178508291098d2a139d2033390494e7257ca98e5fcf215321",
     "game/presentation/world/campus/phantoms.gd": "a0762c670ed132b949046eb7ee4aea9a8801e34c4760ba57e5d93ff5de28ca4b",
     "game/presentation/world/campus/portal_device.gd": "3235c724a39fe1c31fe25228869e3cb59d1b459512491fadebde580ddaa38b82",
