@@ -11,5 +11,5 @@ texture_filter = 3
 metadata/reference_orm = true
 metadata/reference_id = "B07"
 metadata/reference_name = "机房架空地板"
-metadata/reference_span_m = 1.2
+metadata/reference_span_m = 3.6
 metadata/reference_relief_mm = 2.9

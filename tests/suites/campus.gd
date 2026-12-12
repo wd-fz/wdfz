@@ -7,7 +7,9 @@ func _test_campus_rules() -> void:
 	for filename: String in ResourceLoader.list_directory("res://content/worlds/campus"):
 		if filename.ends_with(".tres") and filename != "out.tres": registered.append(filename.get_basename())
 	var passages: Array = CampusSpace.BRIDGES + CampusSpace.DORM_PASSAGES
-	check(registered.size() == rooms.size() and not rooms.is_empty()
+	var procedural := OtherworldBranch.WORLDS
+	check(registered.size() == CampusData.room_ids().size() and registered.size() + procedural.size() == rooms.size()
+		and procedural.all(func(id: String) -> bool: return rooms.has(id) and rooms[id].host == "otherworld")
 		and Array(registered).all(func(id: String) -> bool: return rooms.has(id))
 		and passages.all(func(id: String) -> bool: return rooms.has(id))
 		and not CampusData.layout("out").is_empty(), "every registered interior, connecting floor and the exterior have a layout")

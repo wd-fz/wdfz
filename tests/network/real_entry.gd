@@ -86,6 +86,13 @@ func whitelist_entry() -> void:
 	check(route.hacked, "whitelist: real terminal writes whitelist")
 	check(tile(b, "admin3", "D"), "whitelist: real data terminal reachable")
 	command(b, "interact")
+	var form := b.feature(&"school.admin_form") as AdminForm
+	for index in AdminForm.QUESTIONS:
+		check(not route.data_synced and b.choice.get("source") == "admin_form" and form.current_index() == index,
+			"admin verification remains personal and blocks shared sync until submission")
+		if form.current_index() != index: return
+		check(command(b, "choice", {"index": form.option_order(index).find(0)}).get("ok", false),
+			"the host accepts the current admin verification answer")
 	check(route.data_synced, "whitelist: teammate completes synchronization")
 	var west := CampusLandmarks.point(CampusData.layout("out"), CampusData.campus(), "westgate") / CampusGeometry.U2M
 	check(route.gate_at(west) == "w", "whitelist: the walkable map approach reaches the west reader")

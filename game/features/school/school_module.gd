@@ -505,11 +505,11 @@ func pressure() -> Dictionary:
 	return SchoolClock.pressure(_campus.get("pressure_curve", [{"clock": 0, "anomaly": 1, "danger": 1, "passive": 1, "rest": 1}]), pressure_clock)
 
 
-func advance_game_time(minutes: float) -> void:
+func advance_game_time(minutes: float, dawn: float = SchoolClock.DAY_START) -> void:
 	_observe_pressure()
 	var remaining := maxf(0.0, minutes)
-	while remaining > 0.0:
-		var slice := SchoolClock.forward_slice(tsec, day, remaining)
+	while remaining > 0.0 or (dawn != SchoolClock.DAY_START and tsec >= SchoolClock.DAY_END):
+		var slice := SchoolClock.forward_slice(tsec, day, remaining, dawn)
 		var before := float(slice["from"])
 		tsec = float(slice["to"])
 		if exam and before < SchoolClock.LIGHTS_OUT and tsec >= SchoolClock.LIGHTS_OUT:
@@ -634,6 +634,7 @@ func danger_at(world_id: String) -> String:
 
 
 func exam_start() -> bool:
+	if exam: return false
 	if SchoolClock.is_night(tsec):
 		_say("我：钟声荡出去，很快就被夜吞掉了。整座学校都睡着，没有人回应。")
 		return false

@@ -13,8 +13,9 @@ static var _finishes: Dictionary[String, WeakRef] = {}
 
 
 static func _catalogue(path: String) -> Dictionary:
+	var key := CampusData.actor_key(path)
 	_catalogue_lock.lock()
-	var cached: Variant = _catalogues.get(path)
+	var cached: Variant = _catalogues.get(key)
 	_catalogue_lock.unlock()
 	if cached != null: return cached
 	# RenderingServer may need the main thread while a streaming worker loads or
@@ -27,8 +28,8 @@ static func _catalogue(path: String) -> Dictionary:
 			meshes[String(part.name)] = part.mesh
 		scene.free()
 	_catalogue_lock.lock()
-	cached = _catalogues.get(path)
-	if cached == null: _catalogues[path] = meshes
+	cached = _catalogues.get(key)
+	if cached == null: _catalogues[key] = meshes
 	_catalogue_lock.unlock()
 	return cached if cached != null else meshes
 
@@ -99,7 +100,7 @@ static func make(id: String, path: String = OBJECTS, quality: int = -1) -> MeshI
 static func _finished_mesh(id: String, path: String, tier: int) -> ArrayMesh:
 	var stock := raw_mesh(id, path) as ArrayMesh
 	if stock == null: return null
-	var key := "%s/%s/%d" % [path, id, ReferenceFinishes.detail_level(tier)]
+	var key := "%s/%s/%d" % [stock.get_instance_id(), id, ReferenceFinishes.detail_level(tier)]
 	_catalogue_lock.lock()
 	var entry := _mesh_variants.get(key) as WeakRef
 	var cached := entry.get_ref() as ArrayMesh if entry != null else null

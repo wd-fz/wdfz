@@ -11,5 +11,5 @@ texture_filter = 3
 metadata/reference_orm = true
 metadata/reference_id = "B03"
 metadata/reference_name = "卫生间防滑小砖"
-metadata/reference_span_m = 0.38
+metadata/reference_span_m = 1.52
 metadata/reference_relief_mm = 2.8

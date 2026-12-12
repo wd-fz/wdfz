@@ -6,6 +6,9 @@ const SCENES := {
 	"patrol":["巡察者 · 最后一次点名","rollcall",5.4],
 	"garage":["车库 · 灯下的长影","garage",5.8],
 	"car_entry":["后座 · 多出的乘客","backseat",5.6],
+	"drive_caught":["后窗有人","backseat",5.8],
+	"drive_crash":["碎在挡风玻璃上","crash",5.4],
+	"drive_return_school":["路灯又亮了","corridor",6.1],
 	"car_chase":["追车 · 路的尽头","crash",5.4],
 	"san":["失神 · 教室被擦去","classroom",6.0],
 	"assimilation":["同化 · 永久留座","classroom",6.4],
@@ -23,6 +26,9 @@ const SCENES := {
 	"drown":["暴雨 · 水面越过视线","flood",6.0],
 	"water":["积水 · 颠倒的窗光","flood",4.8],
 	"freeze":["寒冷 · 挂起的校服","frost",4.6],
+	"snow_weather":["雪停在袖口","frost",5.0],
+	"frost_weather":["白气","frost",4.9],
+	"fog_weather":["雾里的另一个人","corridor",5.6],
 	"stare":["注视 · 全班转头","classroom",4.8],
 	"voice":["广播 · 只剩下你的声音","broadcast",4.6],
 	"bell":["钟声 · 停在最后一下","bell",4.8],
@@ -66,6 +72,9 @@ const DIRECTION := {
 	"patrol": [Vector4(0.9, 2.4, 4.0, 4.9), "strong", 0, ""],
 	"garage": [Vector4(1.0, 2.8, 4.4, 5.2), "soft", 0, "lane"],
 	"car_entry": [Vector4(0.9, 2.6, 4.2, 5.0), "strong", 5, "vehicle"],
+	"drive_caught": [Vector4(.9, 2.55, 4.15, 5.1), "soft", 5, "vehicle"],
+	"drive_crash": [Vector4(.85, 2.1, 3.8, 4.75), "strong", 2, ""],
+	"drive_return_school": [Vector4(1.05, 2.4, 4.15, 5.2), "quiet", 9, ""],
 	"car_chase": [Vector4(1.0, 2.2, 3.8, 4.8), "strong", 2, ""],
 	"san": [Vector4(1.1, 2.7, 4.3, 5.4), "soft", 6, ""],
 	"assimilation": [Vector4(1.1, 2.8, 4.4, 5.6), "quiet", 6, "seat"],
@@ -91,6 +100,9 @@ const DIRECTION := {
 	"abyss": [Vector4(0.9, 2.25, 3.6, 4.5), "quiet", 10, ""],
 	"rules_knock": [Vector4(1.26, 3.15, 5.04, 6.3), "soft", 8, ""],
 	"exam_caught": [Vector4(.78, 1.8, 3.0, 3.72), "soft", 0, ""],
+	"snow_weather": [Vector4(.85, 2.45, 3.6, 4.4), "quiet", 0, ""],
+	"frost_weather": [Vector4(.76, 2.1, 3.4, 4.2), "quiet", 0, ""],
+	"fog_weather": [Vector4(.93, 2.5, 3.9, 4.9), "soft", 0, ""],
 }
 const PREVIEW_FAMILIES := {
 	"grip": "patrol",
@@ -115,6 +127,12 @@ const PREVIEW_FAMILIES := {
 	"face": "laugh",
 }
 const PRECUE := {
+	"snow_weather": "雪落在袖口一直没化。手指发麻时，该进屋了。",
+	"frost_weather": "没下雪，呼出的白气却越来越浓。穿上外套，或者先回屋。",
+	"fog_weather": "雾越浓，越难认清自己。先进屋，等雾散开。",
+	"drive_caught": "后视镜里的那双手，刚才还够不到车门。",
+	"drive_crash": "轮胎压上了白线。护栏的反光一格一格掠过车窗。",
+	"drive_return_school": "岔路前的路牌一闪而过。你选的那条路通回了学校。",
 	"misread": "稿纸上的墨水颜色和日期，和播音记录本对不上。",
 	"patrol": "灯按拍子闪了，走廊里有不属于你的脚步。",
 	"garage": "它一直没动。是你在往前走。",
@@ -190,7 +208,7 @@ static func sample_time(id: String, seconds: float, variant: String) -> float:
 	return lerpf(sheet.coda[0], 1, clampf((seconds-1.2)/.6,0,1))
 
 ## These deaths explicitly enter an impossible space. Ordinary causes stay on site.
-const SPACE_TRANSITIONS := ["crowd", "void", "abyss"]
+const SPACE_TRANSITIONS := ["crowd", "void", "abyss", "drive_return_school"]
 
 static func uses_live_world(id: String) -> bool:
 	return SCENES.has(id) and not SPACE_TRANSITIONS.has(id)

@@ -72,22 +72,69 @@ func target(feet: Vector3, eye: Vector3, look: Vector3, visible: Callable) -> Di
 	var best := {}
 	var angle := .24
 	for site: Dictionary in _sites:
-		if not site.has("handle") or _opened.has(site.id): continue
+		if not site.has("handle"): continue
+		var opened := _opened.has(site.id)
 		var stand := CampusLoot.point(site.stand)
 		if Vector2(feet.x - stand.x, feet.z - stand.z).length() > .62 or absf(feet.y - stand.y) > .35: continue
-		var handle := CampusLoot.point(site.handle)
+		var handle := handle_position(site, opened)
 		var to_handle := handle - eye
 		var aim := look.angle_to(to_handle)
 		if aim >= angle or not _clear_of_open_parts(site, feet) or not visible.call(eye, handle): continue
+		if opened and not clear_to_close(site, feet): continue
 		angle = aim
 		best = site
 	return best
 
 
+static func handle_position(site: Dictionary, opened: bool) -> Vector3:
+	var handle := CampusLoot.point(site.handle)
+	if not opened: return handle
+	# The authored handle is in closed coordinates. Move it with the leaf
+	# nearest its original position (or the only part of a sliding drawer).
+	var moved := handle
+	var distance := INF
+	for part: Dictionary in site.parts:
+		var closed := _pose(part, false)
+		var contact := closed.affine_inverse() * handle
+		var candidate := CampusLoot.point(part.bounds)
+		var gap := contact.distance_squared_to(candidate)
+		if gap < distance:
+			distance = gap
+			var open_pose := _pose(part, true)
+			var stand := open_pose.affine_inverse() * CampusLoot.point(site.stand)
+			var clearance := maxf(absf(contact.z - candidate.z), float(part.bounds[5]) * .5 + .04)
+			contact.z = candidate.z + clearance * signf(stand.z - candidate.z)
+			moved = open_pose * contact
+	return moved
+
+
+static func prefers_handle(site: Dictionary, opened: bool, eye: Vector3, look: Vector3, item: Dictionary) -> bool:
+	if site.is_empty(): return false
+	if item.is_empty(): return true
+	var point := Vector3(item.x, item.y, item.z)
+	if item.has("site"): point.y += .04
+	return look.angle_to(handle_position(site, opened) - eye) < look.angle_to(point - eye)
+
+
+static func action_text(site: Dictionary, opened: bool) -> String:
+	if site.type == "drawer":
+		return ("推回" if opened else "拉开") + String(site.label)
+	return ("关闭" if opened else "打开") + String(site.label)
+
+
+static func clear_to_close(site: Dictionary, feet: Vector3) -> bool:
+	if absf(feet.y - CampusLoot.point(site.stand).y) > .70: return true
+	return _clear_of_parts(site, feet, false) and _clear_of_open_parts(site, feet)
+
+
 static func _clear_of_open_parts(site: Dictionary, feet: Vector3) -> bool:
+	return _clear_of_parts(site, feet, true)
+
+
+static func _clear_of_parts(site: Dictionary, feet: Vector3, opened: bool) -> bool:
 	for part: Dictionary in site.parts:
 		var bounds: Array = part.bounds
-		var offset := _pose(part, true).affine_inverse() * feet - CampusLoot.point(bounds)
+		var offset := _pose(part, opened).affine_inverse() * feet - CampusLoot.point(bounds)
 		var gap := Vector2(maxf(0.0, absf(offset.x) - float(bounds[3]) * .5),
 			maxf(0.0, absf(offset.z) - float(bounds[5]) * .5))
 		if gap.length_squared() < .34 * .34: return false

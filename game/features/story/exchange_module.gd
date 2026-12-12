@@ -229,6 +229,10 @@ func use_here() -> bool:
 	if s["phase"] == "qualified":
 		depart()
 		return true
+	var paper := _c.get("exchange_exam") as ExchangeExamAssistance
+	if paper != null and paper.phase == "writing" and paper.attempt == int(s["tries"].get(paper.language, -1)) and not int(s["passed"].get(paper.language, 0)):
+		_ask(paper.language, paper.cursor, paper.right)
+		return true
 	var labels: Array = []
 	var ids: Array = []
 	if multilingual:
@@ -262,10 +266,28 @@ func _ask(k: String, i: int, right: int) -> void:
 	var pos := int(_order(k)[i])
 	opts.insert(pos, item[1])
 	_pending = {"kind": "exam", "lang": k, "i": i, "right": right, "pos": pos}
-	_emit("choice", {"text": "%s考核 · 第 %d 题（共 %d 题）\n「%s」是什么意思？" % [EXAM[k]["n"], i + 1, QUESTIONS, item[0]], "labels": opts, "locked": true})
+	var caption := "%s考核 · 第 %d 题（共 %d 题）\n「%s」是什么意思？" % [EXAM[k]["n"], i + 1, QUESTIONS, item[0]]
+	var paper := _c.get("exchange_exam") as ExchangeExamAssistance
+	var phone := _c.get("quiz_phone") as PhoneModule
+	if paper != null:
+		paper.open(k, int(s["tries"][k]), _order(k), phone.run_seed if phone != null else str(_rng.seed))
+		paper.cursor = i
+		paper.right = right
+		if bool(_c.get("can_peek", false)) and phone != null:
+			var known := paper.peeked_option(i)
+			var cost := ExamPaper.peek_cost(String(_c.get("diff", "easy")))
+			var now := Time.get_unix_time_from_system()
+			caption += "\n电量 %d%% · 监考注意 %d/100" % [int(phone.device["battery"]), ceili(paper.attention(now))]
+			if known >= 0: opts[known] += "　〔手机提示〕"
+			elif phone.available() and float(phone.device["battery"]) >= cost:
+				opts.append("手机查题 · %d%% 电量%s" % [cost, " · 连看有风险" if paper.consecutive_peek(i, now) else ""])
+			else: caption += "\n手机未开机、未持有或电量不足。"
+	_emit("choice", {"text": caption, "labels": opts, "locked": true})
 
 
 func _exam_done(k: String, right: int) -> void:
+	var paper := _c.get("exchange_exam") as ExchangeExamAssistance
+	if paper != null: paper.submit()
 	var ok := right >= PASS
 	_emit("fact", {"what": "exam", "lang": k, "right": right, "ok": ok})
 	if ok:
@@ -305,8 +327,22 @@ func choose(index: int) -> void:
 				s["tries"][id] = int(s["tries"][id]) + 1
 				_ask(id, 0, 0)
 		"exam":
-			var right := int(p["right"]) + (1 if index == int(p["pos"]) else 0)
-			_ask(String(p["lang"]), int(p["i"]) + 1, right)
+			var paper := _c.get("exchange_exam") as ExchangeExamAssistance
+			var i := int(p["i"])
+			if paper != null and not near_leader(): return
+			if index == 3 and paper != null and bool(_c.get("can_peek", false)):
+				var phone := _c.get("quiz_phone") as PhoneModule
+				var result := paper.peek(i, Time.get_unix_time_from_system(), phone, String(_c.get("diff", "easy")), 0.0)
+				if result == ExamPaper.PeekResult.CAUGHT:
+					_emit("kill", {"msg": ExamPaper.CAUGHT_LINE, "fx": ExamPaper.CAUGHT_SOURCE, "source": ExamPaper.CAUGHT_SOURCE})
+					return
+				_ask(String(p["lang"]), i, int(p["right"]))
+				_emit("save")
+				return
+			if index < 0 or index >= 3: return
+			if paper != null: paper.answer(i, index, Time.get_unix_time_from_system(), 0.0)
+			var right := int(p["right"]) + int(index == int(p["pos"]))
+			_ask(String(p["lang"]), i + 1, right)
 
 
 func depart() -> void:

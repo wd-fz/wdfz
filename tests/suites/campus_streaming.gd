@@ -131,21 +131,22 @@ func test_campus_fittings() -> void:
 	check(geometry._mesh_hit(classroom, floor_point + Vector3.UP * .012, floor_point - Vector3.UP * .012),
 		"the tiled floor remains under the desk")
 	classroom.free()
-	var bridge := CampusWorld.build_visual("link2", 0)
-	var frames := bridge.find_children("Cell_Frame_*", "MeshInstance3D", true, false)
-	var intact := bridge.find_child("Frame", true, false) as MeshInstance3D
-	if intact != null: frames.append(intact)
-	check(not frames.is_empty(), "the orange walkway uses the structural model in previews")
-	var clear := true
-	var covered := false
-	for frame: MeshInstance3D in frames:
-		var local := CampusShell._transform(frame, bridge).affine_inverse()
-		var faces := frame.mesh.generate_triangle_mesh()
-		clear = clear and faces.intersect_segment(local * Vector3(0, 1.65, -11.9), local * Vector3(0, 1.65, 11.9)).is_empty()
-		covered = covered or not faces.intersect_segment(local * Vector3(0, 4.3, 4.5), local * Vector3(0, 3.4, 4.5)).is_empty()
-	check(clear, "the truss leaves the crossing clear")
-	check(covered, "the pitched roof spans the deck")
-	bridge.free()
+	for link: String in ["link2", "link2_3", "link2_4"]:
+		var bridge := CampusWorld.build_visual(link, 0)
+		var frames := bridge.find_children("Cell_Frame_*", "MeshInstance3D", true, false)
+		var intact := bridge.find_child("Frame", true, false) as MeshInstance3D
+		if intact != null: frames.append(intact)
+		check(not frames.is_empty(), "the orange walkway uses the structural model in previews: " + link)
+		var clear := true
+		var covered := false
+		for frame: MeshInstance3D in frames:
+			var local := CampusShell._transform(frame, bridge).affine_inverse()
+			var faces := frame.mesh.generate_triangle_mesh()
+			clear = clear and faces.intersect_segment(local * Vector3(0, 1.65, -11.9), local * Vector3(0, 1.65, 11.9)).is_empty()
+			covered = covered or not faces.intersect_segment(local * Vector3(0, 4.3, 4.5), local * Vector3(0, 3.4, 4.5)).is_empty()
+		check(clear, "the truss leaves the crossing clear: " + link)
+		check(covered == (link == "link2_4"), "only the highest orange walkway carries the pitched roof: " + link)
+		bridge.free()
 
 func test_admin_offices() -> void:
 	for floor_number in range(1, 6):

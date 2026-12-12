@@ -6,10 +6,22 @@ const Rig := preload("res://game/presentation/actors/articulated_hand.gd")
 const Gestures := preload("res://game/presentation/actors/hand_gestures.gd")
 const SIZE := {"lin":1.0, "shen":1.0391, "qiao":.9665, "xu":.9218}
 
+# Grip corrections in the prop frame, in millimetres. The four hands have
+# different finger envelopes even after scaling the wrist to the same length.
+const USB_PAD := {
+	"lin": Vector3(2.47,5.24,-9.65), "shen": Vector3(2.28,6.63,-7.81),
+	"qiao": Vector3(2.43,6.59,-9.39), "xu": Vector3(2.19,6.94,-9.04),
+}
+const PASS_PAD := {
+	"lin": Vector3(-9.43,-1.03,6.41), "shen": Vector3(-8.37,-.68,6.73),
+	"qiao": Vector3(-9.37,-.50,6.92), "xu": Vector3(-9.56,-.57,7.04),
+}
+
 var _hands := {}
 var _holding := {"L":"", "R":""}
 var _character := StudentCast.DEFAULT
 var _phase := 0.
+var _sprint_grip := 0.
 var _action := ""
 var _elapsed := 0.
 var _item := ""
@@ -100,6 +112,10 @@ func action_name() -> String:
 
 
 func hand_node(side: String) -> Node3D:
+	# A live quality change must also replace already instantiated wrist meshes.
+	if _hands.has(side) and _hands[side].extended != (CampusData.selected_model_detail >= CampusData.EXTENDED_MIN_DETAIL):
+		_hands[side].free()
+		_hands.erase(side)
 	if not _hands.has(side):
 		var hand := Rig.new()
 		hand.build(_character,side,true)
@@ -161,6 +177,7 @@ func update(delta: float, torch_on: bool, brolly_up: bool, phone_open: bool, sho
 	if _action != "":
 		_elapsed += delta
 		if _elapsed >= float(Gestures.LENGTH[_action]): cancel_action()
+	_sprint_grip = move_toward(_sprint_grip, 1.0 if running else 0.0, delta * 5.0)
 	_phase += delta * (9. if running else 6. if moving else 1.2)
 	_draw(_elapsed / float(Gestures.LENGTH[_action]) if not _action.is_empty() else 0., moving, running)
 
@@ -195,7 +212,8 @@ func _gesture(side: String, t: float, ratio: float, target: Vector3, held_item: 
 		"inspect", "wake", "cover", "watch", "map", "pill", "snack", "medkit":
 			if _action == "inspect" and not _item.is_empty() and _item != side: return {}
 			var surface := global_transform.affine_inverse()*_support if _support.origin.is_finite() else _support
-			var both := Gestures.together(_action,t,left,ratio,_character,surface)
+			var projected := _action in ["inspect","cover","pill","snack"] and (hand_node(side) as Rig).projected
+			var both := Gestures.together(_action,t,left,ratio,_character,surface,projected)
 			return base if both.is_empty() else both
 		"card":
 			if _item == "receipt":
@@ -221,6 +239,22 @@ func _gesture(side: String, t: float, ratio: float, target: Vector3, held_item: 
 	return Gestures.reaching(_action,t,_item,target,left,ratio,global_basis.inverse()*Vector3.UP)
 
 
+## The V05/V06 prop follows the existing insertion path. Roll the projected
+## fingers at the contact corner in the prop frame. Mirror the axial vector
+## and the two polar offsets when an umbrella occupies the left hand.
+func _finger_fit(prop: Transform3D, usb: bool, right: bool) -> Transform3D:
+	var corner := Vector3(-16,5,0) if usb else Vector3(-37,3,20)
+	var offset: Vector3 = USB_PAD[_character] if usb else PASS_PAD[_character]
+	var turn := Vector3(-12.69,86.60,-90.69) if usb else Vector3(31.77,-12.32,-4.82)
+	if not usb and right:
+		corner.x *= -1.
+		offset.x *= -1.
+		turn *= Vector3(1,-1,-1)
+	var rotation := Basis(turn.normalized(),deg_to_rad(turn.length()))
+	var fit := Transform3D(rotation,(corner - rotation * corner + offset) * .001)
+	return prop * fit * prop.affine_inverse()
+
+
 func _draw(t: float, moving: bool, running: bool) -> void:
 	var ratio: float = SIZE[_character]
 	var contact := Vector3.INF
@@ -241,12 +275,40 @@ func _draw(t: float, moving: bool, running: bool) -> void:
 		hand.show()
 		var pos: Vector3 = state.position
 		var b: Basis = state.basis
+		var prop: Transform3D = state.prop
+		if hand.projected and state.object == "torch" and state.to == "cylinder":
+			# V02 shows the thumb on the switch. Roll the wrist about the grip,
+			# preserving the beam axis and centre of the equipped object.
+			var pivot := prop * Vector3(0, .04, .010)
+			var roll := Basis(Vector3.RIGHT, deg_to_rad(lerpf(99.0, 50.0, _sprint_grip)))
+			pos += b * (pivot - roll * pivot)
+			b = b * roll
+		if hand.projected:
+			var usb: bool = _action == "usb" and state.object == "usb"
+			var pass_card: bool = _action == "card" and _item == "receipt" and state.object == "card"
+			if usb or pass_card:
+				var fit := _finger_fit(prop,usb,side == "R")
+				pos += b * fit.origin
+				b = b * fit.basis
+				prop = fit.affine_inverse() * prop
 		var braced: bool = side=="L" and _action.is_empty() and _crouched and _brace.origin.is_finite() and not _driving and _holding.L==""
 		if _action.is_empty() and not _driving and not braced:
 			var q := _phase+(1. if side=="L" else 0.)
 			var amp := .017 if running else .0065 if moving else .0018
 			pos += Vector3(sin(q)*amp,absf(cos(q))*amp,-.006 if running else 0.)
 			b = Basis(Vector3.RIGHT,sin(q)*(.11 if running else .035 if moving else .006))*b
+		if hand.projected and state.object in ["torch","open_umbrella"] and state.to in ["cylinder","shaft"]:
+			# Retain the established walking path. Turn the hand around the
+			# moving shaft, keeping the torch switch under the thumb.
+			var umbrella: bool = state.object == "open_umbrella"
+			var grip := prop.origin if umbrella else prop * Vector3(0,.04,.010)
+			var roll := deg_to_rad(52. if umbrella else lerpf(16.,25.,_sprint_grip))
+			state.position = pos
+			state.basis = b
+			Gestures.turn_at_grip(state,grip,Basis(Vector3.RIGHT,roll),umbrella)
+			pos = state.position
+			b = state.basis
+			prop = state.prop
 		# Away from a reachable world object, pull the complete rig toward the
 		# eye uniformly. Hands/props keep their natural mutual depth and outline.
 		var near_scale := 1. if _driving or braced or contact.is_finite() or (_action=="medkit" and _support.origin.is_finite()) else .82
@@ -257,7 +319,6 @@ func _draw(t: float, moving: bool, running: bool) -> void:
 		if _action=="cover": pole = Vector3(sign_x*.30,-.19,-.103)
 		hand.bend_arm(b.inverse()*(shoulder-pos),b.inverse()*(pole-pos))
 		hand.fingers(state["from"],state.to,state.blend)
-		var prop: Transform3D = state.prop
 		if _action=="medkit" and side=="L" and _support.origin.is_finite() and not String(state.object).is_empty():
 			prop = hand.global_transform.affine_inverse()*_support
 		if _action == "pickup" and _has_ground_pose and not String(state.object).is_empty():

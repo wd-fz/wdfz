@@ -9,6 +9,8 @@ const TERMINAL_CONTROLS := "res://assets/campus/props/terminal_controls.glb"
 const TEACHER_TABLETOP := Vector3(-.055,.93,.155)
 const GALLERY := preload("res://assets/campus/architecture/gallery.glb")
 const ORANGE_WALK := preload("res://assets/campus/architecture/orange_walk.glb")
+const BRIDGE_PROXIES := ["link1_1", "link1_3", "link1_4", "link2_3", "link2_4"]
+const ENTRY_NAMES := {"admin1": "行政楼", "lab1": "实验楼"}
 const FURNITURE := preload("res://assets/campus/architecture/furnishings.glb")
 const COURTYARD_COLLISION := preload("res://assets/campus/architecture/courtyard_collision.tscn")
 # The desk moves towards the board so a seated student's sleeves clear the near edge.
@@ -18,7 +20,17 @@ const SURFACE_SLOTS := preload("res://game/presentation/world/campus/campus_surf
 
 
 static func bridge_scene(id: String) -> PackedScene:
-	return ORANGE_WALK if id == "link2" else GALLERY
+	return ORANGE_WALK if id.begins_with("link2") else GALLERY
+
+
+static func _bridge_model(id: String) -> Node3D:
+	var bridge := bridge_scene(id).instantiate() as Node3D
+	# Only the top storey has a roof. The pitched ridge would otherwise
+	# protrude into the room above, including when both floors are streamed.
+	if id not in ["link1_4", "link2_4"]:
+		const CEILING := 3.2 - 0.17 - 0.01 # Storey rise minus deck and clearance.
+		CampusPreview.clip(bridge, Plane(Vector3.DOWN, -CEILING))
+	return bridge
 
 
 static func refit(model: Node3D, id: String) -> Node3D:
@@ -27,7 +39,7 @@ static func refit(model: Node3D, id: String) -> Node3D:
 	if source == "": source = CampusData.MOBILE_SCENE_DIR + id + ".glb"
 	SURFACE_SLOTS.prepare(model, source)
 	if id in CampusSpace.BRIDGES and id != "link2_1":
-		var bridge := bridge_scene(id).instantiate() as Node3D
+		var bridge := _bridge_model(id)
 		# Keep the game's two ceiling-mounted emergency signs and their live faces.
 		for old: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 			var bounds := old.get_aabb()
@@ -215,23 +227,71 @@ static func _furniture_at(room: Dictionary, p: Vector3) -> String:
 	return ""
 
 
-static func add_courtyard(model: Node3D, resident: bool, quality: int = 2) -> void:
-	if not resident:
-		var space := CampusSpace.new(CampusData.rooms(), CampusData.layout("out"), CampusData.campus())
+static func add_courtyard(model: Node3D, resident: bool, quality: int = 2, space: CampusSpace = null) -> void:
+	if space == null:
+		space = CampusSpace.new(CampusData.rooms(), CampusData.layout("out"), CampusData.campus())
+	if resident:
+		var facades: Dictionary = model.get_meta("facades")
+		for id: String in BRIDGE_PROXIES:
+			var old := facades.get(id) as Node3D
+			if old != null: old.free()
+			var proxy := _bridge_model(id)
+			proxy.name = "Facade_" + id
+			proxy.transform = space.frame(id)
+			SceneMaterials.apply(proxy, quality)
+			model.add_child(proxy)
+			facades[id] = proxy
+	else:
 		# Resident worlds do this in CampusShell.partition and display the actual bridge regions.
 		CampusShell.carve_boxes(model, space.bridge_volumes())
 		for id: String in CampusSpace.BRIDGES:
-			var bridge := CampusData.instantiate_model(id) if id == "link2_1" else bridge_scene(id).instantiate() as Node3D
+			var bridge := CampusData.instantiate_model(id) if id == "link2_1" else _bridge_model(id)
 			if bridge == null: continue
 			SceneMaterials.apply(bridge, quality)
 			bridge.transform = space.frame(id)
 			model.add_child(bridge)
 	var use_low := CampusData.tier < 2 and ResourceLoader.exists(COURTYARD_LOW_PATH)
 	var asset := load(COURTYARD_LOW_PATH if use_low else COURTYARD_PATH) as PackedScene
-	var courtyard := asset.instantiate()
+	var courtyard := asset.instantiate() as Node3D
+	# Refitted outdoor trim sits outside the imported facade partition. Exclude
+	# the same decks and the full shaft interiors from that separate layer.
+	var cuts := space.bridge_volumes()
+	for stair: Dictionary in space.campus.stair_layout:
+		var half := CampusPortals.stair_half_width(stair)
+		var levels: Array = stair.rooms
+		var height := (levels.size() - 1) * float(stair.rise) + StairLining.WALL_HEIGHT
+		cuts.append(space.frame(stair.id) * AABB(
+			Vector3(-half, -.03, CampusPortals.ENTRY_START),
+			Vector3(half * 2.0, height + .03, CampusPortals.SHAFT_BACK - CampusPortals.ENTRY_START)))
+	CampusShell.carve_boxes(courtyard, cuts)
 	SceneMaterials.apply(courtyard, quality)
 	model.add_child(courtyard)
 	set_tree_bark(model, CampusData.tier, quality)
+
+
+static func add_entry_labels(parent: Node3D, space: CampusSpace) -> void:
+	for door: Dictionary in space.campus.campus_doors.doors:
+		var id: String = door.room
+		if not ENTRY_NAMES.has(id): continue
+		var room: Dictionary = space.rooms[id]
+		var port := CampusGeometry.door_port(room, door)
+		var center := CampusGeometry.to_scene(room, port.p)
+		var normal: Vector2 = port.n
+		var frame := space.frame(id)
+		var outward := frame.basis * Vector3(normal.x, 0, normal.y)
+		var label := Label3D.new()
+		label.name = "EntryLabel_" + id
+		label.text = ENTRY_NAMES[id]
+		label.font = preload("res://content/fonts/campus-sc.res")
+		label.font_size = 48
+		label.pixel_size = .0034
+		label.outline_size = 8
+		label.modulate = Color("f0e7ce")
+		label.double_sided = false
+		label.visibility_range_end = 28.0
+		label.position = frame * Vector3(center.x, 2.72, center.y) + outward * .17
+		label.rotation.y = atan2(outward.x, outward.z)
+		parent.add_child(label)
 
 
 ## Raised bark only resolves at walking distance. Each tree has its own Godot

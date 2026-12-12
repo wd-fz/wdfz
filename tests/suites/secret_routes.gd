@@ -33,7 +33,7 @@ func test_beast_reference() -> void:
 	var ach := AchievementsModule.new()
 	ach.reset()
 	check(ach.entries().filter(func(e: Dictionary) -> bool: return e["id"].begins_with("h.")).is_empty(),"undiscovered achievements stay hidden")
-	check(ach.fact({"kind":"ending","id":"beast"}).has("h.beast") and ach.entries()[0]["unlocked"],"reaching the secret ending reveals its achievement")
+	check(ach.fact({"kind":"ending","id":"beast"}).has("h.beast") and ach.entries().any(func(row: Dictionary) -> bool: return row.id == "h.beast" and row.unlocked),"reaching the secret ending reveals its achievement")
 	check(ach.fact({"kind":"speedrun","status":"finished","route":"beast"}).has("h.beast_run"),"the secret speedrun unlocks its own achievement")
 	var sr := Speedrun.new()
 	var record := {}

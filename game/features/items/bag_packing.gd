@@ -25,8 +25,8 @@ const HEAVY_WEIGHT := 3500
 const WEIGHTS := {
 	"card": 6, "phone": 205, "chalk": 9, "map": 32, "key": 50, "torch": 420,
 	"brolly": 470, "coat": 750, "pill": 2, "notebook": 340, "pen": 14, "snack": 52,
-	"battery": 55, "compass": 180, "metronome": 420, "goggles": 140, "hw": 250,
-	"coin": 6, "usb": 12, "watch": 55, "memo": 2, "roomkey": 30, "coil": 936,
+	"battery": 55, "power_bank": 245, "compass": 180, "metronome": 420, "goggles": 140, "hw": 250,
+	"coin": 6, "usb": 12, "id_sam": 8, "id_jensen": 8, "watch": 55, "memo": 2, "roomkey": 30, "coil": 936,
 	"lens": 288, "vial": 150, "atlas": 560, "elixir": 3, "seal": 2, "leave": 3,
 	"paper": 4, "medkit": 680, "small_knife": 72, "top": 55, "archivekey": 36,
 	"broadcastkey": 31, "broadcastfuse": 78, "notice_fake": 4, "notice1": 3,
@@ -42,13 +42,14 @@ const LEGACY_SIZES := {
 
 ## Width and height of each item as stored. Backpacks themselves are equipment.
 const SIZES := {
+	"power_bank": Vector2i(1, 2),
 	"card": Vector2i.ONE, "phone": Vector2i(1, 2), "chalk": Vector2i.ONE,
 	"map": Vector2i(2, 1), "key": Vector2i.ONE, "torch": Vector2i(1, 2),
 	"brolly": Vector2i(1, 4), "coat": Vector2i(2, 2), "pill": Vector2i.ONE,
 	"notebook": Vector2i(2, 2), "pen": Vector2i(1, 2), "snack": Vector2i(1, 2),
 	"battery": Vector2i.ONE, "compass": Vector2i.ONE, "metronome": Vector2i(1, 2),
 	"goggles": Vector2i(2, 1), "hw": Vector2i(2, 2), "coin": Vector2i.ONE,
-	"usb": Vector2i.ONE, "watch": Vector2i.ONE, "memo": Vector2i.ONE,
+	"usb": Vector2i.ONE, "id_sam": Vector2i.ONE, "id_jensen": Vector2i.ONE, "watch": Vector2i.ONE, "memo": Vector2i.ONE,
 	"roomkey": Vector2i(1, 2), "coil": Vector2i.ONE, "lens": Vector2i.ONE,
 	"vial": Vector2i.ONE, "atlas": Vector2i(2, 1), "elixir": Vector2i.ONE,
 	"seal": Vector2i.ONE, "leave": Vector2i.ONE, "paper": Vector2i(2, 2),

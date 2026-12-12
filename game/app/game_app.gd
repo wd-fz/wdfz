@@ -13,6 +13,8 @@ var saves := SaveStore.new()
 var settings := GameSettings.new()
 var _hint_cooldown := 0.0
 var _choice_handler: Callable
+var recollection := Recollection.new()
+var _memory_loaded := false
 var _death_hold := 0.0
 var _death_wait := 0.0
 ## "" while alive, "fade" while the (not yet ported) death scene plays, "card" on the record card.
@@ -42,6 +44,7 @@ var maze_flow: MazeFlow
 var knife_flow: KnifeFlow
 var inception_flow: InceptionFlow
 var rules_dlc_flow: RulesDlcFlow
+var campus_extension := CampusExtensionFlow.new()
 var archive_flow: ArchiveFlow
 ## The opening animation plays when the app is the running main scene (not under tests or capture scripts,
 ## which may set it explicitly before adding the app).
@@ -58,6 +61,7 @@ func _ready() -> void:
 	add_child(exam_flow)
 	router.coordinate_frame = player.get_parent() as Node3D
 	router.world_preparing.connect(_configure_world_rendering)
+	_register_otherworlds()
 	get_viewport().size_changed.connect(_resize_render_target)
 	audio = AudioFx.new()
 	audio.name = "AudioFx"
@@ -79,6 +83,7 @@ func _ready() -> void:
 	rules_dlc_flow=RulesDlcFlow.new()
 	rules_dlc_flow.app=self
 	add_child(rules_dlc_flow)
+	campus_extension.app = self
 	archive_flow = ArchiveFlow.new()
 	add_child(archive_flow)
 	archive_flow.setup(self)
@@ -163,6 +168,8 @@ func _ready() -> void:
 	ui.touch_sprint.connect(player.set_touch_sprint)
 	player.touch_sprint_changed.connect(ui.show_touch_sprint)
 	ui.interact_requested.connect(player.request_interaction)
+	ui.drive_reply_requested.connect(_reply_drive)
+	ui.branch_abandon_requested.connect(func() -> void: lan.send("boss_abandon"))
 	player.focus_changed.connect(func(_text: String) -> void:
 		_hint_cooldown = 0.0
 		if not player.network_driven: _refresh_interaction_prompt())
@@ -176,6 +183,8 @@ func _ready() -> void:
 	ui.item_move_requested.connect(_move_bag_stack)
 	ui.bag_sort_requested.connect(_sort_bag)
 	ui.pack_drop_requested.connect(_put_down_pack)
+	ui.pack_store_requested.connect(_choose_pack)
+	ui.torch_charge_requested.connect(_torch_charge)
 	ui.boot_cue.connect(func(id: String) -> void: audio.play(id))
 	return_to_menu()
 	lan = LanFlow.new()
@@ -192,6 +201,31 @@ func _make_session() -> GameSession:
 
 func campus() -> CampusModule:
 	return session.modules.get_module(&"campus.world") as CampusModule if session != null else null
+
+
+func branch() -> OtherworldBranch:
+	return session.modules.get_module(&"story.otherworld_branch") as OtherworldBranch if session != null else null
+
+
+func _register_otherworlds() -> void:
+	var generated := PackedScene.new()
+	var chamber := OtherworldMazeView.new()
+	generated.pack(chamber)
+	chamber.free()
+	for id: String in OtherworldBranch.WORLDS:
+		var definition := WorldDefinition.new()
+		definition.world_id = StringName(id)
+		definition.advances_calendar = false
+		if id == OtherworldBranch.LAB:
+			for original: WorldDefinition in router.worlds:
+				if original.world_id == &"lab1":
+					definition.scene = original.scene
+					definition.properties = original.properties.duplicate()
+					break
+		else:
+			definition.scene = generated
+			definition.properties = {"boss": id == OtherworldBranch.MAZE}
+		router.worlds.append(definition)
 
 
 func maze() -> MazeModule:
@@ -759,6 +793,8 @@ func start_new_game(difficulty: String = "easy", talent_id: String = "none", cha
 	var net := candidate.modules.get_module(&"phone.network") as PhoneModule
 	if net != null:
 		net.set_seed(int((Time.get_ticks_usec() * 17) % 2147483647))
+		(candidate.modules.get_module(&"school.weather") as CampusWeather).set_seed(hash(net.run_seed))
+		(candidate.modules.get_module(&"story.otherworld_branch") as OtherworldBranch).set_seed(hash(net.run_seed))
 		var mates := candidate.modules.get_module(&"school.classmates") as ClassmatesModule
 		if mates != null:
 			mates.set_seed(net.run_seed)
@@ -772,6 +808,7 @@ func start_new_game(difficulty: String = "easy", talent_id: String = "none", cha
 		scoring.begin("s%d%04d" % [int(Time.get_unix_time_from_system()), randi() % 10000])
 		_persist_replay_checkpoint(true)
 		_runlog.begin(scoring.run)
+	var extension_error := campus_extension.start(candidate)
 	var rules := candidate.modules.get_module(&"campus.world") as CampusModule
 	var pose := rules.start_pose() if rules != null and initial_world == rules.start_world() else router.current.spawn_pose()
 	# Game.start: the run begins seated on the player's own seat in teach1.
@@ -792,6 +829,10 @@ func start_new_game(difficulty: String = "easy", talent_id: String = "none", cha
 		ui.show_notice(String(rules.room(initial_world)["name"]) if rules.room(initial_world) != null else "武大附中 · 校园")
 	else:
 		ui.show_notice("走到前方告示牌，按 E 或触屏交互。这里用于验证移植接口。")
+	if extension_error.is_empty():
+		campus_extension.enter(initial_world)
+	else:
+		ui.show_notice(extension_error)
 	return true
 
 
@@ -837,6 +878,7 @@ func _install_session(candidate: GameSession, pose: Dictionary) -> void:
 	_ground_handoff.clear()
 	_ground_focus.clear()
 	_loot_fixture_focus.clear()
+	_student_drawer_focus = []
 	if is_instance_valid(_hands): _hands.cancel_action()
 	atmosphere_view.clear(self)
 	_atmos_join_grace = 30.0 if player.network_driven else 0.0
@@ -980,11 +1022,11 @@ func _load_save_result(result: Dictionary, with_loading: bool = false) -> void:
 
 
 func _restore_save(candidate: GameSession, data: Dictionary) -> void:
-	var error := router.switch_to(data["world_id"])
+	candidate.restore(data)
+	var error := switch_saved_world(candidate, data["world_id"])
 	if not error.is_empty():
 		ui.show_notice(error)
 		return
-	candidate.restore(data)
 	speedrun.disarm()
 	ui.speedrun_text = ""
 	_install_session(candidate, _resume_pose(candidate.world_id, data["player"]))
@@ -1028,7 +1070,9 @@ func _restore_loaded_world() -> void:
 
 
 func pause_game() -> void:
+	_set_device_brightness(-1)
 	if _death_phase == "dream_wake" or ui.loading() or exam_flow.active(): return
+	exam_flow.close_course(false)
 	if playtest.recording and session != null and not get_tree().paused:
 		playtest.horror.pause()
 	if is_instance_valid(lan) and lan.playing():
@@ -1266,6 +1310,12 @@ func _update_campus_lighting(world: CampusWorld, delta: float, senses_enabled: b
 	var crowd := lift_crowd().state if lift_crowd() != null else {}
 	var atmosphere := atmos()
 	var mods := AtmosModule.light_mods(school().day, school().tsec) if atmosphere != null else {}
+	var climate := session.modules.feature(&"school.weather") as CampusWeather
+	var exposed := climate.exposed and senses_enabled and not story().over()
+	var outside_fog := exposed and climate.active == "fog"
+	if outside_fog: mods["fog"] = maxf(2.8, float(mods.get("fog", 1.0)))
+	if exposed and climate.active in ["snow", "frost"]: mods["cold"] = minf(0.78, float(mods.get("cold", 1.0)))
+	post.weather(float(exposed and climate.active == "snow"), climate.exposure / CampusWeather.COLD_SECONDS if exposed else 0.0, float(outside_fog))
 	var lamp_scene := String(atmosphere.scene_event().get("room", "")) if atmosphere != null else ""
 	var watcher := patrol()
 	var weird := anomaly()
@@ -1382,6 +1432,9 @@ func _refresh_interaction_prompt(delta: float = 0.0) -> void:
 	if rules == null or not rules.knows(session.world_id):
 		_show_immediate_prompt(player.focus_prompt())
 		return
+	if session.world_id in OtherworldBranch.WORLDS:
+		_show_immediate_prompt(branch().prompt(session.world_id, player.position))
+		return
 	if maze_flow.here():
 		_show_immediate_prompt(maze_flow.hint())
 		return
@@ -1406,7 +1459,10 @@ func _refresh_interaction_prompt(delta: float = 0.0) -> void:
 		_show_immediate_prompt("拾取「%s」" % items().item_name(_ground_focus["id"]))
 		return
 	if not _loot_fixture_focus.is_empty():
-		_show_immediate_prompt("打开" + String(_loot_fixture_focus.label))
+		_show_immediate_prompt(LootFixtures.action_text(_loot_fixture_focus, items().open_loot_sites.has(_loot_fixture_focus.id)))
+		return
+	if not _student_drawer_focus.is_empty():
+		_show_immediate_prompt("翻找抽屉")
 		return
 	if _hint_cooldown <= 0.0:
 		_hint_cooldown = 0.1
@@ -1479,7 +1535,7 @@ func _campus_interact() -> void:
 		var ground_index := _ground_pick_index()
 		if _targeting_pack(ground_index) and not player.hiding and (anomaly() == null or not anomaly().near_roster()):
 			lan.send("pickup", {"uid": items().ground[ground_index]["uid"]})
-		elif player.seated and school().looking_at_card(player.look_pitch()) and campus().aimed_door(session.world_id, player.capture_pose(), CameraMotion.SEATED_EYE).is_empty() and (anomaly() == null or not anomaly().near_roster()): lan.send("seat_card")
+		elif player.seated and not school().exam_now() and school().looking_at_card(player.look_pitch()) and campus().aimed_door(session.world_id, player.capture_pose(), CameraMotion.SEATED_EYE).is_empty() and (anomaly() == null or not anomaly().near_roster()): lan.send("seat_card")
 		else: lan.send("interact")
 		return
 	var rules := campus()
@@ -1487,6 +1543,9 @@ func _campus_interact() -> void:
 		return
 	if rules_dlc_flow.interact(): return
 	if knife_flow.captured() or knife_flow.interact() or inception_flow.interact():
+		return
+	if session.world_id == OtherworldBranch.PATHS:
+		maze_flow.use_path()
 		return
 	if maze_flow.here():
 		maze_flow.interact()
@@ -1509,20 +1568,30 @@ func _campus_interact() -> void:
 	if day_rules != null and day_rules.seated:
 		var door := rules.aimed_door(session.world_id, pose, CameraMotion.SEATED_EYE)
 		if not door.is_empty(): _apply_result(rules.use_door(session.world_id, pose, door))
+		elif exam_flow.open_course(): pass
 		elif day_rules.looking_at_card(float(pose["pitch"])): _read_seat_card()
 		else: _stand_up("我站了起来。")
 		return
 	var world := _campus_world()
 	var pickups := _pickup_entries(items())
 	var focused := _aimed_pickup(pickups, world)
+	var fixture := _preferred_fixture(world, pickups[focused] if focused >= 0 else {})
+	if not fixture.is_empty():
+		var opened := items().open_loot_sites.has(fixture.id)
+		var handle := LootFixtures.handle_position(fixture, opened)
+		var drawer: bool = fixture.type == "drawer"
+		items().toggle_loot_fixture(fixture.id)
+		_play_hand_action("drawer" if drawer else "door", "", {"position": [handle.x, handle.y, handle.z]})
+		audio.play("dread.desk" if drawer else "foley.door")
+		world.loot_fixtures.apply(items().open_loot_sites)
+		_ground_step(items())
+		return
 	if focused >= 0:
 		_pick_up_world(pickups[focused])
 		return
-	var fixture := _aimed_fixture(world)
-	if not fixture.is_empty():
-		items().open_loot_sites[fixture.id] = true
-		world.loot_fixtures.apply(items().open_loot_sites)
-		_ground_step(items())
+	var student_drawer := _aimed_student_drawer(world)
+	if not student_drawer.is_empty():
+		_apply_result({"search": student_drawer})
 		return
 	var radio := broadcast()
 	if radio != null:
@@ -1577,8 +1646,18 @@ func _campus_interact() -> void:
 func _apply_result(result: Dictionary, unit: int = 0) -> void:
 	if result.is_empty():
 		return
+	if result.has("charge_phone"):
+		phone().set_context(_phone_context())
+		ui.show_notice(items().charge_from_bank(phone()))
+		_apply_phone_events()
+		save_game(true)
+		return
+	if result.has("use_torch_cell"):
+		_battery_prompt(int(result["use_torch_cell"]))
+		return
 	if result.has("observation"):
 		_invest_do(func(inv: InvestigationModule) -> void: inv.observe(result.observation))
+		_remember_note("campus:" + String(result.observation["id"]))
 		return
 	if result.has("hand_action"):
 		_play_hand_action(result.hand_action, result.hand_action)
@@ -1595,19 +1674,38 @@ func _apply_result(result: Dictionary, unit: int = 0) -> void:
 	var text := String(result.get("notice", ""))
 	if result.has("toast"):
 		text = (text + "\n" if not text.is_empty() else "") + String(result["toast"])
+	if result.has("search") and items() != null:
+		var col := int(result.search[0])
+		var row := int(result.search[1])
+		var layout: Dictionary = campus().room(session.world_id)
+		if CampusLoot.is_student_desk(layout, col, row) and classmates().occupied(session.world_id, col, row):
+			ui.show_notice("我：他坐在这儿。我不能翻他的抽屉。")
+			return
+		var p := player.position
+		if items().start_search(session.world_id, col, row, CampusGeometry.to_world(layout, p.x, p.z)):
+			_play_hand_action("drawer", "", {"cell": result.search})
+		return
 	if result.has("podium") and investigation() != null and CampusGeometry.is_handover_podium(CampusData.campus(), session.world_id, result["podium"]):
 		_invest_do(func(inv: InvestigationModule) -> void: inv.notice())
 		return
 	if result.has("podium") and session.world_id != "teach1":
 		text = "我：讲台是空的。"
+	if result.has("identity_gap"):
+		items().search_identity("gap")
+		_record_identity_cards()
+		save_game(true)
+		return
 	if result.has("terminal") and routes() != null:
 		var bag_t := items()
 		var scene := session.world_id
 		if scene == "admin3":
+			if routes().hacked and not routes().data_synced:
+				_open_admin_form()
+				return
 			routes().use_data(scene)
 		else:
 			var usb := bag_t != null and bag_t.has("usb")
-			routes().use_terminal(scene, usb or (talent() != null and talent().has("code")), school().day, usb)
+			routes().use_terminal(scene, usb or (talent() != null and talent().has("code")), school().day, usb, InventoryModule.IDENTITY_ITEMS.filter(bag_t.has))
 		_apply_route_events(routes(), {"cell": result.cell} if result.has("cell") else {})
 		return
 	if result.has("gate") and routes() != null:
@@ -1750,9 +1848,16 @@ func _school_step(delta: float, rules: CampusModule, advance_calendar: bool = tr
 		_item_keys(bag)
 		pill_san = bag.step(delta)
 		snack = bag.snack_active()
+		var room_here: Variant = rules.room(session.world_id)
+		var here: Array = player.capture_pose()["position"]
+		if _dead() or player.seated or player.hiding:
+			bag.cancel_search()
+		else:
+			bag.search_tick(60.0 if debug_flow.instant_search else delta, session.world_id, CampusGeometry.to_world(room_here, float(here[0]), float(here[2])))
+		_record_identity_cards()
 		for text: String in bag.take_notices():
 			ui.show_notice(text)
-		ui.show_search(0.0)
+		ui.show_search(bag.search_progress())
 		player.speed_multiplier = bag.weight_speed() * (1.5 if snack else 1.0) * (body().speed_mul() if body() != null else 1.0) * (2.6 if debug_flow.fast else 1.0)
 		player.camera.get_node("Torch").visible = bag.torch_on
 		var hot_names := bag.hot_names()
@@ -1767,10 +1872,22 @@ func _school_step(delta: float, rules: CampusModule, advance_calendar: bool = tr
 	if watcher != null:
 		watcher.set_context(_patrol_context(room, pose))
 	var weird_now := anomaly()
+	var clock_before := day_rules.game_clock()
 	day_rules.step(delta, {"anomaly_active": weird_now != null and weird_now.is_active(), "hiding": hiding_now, "patrol_threat": watcher != null and watcher.local_threat(), "world_id": session.world_id, "w": world_at,
 		"height": float(p[1]), "moving": player.moving, "running": player.sprinting, "calendar": router.current.advances_calendar and advance_calendar,
 		"ang": CampusGeometry.ang_from_yaw(float(pose["yaw"])), "pitch": float(pose["pitch"]),
 		"can_stand": _can_stand.bind(room, float(p[1])), "line_clear": _line_clear.bind(room), "snack": snack, "pill_san": pill_san, "weight_recovery": bag.weight_recovery() if bag != null else 1.0})
+	exam_flow.update_course(-1.0, false)
+	var game_minutes := maxf(0.0, day_rules.game_clock() - clock_before)
+	if bag != null: bag.drain_torch(game_minutes)
+	var climate := session.modules.feature(&"school.weather") as CampusWeather
+	if weird_now != null: weird_now.set_context(_anomaly_context(room, pose))
+	var weather_death := climate.step(day_rules, delta, session.world_id == "out" and (weird_now == null or not weird_now.under_roof()), bag != null and bag.coat_on)
+	player.speed_multiplier *= climate.speed()
+	player.traction = climate.traction()
+	if not weather_death.is_empty():
+		kill(CampusWeather.death_line(weather_death), weather_death, weather_death)
+		if story().over(): return
 	var world := _campus_world()
 	if world != null:
 		world.set_player_scene(Vector3(float(p[0]), float(p[1]), float(p[2])))
@@ -1790,7 +1907,7 @@ func _school_step(delta: float, rules: CampusModule, advance_calendar: bool = tr
 	_broadcast_step(delta)
 	if story().dead or story().over():
 		return
-	_phone_step(delta)
+	_phone_step(delta, game_minutes)
 	if story().dead or story().over():
 		return
 	if story().dead or story().over():
@@ -1971,7 +2088,12 @@ func _bag_entries() -> Array:
 	var units: Dictionary = lan.current.get("item_units", {}) if is_instance_valid(lan) and lan.playing() else {}
 	for id: String in bag.bag:
 		if out.any(func(entry: Dictionary) -> bool: return entry["id"] == id): continue
-		out.append({"id": id, "name": bag.item_name(id) + (" · 撑开着" if id == "brolly" and bag.brolly_up else "") + (" · 开着" if id == "torch" and bag.torch_on else ""),
+		var label := bag.item_name(id)
+		if id == "torch": label += " · %.0f%%" % bag.battery(id) + (" · 开着" if bag.torch_on else "")
+		elif id == "power_bank": label += " · %.0f / 200 点" % bag.battery(id)
+		elif id == "brolly" and bag.brolly_up: label += " · 撑开着"
+		elif id == "coat" and bag.coat_on: label += " · 穿着"
+		out.append({"id": id, "name": label,
 			"short": bag.item_name(id), "count": bag.count(id), "text": bag.item_text(id), "hot": bag.hot.find(id), "bound": bag.is_bound(id),
 			"uid": owned.get(id, ""), "unit_uids": units.get(id, [])})
 	return out
@@ -1988,6 +2110,38 @@ func _touch_torch() -> void:
 		ui.show_notice("没有手电筒")
 	else:
 		_apply_result(items().use("torch",school().tsec))
+
+
+func _torch_charge() -> void:
+	if is_instance_valid(lan) and lan.playing():
+		lan.send("torch_charge")
+		return
+	if story().over(): return
+	phone().set_context(_phone_context())
+	ui.show_bag_notice(items().charge_from_phone(phone()))
+	_apply_phone_events()
+	_show_bag_contents()
+	save_game(true)
+
+
+func _battery_prompt(unit: int) -> void:
+	var bag := items()
+	if not bag.has("torch") or bag.battery("torch") >= 100.0:
+		ui.show_notice("需要一把未充满的手电筒。")
+		return
+	if bag.battery("torch") <= 90.0:
+		_install_battery(unit)
+		return
+	_choice_handler = func(index: int) -> void:
+		if index == 0: _install_battery(unit)
+	_lock_document()
+	ui.show_choice("手电剩余充电空间不足 10 点。仍然更换电池？", ["使用电池", "返回"])
+
+
+func _install_battery(unit: int) -> void:
+	if items().use_battery(unit):
+		ui.show_notice("手电电量 %.1f%%。" % items().battery("torch"))
+		save_game(true)
 
 
 func _touch_hot(index: int) -> void:
@@ -2028,10 +2182,7 @@ func _read_seat_card() -> void:
 		var answer := rules.sign_seat_card(session.world_id, at, offer["target"], offer["leave"])
 		save_game(true)
 		ui.show_notice(answer)
-	player.enabled = false
-	player.clear_input()
-	ui.clear_touch()
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_lock_document()
 	ui.show_choice(offer["text"], offer["labels"], false)
 
 
@@ -2045,7 +2196,32 @@ func _open_manual() -> void:
 	_show_notes()
 
 
+func _load_memory() -> void:
+	if not _memory_loaded:
+		_memory_loaded = true
+		recollection.restore(_read_side("recollection.json"))
+
+
+func remember(id: String, body_text: String, source: String, day: int) -> void:
+	if not Recollection.PIECES.has(id): return
+	_load_memory()
+	if recollection.discover(id, body_text, source, day, int(Time.get_unix_time_from_system())):
+		_write_side("recollection.json", recollection.capture())
+
+
+func _remember_note(id: String) -> void:
+	var row: Dictionary = investigation().entries.get(id, {})
+	if not row.is_empty(): remember(id, row["text"], row["source"], int(row["day"]))
+
+
 func _handbook_action(action: String) -> void:
+	if action.begins_with("memory:"):
+		if recollection.connect_piece(action.trim_prefix("memory:")):
+			_write_side("recollection.json", recollection.capture())
+			_show_notes()
+		else:
+			ui.show_notice("这份记录应该放在时间线的其他位置。")
+		return
 	if ui._mode != "play" or session == null or story().over(): return
 	ui.notes_panel.hide()
 	if action == "bag":
@@ -2071,10 +2247,7 @@ func _handbook_action(action: String) -> void:
 
 func _open_bag() -> void:
 	if is_instance_valid(debug_flow) and debug_flow.blocks_simulation(): return
-	player.enabled = false
-	player.clear_input()
-	ui.clear_touch()
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_lock_document()
 	_show_bag_contents()
 
 
@@ -2165,6 +2338,7 @@ func _drop_item(id: String) -> void:
 		if site.is_empty():
 			ui.show_bag_notice("脚边没有可放置的地面。")
 			return
+	var charge := bag.battery(id)
 	if not bag.drop(id, unit): return
 	_play_hand_action("drop", id, {} if offering else {"position": site.pose.position})
 	if id in ["coil", "lens", "vial"] and facilities() != null:
@@ -2175,9 +2349,53 @@ func _drop_item(id: String) -> void:
 		_apply_route_events(routes())
 	else:
 		var pos: Array = site.pose.position
-		bag.place_on_ground(id, session.world_id, Vector3(pos[0], pos[1], pos[2]))
+		bag.place_on_ground(id, session.world_id, Vector3(pos[0], pos[1], pos[2]), 1, charge)
 		_ground_step(bag)
 	_show_bag_contents()
+
+
+func _choose_pack(item: String) -> void:
+	if not ui.bag_open() or _dead() or knife_flow.captured(): return
+	var bag := items()
+	var unit := ui.bag_selected_unit()
+	var local := is_instance_valid(lan) and lan.playing()
+	var space: CampusSpace = router.resident.space if is_instance_valid(router.resident) else null
+	var targets: Array[Dictionary] = []
+	var names: Array[String] = []
+	var region := _campus_world()
+	for entry: Dictionary in CooperativeGround.local_entries(bag.ground, session.world_id, space):
+		if not InventoryModule.is_pack(entry["id"]): continue
+		if local and entry.get("pack_owner", lan.network.local_id) != lan.network.local_id: continue
+		var at := Vector3(entry["x"], entry["y"], entry["z"])
+		if Vector2(at.x - player.position.x, at.z - player.position.z).length() > InventoryModule.PICK_REACH \
+			or absf(at.y - player.position.y) > InventoryModule.PICK_RISE: continue
+		if region != null and not region.ground_visible(player.scene_camera_transform().origin, at): continue
+		if not bag.pack_target_error(entry, item, unit).is_empty(): continue
+		var used := 0
+		var capacity := InventoryModule.capacity_for(entry["id"])
+		var positions: Dictionary = entry.get("contents", {}).get("positions", {})
+		for key: String in positions:
+			var size := BagPacking.cell_size(key, positions[key][1], capacity)
+			if int(positions[key][0]) < capacity: used += size.x * size.y
+		names.append("%s · %d / %d 格 · %.1f 米" % [bag.item_name(entry["id"]), used, capacity, player.position.distance_to(at)])
+		targets.append({"entry": bag.ground[entry["index"]], "index": entry["index"]})
+	if targets.is_empty():
+		ui.show_bag_notice("附近没有可访问的目标书包。")
+		return
+	ui.choose_bag_target(names, func(index: int) -> void:
+		var target := targets[index]
+		if local:
+			lan.send("pack_store", {"item": item, "uid": _bag_unit_uid(item, unit), "pack": target.entry["uid"]})
+			return
+		if int(target.index) >= bag.ground.size() or bag.ground[target.index] != target.entry:
+			ui.show_bag_notice("目标书包已不在原处。")
+			return
+		var why := bag.transfer_into_pack(target.entry, item, unit)
+		if why.is_empty():
+			if item == "phone": target.entry["phone_device"] = phone().device.duplicate(true)
+			_show_bag_contents()
+			save_game(true)
+		ui.show_bag_notice("已把物品转移到目标书包。" if why.is_empty() else why))
 
 
 func _put_down_pack() -> void:
@@ -2202,6 +2420,7 @@ func _put_down_pack() -> void:
 	if change.is_empty():
 		for text: String in bag.take_notices(): ui.show_bag_notice(text)
 		return
+	if change.entry.contents.bag.has("phone"): change.entry["phone_device"] = phone().device.duplicate(true)
 	bag.ground.append(change.entry)
 	_ground_step(bag)
 	_show_bag_contents()
@@ -2218,6 +2437,7 @@ func _pack_floor_site() -> Dictionary:
 
 var _ground_focus := {}
 var _loot_fixture_focus := {}
+var _student_drawer_focus := []
 var _ground_handoff := {}
 
 
@@ -2243,10 +2463,20 @@ func _aimed_pickup(entries: Array, world: CampusWorld) -> int:
 	return CooperativeGround.target(entries, player.position, eye.origin, -eye.basis.z, world.ground_visible)
 
 
-func _aimed_fixture(world: CampusWorld) -> Dictionary:
+func _preferred_fixture(world: CampusWorld, item: Dictionary) -> Dictionary:
 	if world == null or world.loot_fixtures == null or _dead() or player.seated or player.hiding: return {}
 	var eye := player.scene_camera_transform()
-	return world.loot_fixtures.target(player.position, eye.origin, -eye.basis.z, world.ground_visible)
+	var look := -eye.basis.z
+	var site := world.loot_fixtures.target(player.position, eye.origin, look, world.ground_visible)
+	if site.is_empty(): return {}
+	return site if LootFixtures.prefers_handle(site, items().open_loot_sites.has(site.id), eye.origin, look, item) else {}
+
+
+func _aimed_student_drawer(world: CampusWorld) -> Array:
+	if world == null or items() == null or _dead() or player.seated or player.hiding: return []
+	var eye := player.scene_camera_transform()
+	return items().target_student_drawer(session.world_id, player.position, eye.origin, -eye.basis.z,
+		world.ground_visible, campus().seat_query)
 
 
 func _ground_pick_index() -> int:
@@ -2275,7 +2505,11 @@ func _ground_step(bag: InventoryModule) -> void:
 		if _targeting_pack(index):
 			selected = entries.find_custom(func(entry: Dictionary) -> bool: return entry.get("index", -1) == index)
 	_ground_focus = entries[selected] if selected >= 0 else {}
-	_loot_fixture_focus = _aimed_fixture(world) if selected < 0 and _ground_allowed() else {}
+	_loot_fixture_focus = _preferred_fixture(world, _ground_focus) if _ground_allowed() else {}
+	if not _loot_fixture_focus.is_empty():
+		_ground_focus = {}
+		selected = -1
+	_student_drawer_focus = _aimed_student_drawer(world) if _ground_allowed() and _ground_focus.is_empty() and _loot_fixture_focus.is_empty() else []
 	if world != null: _show_ground(world, entries, selected)
 
 
@@ -2314,6 +2548,10 @@ func _pick_up_world(entry: Dictionary) -> void:
 	var bag := items()
 	var id := bag.pick_up_loot(entry) if entry.has("site") else bag.pick_up(int(entry["index"]))
 	if not id.is_empty():
+		if InventoryModule.is_pack(id) and entry.has("phone_device") and bag.has("phone"):
+			var device_state := phone().capture()
+			device_state["device"] = entry["phone_device"]
+			phone().restore(device_state)
 		if not InventoryModule.is_pack(id):
 			_play_hand_action("pickup", id, {"position": [entry.x, entry.y, entry.z], "site": entry.get("site", "")})
 		audio.play("ui.pickup")
@@ -2448,8 +2686,10 @@ func kill(msg: String, fx: String, source: String, retargeted: bool = false) -> 
 		return
 	if not result.get("dead", false):
 		return
-	if source == "car_chase":
+	_set_device_brightness(-1)
+	if source == "car_chase" or source in CarChaseRules.DEATHS:
 		audio.stop_owned("car_engine")
+		audio.drive_pursuit(0.0, 0.0, 0.0)
 		audio.stop_owned("car_radio")
 	knife().cap.clear()
 	ui.crack_glass()
@@ -2476,6 +2716,7 @@ func kill(msg: String, fx: String, source: String, retargeted: bool = false) -> 
 		death_world.atmos_fx.clear()
 	ui.hide_choice()
 	ui.hide_bag()
+	if bag != null: bag.cancel_search()
 	if school() != null:
 		school().cancel_inspection()
 	if elevator() != null:
@@ -2654,7 +2895,7 @@ func _finish_death() -> void:
 		if keep_exam_charge: save_game(true)
 		_present_dream_wake(left)
 		return
-	if fate.death_source == "car_chase":
+	if fate.death_source == "car_chase" or fate.death_source in CarChaseRules.DEATHS:
 		garage().cancel_chase()
 		_leave_drive()
 	_death_phase = "card"
@@ -2798,6 +3039,12 @@ func _patrol_step(delta: float, watcher: PatrolModule, day_rules: SchoolModule, 
 				ui.show_notice(String(e["text"]))
 			"kill":
 				var retargeted := bool(e.get("retargeted", false))
+				if e["source"] == "patrol" and wuda_kid().withstand_capture():
+					day_rules.change_san(-10.0, 1.0)
+					watcher.rescued()
+					ui.show_notice("巡查者松开了手。")
+					save_game(true)
+					return
 				if e["source"]!="patrol" or e["fx"]!="grip" or not knife_flow.catch_player(String(e["msg"]), retargeted):
 					kill(String(e["msg"]), String(e["fx"]), String(e["source"]), retargeted)
 				return
@@ -2817,6 +3064,7 @@ func _progress_step(watcher: PatrolModule, day_rules: SchoolModule, weird: Anoma
 		if id != _ach_started:
 			if id != "":
 				fact({"kind": "anomaly", "phase": "start", "id": id, "public": id != "cola"})
+				if id != "cola": remember("anomaly:campus", String(AnomalyModule.DEFS[id]["msg"]), _location_name(), day_rules.day)
 			elif _ach_started != "":
 				fact({"kind": "anomaly", "phase": "end", "id": _ach_started, "survived": not story().dead, "lethal": bool(AnomalyModule.DEFS[_ach_started].get("lethal", false))})
 			_ach_started = id
@@ -2903,10 +3151,11 @@ func _audio_step(delta: float, watcher: PatrolModule, day_rules: SchoolModule, r
 	audio.update(delta, {"scene": scene, "out": scene == "out", "night": night, "dead": story().dead,
 		"surface": AudioFx.surface(scene, scene == "bell1" and float(p[1]) > 0.4, w_here, out_room.get("objects", []), float(out_room.get("SC", 1.0))),
 		"san": day_rules.san, "viol": day_rules.viol, "anomaly": an_id, "shelter": weird != null and weird.under_roof(), "brolly": items() != null and items().brolly_up, "moving": player.moving, "running": player.sprinting,
-		"hiding": player.hiding, "body": maxf(0.0, _sense_body), "bpm": float(_sense_view.get("bpm", 0.0)),
+		"hiding": player.hiding, "body": float(_sense_view.get("breath", 0.0)), "bpm": float(_sense_view.get("bpm", 0.0)),
+		"horror_audio": float(settings.get_int("horror_audio")) / 100.0,
 		"chase": watcher != null and watcher.chasing(), "threat": watcher != null and watcher.local_threat(),
 		"patrol_pos": patrol_pos, "patrol_behind": behind, "patrol_ability": watcher.nightmare_ability() if watcher != null else "", "big": big, "blackout": weird != null and weird.blackout_now(),
-		"moth_near": cw.anomaly_fx.moth_nearness() if cw != null and cw.anomaly_fx != null and an_id == "moth" else 0.0,
+		"moth_near": cw.anomaly_fx.moth_nearness() if cw != null and cw.anomaly_fx != null and an_id in ["moth", "rain"] else 0.0,
 		"echo": dread() != null and dread().echo})
 	_patrol_precursor_step(delta, watcher)
 	# fx/weather.js: in the rain a bolt every 6–14 s, the screen whitens twice and the thunder comes late.
@@ -3035,6 +3284,12 @@ func _apply_facility_events() -> void:
 				school().change_san(float(e["amount"]), float(e.get("min", -INF)), float(e.get("max", INF)))
 			"rest_gain":
 				school().change_san(snappedf(float(e["base"]) * float(school().pressure()["rest"]), 0.1), -INF, 100.0)
+			"sleep_overnight":
+				school().advance_game_time(SchoolClock.DAY_END - school().tsec, SchoolClock.WAKE_TIME)
+				fac.set_context(_facility_context())
+				fac.finish_overnight()
+				_apply_facility_events()
+				save_game(true)
 			"advance":
 				school().advance_game_time(float(e["minutes"]))
 			"stamina":
@@ -3085,9 +3340,7 @@ func _apply_facility_events() -> void:
 						f.set_context(_facility_context())
 						f.choose(index)
 						_apply_facility_events()
-				player.enabled = false
-				player.clear_input()
-				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+				_lock_document()
 				ui.show_choice(String(e["text"]), e["labels"])
 			"ending":
 				_reach_ending(String(e["id"]))
@@ -3124,6 +3377,7 @@ var _ghost_spin := 0.0
 
 
 func _reset_sensory() -> void:
+	_set_device_brightness(-1)
 	ui.reset_post()
 	_sense_body = -1.0
 	_sense_t = 0.0
@@ -3142,7 +3396,9 @@ func _sensory_step(delta: float) -> void:
 	_sense_body = SensoryRules.step(_sense_body, school().san, delta)
 	var watcher := patrol()
 	var v := SensoryRules.view(_sense_body, {"time": _sense_t, "distortion": settings.get_int("distortion"), "reduce_flash": settings.get_int("reduce_flash") == 1, "threat": watcher != null and watcher.local_threat(),
-		"takeover": driving() or ui.terminal_open(), "chase": watcher != null and watcher.chasing()})
+		"takeover": driving() or ui.terminal_open() or exam_flow.course_visible() or ui._cut_active,
+		"visual": float(settings.get_int("horror_visual")) / 100.0, "hallucination": float(settings.get_int("hallucination")) / 100.0,
+		"chase": watcher != null and watcher.chasing()})
 	_sense_view = v
 	# The picture follows the body's sounds (modules/sensory): the view tightens as the heart beats and
 	# presses in as the breath is taken, from the moment the sound starts (muted or not).
@@ -3183,7 +3439,13 @@ func _sensory_step(delta: float) -> void:
 	var post := ui.scene_post()
 	var fnm := fake_normal()
 	post.step(delta,fnm != null and fnm.active(),school().san)
-	post.parameter("brightness",float(settings.get_int("bright"))/100.0)
+	var exposure := 1.0
+	if settings.get_int("auto_brightness") == 1 and _sense_body >= 0.17 and not driving() and not story().over() and not ui._cut_active:
+		var adjusted := mini(settings.get_int("brightness_cap"), roundi(80.0 - _sense_body * 20.0))
+		if not _set_device_brightness(adjusted): exposure -= _sense_body * 0.15
+	else:
+		_set_device_brightness(-1)
+	post.parameter("brightness",float(settings.get_int("bright")) / 100.0 * exposure)
 	post.parameter("red",watcher.red if watcher != null else 0.0)
 	var a: Dictionary = anomaly().an if anomaly() != null else {}
 	var gaze_target := 0.0
@@ -3192,6 +3454,19 @@ func _sensory_step(delta: float) -> void:
 	post.gaze_level += (gaze_target-post.gaze_level)*minf(1.0,delta*2.4)
 	post.parameter("gaze",post.gaze_level)
 	post.quality = settings.get_int("lighting_detail")
+
+
+var _window_brightness := -1
+
+
+func _set_device_brightness(percent: int) -> bool:
+	if not Engine.has_singleton("WdfzEntryDiagnostics"): return false
+	var native := Engine.get_singleton("WdfzEntryDiagnostics")
+	if not native.has_method("setWindowBrightness"): return false
+	if percent != _window_brightness:
+		_window_brightness = percent
+		native.call("setWindowBrightness", percent)
+	return true
 
 
 # ---- atmosphere (game/features/story/dread_module.gd) ----
@@ -3403,6 +3678,7 @@ func _bindings_saved(note: String) -> void:
 
 ## Push every stored setting to where it takes effect (presentation and comfort only).
 func _apply_settings() -> void:
+	if settings.get_int("auto_brightness") == 0: _set_device_brightness(-1)
 	audio.volume = float(settings.get_int("vol")) / 100.0
 	audio.ambience = settings.get_int("amb") == 1
 	ui.apply_glass_settings(settings.values)
@@ -3422,9 +3698,11 @@ func _apply_settings() -> void:
 	player.mouse_sensitivity = 0.0025 * float(settings.get_int("mouse")) / 100.0
 	player.touch_sensitivity = 0.004 * float(settings.get_int("touch")) / 100.0
 	player.set_keyboard_sprint_mode(settings.get_int("keyboard_sprint_mode"))
-	player.view_motion.shake_enabled = settings.get_int("shake") == 1
+	player.view_motion.shake_enabled = settings.get_int("shake") == 1 and settings.get_int("camera_motion") > 0
+	player.view_motion.shake_strength = float(settings.get_int("camera_motion")) / 100.0
 	if is_instance_valid(_drive_view):
 		_drive_view.shake_enabled = player.view_motion.shake_enabled
+		_drive_view.shake_strength = player.view_motion.shake_strength
 	_apply_graphics()
 	RenderQuality.apply_frame_limit(settings.get_int("fps_limit"),settings.get_int("vsync")==1)
 	if DisplayServer.is_touchscreen_available():
@@ -3432,8 +3710,21 @@ func _apply_settings() -> void:
 	_apply_window_mode()
 
 
+var _entry_branch: OtherworldBranch
+
+
+func switch_saved_world(candidate: GameSession, id: String) -> String:
+	_entry_branch = candidate.modules.get_module(&"story.otherworld_branch") as OtherworldBranch
+	var result := router.switch_to(id)
+	_entry_branch = null
+	return result
+
+
 func _configure_world_rendering(world: Node3D) -> void:
 	if world is CampusWorld: world.render_options=settings.graphics()
+	elif world is OtherworldMazeView:
+		var state := _entry_branch if _entry_branch != null else branch()
+		if state != null: world.layout = state.layout(world.boss)
 
 
 ## Resize the 3D buffer only. No scene, collision or streaming rebuild on rotation/window resize.
@@ -3629,12 +3920,20 @@ func _invest_context() -> Dictionary:
 		"desk_ok": idle and near_seat, "car_row": row}
 
 
+func _record_identity_cards() -> void:
+	var cards := items().take_identity_cards()
+	for id: String in cards:
+		_record({"id": id, "text": String(CampusData.campus()["items"][id]["d"]), "source": "实验楼三楼 · 网络中心", "kind": "线索"})
+	if not cards.is_empty(): save_game(true)
+
+
 func _record(e: Dictionary) -> void:
 	var inv := investigation()
 	if inv == null:
 		return
 	inv.set_context(_invest_context())
 	inv.record(String(e["id"]), String(e["text"]), String(e.get("record_kind", e.get("kind", "事实"))), String(e.get("source", "")))
+	_remember_note(String(e["id"]))
 	if e["id"] == "parking": school().seat_card.check_counterfoil(school().active_seconds)
 
 
@@ -3690,9 +3989,7 @@ func _apply_invest_events() -> void:
 						i2.set_context(_invest_context())
 						i2.choose(index)
 						_apply_invest_events()
-				player.enabled = false
-				player.clear_input()
-				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+				_lock_document()
 				ui.show_choice(String(e["text"]), e["labels"], false)
 
 
@@ -3706,6 +4003,9 @@ func _show_notes(query: String = "") -> void:
 	var focus := inv.current_focus()
 	if not routes.any(func(r: Array) -> bool: return r[0] == focus):
 		focus = "car" if routes.any(func(r: Array) -> bool: return r[0] == "car") else ""
+	_load_memory()
+	if not lan.playing():
+		for id: String in Recollection.PIECES: _remember_note(id)
 	var listing := inv.list(query)
 	var background := ""
 	if campus().knows(session.world_id):
@@ -3715,7 +4015,7 @@ func _show_notes(query: String = "") -> void:
 		actions = [["bag", "背包"], ["map", "地图"], ["lesson", "课堂互动"], ["think", "逃生思路"]]
 		if school().at_card_seat(): actions.append(["seat_card", "查看名牌"])
 	ui.show_notes({"actions": actions, "goal": inv.goal(), "focus": focus, "routes": routes, "recent": listing["recent"], "groups": listing["groups"],
-		"progress": inv.progress(), "found": listing["found"], "query": query,
+		"progress": inv.progress(), "found": listing["found"], "query": query, "recollection": recollection.view(),
 		"landmark": inv.paper_landmark(), "background": background,
 		"seat_record": school().seat_card.journal(), "duty": school().duty_summary(), "permanent": bool(patrol().pat["permanent"])})
 
@@ -3759,14 +4059,19 @@ func _map_landmark(destination: String) -> Dictionary:
 
 func _lock_document() -> void:
 	player.enabled = false
-	player.clear_input()
-	ui.clear_touch()
+	player.clear_input(true)
+	ui.clear_touch(true)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
 func _close_document() -> void:
 	if ui._mode == "play" and session != null and not opening_busy() and not story().over() and not ui.choice_open():
-		resume_game()
+		if is_instance_valid(lan) and lan.playing():
+			lan._sync_input()
+		elif session.running and not get_tree().paused:
+			player.enabled = not driving() and not knife_flow.captured() and not _paper_owns_input()
+		if player.enabled:
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if ui.touch_enabled() else Input.MOUSE_MODE_CAPTURED
 
 
 func _explore_step(delta: float) -> void:
@@ -3928,9 +4233,7 @@ func _open_phone() -> void:
 		return
 	_ensure_phone_panel()
 	ui.hide_bag()
-	player.enabled = false
-	player.clear_input()
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_lock_document()
 	net.plane.reset()
 	_phone_panel.screen.game = net.plane
 	_phone_panel.hint.text = ("点屏幕往上飘" if ui.touch_enabled() else "空格 / W 往上飘") + " · " + ("点「收起」" if ui.touch_enabled() else "Esc 收起")
@@ -3942,6 +4245,7 @@ func _open_phone() -> void:
 func _close_phone(dark: bool = false) -> void:
 	if not phone_open():
 		return
+	_phone_panel.close_photo()
 	_phone_panel.visible = false
 	if is_instance_valid(lan) and lan.playing() and phone().page == "plane":
 		lan.close_game()
@@ -4639,9 +4943,7 @@ func _apply_marks_events() -> void:
 					if m != null and mine == _choice_count:
 						m.choose(index)
 						_apply_marks_events()
-				player.enabled = false
-				player.clear_input()
-				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+				_lock_document()
 				ui.show_choice(String(e["text"]), e["labels"])
 
 
@@ -4842,9 +5144,7 @@ func _apply_paper_events() -> void:
 						pl.fail("drop")
 					_apply_paper_events()
 					_show_plane(pl)
-				player.enabled = false
-				player.clear_input()
-				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+				_lock_document()
 				ui.show_choice("纸上的字：\n" + String(e["text"]), ["折好投回（E）", "扔掉"], false)
 				ui.show_paper_time(float(e["timeout"]), float(e["timeout"]))
 			"kill":
@@ -5004,9 +5304,7 @@ func _apply_tales_events() -> void:
 						t.set_context(_tales_context())
 						t.choose(index)
 						_apply_tales_events()
-				player.enabled = false
-				player.clear_input()
-				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+				_lock_document()
 				ui.show_choice(String(e["text"]), e["labels"], false)
 			"kill":
 				kill(String(e["msg"]), String(e["fx"]), String(e["source"]))
@@ -5103,9 +5401,7 @@ func _apply_day_events() -> void:
 					elif index == 1:
 						_stand_up()
 					_apply_day_events()
-				player.enabled = false
-				player.clear_input()
-				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+				_lock_document()
 				ui.show_choice(String(e["text"]), e["labels"], menu != "lesson")
 				if e.has("timer"):
 					_choice_left = float(e["timer"])
@@ -5122,7 +5418,9 @@ func _exchange_context() -> Dictionary:
 	var p: Array = pose["position"]
 	var w := CampusGeometry.to_world(room, float(p[0]), float(p[2]))
 	var nav := CampusData.patrol_nav()
+	phone().set_context(_phone_context())
 	return {"scene": session.world_id, "x": w.x, "y": w.y, "day": school().day, "tsec": school().tsec, "dead": story().dead,
+		"exchange_exam": session.modules.get_module(&"school.exchange_assistance"), "quiz_phone": phone(), "can_peek": talent().has("tech"), "diff": story().diff,
 		"busy": (anomaly() != null and anomaly().is_active()) or school().inspection_pending(),
 		"los": func(a: Vector2, b: Vector2) -> bool: return nav.los(PatrolNav.point("out", a.x, a.y), PatrolNav.point("out", b.x, b.y))}
 
@@ -5179,6 +5477,7 @@ func _apply_exchange_events() -> void:
 		return
 	for e: Dictionary in visit.take_events():
 		match e["kind"]:
+			"save": save_game(true)
 			"notice":
 				ui.show_notice(String(e["text"]))
 			"san":
@@ -5198,9 +5497,7 @@ func _apply_exchange_events() -> void:
 						v.set_context(_exchange_context())
 						v.choose(index)
 						_apply_exchange_events()
-				player.enabled = false
-				player.clear_input()
-				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+				_lock_document()
 				ui.show_choice(String(e["text"]), e["labels"], not bool(e.get("locked", false)))
 			"kill":
 				kill(String(e["msg"]), String(e["fx"]), String(e["source"]))
@@ -5270,7 +5567,7 @@ func _apply_body_events() -> void:
 					limbs.gave_medkit(String(e["day"]))
 					_apply_body_events()
 			"land":
-				_land_outside(String(e["room"]), int(e["side"]))
+				_land_outside(String(e["room"]), int(e["side"]), e["from"])
 				player.enabled = true
 			"choice":
 				_choice_count += 1
@@ -5281,9 +5578,7 @@ func _apply_body_events() -> void:
 						b.set_context(_body_context())
 						b.vault()
 						_apply_body_events()
-				player.enabled = false
-				player.clear_input()
-				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+				_lock_document()
 				ui.show_choice(String(e["text"]), e["labels"], false)
 			"kill":
 				_fall_back = e.get("back")
@@ -5295,10 +5590,10 @@ func _apply_body_events() -> void:
 
 
 ## landOutside: next to the bridge's own footprint outside, on the side the player went over.
-func _land_outside(room_id: String, side: int) -> void:
+func _land_outside(room_id: String, side: int, from := {}) -> void:
 	var r: Variant = campus().room(room_id)
-	var host := String(r.get("host", "")) if r != null else ""
-	var landing := CampusLandmarks.bridge_landing(CampusData.layout("out"), CampusData.patrol_nav(), host, side)
+	if r == null: return
+	var landing := CampusLandmarks.vault_landing(CampusData.layout("out"), CampusData.patrol_nav(), r, side, from)
 	if landing.is_finite():
 		travel("out", {"position": [landing.x, landing.y, landing.z], "yaw": player.capture_pose()["yaw"], "pitch": 0.0}, false)
 
@@ -5401,15 +5696,16 @@ func _phone_context() -> Dictionary:
 	var w := CampusGeometry.to_world(room, float(p[0]), float(p[2]))
 	var own: Dictionary = CampusData.campus().get("own_seat", {})
 	var classroom := session.world_id == String(own.get("room", "")) and school().in_classroom_here(session.world_id, w)
-	return {"held": items() != null and items().has("phone"), "tech": talent() != null and talent().has("tech"), "classroom": classroom, "scene": session.world_id, "x": w.x, "y": w.y, "dead": story().dead}
+	return {"held": items() != null and items().has("phone"), "tech": talent() != null and talent().has("tech"), "classroom": classroom, "scene": session.world_id, "x": w.x, "y": w.y, "dead": story().dead,
+		"blackout": anomaly() != null and anomaly().blackout_now()}
 
 
-func _phone_step(delta: float) -> void:
+func _phone_step(delta: float, game_minutes: float = 0.0) -> void:
 	var net := phone()
 	if net == null:
 		return
 	net.set_context(_phone_context())
-	net.tick(delta)
+	net.tick(delta, true, game_minutes)
 	_phone_shell_step(delta)
 	_snake_step(delta)
 	if ui.terminal_open():
@@ -5480,9 +5776,7 @@ func _apply_phone_events() -> void:
 					facilities().rest("pc")
 					_apply_facility_events()
 			"terminal":
-				player.enabled = false
-				player.clear_input()
-				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+				_lock_document()
 				_paint_terminal()
 			"choice":
 				_choice_count += 1
@@ -5500,9 +5794,7 @@ func _apply_phone_events() -> void:
 					else:
 						n.computer_choose(index, cx, cy)
 					_apply_phone_events()
-				player.enabled = false
-				player.clear_input()
-				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+				_lock_document()
 				ui.show_choice(String(e["text"]), e["labels"])
 			"ending":
 				ui.hide_terminal()
@@ -5674,9 +5966,7 @@ func _apply_broadcast_events() -> void:
 						r.set_context(_broadcast_context())
 						r.choose(index)
 						_apply_broadcast_events()
-				player.enabled = false
-				player.clear_input()
-				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+				_lock_document()
 				ui.show_choice(String(e["text"]), e["labels"])
 			"kill":
 				_close_mic()
@@ -5699,7 +5989,7 @@ func _garage_context() -> Dictionary:
 	var bag := items()
 	return {"scene": session.world_id, "x": w.x, "y": w.y, "ang": CampusGeometry.ang_from_yaw(float(pose["yaw"])),
 		"pitch": pose["pitch"], "eye_y": player.scene_camera_transform().origin.y, "run": player.sprinting,
-		"operation_duration_mul": wuda_kid().factor(-0.15),
+		"operation_duration_mul": wuda_kid().factor(-0.15), "diff": story().diff,
 		"torch": bag != null and bag.torch_on, "has_key": bag != null and bag.has("key"), "hotwire": talent() != null and talent().has("drive"), "dead": story().dead, "enter_cool": _enter_cool,
 		"busy": (weird != null and weird.is_active()) or (school() != null and school().inspection_pending()),
 		"can_stand": _can_stand.bind(room, float(p[1])), "drain_mul": _drain_mul()}
@@ -5730,7 +6020,7 @@ func _present_car_highlight(world: CampusWorld, senses_enabled: bool = true) -> 
 		return
 	var cars := garage()
 	var highlight := senses_enabled and cars != null and not cars.car_used and talent() != null and talent().has("drive")
-	world.show_correct_car(cars.car_right if highlight else "")
+	world.show_car_candidates(cars.candidate_cells() if highlight else PackedStringArray())
 
 
 func _clear_talent_view() -> void:
@@ -5751,6 +6041,7 @@ func _apply_garage_events() -> void:
 		return
 	for e: Dictionary in cars.take_events():
 		match e["kind"]:
+			"drive_incident": _drive_incident(String(e["incident"]))
 			"hand_action": _play_hand_action(e.action, e.get("item", ""))
 			"record":
 				_record(e)
@@ -5775,9 +6066,7 @@ func _apply_garage_events() -> void:
 						g.set_context(_garage_context())
 						g.choose(index)
 						_apply_garage_events()
-				player.enabled = false
-				player.clear_input()
-				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+				_lock_document()
 				ui.show_choice(String(e["text"]), e["labels"])
 			"drive":
 				_play_car_intro()
@@ -5852,7 +6141,8 @@ func _show_drive(driver: bool) -> void:
 	player.clear_input()
 	ui.show_prompt("")
 	ui.set_lift_close(false)
-	_drive_view.shake_enabled = settings.get_int("shake") == 1
+	_drive_view.shake_enabled = player.view_motion.shake_enabled
+	_drive_view.shake_strength = player.view_motion.shake_strength
 	_drive_view.camera.make_current()
 	audio.play("scene.engine", {"owner": "car_engine", "loop": true, "pitch": .68})
 
@@ -5860,6 +6150,7 @@ func _show_drive(driver: bool) -> void:
 func _leave_drive() -> void:
 	_at_wheel = false
 	ui.set_drive_controls("")
+	ui.show_drive_incident("", false)
 	if _drive_view != null:
 		if is_instance_valid(_hands) and _hands.get_parent() == _drive_view.camera:
 			_hands.reparent(player.camera, false)
@@ -5874,6 +6165,7 @@ func _leave_drive() -> void:
 	if audio != null:
 		audio.stop_owned("car_radio")
 		audio.stop_owned("car_engine")
+		audio.drive_pursuit(0.0, 0.0, 0.0)
 
 
 func driving() -> bool:
@@ -5902,10 +6194,58 @@ func _drive_axis() -> Vector2:
 		clampf(Input.get_axis("move_forward", "move_back") + touch.y, -1, 1))
 
 
+func _reply_drive() -> void:
+	if not driving() or not _at_wheel or ui._mode != "play": return
+	var incident: Dictionary = garage().chase.get("incidents", {}).get("active", {})
+	if incident.get("kind") != "rear_breath": return
+	if lan.playing():
+		lan.send("drive_reply", {"incident_id": int(incident["id"])})
+	elif garage().reply_drive(int(incident["id"])):
+		_apply_garage_events()
+
+
+func _drive_incident(kind: String) -> void:
+	if not is_instance_valid(_drive_view): return
+	if settings.get_int("horror_audio") != 0:
+		match kind:
+			"windscreen": audio.play("world.creak", {"k": .42})
+			"rear_tap": audio.play("dread.knock", {"k": .48, "pan": -.36})
+			"rear_breath", "reply_missed": audio.play("threat.breath", {"k": .46, "pan": .48})
+			"bump_contact": audio.play("step.garage", {"k": .40})
+	_drive_view.incident_impact(kind)
+
+
 func _present_drive(chase: Dictionary, role: String = "") -> void:
+	_drive_view.horror_enabled = settings.get_int("horror_visual") != 0
 	_drive_view.update(chase)
+	var incident: Dictionary = chase.get("incidents", {}).get("active", {})
+	var reply: bool = incident.get("kind") == "rear_breath"
+	var prompt := "后座有人。等待驾驶员应答。" if reply and not _at_wheel else DrivingIncidents.prompt(incident)
+	ui.show_drive_incident(prompt, _at_wheel and reply)
 	ui.show_pressure(school().san, false)
 	ui.show_status("校外高速" + role, "%d km/h · 车况 %d/3 · %d%%" % [roundi(float(chase["speed"]) * 3.6), int(chase["hp"]), roundi(float(chase["distance"]) / CarChaseRules.DISTANCE * 100.0)], "warn" if CarChaseRules.shadow_gap(chase) < 16.0 else "", "")
+
+
+func _open_admin_form() -> void:
+	var form := session.modules.get_module(&"school.admin_form") as AdminForm
+	if not form.begin(school().day, phone().run_seed):
+		ui.show_notice("今天两次录入都没通过。")
+		return
+	var card := form.card()
+	_choice_handler = func(option: int) -> void:
+		if option < 0: return
+		match form.select(option):
+			"passed":
+				routes().use_data("admin3")
+				_apply_route_events(routes())
+			"failed":
+				school().change_san(-5.0, 0.0)
+				ui.show_notice("未通过录入。理智 −5。" + ("还可以补考一次。" if form.attempts < 2 else ""))
+			_:
+				_open_admin_form.call_deferred()
+		save_game(true)
+	_lock_document()
+	ui.show_choice(card["text"], card["labels"])
 
 
 ## Escape routes: delayed lines, terminals, gates, the face quiz and endings.
@@ -5957,9 +6297,7 @@ func _apply_route_events(route: RoutesModule, hand_contact: Dictionary = {}) -> 
 						else:
 							r.choose(index, story().diff if story() != null else "easy")
 						_apply_route_events(r)
-				player.enabled = false
-				player.clear_input()
-				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+				_lock_document()
 				ui.show_choice(String(e["text"]), e["labels"])
 			"kill":
 				kill(String(e["msg"]), String(e["fx"]), String(e["source"]))
@@ -5987,6 +6325,7 @@ func _reach_ending(id: String) -> void:
 	var card := fate.trigger_ending(id, school().seat_card, investigation().paper_sample() if investigation() != null else "") if fate != null else {}
 	if card.is_empty():
 		return
+	_reset_sensory()
 	_clear_talent_view()
 	var fake := bool(card.get("fake",false))
 	var terminal_false := id == "false_normal"
@@ -5998,6 +6337,7 @@ func _reach_ending(id: String) -> void:
 	audio.play("ui.achieve.epic")
 	ui.hide_choice()
 	ui.hide_bag()
+	if items() != null: items().cancel_search()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	var run_line := ""
 	if fake and not terminal_false:
@@ -6009,22 +6349,7 @@ func _reach_ending(id: String) -> void:
 		var rec_e := _read_speedrun()
 		run_line = _speedrun_result(speedrun.fail("failed", rec_e) if terminal_false else speedrun.finish(memory, rec_e), rec_e)
 		ui.speedrun_text = ""
-	var path := saves.side_path("ends.json")
-	var seen_ends: Dictionary = {}
-	if FileAccess.file_exists(path):
-		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
-		if parsed is Dictionary:
-			seen_ends = parsed
-	var fresh_record := not bool(seen_ends.get(id,false))
-	if id == "face": seen_ends["faceElectronic"] = 1
-	seen_ends[id] = 1
-	if fresh_record and archive_flow.rules.mark_first_cut("end:"+id,int(Time.get_unix_time_from_system()*1000)):
-		archive_flow.store.write(archive_flow.rules)
-	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
-	var file := FileAccess.open(path, FileAccess.WRITE)
-	if file != null:
-		file.store_string(JSON.stringify(seen_ends))
-		file.close()
+	_record_ending(id)
 	if achievements() != null and routes() != null:
 		achievements().face_wrong = maxi(0, routes().wrong_answers())
 	if not fake: _write_side("last_life.json", null)
@@ -6058,8 +6383,30 @@ func _reach_ending(id: String) -> void:
 	show_card.call()
 
 
+func _record_ending(id: String) -> void:
+	var evidence_id := "ending:" + id
+	if Recollection.PIECES.has(evidence_id):
+		var epilogue := RoutesModule.card(id)
+		remember(evidence_id, " ".join(epilogue["lines"]), epilogue["title"], school().day)
+	var path := saves.side_path("ends.json")
+	var seen_ends: Dictionary = {}
+	if FileAccess.file_exists(path):
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+		if parsed is Dictionary:
+			seen_ends = parsed
+	var fresh_record := not bool(seen_ends.get(id,false))
+	if id == "face": seen_ends["faceElectronic"] = 1
+	seen_ends[id] = 1
+	if fresh_record and archive_flow.rules.mark_first_cut("end:"+id,int(Time.get_unix_time_from_system()*1000)):
+		archive_flow.store.write(archive_flow.rules)
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file != null:
+		file.store_string(JSON.stringify(seen_ends))
+		file.close()
+
 func _play_ending_cut(id: String, evidence: Dictionary, show_card: Callable) -> bool:
-	var world := _campus_world()
+	var world := router.world_instance()
 	if world == null or session == null or DisplayServer.get_name() == "headless": return false
 	if id != EndingCut.PAPER_REVIEW and (not EndingCut.has(id) or (EndingCut.needs_outdoor(id) and session.world_id != "out")): return false
 	_cancel_dream_wake()
@@ -6102,7 +6449,7 @@ func _anomaly_context(room: Variant, pose: Dictionary) -> Dictionary:
 		"diff": story().diff if story() != null else "easy", "san": day_rules.san, "viol": day_rules.viol, "moving": player.moving, "running": player.sprinting,
 		"seated": day_rules.seated, "night": SchoolClock.is_night(day_rules.tsec), "need_where": SchoolClock.need_where(day_rules.tsec), "tile": tile,
 		"on_field": day_rules.on_field(session.world_id, w), "in_classroom": day_rules.in_classroom_here(session.world_id, w),
-		"game_clock": day_rules.game_clock(), "pressure_anomaly": float(day_rules.pressure()["anomaly"]), "bag": bag.bag if bag != null else [],
+		"game_clock": day_rules.game_clock(), "active_seconds": day_rules.active_seconds, "pressure_anomaly": float(day_rules.pressure()["anomaly"]), "bag": bag.bag if bag != null else [],
 		"exposed_pack": day_rules.pack_exposed(),
 		"reaction_window_mul": wuda_kid().reaction_window_mul(), "item_names": item_names, "dead": story() != null and story().dead, "hiding": watcher != null and bool(watcher.hide["on"]),
 		"patrol_chase": watcher != null and watcher.local_chase(), "choice_open": ui.choice_open(), "brolly": items() != null and items().brolly_up,
@@ -6150,12 +6497,13 @@ func _phantom_step(delta: float, day_rules: SchoolModule, room: Variant, pose: D
 	var playing := not story().dead and not get_tree().paused and not opening_busy() and not ui.choice_open() and not ui.terminal_open() and not phone_open() and not driving()
 	var stand := func(w: Vector2) -> bool: return _can_stand(w, room, h)
 	var busy_anomaly := weird != null and weird.is_active()
-	ph.hallucinate(delta, playing and not busy_anomaly, day_rules.san, cam, ang, room, h, stand)
+	var perceptual_san := lerpf(100.0, day_rules.san, float(settings.get_int("hallucination")) / 100.0)
+	ph.hallucinate(delta, playing and not busy_anomaly, perceptual_san, cam, ang, room, h, stand)
 	var watcher := patrol()
 	var dark: bool = room != null or SchoolClock.is_night(day_rules.tsec)
 	var calm := playing and not busy_anomaly and not (watcher != null and watcher.local_chase()) and not player.hiding
 	var inv := items()
-	ph.apparition(delta, calm, dark, inv != null and inv.torch_on, day_rules.san, cam, ang, room, h, stand, _line_clear.bind(room))
+	ph.apparition(delta, calm, dark, inv != null and inv.torch_on, perceptual_san, cam, ang, room, h, stand, _line_clear.bind(room))
 	ph.tick_smile(delta, cam)
 	var tl := tales()
 	if world.canteen_view != null and tl != null:
@@ -6185,6 +6533,9 @@ func _anomaly_step(delta: float, day_rules: SchoolModule, room: Variant, pose: D
 	var omen := weird.hear_rain(weird.rain_cycle(), session.world_id, weird.is_active())
 	for e: Dictionary in weird.take_events():
 		match e["kind"]:
+			"rain_moth": fact({"kind": "rain_moth"})
+			"cola_report":
+				if patrol() != null: patrol().use_sense(patrol().cola_report(e["scene"], Vector2(e["x"], e["y"])))
 			"clue":
 				if runscore() != null:
 					runscore().add_clue(String(e["id"]), school().day)
@@ -6246,9 +6597,7 @@ func _open_anomaly_choice(e: Dictionary) -> void:
 		if index < ids.size():
 			weird.choose(String(ids[index]))
 	_choice_left = float(e["timeout"])
-	player.enabled = false
-	player.clear_input()
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_lock_document()
 	ui.show_choice(String(e["text"]), e["labels"], false)
 	ui.show_choice_timer(_choice_left)
 
@@ -6259,9 +6608,7 @@ func _open_choice(choice: Dictionary) -> void:
 		var lift := elevator()
 		if index >= 0 and index < values.size() and lift != null:
 			_apply_result(lift.press(values[index], session.world_id, player.capture_pose()))
-	player.enabled = false
-	player.clear_input()
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_lock_document()
 	ui.show_choice(String(choice["text"]), choice["labels"])
 
 
@@ -6342,6 +6689,7 @@ func travel(world_id: String, pose: Dictionary, seamless: bool, buffer_visuals: 
 	inception_flow.changed_world()
 	_sync_world()
 	_hint_cooldown = 0.0
+	if from_world != world_id: campus_extension.enter(world_id)
 	return ""
 
 
@@ -6486,6 +6834,8 @@ func _process(delta: float) -> void:
 			var drive: Dictionary = garage().chase
 			steer = float(drive.get("steering", 0.0))
 			audio.set_owned_pitch("car_engine", lerpf(.68, 1.54, float(drive["speed"]) / CarChaseRules.MAX_SPEED))
+			var pursuit := clampf(float(drive["pursuit"]) / CarChaseRules.PURSUIT_LIMIT, 0.0, 1.0)
+			audio.drive_pursuit(delta, pursuit if shown else 0.0, float(settings.get_int("horror_audio")) / 100.0)
 		_hands.set_driving(in_car and _at_wheel, steer)
 		_hands.set_crouched(player.hiding or (body() != null and body().treat != null))
 		shown = shown and (not in_car or _at_wheel)
@@ -6582,6 +6932,10 @@ func _playtest_state() -> Dictionary:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if ui.loading() or exam_flow.panel_visible(): return
+	if driving() and ui._mode == "play" and event.is_action_pressed("interact") and not event.is_echo():
+		_reply_drive()
+		get_viewport().set_input_as_handled()
+		return
 	if is_instance_valid(lan) and lan.playing() and event.is_action_pressed("pause") and not event.is_echo():
 		if lan._paused: lan.resume()
 		else: lan.pause()
@@ -6611,6 +6965,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _notification(what: int) -> void:
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED] and is_node_ready():
+		_set_device_brightness(-1)
 		if _death_phase == "dream_wake":
 			_pause_after_dream_wake = true
 		else:
@@ -6623,6 +6978,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if ui.loading() or exam_flow.active(): return
 	if is_instance_valid(debug_flow) and debug_flow.blocks_simulation(): return
 	var key := event as InputEventKey
+	if key != null and key.pressed and not key.echo and exam_flow.course_visible():
+		if key.keycode == KEY_ESCAPE: exam_flow.close_course()
+		get_viewport().set_input_as_handled()
+		return
 	if key != null and key.pressed and not key.echo and snake_open():
 		if key.keycode == KEY_ESCAPE:
 			_stop_snake()
@@ -6630,7 +6989,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	if key != null and key.pressed and not key.echo and phone_open():
 		if key.keycode == KEY_ESCAPE:
-			_close_phone()
+			if not _phone_panel.close_photo(): _close_phone()
 		elif phone() != null and phone().page == "plane" and key.keycode in [KEY_SPACE, KEY_W]:
 			_phone_flap()
 		get_viewport().set_input_as_handled()
@@ -6662,6 +7021,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 
 func _exit_tree() -> void:
+	_set_device_brightness(-1)
 	if is_instance_valid(lan): lan.stop()
 	_cancel_cinematics()
 	if session != null:

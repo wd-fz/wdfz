@@ -11,5 +11,5 @@ texture_filter = 3
 metadata/reference_orm = true
 metadata/reference_id = "A08"
 metadata/reference_name = "清水混凝土"
-metadata/reference_span_m = 0.96
+metadata/reference_span_m = 3.84
 metadata/reference_relief_mm = 2.2

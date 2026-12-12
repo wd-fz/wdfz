@@ -185,8 +185,8 @@ func advance(dt: float, t: float, d: Dictionary, room: Variant, feet: Vector3) -
 		body.position=(_sill.lerp(land,u) if kind=="cup" else land)+Vector3(0,_ground+(height-_ground)*(1-u*u)+(.02 if kind=="cup" else .05),0)
 		body.rotation.x+=dt*(9 if kind=="cup" else 11)
 		body.rotation.z+=dt*(5 if kind=="cup" else 4)
-		ring.show()
-		core.show()
+		ring.visible = not d.get("unannounced", false)
+		core.visible = ring.visible
 		ring.material_override.albedo_color.a=.30+.30*u if kind=="cup" else .35+.4*u
 		var radius:=AnomalyModule.CUP_R*(.25+.6*u) if kind=="cup" else AnomalyModule.COLA_R*(.2+.65*u)
 		core.scale=Vector3(radius,1,radius)

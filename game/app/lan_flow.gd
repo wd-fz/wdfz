@@ -106,7 +106,9 @@ func _ready() -> void:
 			network._publish_room())
 	panel.save_requested.connect(network.save)
 	panel.debug_requested.connect(func(action: String, fields: Dictionary) -> void: send(action, fields))
-	panel.give_requested.connect(func(target: String, item: String) -> void: send("give", {"to": target, "item": item}))
+	panel.give_requested.connect(func(target: String, item: String) -> void:
+		if item == "@pack": send("pack_offer", {"to": target})
+		else: send("give", {"to": target, "item": item}))
 	network.discovery.found.connect(panel.found)
 	network.discovery.scanning_changed.connect(panel.scanning)
 	network.room_changed.connect(_room_changed)
@@ -120,6 +122,7 @@ func _ready() -> void:
 		_cancel_preparation()
 		if _remote_mode: remote.stop()
 		_lost = true
+		app._reset_sensory()
 		_reset_local_modals()
 		app.player.enabled = false
 		app.player.clear_input()
@@ -296,7 +299,7 @@ func open() -> void:
 	if network.room != null:
 		panel.show_room(network.room.public_state(), network.local_id, _room_addresses())
 	if playing():
-		panel.inventory(app._bag_entries())
+		panel.inventory(_team_items())
 		panel.show_team(current.get("team", {}))
 	panel.show()
 	_refresh_history()
@@ -425,10 +428,11 @@ func send(action: String, fields: Dictionary = {}) -> void:
 func choice(index: int) -> void:
 	send("choice", {"index": index})
 	app.ui.hide_choice()
-	resume()
+	app._close_document()
 
 
 func pause() -> void:
+	app._set_device_brightness(-1)
 	_paused = true
 	app.player.enabled = false
 	app.player.clear_input()
@@ -455,6 +459,7 @@ func resume() -> void:
 
 
 func stop() -> void:
+	if is_instance_valid(app.ui): app._reset_sensory()
 	if _installed and app.campus() != null:
 		app.campus().seat_query = Callable()
 	app.player.network_driven = false
@@ -505,6 +510,7 @@ func stop() -> void:
 
 
 func _reset_local_modals() -> void:
+	app.exam_flow.close_course(false)
 	if app.exam_flow.active(): app._cancel_cinematics()
 	_shown_choice = -1
 	_dismissed_terminal = null
@@ -550,7 +556,7 @@ func _snapshot(data: Dictionary) -> void:
 		# packets can advance the local view before the playing update arrives.
 		if network.room.phase == "loading" and not _spectating and candidate.world_id == "teach1" and candidate.clock.active_seconds < 2.0:
 			_opening_handover = OpeningStory.handover(candidate.character_id)
-		why = app.router.switch_to(String(source["world_id"]))
+		why = app.switch_saved_world(candidate, String(source["world_id"]))
 		if why != "":
 			network._lost(why)
 			return
@@ -580,7 +586,6 @@ func _snapshot(data: Dictionary) -> void:
 		_patrol_motion = PatrolMotionView.new()
 		_host_ack = int(data.get("input_seq", -1))
 		_input_seq = maxi(0, _host_ack)
-		network._command_seq = int(data.get("command_seq", 0)) + 1
 		loaded.call_deferred()
 	else:
 		var album := app.camera().capture()
@@ -595,6 +600,7 @@ func _snapshot(data: Dictionary) -> void:
 	current = data
 	if network.room.phase == "playing" and not _lost and not _spectating and network.is_ready() and not data["life"]["dead"]:
 		app.exam_flow.team_state(bool(data.get("exam_pending", false)), float(data.get("exam_left", -1.0)))
+		if app.exam_flow.course_visible(): app.exam_flow.update_course(float(data.get("course_now", -1.0)))
 	if app.ui.notes_open() and app.investigation().current_focus() != prior_focus:
 		app._show_notes(app.ui.notes_panel.search.text)
 	if is_instance_valid(app._mates_nodes) and not app._mates_nodes._echoes.is_empty():
@@ -641,7 +647,9 @@ func _snapshot(data: Dictionary) -> void:
 	var view_changed: bool = first or member != _view_member or next_scene != _view_scene or app.session.world_id != source["world_id"]
 	if view_changed:
 		_place_view(member, next_scene, String(source["world_id"]), source["player"], not first and not _spectating and view.get("seamless", false))
-	if boarded: _reset_local_modals()
+	if boarded:
+		_reset_local_modals()
+		app._reset_sensory()
 	if app._drive_view != null and not current.get("vehicle", false): app._leave_drive()
 	if app.story().dead and app.story().ended.is_empty() and not _death_seen:
 		_death_seen = true
@@ -655,8 +663,7 @@ func _snapshot(data: Dictionary) -> void:
 		panel.hide()
 		app.ui.set_mode("play")
 		var identity := DeathCG.resolve(app.story().death_source,app.story().death_fx)
-		if app.story().death_source == EntranceExam.CAUGHT_SOURCE:
-			app.exam_flow.record_caught_in_coop()
+		app.exam_flow.record_death_in_coop(app.story().death_source)
 		var record := app._record_death(String(life.get("id", "")))
 		var count := int(record.get("sources",{}).get(app.story().death_source,0))
 		_first_local_death = count == 1
@@ -675,10 +682,14 @@ func _snapshot(data: Dictionary) -> void:
 		app.player.enabled = false
 		_watch.hide()
 		app.ui.hide_death()
+		app.ui.set_branch_controls(false, false)
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		var card := RoutesModule.card(app.story().ended, app.school().seat_card, app.investigation().paper_sample())
 		var absorbed := app.story().ended == "false_normal"
 		var ending_id := app.story().ended
+		if ending_id in ["jump", "boss_true"]:
+			app.fact({"kind": "ending", "id": ending_id})
+		if Recollection.PIECES.has("ending:" + ending_id): app._record_ending(ending_id)
 		var ending_session := app.session
 		var show_card := func() -> void:
 			if app.session != ending_session or network.room == null: return
@@ -690,6 +701,10 @@ func _snapshot(data: Dictionary) -> void:
 			_watch.visible = not network.room.alive_ids().is_empty()
 			if _watch.visible: _watch.move_to_front()
 		var evidence: Dictionary = card.get("evidence", {})
+		if ending_id == "jump":
+			for e: Dictionary in data.get("events", []):
+				if e["kind"] == "jump_aftermath": evidence["fallen"] = e["character"]
+			if app.story().death_source == "campus_fall": app._record_death(String(life.get("id", "")))
 		var cut := "car_tail" if ending_id == "car" else ending_id
 		if EndingCut.needs_outdoor(ending_id) and app.session.world_id != "out" and evidence.has("sample"): cut = EndingCut.PAPER_REVIEW
 		if cut.is_empty() or not app._play_ending_cut(cut, evidence, show_card):
@@ -705,7 +720,7 @@ func _snapshot(data: Dictionary) -> void:
 	if not view_changed: app._sync_world(false)
 	if app.ui.bag_open(): app._show_bag_contents()
 	if panel.visible:
-		panel.inventory(app._bag_entries())
+		panel.inventory(_team_items())
 		panel.show_team(data.get("team", {}))
 	_sync_input()
 	_sync_activity(data.get("activities", {}))
@@ -716,6 +731,7 @@ func _snapshot(data: Dictionary) -> void:
 
 func _place_view(member: String, scene: int, destination: String, pose: Dictionary, seam: bool) -> void:
 	if is_instance_valid(app._hands): app._hands.cancel_action()
+	var new_subject := member != _view_member
 	var continuous := seam and scene == _view_scene + 1 and app.router.same_space(app.session.world_id, destination)
 	_watch_pose.clear()
 	_anchored = null
@@ -732,7 +748,9 @@ func _place_view(member: String, scene: int, destination: String, pose: Dictiona
 	else:
 		prediction.clear()
 		_input_window.clear()
-	if app.session.world_id != destination:
+	if app.session.world_id != destination or (new_subject and OtherworldBranch.maze_world(destination)):
+		app._set_device_brightness(-1)
+		if destination in OtherworldBranch.WORLDS: app._reset_sensory()
 		# Returning from an isolated space can also use the resident campus collision.
 		app.router.switch_to(destination, app.router.school_ready())
 		app.session.world_id = destination
@@ -780,6 +798,14 @@ func loaded() -> void:
 
 func _event(e: Dictionary) -> void:
 	match e["kind"]:
+		"recollection":
+			app.remember(String(e["id"]), String(e["text"]), String(e["source"]), int(e["day"]))
+		"rain_moth":
+			if not _spectating: app.fact({"kind": "rain_moth"})
+		"drive_incident":
+			if not _spectating and not _paused: app._drive_incident(String(e["incident"]))
+		"course_open":
+			if not _spectating and not _paused: app.exam_flow.open_course(true)
 		"drive":
 			if not _spectating and e.get("driver") == network.local_id and int(e.get("scene", -1)) == _scene and current.get("vehicle", false):
 				app._show_drive(true)
@@ -859,6 +885,7 @@ func _sync_modals() -> void:
 	if data.is_empty() and _shown_choice >= 0:
 		_shown_choice = -1
 		app.ui.hide_choice()
+		app._close_document()
 	if not current.get("terminal", false):
 		_dismissed_terminal = null
 		if app.ui.terminal_open(): app.ui.hide_terminal()
@@ -878,7 +905,7 @@ func close_terminal() -> void:
 	_dismissed_terminal = current.get("operation_id", "")
 	app.ui.hide_terminal()
 	send("cancel")
-	resume()
+	app._close_document()
 
 
 func _sync_activity(activity: Dictionary) -> void:
@@ -1034,13 +1061,14 @@ func _step_input(dt: float) -> void:
 			prediction.advance(player, dt, Vector3.ZERO, intent)
 		return
 	var run := active and player.run_requested() and not player.editing_text()
-	var vault := player.enabled and not player.editing_text() and Input.is_physical_key_pressed(KEY_SPACE)
+	var boss := app.session.world_id == OtherworldBranch.MAZE
+	var vault := player.enabled and not player.editing_text() and (Input.is_physical_key_pressed(KEY_SPACE) or (boss and app.ui.branch_jump_held()))
 	var steer := app._paper_steer() if app._paper_owns_input() and not _paused else {}
 	_input_seq += 1
 	if not vehicle and not player.debug_frozen and not app.story().over() and app.body().fall == null:
 		var before := player.position
 		if active or not (player.seated or player.hiding):
-			player.step_movement(axis, run, dt)
+			player.step_movement(axis, run, dt, boss and vault)
 		prediction.advance(player, dt, player.position - before, intent)
 	prediction.record(_input_seq, player.position)
 	_input_window.append([axis.x, axis.y, wrapf(player.rotation.y, -PI, PI), player._look_pitch, run, vault, steer])
@@ -1108,6 +1136,24 @@ func _sync_maze_fx() -> void:
 
 func _present(dt: float) -> void:
 	if app.exam_flow.active() or current.get("exam_pending", false): return
+	var branch := app.branch()
+	var location := app.session.world_id
+	app.ui.set_branch_controls(not _spectating and not app.story().over() and branch.engaged(), location == OtherworldBranch.MAZE)
+	if location in OtherworldBranch.WORLDS:
+		var maze_view := app.router.world_instance() as OtherworldMazeView
+		if maze_view != null: maze_view.present(branch, dt)
+		if location == OtherworldBranch.LAB:
+			var world := app.router.world_instance()
+			var lab := world.get_node_or_null("OtherworldVisitors") as OtherworldLabView
+			if lab == null:
+				lab = OtherworldLabView.new()
+				lab.name = "OtherworldVisitors"
+				world.add_child(lab)
+			lab.present(branch.stage, dt)
+		app.ui.show_status("正常世界" if location == OtherworldBranch.LAB else "？？？", "追逐仍在继续" if branch.stage == "maze" else "", "warn" if branch.stage == "maze" else "", "")
+		app.ui.show_pressure(app.school().san, branch.stage == "maze")
+		app.ui.show_prompt(branch.prompt(location, app.player.position), true)
+		return
 	var frozen := network.room.paused_left > 0.0 or network.room.phase != "playing"
 	if not frozen and not app.opening_busy() and (_spectating or not app.story().over()):
 		app._update_player_view(dt)
@@ -1134,7 +1180,7 @@ func _present(dt: float) -> void:
 	app.ui.show_runtime(app.session.clock.active_seconds)
 	var subject: Dictionary = current.get("observed", current) if _spectating else current
 	var work: Dictionary = subject.get("car_job", {})
-	app.ui.show_search(float(work.get("t", 0)) / maxf(.001, float(work.get("dur", 1))))
+	app.ui.show_search(float(subject.get("search_progress", 0.0)) if work.is_empty() else float(work.get("t", 0)) / maxf(.001, float(work.get("dur", 1))))
 	app.ui.show_hiding(app.player.hiding)
 	app.player.camera.get_node("Torch").visible = app.items().torch_on
 	var hot_names := app.items().hot_names()
@@ -1205,12 +1251,14 @@ func _finish_local_death() -> void:
 func _sync_input() -> void:
 	if not playing(): return
 	var blocked: bool = (is_instance_valid(app._dream_wake) and app._dream_wake.on) or app.opening_busy() or bool(current.get("exam_pending", false)) or _paused or _lost or _spectating or network.room.phase != "playing" or app.ui.loading() or network.room.paused_left > 0 or app.story().over() or app.ui._mode != "play"
-	blocked = blocked or app.ui.bag_open() or app.ui.choice_open() or app.ui.terminal_open() or app.phone_open() or app.snake_open() or app.knife_flow.captured() or app._paper_owns_input() or not current.get("choice", {}).is_empty() or bool(current.get("terminal", false)) or bool(current.get("vehicle", false)) or app.body().fall != null
+	blocked = blocked or app.knife_flow.captured() or app._paper_owns_input() or bool(current.get("vehicle", false)) or app.body().fall != null
+	var keep_sprint := not blocked
+	blocked = blocked or app.exam_flow.course_visible() or app.ui.bag_open() or app.ui.choice_open() or app.ui.terminal_open() or app.phone_open() or app.snake_open() or not current.get("choice", {}).is_empty() or bool(current.get("terminal", false))
 	for view: Control in [app.ui.map_panel, app.ui.notes_panel, _mic]:
 		if is_instance_valid(view) and view.visible: blocked = true
 	if blocked and app.player.enabled:
-		app.player.clear_input()
-		app.ui.clear_touch()
+		app.player.clear_input(keep_sprint)
+		app.ui.clear_touch(keep_sprint)
 	app.player.enabled = not blocked
 
 
@@ -1226,9 +1274,14 @@ func open_mic() -> void:
 			_mic.hide()
 			resume())
 	_mic.show()
-	app.player.clear_input()
-	app.player.enabled = false
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	app._lock_document()
+
+
+func _team_items() -> Array:
+	var entries := app._bag_entries()
+	if not app.items().worn_pack.is_empty():
+		entries.append({"id": "@pack", "name": "转让整只书包", "count": 1})
+	return entries
 
 
 func patrol_view() -> Dictionary:

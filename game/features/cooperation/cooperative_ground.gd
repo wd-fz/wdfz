@@ -22,7 +22,7 @@ static func target(entries: Array, feet: Vector3, eye: Vector3, look: Vector3, v
 		var p := Vector3(e["x"], e["y"], e["z"])
 		if e.get("covered", false): continue
 		var stock := e.has("site")
-		var pack := InventoryModule.is_pack(e["id"])
+		var pack := InventoryModule.is_pack(e.get("id", ""))
 		var reach := InventoryModule.LOOT_REACH if stock and not pack else InventoryModule.PICK_REACH
 		if absf(p.y - feet.y) > InventoryModule.PICK_RISE or Vector2(p.x - feet.x, p.z - feet.z).length() > reach: continue
 		var aim := p + Vector3.UP * .04 if stock else p

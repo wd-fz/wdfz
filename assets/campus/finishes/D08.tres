@@ -11,5 +11,5 @@ texture_filter = 3
 metadata/reference_orm = true
 metadata/reference_id = "D08"
 metadata/reference_name = "白色体育标线漆"
-metadata/reference_span_m = 0.42
+metadata/reference_span_m = 1.26
 metadata/reference_relief_mm = 0.65

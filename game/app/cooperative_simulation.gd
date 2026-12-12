@@ -276,13 +276,14 @@ func _step(dt: float) -> void:
 		if a.input_age > 0.25 or not room.members[id]["connected"]: a.clear_input()
 		a.consume_input(id != room.host_id)
 		a.school().advance_game_time(minutes)
+		a.bag().drain_torch(minutes)
 		a.session.clock.advance(dt)
 		if a.school().seated and (absf(float(a.input["x"])) + absf(float(a.input["y"]))) > 0.08 and a.choice.is_empty():
 			var stood := a.school().stand_up()
 			if stood.has("pose"): a.pose = stood["pose"]
 		physics.advance(a, dt)
 		active.append(CooperativePhysics.instance_key(a))
-		gameplay.personal(a, dt)
+		gameplay.personal(a, dt, minutes)
 		if not a.vehicle and not CooperativePhysics.private_world(a.location()): contexts[id] = CooperativeContext.patrol(a)
 	var personal_end := Time.get_ticks_usec()
 	var nightmare := _patrol_observers(contexts, dt) if room.difficulty == "hard" else {}
@@ -513,12 +514,15 @@ func state_for(id: String) -> Dictionary:
 	data["cyber_unlocked"] = gameplay.cyber_unlocked
 	data["driver"] = gameplay.driver
 	data["car_job"] = gameplay.garage_jobs.get(id, {}).duplicate(true)
+	data["search_progress"] = a.bag().search_progress()
 	data["operation_id"] = gameplay.operation_id(a)
 	data["team"] = team_for(a)
 	if exam_pending():
 		data["exam_pending"] = true
 		var exam := a.entrance_exam()
 		data["exam_left"] = clampf(exam.deadline - Time.get_unix_time_from_system(), 0, exam.time_limit()) if exam.deadline > 0.0 else -1.0
+	elif (a.feature(&"school.course_exam") as CourseExam).phase == "writing":
+		data["course_now"] = Time.get_unix_time_from_system()
 	var radio: BroadcastModule = shared[&"story.broadcast"]
 	data["radio_live"] = {"held": radio.held, "progress": radio.progress}
 	var observing := observed(id)
@@ -526,6 +530,7 @@ func state_for(id: String) -> Dictionary:
 		data["observed"] = actor(observing).capture()
 		data["observed"]["id"] = observing
 		data["observed"]["car_job"] = gameplay.garage_jobs.get(observing, {}).duplicate(true)
+		data["observed"]["search_progress"] = actor(observing).bag().search_progress()
 	return data
 
 
@@ -574,7 +579,7 @@ func restore(data: Dictionary) -> void:
 		room.members[id]["seat"] = member.own_seat
 		if is_participating(id) and member.fate().ended not in CooperativeRoom.ENDINGS: physics.place(member)
 		else: physics.remove_actor(id)
-	inventory.restore(data["items"])
+	inventory.restore(data["items"], CampusData.rooms())
 	for world: CampusWorld in physics.geometry.values():
 		if world.loot_fixtures != null: world.loot_fixtures.apply(inventory.containers.open_loot_sites, false)
 	CampusSpace.resume_ground_items(inventory.ground, physics.space.rooms)

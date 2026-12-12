@@ -283,7 +283,7 @@ func test_resident_doorways() -> void:
 	for link: String in CampusSpace.BRIDGES:
 		var bridge: CampusWorld = campus.regions[link]
 		var model := bridge.get_node("Model") as Node3D
-		var shell: Node3D = outside.shells[link]
+		var shell := outside.shells.get(link) as Node3D
 		var a := bridge.global_position
 		var host: String = bridge.layout.host
 		if not highest_deck.has(host) or a.y > highest_deck[host].y:
@@ -292,12 +292,19 @@ func test_resident_doorways() -> void:
 		campus.update_view(Vector3(gate.x, .05, gate.y))
 		check(model.is_visible_in_tree() == CampusResident.permanent_model(link),
 			"the distant bridge follows its resident streaming policy: " + link)
+		if link in ["link1_1", "link1_3", "link1_4", "link2_3", "link2_4"]:
+			var facade_scene := CampusArchitecture.ORANGE_WALK if link.begins_with("link2") else CampusArchitecture.GALLERY
+			check(not model.is_visible_in_tree() and shell != null and shell.is_visible_in_tree() and shell.scene_file_path == facade_scene.resource_path,
+				"the distant deck uses its own exterior without a visible duplicate room: " + link)
 		check(_mesh_hit(model if model.visible else outside, a + Vector3.UP * .05, a - Vector3.UP * .25),
 			"the distant view retains a deck on its registered storey: " + link)
 		campus.select(link)
 		campus.update_view(a + Vector3.UP * .1)
-		check(model.is_visible_in_tree() and not shell.visible,
+		check(model.is_visible_in_tree() and (shell == null or not shell.visible),
 			"entering the bridge shows its full model and hides its street facade: " + link)
+		if link in ["link2", "link2_3"]:
+			check(not _mesh_hit(model, a + Vector3.UP * 3.03, a + Vector3.UP * 4.2),
+				"no pitched roof penetrates the next storey: " + link)
 		if bridge.layout.floor > 1:
 			check(not _mesh_hit(outside, a + Vector3.UP * .05, a - Vector3.UP * .14),
 				"an occupied upper deck does not overlap its distant proxy: " + link)
@@ -318,7 +325,19 @@ func test_resident_doorways() -> void:
 	campus.update_view(Vector3(gate.x, .05, gate.y))
 	for host: String in highest_deck:
 		var top: Vector3 = highest_deck[host]
-		check(not _mesh_hit(outside, top + Vector3.UP * 3.4, top + Vector3.UP * 13.0),
+		# The orange walkway has an authored 4.14 m pitched ridge. Probe
+		# both sides of its roof as well as the space above the ridge.
+		var clearance := 3.4
+		if host == "c2":
+			clearance = 4.16
+			var roof := outside.shells.get("link2_4") as Node3D
+			check(roof != null and _mesh_hit(roof, top + Vector3.UP * 3.4, top + Vector3.UP * clearance),
+				"the fourth-floor orange walkway retains its pitched roof")
+			for side: float in [-2.2, 2.2]:
+				var edge := top + campus.space.frame("link2_4").basis.x * side
+				check(not _mesh_hit(outside, edge + Vector3.UP * 3.4, edge + Vector3.UP * 13.0),
+					"no phantom deck above the eaves of the orange walkway")
+		check(not _mesh_hit(outside, top + Vector3.UP * clearance, top + Vector3.UP * 13.0),
 			"no phantom outdoor decks above the highest registered storey of " + host)
 	var dining := campus.prepare("canteen1", false)
 	var dining_door: Dictionary = campus.space.campus.campus_doors.doors.back()
@@ -362,6 +381,14 @@ func test_resident_doorways() -> void:
 	await _check_north_colonnade(hall, outside)
 	tower.show()
 	var body := hall.get_world_3d().direct_space_state
+	campus.prepare(shaft.scene_id)
+	var stair_model := shaft.get_node("Model") as Node3D
+	stair_model.show()
+	var across_walkway := shaft.to_global(Vector3(-5.3, 1.08, -2.2))
+	var across_flight := shaft.to_global(Vector3(-5.3, 1.08, -1.3))
+	check(not _mesh_hit(stair_model, across_walkway, across_flight)
+		and not _mesh_hit(stair_model, across_flight, across_walkway),
+		"east teaching stair concrete stays within the shaft at the gallery")
 	for height: float in [.45, 1.58]:
 		var paths := [[Vector3(23.6, height, 8.45), Vector3(27, height, 8.45)],
 			[Vector3(24.5, height, 8.5), Vector3(24.5, height, 12.2)]]
@@ -382,10 +409,8 @@ func test_resident_doorways() -> void:
 				for x: float in [-.55, 0.0, .55]:
 					var a := transform * Vector3(x, level * float(stair.rise) + h, -4.15)
 					var b := transform * Vector3(x, level * float(stair.rise) + h, -1.0)
-					var clear := not _mesh_hit(proxy, a, b) and not _mesh_hit(proxy, b, a)
-					if clear and floor_proxy != null:
-						clear = not _mesh_hit(floor_proxy, a, b) and not _mesh_hit(floor_proxy, b, a)
-					check(clear, "outdoor stair entrance open at %s / %s (x %.2f, h %.2f)" % [stair.id, levels[level], x, h])
+					var clear := not _mesh_hit(outside, a, b) and not _mesh_hit(outside, b, a)
+					check(clear, "exterior shell and trim leave the stair entrance open at %s / %s (x %.2f, h %.2f)" % [stair.id, levels[level], x, h])
 	campus.select(shaft.scene_id)
 	campus.update_view(shaft.to_global(Vector3(0, .05, CampusPortals.THRESHOLD_Z)))
 	check(tower.visible, "the stair exterior stays with the building when entering a shaft")

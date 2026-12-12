@@ -138,9 +138,10 @@ func menu() -> void:
 				var session:=app._make_session()
 				for id: String in session.modules.capture(): rows.append({"text":id,"on":true,"memo":""})
 				app.ui.show_list("内置模块",rows)
+			3: app.campus_extension.menu()
 	var current:="本局跟随存档。" if module()==null or not app.session.running else ("本局：规则怪谈 · 规则组 "+String(module().state["bundle"]) if module().active() else "本局：本体规则。")
 	app.ui.show_choice("DLC 与模块\n规则怪谈 v"+RulesDlcModule.VERSION+"：校园里会出现相互矛盾的文字，部分会影响你的行动。\n开关只影响之后的新局。"+current,
-		[("关闭" if app.settings.rules_armed else "启用")+"规则怪谈（新局）","规则怪谈记录","查看内置模块"])
+		[("关闭" if app.settings.rules_armed else "启用")+"规则怪谈（新局）","规则怪谈记录","查看内置模块","校园扩展"])
 
 func show_records() -> void:
 	app.archive_flow.open("规则怪谈")

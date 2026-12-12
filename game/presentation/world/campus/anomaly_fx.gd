@@ -41,7 +41,7 @@ func update(dt: float, an: Dictionary, room: Variant, scene: String, feet: Vecto
 	if _extra.has("original"):
 		(_extra["original"] as AnomalyProps).advance(dt,data,room,feet,float(an.get("acc",0)),facing,t)
 	if _extra.has("rain"): (_extra["rain"] as WeatherFx).update_rain(dt,camera_pos,feet.y)
-	if _extra.has("swarm"): (_extra["swarm"] as WeatherFx).update_moths(dt,camera_pos,float(an.get("acc",0)),hard)
+	if _extra.has("swarm"): (_extra["swarm"] as WeatherFx).update_moths(dt,camera_pos,float(data.get("moth_acc", an.get("acc",0))),hard)
 	if _extra.has("falling"): (_extra["falling"] as FallingProps).advance(dt,t,data,room,feet)
 
 
@@ -83,16 +83,20 @@ func _build(id: String, d: Dictionary, room: Variant, feet: Vector3, facing: Vec
 			_props.add_child(rain)
 			rain.setup_rain(feet,particle_quality)
 			_extra["rain"]=rain
+			if d.has("src"): _add_swarm(d["src"], room, feet.y)
 		"moth":
-			var src: Dictionary=d.get("src",{"x":0.0,"y":0.0})
-			var p:=_at(room,src["x"],src["y"])
-			var swarm:=WeatherFx.new()
-			_props.add_child(swarm)
-			swarm.setup_moths(Vector3(p.x,feet.y,p.y),particle_quality)
-			_extra["swarm"]=swarm
+			_add_swarm(d.get("src", {"x": 0.0, "y": 0.0}), room, feet.y)
 		"cup","cola":
 			var falling:=FallingProps.new()
 			falling.ground_height=ground_height
 			_props.add_child(falling)
 			falling.build(id,d,room,feet,t,CampusData.tier,visual_seed if visual_seed>=0 else _visual_random.randi())
 			_extra["falling"]=falling
+
+
+func _add_swarm(src: Dictionary, room: Variant, ground: float) -> void:
+	var p := _at(room, src["x"], src["y"])
+	var swarm := WeatherFx.new()
+	_props.add_child(swarm)
+	swarm.setup_moths(Vector3(p.x, ground, p.y), particle_quality)
+	_extra["swarm"] = swarm

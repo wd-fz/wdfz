@@ -172,12 +172,13 @@ func world_loot() -> void:
 	var a := sim.actor("a")
 	var b := sim.actor("b")
 	var stock := a.bag().pickup_entries("teach1")
-	var index := stock.find_custom(func(e: Dictionary) -> bool: return e["id"] == "hw")
-	check(index >= 0 and b.bag().pickup_entries("teach1") == stock, "authority exposes one shared campus stock before either player interacts")
-	if index < 0: return
-	var homework: Dictionary = stock[index]
-	var look := Vector3(1.0, homework.y + .04 - .05 - CameraMotion.EYE, 0)
-	var pose := {"position": [homework.x - 1.0, .05, homework.z], "yaw": -PI * .5, "pitch": atan2(look.y, look.x)}
+	var site: String = a.bag().pending_loot.find_key("hw")
+	check(not site.is_empty() and stock == b.bag().pickup_entries("teach1") and not stock.any(func(e: Dictionary) -> bool: return e.id == "hw"),
+		"the authority stocks one shared but hidden student drawer")
+	if site.is_empty(): return
+	var homework: Vector3 = CampusLoot.sites(CampusData.layout("teach1"), CampusData.campus())[site]
+	var look := Vector3(0.0, homework.y + .04 - .05 - CameraMotion.EYE, 1.0)
+	var pose := {"position": [homework.x, .05, homework.z - 1.0], "yaw": PI, "pitch": atan2(look.y, look.z)}
 	for actor: CooperativeActor in [a, b]:
 		sim.travel(actor, "teach1", pose)
 	await physics_frame
@@ -187,11 +188,17 @@ func world_loot() -> void:
 	check(a.bag().pickup_entries("teach1") == stock and b.bag().pickup_entries("teach1") == stock, "unclaimed loot is unchanged across a cooperative checkpoint")
 	command(a, "interact")
 	command(b, "interact")
-	check(a.bag().has("hw") and not b.bag().has("hw") and not b.bag().pending_loot.has(homework.site), "the real interaction awards a shared site to only one player")
+	check(a.bag().searching() and not b.bag().searching(), "only one player can search a student drawer at a time")
+	sim.inventory.tick_search(a, a.bag().search_seconds() + .01, a.point(CampusData.rooms()))
+	check(a.bag().pickup_entries("teach1").size() == stock.size() + 1 and a.bag().pickup_entries("teach1") == b.bag().pickup_entries("teach1"),
+		"a completed drawer search reveals one item to both players")
+	command(a, "interact")
+	command(b, "interact")
+	check(a.bag().has("hw") and not b.bag().has("hw") and not b.bag().pending_loot.has(site), "the real interaction awards a shared site to only one player")
 	var after := sim.capture()
 	check(CooperativeValidation.validate(after).is_empty(), "a collected world item gets a valid inventory instance ID")
 	sim.restore(after)
-	check(a.bag().has("hw") and not b.bag().pending_loot.has(homework.site), "a claimed site does not return on cooperative restore")
+	check(a.bag().has("hw") and not b.bag().pending_loot.has(site), "a claimed site does not return on cooperative restore")
 	var sites: Array = CampusData.layout("admin5").loot_sites
 	var drawer: Dictionary = sites[sites.find_custom(func(site: Dictionary) -> bool: return site.get("fixed") == "key")]
 	var feet := CampusLoot.point(drawer.stand)
@@ -206,6 +213,18 @@ func world_loot() -> void:
 	var opened := sim.capture()
 	check(CooperativeValidation.validate(opened).is_empty(), "a room checkpoint accepts the shared opened drawer")
 	sim.restore(opened)
+	delta = LootFixtures.handle_position(drawer, true) - (feet + Vector3.UP * CameraMotion.EYE)
+	b.pose["yaw"] = atan2(-delta.x, -delta.z)
+	b.pose["pitch"] = atan2(delta.y, Vector2(delta.x, delta.z).length())
+	await physics_frame
+	command(b, "interact")
+	check(not a.bag().open_loot_sites.has(drawer.id) and a.bag().pending_loot.get(drawer.id) == "key",
+		"a teammate can push the shared drawer closed and leave the key inside")
+	a.pose["yaw"] = pose.yaw
+	a.pose["pitch"] = pose.pitch
+	await physics_frame
+	command(a, "interact")
+	check(b.bag().open_loot_sites.has(drawer.id), "the host can reopen the drawer for the whole team")
 	delta = CampusLoot.point(drawer.point) + Vector3.UP * .04 - (feet + Vector3.UP * CameraMotion.EYE)
 	for actor: CooperativeActor in [a, b]:
 		actor.pose["yaw"] = atan2(-delta.x, -delta.z)
@@ -528,6 +547,13 @@ func whitelist() -> void:
 	check((b.feature(&"story.routes") as RoutesModule).hacked, "host terminal writes shared whitelist")
 	place(b, "admin3", Vector2(500, 500))
 	sim.gameplay.apply_result(b, {"terminal": true})
+	var form := b.feature(&"school.admin_form") as AdminForm
+	for index in AdminForm.QUESTIONS:
+		check(not (a.feature(&"story.routes") as RoutesModule).data_synced and b.choice.get("source") == "admin_form" and form.current_index() == index,
+			"admin verification remains personal and blocks shared sync until submission")
+		if form.current_index() != index: return
+		check(command(b, "choice", {"index": form.option_order(index).find(0)}).get("ok", false),
+			"the host accepts the current admin verification answer")
 	check((a.feature(&"story.routes") as RoutesModule).data_synced, "teammate can perform second shared route step")
 	for p: CooperativeActor in [a, b]: place(p, "out", (CampusGeometry.gate_center(CampusData.campus(), "w") + Vector2(1,2)))
 	sim.gameplay.apply_result(a, {"gate": "w"})

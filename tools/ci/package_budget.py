@@ -1,5 +1,6 @@
 """Require the export-time lossless optimizer in every automated package."""
 import json
+from .package_size_report import audit_package
 
 POLICY = {"version": 1, "model_tiers": [0, 1, 2, 3], "scene_block_max": 1048576, "lossless": True}
 
@@ -34,3 +35,15 @@ def verify_apk(archive):
     for tier in POLICY["model_tiers"]:
         if f"assets/assets/campus/resident/out_{tier}.scn" not in names:
             raise RuntimeError(f"APK is missing prepared resident exterior tier {tier}")
+
+
+def record_size_report(output, build, reports):
+    report = audit_package(output, build)
+    filename = output.name + ".size.json"
+    (reports / filename).write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    build["size_report"] = {
+        "file": filename,
+        "container_bytes": report["container_bytes"],
+        "stored_bytes": report["stored_bytes"],
+        "overhead_bytes": report["overhead_bytes"],
+    }

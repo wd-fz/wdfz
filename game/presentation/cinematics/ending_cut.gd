@@ -8,14 +8,16 @@ signal finished(skipped: bool)
 
 const ClassroomScene := preload("res://game/presentation/cinematics/ending_classroom.gd")
 const DEFS := {
+	"jump": {"dur":12.0,"outdoor":false}, "boss_true": {"dur":9.0,"outdoor":false},
 	"face": {"dur":14.0,"outdoor":true}, "car": {"dur":10.0,"outdoor":false}, "car_tail": {"dur":9.0,"outdoor":false},
 	"portal": {"dur":14.0,"outdoor":false}, "cyber": {"dur":19.0,"outdoor":false}, "dismissal": {"dur":21.0,"outdoor":false},
 	"international": {"dur":23.0,"outdoor":true}, "false_normal": {"dur":11.0,"outdoor":false}, "beast": {"dur":12.0,"outdoor":false},
 	"knife": {"dur":16.0,"outdoor":false}, "inception": {"dur":20.0,"outdoor":false}}
-const STAGED := ["false_normal", "inception","knife","dismissal","portal","cyber","car","car_tail"]
+const STAGED := ["jump","boss_true","false_normal", "inception","knife","dismissal","portal","cyber","car","car_tail"]
 const PAPER_REVIEW := "paper_review"
 const PAPER_SECONDS := 6.0
 
+var _branch_scene: OtherworldEndingScene
 var on := false
 var kind := ""
 var k := 0.0
@@ -197,7 +199,7 @@ func begin(id: String, world: Node3D, campus: Dictionary, player: PlayerControll
 	_school = world.get_parent() as CampusResident
 	if _school != null: _school_was_visible = _school.visible
 	# 《门》 plays in the real lab with the real rig when the player is there (the ending only starts there).
-	var live_portal := id == "portal" and String(world.get("scene_id")) == "lab1"
+	var live_portal: bool = id == "portal" and world is CampusWorld and world.scene_id == "lab1"
 	# 《闸门》片头 starts in the real garage (the world stays) and switches to the real outside of the gate halfway.
 	_car_live = id == "car" and opts.has("switch") and String(world.get("scene_id")) != "out"
 	if _car_live:
@@ -237,6 +239,12 @@ func begin(id: String, world: Node3D, campus: Dictionary, player: PlayerControll
 	var evidence: Dictionary = opts.get("evidence", {})
 	var character := StudentCast.resolve(opts.get("character"))
 	_character = character
+	if id in ["jump", "boss_true"]:
+		_branch_scene = OtherworldEndingScene.new()
+		_root.add_child(_branch_scene)
+		_branch_scene.setup(id, StudentCast.resolve(evidence.get("fallen", character)))
+		_apply(0.0)
+		return
 	_paper_sample = String(evidence.get("sample", ""))
 	if id == PAPER_REVIEW or _paper_sample in ["甲", "乙"]:
 		_setup_paper_review()
@@ -403,6 +411,18 @@ func _cue(key: String, id: String, gain := .6) -> void:
 
 func _apply(kk: float) -> void:
 	var seconds := kk * _dur
+	if is_instance_valid(_branch_scene):
+		var frame := _branch_scene.present(kk, _frame_delta, cam)
+		_ui.cut_fade(frame["fade"])
+		_ui.cut_caption(frame["caption"])
+		if kind == "jump":
+			if kk > .15: _cue("approach", "threat.precursor", .38)
+			if kk > .58: _cue("dismiss", "event.bellStart", .55)
+		else:
+			if kk > .44: _cue("power", "ui.click", .52)
+			if kk > .60: _cue("bell", "event.bellStart", .48)
+		_capture_card_frame(seconds)
+		return
 	if RealityWake.ROUTES.has(kind):
 		var lead := _dur - RealityWake.SECONDS
 		if seconds >= lead:
@@ -1264,7 +1284,7 @@ func _cy_archive_text(t: float) -> String:
 	var steps := cy_archive_steps(t)
 	var out := ""
 	if steps >= 1:
-		out += "AnthroPrank AI · 安抄派智能　校园试点档案\n控制系统：已终止\n\n"
+		out += "AnthroPrank AI · 安超派智能　校园试点档案\n控制系统：已终止\n\n"
 	if steps >= 2:
 		out += "公司报告　　　　　　↔　　　　　　原始记录（扫描件）\n\n"
 	var rows := 0

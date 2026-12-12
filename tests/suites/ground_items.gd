@@ -80,10 +80,24 @@ func _test_loot_rules() -> void:
 	bag.add("torch")
 	bag.add("pen")
 	bag.stock_room("teach1")
+	var hidden := bag.pickup_entries("teach1")
+	var site := "teach1:48:10"
+	check(bag.pending_loot.get(site) == "hw" and not hidden.any(func(e: Dictionary) -> bool: return e.id == "hw"),
+		"room stock is generated but student drawer contents stay hidden")
+	check(bag.pick_up_loot({"id": "hw", "site": site}).is_empty(), "hidden homework cannot be claimed")
+	check(bag.start_search("teach1", 48, 10, Vector2.ZERO), "a full backpack does not prevent a drawer search")
+	bag.search_tick(.1, "teach1", Vector2.ZERO)
+	check(bag.search_progress() > 0.0 and bag.pickup_entries("teach1") == hidden, "partial progress leaves the desktop empty")
+	bag.search_tick(.1, "teach1", Vector2(6, 0))
+	check(not bag.searching() and bag.pickup_entries("teach1") == hidden, "leaving cancels the search")
+	check(bag.start_search("teach1", 48, 10, Vector2.ZERO), "a canceled search can be restarted")
+	bag.search_tick(2.0, "teach1", Vector2.ZERO)
 	var entries := bag.pickup_entries("teach1")
-	var hw: Dictionary = entries[entries.find_custom(func(e: Dictionary) -> bool: return e.id == "hw")]
-	check(entries.size() > 3 and bag.ground.is_empty() and not bag.has("hw"), "a full bag still discovers sparse physical loot")
-	check(hw.site == "teach1:47:7" and is_equal_approx(hw.y, CampusGeometry.CLASSROOM_DESK_TOP), "homework remains on a classroom desk")
+	var index := entries.find_custom(func(e: Dictionary) -> bool: return e.id == "hw")
+	check(index >= 0 and bag.ground.is_empty() and not bag.has("hw"), "a completed search reveals the item without taking it")
+	if index < 0: return
+	var hw: Dictionary = entries[index]
+	check(hw.site == site and is_equal_approx(hw.y, CampusGeometry.CLASSROOM_DESK_TOP), "homework appears on the searched desk's surface")
 	check(bag.pick_up_loot(hw).is_empty() and bag.pickup_entries("teach1") == entries, "a failed pickup leaves all stock in place")
 	bag.stock_room("teach1")
 	check(bag.pickup_entries("teach1") == entries, "revisiting does not roll again")
@@ -95,7 +109,9 @@ func _test_loot_rules() -> void:
 	check(restored.pickup_entries("teach1") == bag.pickup_entries("teach1"), "save and load preserve both stocked and collected sites")
 	var repeat := _bag()
 	repeat.stock_room("teach1")
-	check(repeat.pickup_entries("teach1") == entries, "the same run seed and room give the same initial stock")
+	repeat.start_search("teach1", 48, 10, Vector2.ZERO)
+	repeat.search_tick(2.0, "teach1", Vector2.ZERO)
+	check(repeat.pickup_entries("teach1") == entries, "the same run seed and room give the same stock after searching")
 	var legacy := _bag().capture()
 	legacy.erase("stocked_rooms")
 	legacy["desk_used"] = {"teach1:47:7": true}
@@ -189,6 +205,13 @@ func _test_authored_collision() -> void:
 				opened[site.id] = true
 			world.loot_fixtures.apply(opened, false)
 			await _frames(2)
+			for site: Dictionary in world.layout.loot_sites:
+				if not site.has("handle"): continue
+				var feet := CampusLoot.point(site.stand) + Vector3.UP * .02
+				var eye := feet + Vector3.UP * CameraMotion.EYE
+				var handle := LootFixtures.handle_position(site, true)
+				check(world.loot_fixtures.target(feet, eye, handle - eye, world.ground_visible).get("id") == site.id,
+					site.id + " can be closed from the authored standing position")
 			var capsule := CapsuleShape3D.new()
 			capsule.radius = .3333
 			capsule.height = 1.75
@@ -393,10 +416,12 @@ func test_app() -> void:
 	app.school().tsec = 900
 	var room := CampusData.layout("teach1")
 	var bag := app.items()
-	var homework: Dictionary = bag.pickup_entries("teach1").filter(func(e: Dictionary) -> bool: return e.id == "hw").front()
-	var eye_offset := Vector3(1.0, CampusGeometry.CLASSROOM_DESK_TOP + .04 - .05 - CameraMotion.EYE, 0)
-	var look_at_homework := {"position": [homework.x - 1.0, 0.05, homework.z], "yaw": -PI * .5,
-		"pitch": atan2(eye_offset.y, eye_offset.x)}
+	bag.stock_room("teach1")
+	var site: String = bag.pending_loot.find_key("hw")
+	var homework: Vector3 = CampusLoot.sites(room, CampusData.campus())[site]
+	var eye_offset := Vector3(0, CampusGeometry.CLASSROOM_DESK_TOP + .04 - .05 - CameraMotion.EYE, 1.0)
+	var look_at_homework := {"position": [homework.x, 0.05, homework.z - 1.0], "yaw": PI,
+		"pitch": atan2(eye_offset.y, eye_offset.z)}
 	app.travel("teach1", look_at_homework, false)
 	await _frames(4)
 	var region := app._campus_world()
@@ -405,11 +430,16 @@ func test_app() -> void:
 	var support := PhysicsRayQueryParameters3D.create(at + Vector3.UP * .05, at - Vector3.UP * .05, 3)
 	var hit := region.get_world_3d().direct_space_state.intersect_ray(support)
 	check(not hit.is_empty() and Vector3(hit["normal"]).y > .9, "the homework rests on the desk's physical surface")
-	check(visible_stock.count() == bag.pickup_entries("teach1").size() and not bag.has("hw"), "classroom stock is already visible before interacting")
-	check(app._ground_focus.get("site") == homework.site and String(app.ui.get_node("%Prompt").text).contains(bag.item_name("hw")), "the real desktop pickup ray reaches the homework and names it")
+	check(app._ground_focus.get("site") != site and not bag.has("hw"), "the homework is hidden before the real interaction")
+	app._campus_interact()
+	check(bag.searching(), "the normal interact action starts the drawer timer")
+	if not bag.searching(): return
+	check(not bag.has("hw") and visible_stock.count() == bag.pickup_entries("teach1").size(), "searching does not take the item")
+	await _frames(66)
+	check(app._ground_focus.get("site") == site and String(app.ui.get_node("%Prompt").text).contains(bag.item_name("hw")), "the real desktop pickup ray reaches the homework after the timer")
 	app._campus_interact()
 	await _wait_for_handoff(app)
-	check(bag.has("hw") and not bag.pending_loot.has(homework.site) and bag.ground.is_empty(), "the normal interact action takes the visible homework exactly once")
+	check(bag.has("hw") and not bag.pending_loot.has(site) and bag.ground.is_empty(), "the normal interact action takes the visible homework exactly once")
 	bag.remove("hw")
 	var stand := Vector2.ZERO
 	for r in range(2, (room["grid"] as Array).size() - 2):
@@ -472,7 +502,7 @@ func test_app() -> void:
 	await _frames(4)
 	bag = app.items()
 	world = app._campus_world()
-	check(bag.ground.size() == 1 and world.ground_items.count() == stock_count + 1 and not bag.pending_loot.has(homework.site), "the item on the floor and the collected stock survive save and load")
+	check(bag.ground.size() == 1 and world.ground_items.count() == stock_count + 1 and not bag.pending_loot.has(site), "the item on the floor and the collected stock survive save and load")
 	app.ui.set_touch_enabled(true)
 	await _tap(app.ui.get_node("%TouchInteract"))
 	await _wait_for_handoff(app)

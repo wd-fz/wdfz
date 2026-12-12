@@ -153,6 +153,19 @@ func test_microphone_boundaries() -> void:
 
 
 func test_outing_notes() -> void:
+	var archive := Recollection.new()
+	for id: String in Recollection.CHAIN:
+		check(not archive.ready_to_link(), "missing discoveries keep recollections unlinked")
+		check(archive.discover(id, id, "test", 1, 1), "register each independent discovery")
+	check(archive.ready_to_link() and not archive.connect_piece(Recollection.CHAIN[1]), "enforce chronology")
+	check(archive.connect_piece(Recollection.CHAIN[0]), "start linking a complete set")
+	var restored := Recollection.new()
+	restored.restore(JSON.parse_string(JSON.stringify(archive.capture())))
+	check(restored.ready_to_link() and restored.links == 1, "persist completed links across reloads")
+	for id: String in Recollection.CHAIN.slice(1):
+		check(restored.connect_piece(id), "link remaining discoveries in order")
+	check(not restored.view()["chapter"].is_empty(), "all links expose the chapter")
+
 	var app: GameApp = APP.instantiate()
 	app.saves = SaveStore.new(_test_path.get_base_dir()+"/outing-notes/slot.json")
 	app.settings = GameSettings.new(app.saves.side_path("settings.json"))

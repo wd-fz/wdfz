@@ -207,7 +207,17 @@ func test_app() -> void:
 		app.facilities().set_context(app._facility_context())
 		app.facilities().rest(spec["key"])
 		app._apply_facility_events()
-		check(same_json(_stats(app),spec["after"]),"ordinary rest uses original end-time pressure and cooldown: %s day %s at %s; got %s" % [spec["key"],spec["before"]["day"],spec["before"]["tsec"],_stats(app)])
+		if spec.key == "sleep" and spec.before.tsec >= 1340.0:
+			# FIX-01: 22:20 starts a full night. After 22:30 the day
+			# counter has advanced already, except on the initial day.
+			var wake_day := maxi(2, int(spec.before.day) + (1 if spec.before.tsec < 1350.0 else 0))
+			var clock := 1440.0 * (wake_day - 1) + 390.0
+			var rest := float(SchoolClock.pressure(CampusData.campus().pressure_curve, clock).rest)
+			var expected := {"day": wake_day, "tsec": 390.0, "san": spec.before.san + snappedf(26.0 * rest, 0.1),
+				"viol": spec.before.viol, "stam": spec.before.stam + 25.0, "cool": {"sleep": clock + 200.0}}
+			check(same_json(_stats(app), expected), "overnight rest wakes once at 06:30 with morning recovery and cooldown: %s -> %s" % [spec.before, _stats(app)])
+		else:
+			check(same_json(_stats(app),spec["after"]),"ordinary rest uses original end-time pressure and cooldown: %s day %s at %s; got %s" % [spec["key"],spec["before"]["day"],spec["before"]["tsec"],_stats(app)])
 	for spec: Dictionary in _reference()["paths"]:
 		if spec["id"] in ["stand-pit","fall-exit"]: continue # Successful ending is exercised separately below.
 		_reset_stats(app,spec["start"])

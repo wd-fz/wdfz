@@ -28,6 +28,14 @@ func capture() -> Dictionary:
 	return {"tsec": tsec, "day": day, "seconds": seconds}
 
 
+func sleep_overnight() -> float:
+	var minutes := SchoolClock.DAY_END - tsec
+	var next := SchoolClock.forward_slice(tsec, day, minutes, SchoolClock.WAKE_TIME)
+	tsec = next["time"]
+	day = next["day"]
+	return minutes
+
+
 func restore(data: Dictionary) -> void:
 	tsec = float(data["tsec"])
 	day = int(data["day"])

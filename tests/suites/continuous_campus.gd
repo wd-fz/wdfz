@@ -331,6 +331,9 @@ func test_runtime() -> void:
 	app._stand_up()
 	app.player.set_physics_process(false)
 	var school: CampusResident = app.router.resident
+	var known := app.router.known_ids()
+	check(school.space.frames.keys().all(func(id: String) -> bool: return known.has(id)),
+		"every resident map region can be entered and restored through the game scene router")
 	var model := app._campus_world().get_node("Model")
 	var collision := app._campus_world().get_node("Collision")
 	check(school.regions.size() == school.space.frames.size() and school.builds == school.regions.size()
@@ -602,6 +605,10 @@ func test_nearby_visuals() -> void:
 		check(world.has_node("Collision"), "a cold Android room keeps its physical floor: " + world.scene_id)
 		if world.geometry_ready: models += 1
 	check(school.regions.size() == school.space.frames.size() and models <= 6 and school.regions.out.geometry_ready and school.regions.teach1.geometry_ready, "mobile entry loads the spawn, permanent models and at most two connected neighbours with every shared collision region")
+	for id: String in ["link2_3", "link2_4"]:
+		var proxy := school.regions.out.shells.get(id) as Node3D
+		check(not school.regions[id].geometry_ready and proxy != null and proxy.visible and proxy.scene_file_path == CampusArchitecture.ORANGE_WALK.resource_path,
+			"the upper teaching bridge has a street facade without a resident interior at spawn: " + id)
 	var lab: CampusWorld = school.regions.lab4
 	var body := lab.get_node("Collision")
 	var door: String = lab.door_keys()[0]

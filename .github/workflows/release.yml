@@ -12,7 +12,7 @@ on:
       tag:
         description: Formal version tag; snapshot tag is generated from version and source SHA
         required: true
-        default: v0.7.6
+        default: v0.8.1
         type: string
       draft:
         description: Stop at a verified draft release after uploading all twelve assets
@@ -172,6 +172,7 @@ jobs:
           name: reports-android-release-${{ github.sha }}
           path: |
             build/reports/android-release/summary.json
+            build/reports/android-release/*.size.json
             build/reports/android-release/manifest*.log
             build/reports/android-release/signature.log
             build/reports/android-release/alignment.log

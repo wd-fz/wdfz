@@ -19,6 +19,19 @@ static func point(coords: Array) -> Vector3:
 	return Vector3(float(coords[0]), float(coords[1]), float(coords[2]))
 
 
+static func is_student_desk(room: Dictionary, col: int, row: int) -> bool:
+	return room.get("host") == "teach" and tile_is(room, col, row, "d")
+
+
+static func is_identity_shelf(room: Dictionary, col: int, row: int) -> bool:
+	return room.get("id") == "lab3" and tile_is(room, col, row, "R")
+
+
+static func tile_is(room: Dictionary, col: int, row: int, symbol: String) -> bool:
+	var grid: Array = room.get("grid", [])
+	return row >= 0 and row < grid.size() and col >= 0 and String(grid[row]).substr(col, 1) == symbol
+
+
 static func valid_open_sites(opened: Variant, rooms: Dictionary) -> bool:
 	if not opened is Dictionary: return false
 	for key: Variant in opened:
@@ -43,6 +56,8 @@ static func legacy_sites(room: Dictionary, campus: Dictionary) -> Dictionary:
 			if not FURNITURE.contains(symbol) and not chalk_site: continue
 			var center := CampusGeometry.to_scene(room, CampusGeometry.tile_center(room, col, row))
 			var point: Vector3 = desktops.get(Vector2i(col, row), Vector3.INF)
+			if not point.is_finite() and is_student_desk(room, col, row):
+				point = Vector3(center.x - CampusGeometry.CLASSROOM_DESK_SETBACK, CampusGeometry.CLASSROOM_DESK_TOP, center.y - .20)
 			if symbol == "d" and room.get("host") == "admin":
 				point = _office_surface(center, boxes)
 			if not point.is_finite():

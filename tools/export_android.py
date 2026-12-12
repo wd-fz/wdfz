@@ -10,8 +10,9 @@ import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 import zipfile
-from ci import quality, package_budget
+from ci import fallback_sources, quality, package_budget
 from ci.common import ENGINE, ROOT, check_version, run
 from ci import terracotta_android
 import terracotta
@@ -19,8 +20,8 @@ import terracotta
 BUILD_TOOLS = "36.1.0"
 PACKAGE = "org.wdfz.godot.debug"
 RELEASE_PACKAGE = "org.wdfz.godot"
-RELEASE_VERSION = "0.7.6"
-RELEASE_VERSION_CODE = 23
+RELEASE_VERSION = "0.8.1"
+RELEASE_VERSION_CODE = 24
 
 
 def configure_streamed_assets(gradle):
@@ -38,15 +39,33 @@ def verify_campus_assets(archive):
             if info.compress_type != zipfile.ZIP_STORED:
                 raise RuntimeError(f"Android cannot directly map {info.filename}")
     mobile = ROOT / "assets/campus_q0"
-    sources = [*(mobile / "scenes").glob("*.glb"), *(mobile / "textures").glob("*.png"),
-               *(ROOT / "assets/characters").glob("*.glb"), *(ROOT / "assets/campus/figures/otherworld").glob("*.glb"),
+    sources = [*fallback_sources.model_paths(ROOT), *(mobile / "textures").glob("*.png"),
                ROOT / "assets/ui/menu_panorama.jpg"]
+    shared_models = 0
+
+    def read_chunk(name):
+        try:
+            return archive.read(f"assets/{fallback_sources.CHUNKS}/{name}")
+        except KeyError as error:
+            raise ValueError(f"APK is missing a shared fallback image: {name}") from error
+
     for source in sources:
         name = "assets/" + source.relative_to(ROOT).as_posix()
         if source.suffix in {".glb", ".jpg"}:
             name += ".source"
-        if archive.read(name) != source.read_bytes():
+        packed = archive.read(name)
+        if source.suffix == ".glb" and packed.startswith(fallback_sources.MAGIC):
+            packed = fallback_sources.restore_original(packed, read_chunk)
+            shared_models += 1
+        if packed != source.read_bytes():
             raise RuntimeError(f"Android source asset differs from the original: {name}")
+    model_manifest = "assets/campus/room_models.json"
+    model_aliases = {}
+    if (ROOT / model_manifest).is_file():
+        packed_manifest = archive.read("assets/" + model_manifest)
+        if packed_manifest != (ROOT / model_manifest).read_bytes():
+            raise RuntimeError("Android room-model aliases differ from the source manifest")
+        model_aliases = json.loads(packed_manifest)
     layouts = sorted((ROOT / "assets/campus/layout").glob("*.json"))
     for layout in layouts:
         archive.getinfo("assets/assets/campus/layout/" + layout.name)
@@ -54,14 +73,16 @@ def verify_campus_assets(archive):
         # room layout has an id and must also have its imported scene in the APK.
         if "id" not in json.loads(layout.read_text(encoding="utf-8")):
             continue
+        model = model_aliases.get(layout.stem, layout.stem)
         for folder in ("campus", "campus_q0", "campus_q1", "campus_q3"):
-            source = f"assets/{folder}/scenes/{layout.stem}.glb"
+            source = f"assets/{folder}/scenes/{model}.glb"
             if folder != "campus" and not (ROOT / source).exists():
                 continue
             mapping = archive.read("assets/" + source + ".remap").decode("utf-8")
             target = re.search(r'^path="res://([^"]+\.scn)"$', mapping, re.M)
             if not target or not archive.getinfo("assets/" + target[1]).file_size:
                 raise RuntimeError(f"Android campus scene is unavailable: {source}")
+    return shared_models
 
 
 def verify_fullscreen_launch(raw):
@@ -180,9 +201,12 @@ def main():
     parser.add_argument("--keystore", type=Path)
     parser.add_argument("--release", action="store_true", help="sign with ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD and --keystore")
     parser.add_argument("--build-only", action="store_true", help="Debug export only; skip independent tooling and network tests, retain package verification")
+    parser.add_argument("--share-fallback-images", action="store_true", help="Debug export with byte-identical shared GLB image data")
     args = parser.parse_args()
     if args.build_only and args.release:
         parser.error("--build-only is forbidden for formal or snapshot release packages")
+    if args.share_fallback_images and args.release:
+        parser.error("Shared GLB image staging is available for Android debug exports")
     if not sys.platform.startswith("linux"):
         raise RuntimeError("This automation runs on Linux; use the Android Debug preset in Godot on other systems")
     if not args.sdk:
@@ -257,9 +281,17 @@ def main():
         configure_streamed_assets(template / "build/build.gradle")
         summary['terracotta'] = terracotta.VERSION
         package_budget.clear_report(ROOT, unsigned)
-        run("export-android", [ENGINE, "--headless", "--path", str(ROOT), "--export-release" if args.release else "--export-debug",
-                              "Android Release" if args.release else "Android Debug", str(unsigned)],
-            reports, timeout=900, env=env)
+        export_args = [ENGINE, "--headless", "--path", str(ROOT), "--export-release" if args.release else "--export-debug",
+                       "Android Release" if args.release else "Android Debug", str(unsigned)]
+        env.pop("WDFZ_STAGED_FALLBACK", None)
+        if args.share_fallback_images:
+            with tempfile.TemporaryDirectory(prefix="fallback-sources-", dir=ROOT / "build") as directory:
+                summary["shared_fallback_images"] = fallback_sources.stage(ROOT, Path(directory))
+                env["WDFZ_STAGED_FALLBACK"] = directory
+                run("export-android", export_args, reports, timeout=900, env=env)
+                env.pop("WDFZ_STAGED_FALLBACK")
+        else:
+            run("export-android", export_args, reports, timeout=900, env=env)
         summary['package_optimization'] = package_budget.read_report(ROOT, unsigned)
         signer = build_tools / ("apksigner.bat" if os.name == "nt" else "apksigner")
         if args.release:
@@ -284,7 +316,12 @@ def main():
         summary.update(verify_vulkan_manifest(manifest_tree))
         with zipfile.ZipFile(apk) as archive:
             package_budget.verify_apk(archive)
-            verify_campus_assets(archive)
+            shared_models = verify_campus_assets(archive)
+            if shared_models != summary.get("shared_fallback_images", {}).get("models_shared", 0):
+                raise RuntimeError("Android exported shared fallback count differs from staging")
+            source_entries = [entry for entry in archive.infolist() if entry.filename.endswith(".glb.source")
+                              or entry.filename.startswith(f"assets/{fallback_sources.CHUNKS}/")]
+            summary["fallback_glb_zip_bytes"] = sum(entry.compress_size for entry in source_entries)
             summary['fullscreen_forced'] = verify_fullscreen_launch(archive.read('assets/_cl_'))
             names = archive.namelist()
             terracotta_android.verify(manifest_tree, names)
@@ -344,8 +381,10 @@ def main():
             for block in iter(lambda: source.read(1024 * 1024), b""):
                 sha.update(block)
         digest = sha.hexdigest()
-        summary.update(passed=True, revision=revision, working_tree_dirty=dirty, file=apk.name,
+        summary.update(revision=revision, working_tree_dirty=dirty, file=apk.name,
                        bytes=apk.stat().st_size, sha256=digest, abi="arm64-v8a", min_sdk=24, target_sdk=36, debug=not args.release)
+        package_budget.record_size_report(apk, summary, reports)
+        summary["passed"] = True
         apk.with_suffix(".apk.sha256").write_text(f"{digest}  {apk.name}\n")
         apk.with_suffix(".build.json").write_text(json.dumps(summary, indent=2) + "\n")
         print(f"ANDROID {'RELEASE' if args.release else 'DEBUG'}: verified {apk.relative_to(ROOT)} ({apk.stat().st_size / 1024 / 1024:.1f} MiB)", flush=True)

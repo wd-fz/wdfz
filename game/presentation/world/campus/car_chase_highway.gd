@@ -15,6 +15,7 @@ var _reflector: StandardMaterial3D
 var _lamp_bulb: StandardMaterial3D
 var _red: StandardMaterial3D
 var _sign: StandardMaterial3D
+var _sign_arrow: StandardMaterial3D
 var _batches: Dictionary = {}
 var _street_lights: Array[SpotLight3D] = []
 
@@ -31,6 +32,7 @@ func _ready() -> void:
 	_lamp_bulb = _material("#ffe0a2", "#ffc77a", 0.85)
 	_red = _material("#8a2423", "#ff3527", 0.6)
 	_sign = _material("#1e483d", "#204b3b", 0.42)
+	_sign_arrow = _material("#e7ebdb", "#e7ebdb", 0.35)
 	_box(self, Vector3(0, -.38, -(START + END) * .5), Vector3(290, .45, END - START + 110), _material("#303330"))
 
 	var from := START
@@ -157,22 +159,41 @@ func _signs(index: int) -> void:
 		board.position = Vector3(x + side * 3.27, 4.63, -s + .22)
 		add_child(board)
 		_panel(board, 5.85, 2.23, _sign)
-		var arrow := "↖" if side < 0 else "↗"
 		if correct and index == 0:
 			# The sign face is empty. A separate standard route shield is still on the post.
 			_route_marker(x + side * 5.15, s + 1.0, "G42", "117")
 		elif correct:
 			_text(board, Vector3(0, .26, .116), "G42   沪蓉高速", .0092)
-			_text(board, Vector3(0, -.52, .116), "外环方向   " + arrow, .007)
+			_text(board, Vector3(-.48, -.52, .116), "外环方向", .007)
+			_arrow(board, Vector3(1.52, -.52, .116), side)
 		elif index == 0:
 			_text(board, Vector3(0, .18, .116), "逃离！", .015, "#f3d7b5", -.05)
-			_text(board, Vector3(0, -.61, .116), arrow, .007)
+			_arrow(board, Vector3(0, -.61, .116), side)
 		elif index == 1:
 			_text(board, Vector3(-.22, .42, .116), "走这里  走这里", .009, "#f1cfb3", .045)
-			_text(board, Vector3(.24, -.31, .116), "走这里 走这里 " + arrow, .0078, "#f1cfb3", -.075)
+			_text(board, Vector3(-.58, -.31, .116), "走这里 走这里", .0078, "#f1cfb3", -.075)
+			_arrow(board, Vector3(1.96, -.36, .116), side)
 		else:
 			_text(board, Vector3(0, .29, .116), "G24   出城", .010, "#e2e2d4")
-			_text(board, Vector3(0, -.46, .116), "全线畅通   " + arrow, .007)
+			_text(board, Vector3(-.48, -.46, .116), "全线畅通", .007)
+			_arrow(board, Vector3(1.52, -.46, .116), side)
+
+
+func _arrow(board: Node3D, at: Vector3, side: int) -> void:
+	var shaft := [Vector2(-.43, -.055), Vector2(-.43, .055), Vector2(.12, .055), Vector2(.12, -.055)]
+	var tip := [Vector2(.12, -.18), Vector2(.12, .18), Vector2(.45, 0)]
+	var mesh := SurfaceTool.new()
+	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for vertex: Vector2 in [shaft[0], shaft[1], shaft[2], shaft[0], shaft[2], shaft[3], tip[0], tip[1], tip[2]]:
+		mesh.set_normal(Vector3.BACK)
+		mesh.add_vertex(Vector3(vertex.x * side, vertex.y, 0.0))
+	var mark := MeshInstance3D.new()
+	mark.name = "DirectionArrow"
+	mark.mesh = mesh.commit()
+	mark.material_override = _sign_arrow
+	mark.rotation.z = side * PI / 6.0
+	mark.position = at
+	board.add_child(mark)
 
 
 func _route_marker(x: float, s: float, route: String, km: String) -> void:
@@ -235,7 +256,7 @@ func _entry_and_exit() -> void:
 	_text(sign, Vector3(0, -.30, .116), "外环方向", .0052)
 
 
-func _obstacle(spec: Array) -> void:
+func _obstacle(spec: Array) -> Node3D:
 	var s := float(spec[0])
 	var x := CarChaseRules.centre_at(s, CarChaseRules.FORKS.size(), 0) + float(spec[1])
 	var obstacle := Node3D.new()
@@ -269,6 +290,21 @@ func _obstacle(spec: Array) -> void:
 				_box(obstacle, Vector3(offset, .56, length * .373), Vector3(.22, .43, .024), _reflector).rotation.z = -.62
 			for side: float in [-1, 1]:
 				_box(obstacle, Vector3(side * width * .39, .87, .0), Vector3(.15, .19, .16), _lamp_bulb)
+	return obstacle
+
+
+func incident_prop(kind: String, distance: float, offset: float) -> Node3D:
+	if kind == "oncoming": return _obstacle([distance, offset, .92, 2.1, "car"])
+	if kind in ["detour", "obstruction"]:
+		return _obstacle([distance, offset, 1.3, .58, "barrier" if kind == "detour" else "debris"])
+	var root := Node3D.new()
+	root.position = Vector3(CarChaseRules.approach_center(distance, CarChaseRules.FORKS.size()), 0, -distance)
+	add_child(root)
+	if kind == "bump":
+		_box(root, Vector3(0, .04, 0), Vector3(8.4, .10, .42), _reflector)
+	else:
+		_box(root, Vector3(0, .013, 5), Vector3(8.4, .025, .18), _lamp_bulb)
+	return root
 
 
 func _overpass(s: float, index: int) -> void:

@@ -77,6 +77,10 @@ func _check_baked_exteriors() -> void:
 			continue
 		var facades: Dictionary = model.get_meta("facades", {})
 		_check(facades.has("teach1") and facades.has("lab1") and model.has_node(CampusShell.ROOFLINE), "exterior lost storey visibility groups: %d" % tier)
+		for link: String in ["link2_3", "link2_4"]:
+			var deck := facades.get(link) as Node3D
+			_check(deck != null and deck.transform.is_equal_approx(space.frame(link)) and deck.get_child_count() > 0,
+				"missing or displaced upper walkway in the packaged exterior: %s tier %d" % [link, tier])
 		if tier == 0 and facades.has("teach1"):
 			var facade: Node3D = facades["teach1"]
 			var walls := facade.get_node_or_null("OpaqueWallOccluder") as OccluderInstance3D
@@ -143,9 +147,26 @@ func _run() -> void:
 	_check(not root.get_texture().get_image().is_empty(), "exported campus did not render a frame")
 	var catalog := CampusData.room_ids()
 	var expected_rooms: Array[String] = []
+	var branches := {}
+	var campus_scene := preload("res://game/presentation/world/campus/campus_world.tscn")
 	for definition: WorldDefinition in app.router.worlds:
-		if definition.scene == preload("res://game/presentation/world/campus/campus_world.tscn") and definition.world_id != &"out":
-			expected_rooms.append(String(definition.world_id))
+		var id := String(definition.world_id)
+		if id in OtherworldBranch.WORLDS:
+			# These rooms use an existing lab or a generated maze, not a separate GLB.
+			_check(not branches.has(id) and CampusData.rooms().has(id) and CampusData.rooms()[id].host == "otherworld",
+				"missing or duplicate branch layout: " + id)
+			branches[id] = true
+			if id == OtherworldBranch.LAB:
+				_check(definition.scene == campus_scene and definition.properties.get("scene_id") == "lab1" and catalog.has("lab1"),
+					"the alternate laboratory must reuse the packaged lab1")
+			else:
+				var generated := definition.scene.instantiate() if definition.scene != null else null
+				_check(generated is OtherworldMazeView and definition.properties.get("boss") == (id == OtherworldBranch.MAZE),
+					"the branch must build its correct procedural maze: " + id)
+				if generated != null: generated.free()
+		elif definition.scene == campus_scene and id != "out":
+			expected_rooms.append(id)
+	_check(branches.size() == OtherworldBranch.WORLDS.size(), "missing registered branch world")
 	_check(not catalog.is_empty() and catalog.size() == expected_rooms.size()
 		and expected_rooms.all(func(id: String) -> bool: return catalog.has(id))
 		and (CampusSpace.BRIDGES + CampusSpace.DORM_PASSAGES).all(func(id: String) -> bool: return catalog.has(id)),

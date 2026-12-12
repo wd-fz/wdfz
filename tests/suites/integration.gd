@@ -433,7 +433,14 @@ func _test_whitelist_route(app: GameApp) -> void:
 	check(await _press_terminal(app, "lab3"), "E at the lab3 terminal reaches the route rules")
 	check(app.routes().hacked, "the USB drive hacks the whitelist through the real interaction")
 	check(await _press_terminal(app, "admin3"), "E at the admin3 data machine reaches the route rules")
-	check(app.routes().data_synced, "and syncs it")
+	var form := app.session.modules.get_module(&"school.admin_form") as AdminForm
+	for index in AdminForm.QUESTIONS:
+		check(not app.routes().data_synced and app.ui.choice_open() and form.current_index() == index,
+			"the admin terminal asks each verification question before syncing")
+		if form.current_index() != index: return
+		app._choice_made(form.option_order(index).find(0))
+		await _frames(2)
+	check(app.routes().data_synced, "passing the admin verification syncs the whitelist")
 	var gate := CampusGeometry.to_scene(null, (CampusGeometry.gate_center(CampusData.campus(), "w") + Vector2(1,2)))
 	app.travel("out", {"position": [gate.x, 0.05, gate.y], "yaw": 0.0, "pitch": 0.0}, false)
 	await _frames(3)
@@ -539,6 +546,19 @@ func _test_car_route(app: GameApp) -> void:
 	check(app._loot_fixture_focus.get("id") == drawer.id and not inventory.has("key"), "the principal's drawer handle offers to open")
 	app._campus_interact()
 	check(inventory.open_loot_sites.has(drawer.id) and not inventory.has("key"), "opening the drawer reveals the car key")
+	var open_aim := LootFixtures.handle_position(drawer, true) - eye
+	app.player.restore_pose({"position": pose.position, "yaw": atan2(-open_aim.x, -open_aim.z),
+		"pitch": atan2(open_aim.y, Vector2(open_aim.x, open_aim.z).length())})
+	await _frames(4)
+	check(app._loot_fixture_focus.get("id") == drawer.id and String(app.ui.get_node("%Prompt").text).contains("推回"),
+		"the extended drawer offers a close prompt")
+	app._campus_interact()
+	check(not inventory.open_loot_sites.has(drawer.id) and inventory.pending_loot.get(drawer.id) == "key",
+		"pushing the drawer back hides its unclaimed key")
+	app.player.restore_pose(pose)
+	await _frames(4)
+	app._campus_interact()
+	check(inventory.open_loot_sites.has(drawer.id), "a closed drawer can be reopened")
 	aim = CampusLoot.point(drawer.point) + Vector3.UP * .04 - eye
 	pose["yaw"] = atan2(-aim.x, -aim.z)
 	pose["pitch"] = atan2(aim.y, Vector2(aim.x, aim.z).length())
@@ -626,7 +646,7 @@ func _test_car_route(app: GameApp) -> void:
 	app.set_physics_process(false)
 	app.school().day = 2
 	_drive_app_until(app, 1800, 1)
-	check(app.story().dead and app.story().death_source == "car_chase" and app.story().death_msg.contains("闸门"), "the wrong ramp drives back toward school before the fatal result")
+	check(app.story().dead and app.story().death_source == "drive_return_school" and app.story().death_msg.contains("闸门"), "the wrong ramp drives back toward school before the fatal result")
 	check(not app.audio._pool.any(func(voice: AudioStreamPlayer) -> bool:
 		return voice.playing and voice.get_meta("sound_owner", "") == "car_engine"), "a fatal route stops the looping engine during the death scene")
 	app._finish_death()
@@ -1057,6 +1077,9 @@ func _test_sensory_app(app: GameApp) -> void:
 	check(not app.ui.sensory_on(), "a calm start draws no low-SAN picture")
 	app.school().san = 10.0
 	await _frames(40)
+	var onset := float(app._sense_view["tunnel"])
+	await _frames(60)
+	check(onset > 0.0 and onset < float(app._sense_view["tunnel"]), "narrowing ramps in over the sensory easing interval")
 	check(app.ui.sensory_on() and float(app._sense_view["tunnel"]) > 0.5 and float(app._sense_view["bpm"]) > 100.0, "low SAN narrows the picture and quickens the heart, with no number on the HUD")
 	check(float(app._sense_view["halo"]) > 0.5 and float(app._sense_view["warp"]) > 0.0, "low SAN also blooms the lamps and warps the picture")
 	app.audio.pulse_t = 0.0
@@ -1112,7 +1135,7 @@ func _test_settings_app(app: GameApp) -> void:
 	check(rendered_size.x * rendered_size.y <= (409601.0 if OS.get_name() in ["Android","iOS"] else 230401.0) and app.get_viewport().scaling_3d_scale <= 1.0, "the 流畅 tier respects the platform pixel budget at the actual window size")
 	app.ui.setting_changed.emit("distortion", 0)
 	app.school().san = 10.0
-	await _frames(30)
+	await _frames(100)
 	check(float(app._sense_view["warp"]) == 0.0 and float(app._sense_view["tunnel"]) > 0.5, "distortion off keeps the static narrowing but stops the warping")
 	var saved := GameSettings.new(app.settings.path)
 	saved.load_file()

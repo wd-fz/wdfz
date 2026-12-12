@@ -79,6 +79,7 @@ func begin(cause: String, player: PlayerController, world: Node3D, ui: GameUI, d
 	cam = player.camera if camera_override == null else camera_override
 	reduced_flash = reduce_shake if options == null else options.get_int("reduce_flash") != 0
 	shk = (0.0 if reduce_shake else 1.0) if options == null else float(options.get_int("shake") != 0)
+	if options != null: shk *= float(options.get_int("camera_motion")) / 100.0
 	distortion = 2 if options == null else options.get_int("distortion")
 	subtitles = options == null or options.get_int("sub") >= 1
 	low_detail = options != null and options.get_int("quality") <= 1
