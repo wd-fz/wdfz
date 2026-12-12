@@ -52,6 +52,7 @@ def main():
     parser.add_argument("--renderer", choices=("forward_plus", "mobile"), default="mobile")
     parser.add_argument("--quality", type=int, choices=range(5), default=2)
     parser.add_argument("--resolution", default="960x540")
+    parser.add_argument("--route", action="store_true", help="measure a fixed round trip after the first real crossing")
     parser.add_argument("--samples", type=int, default=1)
     parser.add_argument("--timeout", type=int, default=900)
     parser.add_argument("--output", type=Path, default=ROOT / "build/reports/campus-load")
@@ -78,6 +79,8 @@ def main():
                         "--rendering-method", args.renderer, "--windowed", "--resolution", args.resolution])
     command.extend(["--script", str(SCRIPT), "--", f"--quality={args.quality}"])
     rows = []
+    if args.route:
+        command.append("--route")
     for sample in range(1, args.samples + 1):
         with tempfile.TemporaryDirectory(prefix="wdfz-campus-load-") as profile:
             env = os.environ.copy()

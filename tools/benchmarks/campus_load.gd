@@ -91,6 +91,46 @@ func _fail(reason: String) -> void:
 	quit(1)
 
 
+## A deterministic adapter stress test, separate from the real doorway above.
+## Use a fixed pose in each region. Avoid counting input or waiting for player movement.
+func _route() -> Array:
+	var itinerary := ["admin1", "stair_admin", "admin2", "lift_admin", "admin1", "out",
+		"dorm1", "out", "stair_garage", "garage1", "stair_garage", "out", "teach1",
+		"stair_teach_e", "teach2", "link2", "lab2", "stair_lab", "lab3", "stair_lab_e",
+		"lab2", "link1", "admin2"]
+	var results := []
+	var school := app.router.resident
+	for direction in ["outbound", "inbound"]:
+		for id: String in itinerary:
+			var origin := app.session.world_id
+			if id == origin: continue
+			var region: CampusWorld = school.regions[id]
+			var collider := region.get_node("Collision")
+			var cached := region.geometry_ready and region.visual_tier == CampusData.tier
+			var before := Time.get_ticks_usec()
+			var error := app.travel(id, app.campus().default_spawn(id), false, true)
+			var switched := Time.get_ticks_usec()
+			if not error.is_empty() or app.session.world_id != id or region.get_node("Collision") != collider:
+				printerr("Route lost collision, ownership or destination at ", id)
+				return []
+			var times := PackedFloat64Array()
+			var last := before
+			while true:
+				await process_frame
+				var now := Time.get_ticks_usec()
+				times.append((now - last) / 1000.0)
+				last = now
+				if region.geometry_ready and region.visual_tier == CampusData.tier: break
+				if now - before > 30000000: return []
+			if not region.has_node("Model") or region.get_node("Collision") != collider: return []
+			var costs := school.last_visual_costs
+			results.append({"direction": direction, "from": origin, "to": id, "cached": cached,
+				"switch_ms": (switched - before) / 1000.0, "model_ms": (last - before) / 1000.0,
+				"frames_ms": _stats(times), "phases_usec": costs if not cached and costs.get("id") == id else {}})
+		itinerary.reverse()
+	return results
+
+
 func _run() -> void:
 	var scenario := "new"
 	var quality := 2
@@ -193,6 +233,11 @@ func _run() -> void:
 	if app.session.world_id != "out" or report.outside.is_empty() or app.settings.graphics() != settings or app.settings.get_int("quality") != quality:
 		_fail("outdoor crossing, model, collision or graphics mismatch")
 		return
+	if OS.get_cmdline_user_args().has("--route"):
+		report["route"] = await _route()
+		if report.route.is_empty():
+			_fail("buffered region route failed")
+			return
 	print("CAMPUS LOAD RESULT ", JSON.stringify(report))
 	app.return_to_menu()
 	app.queue_free()
