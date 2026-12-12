@@ -53,6 +53,7 @@ signal touch_layout_changed(layout: Dictionary)
 signal binding_changed(action: String, slot: int, key: int)
 signal binding_cleared(action: String, slot: int)
 signal bindings_reset(action: String)
+signal primary_requested(action: String)
 signal manual_requested
 signal torch_requested
 signal hot_requested(index: int)
@@ -537,7 +538,41 @@ var _loading_overlay: CanvasLayer
 
 
 ## The loading screen before a run (loading_screen.gd); on top of everything until it fades out.
+var _crossing_veil: ColorRect
+var _crossing_id := ""
+var _crossing_elapsed := 0.0
+
+
+## This veil only covers the scene. It never captures input, the HUD or the simulation.
+func step_crossing(id: String, delta: float) -> void:
+	if _mode != "play" or loading() or _cut_active or not hud.visible: id = ""
+	if id != _crossing_id:
+		_crossing_id = id
+		_crossing_elapsed = 0.0
+		if is_instance_valid(_crossing_veil): _crossing_veil.hide()
+	if id.is_empty(): return
+	_crossing_elapsed += minf(delta, 0.05)
+	var elapsed := _crossing_elapsed - 0.14
+	if elapsed <= 0.0: return
+	if not is_instance_valid(_crossing_veil):
+		_crossing_veil = UISkin.shade($Root, 1.0, Color.WHITE)
+		_crossing_veil.name = "CrossingOil"
+		$Root.move_child(_crossing_veil, hud.get_index())
+		var surface := ShaderMaterial.new()
+		surface.shader = LoadingScreen.OIL
+		surface.set_shader_parameter("crossing", true)
+		_crossing_veil.material = surface
+	var oil := _crossing_veil.material as ShaderMaterial
+	var view := get_viewport().get_visible_rect().size
+	oil.set_shader_parameter("aspect", view.x / maxf(1.0, view.y))
+	oil.set_shader_parameter("flow_time", 0.0 if reduce_motion else elapsed)
+	oil.set_shader_parameter("level", 0.12 if reduce_motion else lerpf(-0.06, 0.29, 1.0 - exp(-elapsed * 2.0)))
+	_crossing_veil.modulate.a = smoothstep(0.0, 0.18, elapsed) * (0.40 if reduce_motion else 0.68)
+	_crossing_veil.show()
+
+
 func show_loading() -> LoadingScreen:
+	step_crossing("", 0.0)
 	if loading() and not loading_screen.finishing():
 		return loading_screen
 	hide_loading()
@@ -2514,7 +2549,7 @@ const TOP_TOUCH_IDS := ["tasks", "map", "pause"]
 
 
 func _build_touch_tools() -> void:
-	for id: String in ["manual", "torch", "hot1", "hot2", "tasks", "map"]:
+	for id: String in ["manual", "torch", "hot1", "hot2", "tasks", "map", "bag", "lesson"]:
 		var button := TouchActionButton.new()
 		button.name = id.capitalize()
 		button.text = TouchLayout.LABELS[id]
@@ -2537,6 +2572,9 @@ func _build_touch_tools() -> void:
 
 func _touch_action(id: String) -> void:
 	match id:
+		"bag", "lesson":
+			if touch_controls.is_visible_in_tree() and not _menu_covered and not choice_open():
+				primary_requested.emit(id)
 		"manual": manual_requested.emit()
 		"torch": torch_requested.emit()
 		"hot1", "hot2":
@@ -3781,6 +3819,7 @@ func _update_sprint_label() -> void:
 
 
 func set_mode(mode: String) -> void:
+	if mode != "play": step_crossing("", 0.0)
 	glass.set_mode(mode)
 	var changed := _mode != mode
 	if changed:

@@ -115,6 +115,7 @@ func _ready() -> void:
 		settings.save_file()
 		ui.apply_touch_scale(settings.get_int("touch_size"),settings.touch_layout))
 	ui.manual_requested.connect(_open_manual)
+	ui.primary_requested.connect(_touch_primary)
 	ui.torch_requested.connect(_touch_torch)
 	ui.hot_requested.connect(_touch_hot)
 	ui.glass.state.handprint_recorded.connect(_remember_window_marks)
@@ -2163,6 +2164,19 @@ func _read_seat_card() -> void:
 	ui.show_choice(offer["text"], offer["labels"], false)
 
 
+func _touch_primary(action: String) -> void:
+	if session == null or ui._mode != "play" or ui.loading() or opening_busy() or story().over(): return
+	if is_instance_valid(debug_flow) and debug_flow.blocks_simulation(): return
+	if ui.choice_open() or ui.bag_open() or ui.notes_open() or phone_open(): return
+	if action == "bag" and (player.enabled or knife_flow.captured()):
+		_open_bag()
+	elif action == "lesson" and player.enabled and not player.editing_text() and days() != null:
+		if not school().seated and days().waiting == null:
+			ui.show_notice("上课时回到自己的座位，再进行课堂互动。")
+			return
+		_lesson_press()
+
+
 func _open_manual() -> void:
 	if is_instance_valid(debug_flow) and debug_flow.blocks_simulation(): return
 	if knife_flow.captured() and not story().over():
@@ -3952,7 +3966,7 @@ func _show_notes(query: String = "") -> void:
 		background = OpeningStory.background(session.character_id, is_instance_valid(lan) and lan.playing())
 	var actions: Array = []
 	if ui._mode == "play":
-		actions = [["bag", "背包"], ["map", "地图"], ["lesson", "课堂互动"], ["think", "逃生思路"]]
+		actions = [["map", "地图"], ["think", "逃生思路"]]
 		if school().at_card_seat(): actions.append(["seat_card", "查看名牌"])
 	ui.show_notes({"actions": actions, "goal": inv.goal(), "focus": focus, "routes": routes, "recent": listing["recent"], "groups": listing["groups"],
 		"progress": inv.progress(), "found": listing["found"], "query": query, "recollection": recollection.view(),
@@ -6815,6 +6829,10 @@ var _stream_tick := 0.0
 
 
 func _process(delta: float) -> void:
+	var crossing := ""
+	if session != null and not get_tree().paused and is_instance_valid(router.resident):
+		crossing = router.resident.waiting_region()
+	ui.step_crossing(crossing, delta)
 	atmosphere_view.step(self, delta)
 	if session != null and not get_tree().paused:
 		_atmos_join_grace = maxf(0.0, _atmos_join_grace - delta)

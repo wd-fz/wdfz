@@ -91,6 +91,13 @@ func warm_entry_models(ids: PackedStringArray) -> void:
 			_entry_models.append(id)
 
 
+func waiting_region() -> String:
+	if active.is_empty() or not visible or not nearby_visuals or not _entry_models.is_empty(): return ""
+	if Time.get_ticks_msec() < int(_retry_after.get(active, 0)): return ""
+	var current := regions.get(active) as CampusWorld
+	return active if current != null and not current.geometry_ready else ""
+
+
 func entry_models_left() -> int:
 	return _entry_models.size()
 
