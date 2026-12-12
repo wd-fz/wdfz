@@ -12,6 +12,11 @@ on:
       - 'CLAUDE.md'
       - 'CONTRIBUTING.md'
   workflow_dispatch:
+    inputs:
+      audit_platforms:
+        description: Also build desktop and unsigned iOS for a same-revision size audit
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -45,15 +50,15 @@ jobs:
         with:
           path: ~/.android/wdfz-debug.keystore
           key: wdfz-android-debug-keystore-v1
-      - name: Export and verify signed Less, Normal and Ultra debug APKs
+      - name: Export and verify signed Low, Normal and Ultra debug APKs
         run: python tools/export_android.py --build-only
       - uses: actions/upload-artifact@v4
         with:
-          name: wdfz-android-debug-arm64-${{ github.sha }}-Less
+          name: wdfz-android-debug-arm64-${{ github.sha }}-Low
           path: |
-            build/packages/wdfz-android-debug-arm64-Less.apk
-            build/packages/wdfz-android-debug-arm64-Less.apk.sha256
-            build/packages/wdfz-android-debug-arm64-Less.build.json
+            build/packages/wdfz-android-debug-arm64-Low.apk
+            build/packages/wdfz-android-debug-arm64-Low.apk.sha256
+            build/packages/wdfz-android-debug-arm64-Low.build.json
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
@@ -83,3 +88,40 @@ jobs:
           name: reports-android
           path: build/reports/android/
           retention-days: 14
+
+  desktop:
+    name: Build and verify Linux and Windows release
+    if: github.event_name == 'workflow_dispatch' && inputs.audit_platforms
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      LP_NUM_THREADS: '4'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-godot
+        with:
+          templates: 'true'
+      - uses: ./.github/actions/setup-vulkan
+      - name: Export and test native Wayland and X11
+        run: xvfb-run -a python tools/ci/with_wayland.py python tools/export.py --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-audit-${{ github.sha }}
+          path: |
+            build/packages/wdfz-*-linux-x86_64.*
+            build/packages/wdfz-*-windows-x86_64.*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reports-desktop-release-${{ github.sha }}
+          path: |
+            build/reports/export/
+            build/reports/wayland/
+          retention-days: 14
+
+  ios:
+    if: github.event_name == 'workflow_dispatch' && inputs.audit_platforms
+    uses: ./.github/workflows/ios-unsigned.yml

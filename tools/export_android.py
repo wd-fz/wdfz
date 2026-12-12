@@ -19,8 +19,8 @@ import terracotta
 BUILD_TOOLS = "36.1.0"
 PACKAGE = "org.wdfz.godot.debug"
 RELEASE_PACKAGE = "org.wdfz.godot"
-RELEASE_VERSION = "0.8.2"
-RELEASE_VERSION_CODE = 25
+RELEASE_VERSION = "0.8.3"
+RELEASE_VERSION_CODE = 26
 
 
 def configure_streamed_assets(gradle):
@@ -221,6 +221,7 @@ def verify_apk(apk, reports, build_tools, release, summary):
     summary.update(verify_vulkan_manifest(manifest_tree))
     with zipfile.ZipFile(apk) as archive:
         summary["compressed_entries"] = android_variants.verify_storage(archive, summary["variant"])
+        summary["logical_sha256"] = android_variants.logical_digest(archive)
         package_budget.verify_apk(archive)
         shared_models = verify_campus_assets(archive)
         if shared_models != summary.get("shared_fallback_images", {}).get("models_shared", 0):
@@ -306,7 +307,7 @@ def package_variants(base, prefix, reports, build_tools, keystore, env, release,
             source = base
             if variant != "Normal":
                 staged = None
-                if variant == "Less":
+                if variant == "Low":
                     staged = work / "fallback"
                     info["shared_fallback_images"] = fallback_sources.stage(ROOT, staged)
                 source = work / "unsigned.apk"

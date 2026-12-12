@@ -12,7 +12,7 @@ on:
       tag:
         description: Formal version tag; snapshot tag is generated from version and source SHA
         required: true
-        default: v0.8.2
+        default: v0.8.3
         type: string
       draft:
         description: Stop at a verified draft release after uploading all eighteen assets
@@ -115,7 +115,7 @@ jobs:
           retention-days: 14
 
   build:
-    name: Verify and sign Less, Normal and Ultra release APKs
+    name: Verify and sign Low, Normal and Ultra release APKs
     needs: version
     runs-on: ubuntu-24.04
     timeout-minutes: 95
@@ -148,7 +148,7 @@ jobs:
               path.chmod(0o600)
               f.write(base64.b64decode(data, validate=True))
           PY
-      - name: Export, sign and verify Less, Normal and Ultra release APKs
+      - name: Export, sign and verify Low, Normal and Ultra release APKs
         env:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}

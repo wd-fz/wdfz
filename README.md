@@ -2,7 +2,7 @@
 
 后续开发在本仓库进行。[旧 Web 版仓库](https://github.com/wd-fz/wd-fz.github.io)已停止维护，仅作为移植参考。
 
-从 v0.8.2 快照起，Android 每次提供三份 APK。**Less** 下载最小，**Normal** 体积折中，**Ultra** 的 APK 不做额外压缩。只需选择一份，三者保留相同的画质选项、离线内容和联机规则。
+从 v0.8.3 快照起，Android 每次提供三份 APK。**Low** 下载最小，**Normal** 体积折中，**Ultra** 的 APK 不做额外压缩。只需选择一份，三者保留相同的画质选项、离线内容和联机规则。
 
 正式版提供 Android ARM64、Windows／Linux x86_64 正式包，以及供自行签名的 iOS ARM64 IPA。iOS 版使用原生 Metal 渲染。iPhone 和 iPad 需要 iOS／iPadOS 14 或更新版本，使用 AltStore Classic 或 Sideloadly 等工具签名后安装。Android 可覆盖升级此前的正式版，也可与 Debug 包同时安装。[下载正式版](https://github.com/wd-fz/wdfz/releases/latest) · [v0.8.1 发布说明](docs/releases/0.8.1.md)
 

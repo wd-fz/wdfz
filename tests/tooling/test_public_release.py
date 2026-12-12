@@ -21,14 +21,14 @@ class PublicReleaseTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.folder = Path(self.temp.name)
-        for profile, copies in (("Less", 1), ("Ultra", 3), ("Normal", 2)):
+        for profile, copies in (("Low", 1), ("Ultra", 3), ("Normal", 2)):
             self.apk = self.folder / f"wdfz-{RELEASE_VERSION}-android-arm64-{profile}.apk"
             self.apk.write_bytes(b"synthetic checksum fixture" * copies)
             self.sha = "1" * 40
             digest = hashlib.sha256(self.apk.read_bytes()).hexdigest()
-            self.info = {"variant": profile, "base_apk_sha256": "4" * 64,
+            self.info = {"variant": profile, "base_apk_sha256": "4" * 64, "logical_sha256": "5" * 64,
                          "compressed_entries": 0 if profile == "Ultra" else 1,
-                         "shared_fallback_images": {"models_shared": int(profile == "Less")},
+                         "shared_fallback_images": {"models_shared": int(profile == "Low")},
                          "passed": True, "debug": False, "working_tree_dirty": False, "revision": self.sha,
                          "package": "org.wdfz.godot", "version": RELEASE_VERSION, "version_code": RELEASE_VERSION_CODE,
                          "abi": "arm64-v8a", "min_sdk": 24, "target_sdk": 36, "page_alignment": 16384,

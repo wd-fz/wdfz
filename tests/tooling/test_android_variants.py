@@ -39,21 +39,24 @@ class AndroidVariantTests(unittest.TestCase):
                 apk.writestr("assets/main.scn", scene)
                 for name in ("resources.arsc", "lib/arm64-v8a/liba.so", "assets/level.ctex", "assets/data.json"):
                     apk.writestr(name, b"x" * 1024)
-            for profile in ("Less", "Ultra"):
+            with zipfile.ZipFile(source) as apk:
+                expected_digest = android.logical_digest(apk)
+            for profile in ("Low", "Ultra"):
                 apk_file = root / (profile + ".apk")
-                android.repack(source, apk_file, profile, staged if profile == "Less" else None)
+                android.repack(source, apk_file, profile, staged if profile == "Low" else None)
                 with zipfile.ZipFile(apk_file) as apk:
                     self.assertIsNone(apk.testzip())
+                    self.assertEqual(android.logical_digest(apk), expected_digest)
                     android.verify_storage(apk, profile)
                     self.assertNotIn("META-INF/CERT.RSA", apk.namelist())
                     self.assertNotIn("META-INF/MANIFEST.MF", apk.namelist())
                     self.assertEqual(apk.read("META-INF/LICENSE"), b"retained")
                     self.assertEqual(apk.getinfo("assets/data.json").compress_type,
-                                     zipfile.ZIP_DEFLATED if profile == "Less" else zipfile.ZIP_STORED)
+                                     zipfile.ZIP_DEFLATED if profile == "Low" else zipfile.ZIP_STORED)
                     for name in ("resources.arsc", "lib/arm64-v8a/liba.so", "assets/level.ctex", "assets/main.scn"):
                         self.assertEqual(apk.getinfo(name).compress_type, zipfile.ZIP_STORED)
                     encoded = apk.read("assets/" + model)
-                    self.assertEqual(encoded.startswith(fallback_sources.MAGIC), profile == "Less")
+                    self.assertEqual(encoded.startswith(fallback_sources.MAGIC), profile == "Low")
                     self.assertEqual(fallback_sources.restore_original(encoded,
                         lambda name: apk.read(f"assets/{fallback_sources.CHUNKS}/{name}")), original)
                     compact = apk.read("assets/main.scn")
@@ -61,6 +64,12 @@ class AndroidVariantTests(unittest.TestCase):
                     self.assertEqual(codec.decode(compact[24:24 + size], len(raw)), raw)
                     self.assertEqual(compact[24 + size:], last + b"RSCC")
                     self.assertEqual(empty, len(last))
+                with zipfile.ZipFile(apk_file, "a") as apk:
+                    apk.writestr("assets/unapproved", b"changed")
+                    self.assertNotEqual(android.logical_digest(apk), expected_digest)
+                    apk.writestr(f"assets/{fallback_sources.CHUNKS}/unused.bin", b"unused")
+                    with self.assertRaisesRegex(ValueError, "Unreferenced"):
+                        android.logical_digest(apk)
             for corrupt in (scene[:12], scene[:-5] + b"RSCC", scene + b"RSCC"):
                 with self.assertRaises(ValueError):
                     codec.compact(corrupt)

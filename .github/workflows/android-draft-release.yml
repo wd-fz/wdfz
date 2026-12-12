@@ -95,7 +95,7 @@ jobs:
               return release
 
           folder = Path("release-assets")
-          variants = ("Less", "Normal", "Ultra")
+          variants = ("Low", "Normal", "Ultra")
           files, hashes, builds = [], {}, []
           for variant in variants:
               apk = folder / f"wdfz-android-debug-arm64-{variant}.apk"
@@ -122,14 +122,14 @@ jobs:
               builds.append(build)
           if set(folder.iterdir()) != set(files):
               raise SystemExit("Unexpected files in Android artifacts")
-          for key in ("signing_certificate_sha256", "base_apk_sha256"):
+          for key in ("signing_certificate_sha256", "base_apk_sha256", "logical_sha256"):
               values = {build.get(key, "") for build in builds}
               if len(values) != 1 or not re.fullmatch("[a-f0-9]{64}", values.pop()):
                   raise SystemExit(f"Invalid or inconsistent {key}")
-          less, normal, ultra = builds
-          if not (0 < less["bytes"] < normal["bytes"] < ultra["bytes"]
-                  and less["shared_fallback_images"]["models_shared"] > 0
-                  and less["compressed_entries"] > 0 and normal["compressed_entries"] > 0
+          low, normal, ultra = builds
+          if not (0 < low["bytes"] < normal["bytes"] < ultra["bytes"]
+                  and low["shared_fallback_images"]["models_shared"] > 0
+                  and low["compressed_entries"] > 0 and normal["compressed_entries"] > 0
                   and ultra["compressed_entries"] == 0):
               raise SystemExit("Unexpected Android compression profile")
 
@@ -154,7 +154,7 @@ jobs:
           for path in files:
               if path.name not in assets or not matches(assets[path.name], path):
                   raise SystemExit(f"Uploaded asset verification failed: {path.name}")
-          summary = (f"Less, Normal and Ultra attached to [draft Release]({release['html_url']}).\n\n"
+          summary = (f"Low, Normal and Ultra attached to [draft Release]({release['html_url']}).\n\n"
                      f"Source: `{sha}`\n\n"
                      "The Release remains a draft; nothing was published.\n")
           print(summary)
