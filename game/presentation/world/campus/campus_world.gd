@@ -31,6 +31,7 @@ var _fixed_props: Node3D
 var _west_display: Label3D
 var _west_trial_stage := 0
 var mirror_view: MirrorView
+var _mirror_fixtures: MirrorView.Fixtures
 var canteen_view: CanteenView
 var lighting: CampusLighting
 ## Local to one collision build. Rooms may be prepared by different workers.
@@ -124,6 +125,7 @@ func activate() -> void:
 			canteen_view.build(layout)
 		if String(layout.get("host", "")) == "teach":
 			mirror_view = MirrorView.new()
+			mirror_view.fixtures = _mirror_fixtures
 			mirror_view.name = "MirrorView"
 			add_child(mirror_view)
 	if is_room():
@@ -692,6 +694,7 @@ func discard_resident_model() -> void:
 	var model := get_node_or_null("Model")
 	if model == null or runtime_active or scene_id == "out": return
 	visual_ground.set_model(null)
+	_mirror_fixtures = null
 	_door_leaves.clear()
 	_lift_leaves.clear()
 	remove_child(model)
@@ -755,7 +758,7 @@ func _load_visual_source(tier: int) -> Node3D:
 ## Raw imports and recovered GLBs use the same ordered steps on the desktop
 ## worker, in synchronous previews and in the mobile main-thread slices.
 class VisualBuild:
-	enum Step { REFIT, INSTANCES, STRUCTURE, MATERIALS, BATCHES, DONE }
+	enum Step { REFIT, INSTANCES, STRUCTURE, MATERIALS, BATCHES, FIXTURES, DONE }
 	var model: Node3D
 	var _step := 0
 	var _cuts: Array[Node] = []
@@ -784,6 +787,11 @@ class VisualBuild:
 					if world.scene_id == "garage1": SchoolObjectModels.refit_garage(model, world.layout, tier)
 				Step.BATCHES:
 					world._prepare_batches(model, tier)
+				Step.FIXTURES:
+					if world.resident and world.layout.get("host") == "teach" and "w" in "".join(world.layout.get("grid", [])):
+						if world._mirror_fixtures == null or not world._mirror_fixtures.matches(tier):
+							world._mirror_fixtures = MirrorView.Fixtures.new(tier)
+						if not world._mirror_fixtures.advance(deadline): return false
 			_step += 1
 			if deadline >= 0 and Time.get_ticks_usec() >= deadline: return false
 		return true
@@ -887,6 +895,8 @@ func _install_model(model: Node3D, tier: int) -> void:
 		_lift_amount = -1
 		set_lift_doors(amount)
 	visual_ground.set_model(model)
+	if mirror_view != null and mirror_view.count() == 0:
+		mirror_view.fixtures = _mirror_fixtures
 	if lighting != null:
 		lighting.rebind_model(model)
 

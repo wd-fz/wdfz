@@ -452,6 +452,7 @@ func _accept_model(model: Node3D) -> void:
 	var entry := _entry_models.has(id)
 	var world: CampusWorld = regions[id]
 	var outdated := _staging_tier != CampusData.tier or _staging.material_quality() != world.material_quality()
+	var fixtures := _staging._mirror_fixtures
 	_staging.free()
 	_staging = null
 	_visual = null
@@ -468,6 +469,7 @@ func _accept_model(model: Node3D) -> void:
 	_retry_after.erase(id)
 	# Bind just before attaching: doors and the lift may have moved during the load.
 	model.visible = id == active or _visible_neighbours.has(id)
+	world._mirror_fixtures = fixtures
 	world._install_model(model, _staging_tier)
 	world.geometry_ready = true
 	if not active.is_empty(): _refresh_visibility()

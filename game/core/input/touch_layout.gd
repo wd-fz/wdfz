@@ -5,19 +5,22 @@ extends RefCounted
 ## clearance (8 px edges, nearest free position). Version 1 stored three groups (stick, actions, tools); they are
 ## migrated to the single controls they held.
 
-const IDS := ["stick", "pause", "map", "manual", "hot1", "hot2", "torch", "interact", "sprint"]
-const PLACEMENT_ORDER := ["stick", "interact", "sprint", "hot1", "hot2", "torch", "pause", "map", "manual"]
+# Resolve the two new shortcuts last so older saved positions retain priority.
+const IDS := ["stick", "pause", "map", "manual", "hot1", "hot2", "torch", "interact", "sprint", "lesson", "bag"]
+const PLACEMENT_ORDER := ["stick", "interact", "sprint", "hot1", "hot2", "torch", "pause", "map", "manual", "lesson", "bag"]
 const LABELS := {"stick": "移动摇杆", "sprint": "疾跑", "interact": "交互", "manual": "手册", "torch": "手电",
-	"hot1": "快捷栏 1", "hot2": "快捷栏 2", "tasks": "任务与计划", "map": "地图", "pause": "暂停"}
+	"hot1": "快捷栏 1", "hot2": "快捷栏 2", "tasks": "任务与计划", "map": "地图", "pause": "暂停",
+	"bag": "背包", "lesson": "课堂互动"}
 const BASE := {"stick": Vector2(168,168), "sprint": Vector2(64,64), "interact": Vector2(88,88),
 	"manual": Vector2(52,52), "torch": Vector2(62,62), "hot1": Vector2(64,64), "hot2": Vector2(64,64),
-	"map": Vector2(52,52), "pause": Vector2(52,52)}
+	"map": Vector2(52,52), "pause": Vector2(52,52), "bag": Vector2(52,52), "lesson": Vector2(52,52)}
 ## Smallest size on any screen: 44 px touch targets, a stick that can still be steered.
 const MIN := {"stick": Vector2(100, 100), "sprint": Vector2(48,48), "interact": Vector2(56,56),
 	"manual": Vector2(44,44), "torch": Vector2(44,44), "hot1": Vector2(44,44), "hot2": Vector2(44,44),
-	"map": Vector2(44,44), "pause": Vector2(44,44)}
+	"map": Vector2(44,44), "pause": Vector2(44,44), "bag": Vector2(44,44), "lesson": Vector2(44,44)}
 const DEFAULTS := {"stick": Vector2(19, 78),
 	"pause": Vector2(95, 7), "map": Vector2(87, 7), "manual": Vector2(79, 7),
+	"bag": Vector2(63, 7), "lesson": Vector2(71, 7),
 	"hot1": Vector2(89, 43), "hot2": Vector2(89, 43), "torch": Vector2(94, 59),
 	"interact": Vector2(87, 76), "sprint": Vector2(94, 90)}
 const SIZE_LIMITS := [70, 150]
@@ -91,6 +94,10 @@ static func resolve(view: Vector2, raw: Dictionary, percent: int, reserved: Arra
 		extent *= minf(1.0, maxf(.5, (view.y - 92) / 300.0))
 		extent = extent.max(MIN[id]).min(bounds.size)
 		var at: Vector2 = DEFAULTS[id] * view / 100
+		if id in ["lesson", "bag"] and not layout.has("manual") and not layout.has("lesson"):
+			# Continue the top row to the left on compact screens and at larger sizes.
+			var next: Rect2 = out["manual" if id == "lesson" else "lesson"]
+			at.x = minf(at.x, next.position.x - 8.0 - extent.x * .5)
 		if id in ["hot1", "hot2"]:
 			var half_gap := (extent.x + 10.0) * 0.5
 			var midpoint := minf(at.x, bounds.end.x - extent.x * 0.5 - half_gap)
@@ -134,14 +141,26 @@ static func _nearest_clear(want: Rect2, bounds: Rect2, used: Array[Rect2]) -> Re
 		return want
 	var best := want
 	var distance := INF
-	for y in range(ceili(bounds.position.y), floori(bounds.end.y - want.size.y) + 1, 8):
-		for x in range(ceili(bounds.position.x), floori(bounds.end.x - want.size.x) + 1, 8):
-			var candidate := Rect2(Vector2(x, y), want.size)
-			var d := candidate.position.distance_squared_to(want.position)
-			if d < distance and _clear(candidate, used):
-				distance = d
-				best = candidate
+	# A narrow gap in a crowded saved layout can fall between the usual grid points.
+	for step in [8, 4]:
+		for y in range(ceili(bounds.position.y), floori(bounds.end.y - want.size.y) + 1, step):
+			for x in range(ceili(bounds.position.x), floori(bounds.end.x - want.size.x) + 1, step):
+				var candidate := Rect2(Vector2(x, y), want.size)
+				var d := candidate.position.distance_squared_to(want.position)
+				if d < distance and _clear(candidate, used):
+					distance = d
+					best = candidate
+		if distance < INF: break
 	return best
+
+
+## Online actions are transient. Fit them around the player's controls without
+## moving a saved shortcut when a teammate joins or leaves.
+static func team_position(view: Vector2, safe: Rect2, size: Vector2, used: Array[Rect2]) -> Vector2:
+	var centre := Vector2(view.x * .55, view.y * .07)
+	var bounds := safe.grow(-8)
+	var rect := _clamp(Rect2(centre - size * .5, size), bounds)
+	return _nearest_clear(rect, bounds, used).position
 
 
 ## The resolved places written back as centres, keeping each control's size and the opacity.

@@ -29,6 +29,10 @@ var normal_campus := false
 var reduce_motion := false
 var progress := 0.0
 var oil_level := -0.15
+var _fall_speed := 0.0
+var _last_percent := -1
+var _last_level := -1.0
+var _last_flow_time := -1.0
 var _t := 0.0
 var _out_t := -1.0
 var _fade_from := 0.0
@@ -144,8 +148,9 @@ func set_progress(amount: float) -> void:
 func _sync_progress() -> void:
 	if not is_instance_valid(_percent): return
 	var percent := 100 if _finish_requested else mini(99, floori(progress * 100.0))
-	var text := "%d%%" % percent
-	if _percent.text != text: _percent.text = text
+	if percent == _last_percent: return
+	_last_percent = percent
+	_percent.text = "%d%%" % percent
 
 
 func set_team(ready: int, total: int, minimum: int) -> void:
@@ -216,18 +221,27 @@ func _process(delta: float) -> void:
 
 func _advance_oil(step: float) -> void:
 	var target := COVERED_LEVEL if _finish_requested else lerpf(OPENING_LEVEL, WAITING_LEVEL, progress)
-	var response := 15.0 if reduce_motion else 7.5
-	var speed := 1.6 if reduce_motion else 0.7
-	var eased := lerpf(oil_level, target, 1.0 - exp(-response * step))
-	oil_level = move_toward(oil_level, eased, speed * step)
+	# Accelerate a fresh pour, limit its terminal speed, then ease into the
+	# measured progress. A stationary front can still release individual drops.
+	var remaining := target - oil_level
+	if reduce_motion:
+		_fall_speed = minf(1.6, remaining * 15.0)
+	else:
+		_fall_speed = minf(minf(0.7, _fall_speed + 2.8 * step), remaining * 7.5)
+	oil_level = move_toward(oil_level, target, _fall_speed * step)
 	if _finish_requested and oil_level >= COVERED_LEVEL - 0.002:
 		oil_level = COVERED_LEVEL
 		_start_fade()
 
 
 func _apply() -> void:
-	_oil.set_shader_parameter("level", oil_level)
-	_oil.set_shader_parameter("flow_time", 0.0 if reduce_motion else _t)
+	if _last_level != oil_level:
+		_last_level = oil_level
+		_oil.set_shader_parameter(&"level", oil_level)
+	var flow_time := 0.0 if reduce_motion else _t
+	if _last_flow_time != flow_time:
+		_last_flow_time = flow_time
+		_oil.set_shader_parameter(&"flow_time", flow_time)
 	var lines := EXAM_LINES if normal_campus else LINES
 	var turn := 0 if reduce_motion else int(_t / LINE_TIME)
 	var text := lines[(_line_index + turn) % lines.size()]

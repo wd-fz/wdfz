@@ -54,6 +54,8 @@ signal binding_changed(action: String, slot: int, key: int)
 signal binding_cleared(action: String, slot: int)
 signal bindings_reset(action: String)
 signal manual_requested
+signal bag_requested
+signal lesson_requested
 signal torch_requested
 signal hot_requested(index: int)
 signal bag_closed
@@ -783,9 +785,9 @@ func _style_hud() -> void:
 	top.add_child(spacer)
 	_hud_actions = HBoxContainer.new()
 	_hud_actions.name = "HudActions"
-	_hud_actions.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_hud_actions.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top.add_child(_hud_actions)
+	hud.add_child(_hud_actions)
+	_hud_actions.minimum_size_changed.connect(_fit_hud_actions)
 	var prompt := %Prompt as Label
 	_style_hud_text(prompt)
 	prompt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -830,6 +832,18 @@ func _fit_status() -> void:
 func add_hud_action(button: Button) -> void:
 	_hud_actions.add_child(button)
 	_hud_actions.move_child(button, 0)
+
+
+func _fit_hud_actions() -> void:
+	var size := _hud_actions.get_combined_minimum_size()
+	if size == Vector2.ZERO: return
+	var safe := UISkin.touch_safe_area(get_viewport())
+	var view := get_viewport().get_visible_rect().size
+	var used: Array[Rect2] = [TouchLayout.status_reserve(view, safe.position)]
+	for id: String in TouchLayout.IDS:
+		used.append(touch_control(id).get_global_rect())
+	_hud_actions.size = size
+	_hud_actions.position = TouchLayout.team_position(view, safe, size, used)
 
 
 func _style_hud_text(label: Label) -> void:
@@ -2527,7 +2541,7 @@ const TOP_TOUCH_IDS := ["tasks", "map", "pause"]
 
 
 func _build_touch_tools() -> void:
-	for id: String in ["manual", "torch", "hot1", "hot2", "tasks", "map"]:
+	for id: String in ["manual", "bag", "lesson", "torch", "hot1", "hot2", "tasks", "map"]:
 		var button := TouchActionButton.new()
 		button.name = id.capitalize()
 		button.text = TouchLayout.LABELS[id]
@@ -2551,6 +2565,8 @@ func _build_touch_tools() -> void:
 func _touch_action(id: String) -> void:
 	match id:
 		"manual": manual_requested.emit()
+		"bag": bag_requested.emit()
+		"lesson": lesson_requested.emit()
 		"torch": torch_requested.emit()
 		"hot1", "hot2":
 			var slot := 0 if id == "hot1" else 1
@@ -2558,6 +2574,13 @@ func _touch_action(id: String) -> void:
 			hot_requested.emit(slot)
 		"tasks": _toggle_tasks()
 		"map": map_requested.emit("")
+
+
+## A second finger may release a shortcut after another panel has opened.
+func play_tools_available() -> bool:
+	return _mode == "play" and hud.is_visible_in_tree() and _drive_mode.is_empty() and not _paper_flying \
+		and not is_instance_valid(_active_sheet) and not choice_open() and not loading() and not opening_on() \
+		and not (is_instance_valid(settings_panel) and settings_panel.visible)
 
 
 func apply_touch_scale(pct: int, layout: Dictionary = {}) -> void:
@@ -2601,12 +2624,13 @@ func _refit_touch() -> void:
 	stick.activation_area = TouchLayout.stick_area(view, rects["stick"]).intersection(safe)
 	stick.draw_bounds = safe
 	look_pad.anchor_left = stick.activation_area.end.x / maxf(1.0, view.x)
-	var top := _hud_actions.get_parent() as Control
+	var top := _status_card.get_parent() as Control
 	top.offset_left = safe.position.x + 14.0
 	top.offset_top = safe.position.y + 12.0
 	top.offset_right = safe.end.x - view.x - 190.0
 	_caption_stack.offset_bottom = -58.0 - (view.y - safe.end.y)
 	_fit_status()
+	_fit_hud_actions()
 	_hot_icons.visible = not _touch_enabled
 
 

@@ -21,14 +21,14 @@ class PublicReleaseTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.folder = Path(self.temp.name)
-        for profile, copies in (("Less", 1), ("Ultra", 3), ("Normal", 2)):
+        for profile, copies in (("Low", 1), ("Ultra", 3), ("Normal", 2)):
             self.apk = self.folder / f"wdfz-{RELEASE_VERSION}-android-arm64-{profile}.apk"
             self.apk.write_bytes(b"synthetic checksum fixture" * copies)
             self.sha = "1" * 40
             digest = hashlib.sha256(self.apk.read_bytes()).hexdigest()
-            self.info = {"variant": profile, "base_apk_sha256": "4" * 64,
+            self.info = {"variant": profile, "base_apk_sha256": "4" * 64, "logical_assets_sha256": "5" * 64,
                          "compressed_entries": 0 if profile == "Ultra" else 1,
-                         "shared_fallback_images": {"models_shared": int(profile == "Less")},
+                         "shared_fallback_images": ({"models_shared": 1} if profile == "Low" else {}),
                          "passed": True, "debug": False, "working_tree_dirty": False, "revision": self.sha,
                          "package": "org.wdfz.godot", "version": RELEASE_VERSION, "version_code": RELEASE_VERSION_CODE,
                          "abi": "arm64-v8a", "min_sdk": 24, "target_sdk": 36, "page_alignment": 16384,
@@ -121,7 +121,7 @@ class PublicReleaseTests(unittest.TestCase):
 
     def test_mixed_or_incomplete_android_downloads_are_rejected(self):
         for key, value in (("variant", "Ultra"), ("signing_certificate_sha256", "7" * 64),
-                           ("base_apk_sha256", "9" * 64), ("compressed_entries", 0)):
+                           ("logical_assets_sha256", "8" * 64), ("base_apk_sha256", "9" * 64), ("compressed_entries", 0)):
             self.meta.write_text(json.dumps(dict(self.info, **{key: value})))
             with self.assertRaises(ValueError):
                 validate_bundle(self.folder, self.sha)

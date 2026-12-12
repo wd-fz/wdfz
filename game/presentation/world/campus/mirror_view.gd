@@ -14,7 +14,42 @@ var _pair: Node3D
 var _pupil: OtherworldFigure
 var _echo: OtherworldFigure
 var _last_image := -1.0
+var fixtures: Fixtures
 
+
+## A streamed floor can own the immutable glass and frame without retaining a
+## reflection camera, players or their movement history across visits.
+class Fixtures:
+	var tier: int
+	var variant: String
+	var frame: ArrayMesh
+	var glass: Mesh
+	var silver: Texture2D
+	var patina: Texture2D
+	var bevel: Material
+	var mist: Material
+	var _next := 0
+
+	func _init(quality: int) -> void:
+		tier = quality
+		variant = CampusData.actor_key(SchoolObjectModels.FIXTURES)
+
+	func matches(quality: int) -> bool:
+		return tier == quality and variant == CampusData.actor_key(SchoolObjectModels.FIXTURES)
+
+	func advance(deadline: int = -1) -> bool:
+		while _next < 6:
+			match _next:
+				0: frame = SchoolObjectModels.finished_mesh("mirror_frame", SchoolObjectModels.FIXTURES, tier)
+				1: glass = SchoolObjectModels.raw_mesh("mirror_glass", SchoolObjectModels.FIXTURES)
+				2: silver = ReferenceFinishes.material("L06", 0).albedo_texture
+				3: patina = ReferenceFinishes.material("O08", 0).albedo_texture
+				4: bevel = ReferenceFinishes.material("O08", tier)
+				5:
+					if tier >= 2: mist = ReferenceFinishes.material("L08", tier)
+			_next += 1
+			if deadline >= 0 and Time.get_ticks_usec() >= deadline: return false
+		return true
 
 
 ## 0 in step, 1 a beat behind, 2 turned away and still facing you, 3 it moves first.
@@ -61,24 +96,29 @@ func build(room: Dictionary, spots: Array) -> void:
 	_pair = null
 	_mirrors = []
 	_buf = []
-	if room.is_empty():
+	if room.is_empty() or spots.is_empty():
 		return
+	if fixtures == null or not fixtures.matches(CampusData.tier): fixtures = Fixtures.new(CampusData.tier)
+	fixtures.advance()
 	for sp: Dictionary in spots:
 		var n: Vector2 = sp["n"]
 		var s := CampusGeometry.to_scene(room, sp["glass"])
 		var g := Node3D.new()
 		g.position = Vector3(s.x, TalesModule.MIRROR["height"], s.y)
 		g.rotation.y = atan2(n.x, n.y)
-		var frame := SchoolObjectModels.make("mirror_frame", SchoolObjectModels.FIXTURES)
+		var frame := MeshInstance3D.new()
+		frame.name = "mirror_frame"
+		frame.mesh = fixtures.frame
+		frame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		frame.position.z = -0.007
 		g.add_child(frame)
 		var glass := MeshInstance3D.new()
 		var glass_size := Vector2(TalesModule.MIRROR["glass_width"], TalesModule.MIRROR["glass_height"])
-		glass.mesh = SchoolObjectModels.raw_mesh("mirror_glass", SchoolObjectModels.FIXTURES)
+		glass.mesh = fixtures.glass
 		var silver := ShaderMaterial.new()
 		silver.shader = preload("res://game/presentation/world/campus/silver_mirror.gdshader")
-		silver.set_shader_parameter("silver", ReferenceFinishes.material("L06",0).albedo_texture)
-		silver.set_shader_parameter("patina", ReferenceFinishes.material("O08",0).albedo_texture)
+		silver.set_shader_parameter("silver", fixtures.silver)
+		silver.set_shader_parameter("patina", fixtures.patina)
 		RenderMaterials.set_override(glass, silver)
 		g.add_child(glass)
 		# An oxidised upper bevel and one imperfect wiped strip leave the figure readable.
@@ -88,7 +128,7 @@ func build(room: Dictionary, spots: Array) -> void:
 			strip.size = Vector3(.012, glass_size.y, .007)
 			bevel.mesh = strip
 			bevel.position = Vector3(side * (glass_size.x*.5-.006), 0, .004)
-			RenderMaterials.set_override(bevel, ReferenceFinishes.material("O08", CampusData.tier))
+			RenderMaterials.set_override(bevel, fixtures.bevel)
 			g.add_child(bevel)
 		if CampusData.tier >= 2:
 			var mist := MeshInstance3D.new()
@@ -96,7 +136,7 @@ func build(room: Dictionary, spots: Array) -> void:
 			patch.size = Vector2(glass_size.x, glass_size.y * .12)
 			mist.mesh = patch
 			mist.position = Vector3(0, -glass_size.y*.44, .004)
-			RenderMaterials.set_override(mist, ReferenceFinishes.material("L08", CampusData.tier))
+			RenderMaterials.set_override(mist, fixtures.mist)
 			g.add_child(mist)
 		var fig := MeshInstance3D.new()
 		var aperture := QuadMesh.new()

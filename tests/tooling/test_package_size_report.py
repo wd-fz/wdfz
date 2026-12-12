@@ -1,5 +1,6 @@
 import hashlib
 import io
+import json
 from pathlib import Path
 import struct
 import sys
@@ -9,10 +10,84 @@ import warnings
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
-from ci import package_size_report
+from ci import android_variants, package_budget, package_size_report
 
 
 class PackageSizeReportTests(unittest.TestCase):
+    def test_android_reports_only_compare_the_same_download_profile(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            reports = {}
+            variants = ("Low", "Normal", "Ultra", "Less")
+            self.assertTrue(set(android_variants.PROFILES) <= set(variants))
+            for variant in variants:
+                apk = root / f"wdfz-android-debug-arm64-{variant}.apk"
+                method = zipfile.ZIP_STORED if variant == "Ultra" else zipfile.ZIP_DEFLATED
+                with zipfile.ZipFile(apk, "w", compression=method) as archive:
+                    archive.writestr("assets/file", b"payload" * 100)
+                    if variant in ("Low", "Less"):
+                        archive.writestr("assets/assets/packed_fallback/fixture.bin", b"image")
+                build = {
+                    "engine": "4.7.2", "abi": "arm64-v8a", "debug": True, "variant": variant,
+                    "bytes": apk.stat().st_size, "sha256": hashlib.sha256(apk.read_bytes()).hexdigest(),
+                    "base_apk_sha256": "1" * 64, "signing_certificate_sha256": "2" * 64,
+                    "compressed_entries": {"Low": 2, "Less": 2, "Normal": 1, "Ultra": 0}[variant],
+                }
+                package_budget.record_size_report(apk, build, root)
+                report = json.loads((root / build["size_report"]["file"]).read_text())
+                reports[variant] = report
+                for field in ("variant", "base_apk_sha256", "signing_certificate_sha256", "compressed_entries"):
+                    self.assertEqual(report["build"][field], build[field])
+                self.assertEqual(build["size_report"]["variant"], variant)
+                with self.assertRaisesRegex(ValueError, "compressed entries"):
+                    package_size_report.audit_package(apk, {**build, "compressed_entries": 42})
+            for before, old in reports.items():
+                for after, new in reports.items():
+                    with self.subTest(before=before, after=after):
+                        if before == after:
+                            comparison = package_size_report.compare_packages(old, new)
+                            self.assertEqual((comparison["variant"], comparison["delta_bytes"]), (before, 0))
+                            self.assertTrue(comparison["signing_certificate_compared"])
+                        else:
+                            with self.assertRaisesRegex(ValueError, "variant"):
+                                package_size_report.compare_packages(old, new)
+
+    def test_legacy_reports_do_not_silently_become_normal(self):
+        legacy = {
+            "format": "apk", "file": "wdfz-android-debug-arm64.apk",
+            "build": {"engine": "4.7.2", "debug": True, "abi": "arm64-v8a"},
+            "sha256": "old", "container_bytes": 41, "overhead_bytes": 1,
+            "categories": {"other": {"stored_bytes": 40}},
+        }
+        normal = {**legacy, "file": "wdfz-android-debug-arm64-Normal.apk"}
+        current = {**legacy, "file": "renamed.apk", "build": {
+            **legacy["build"], "variant": "Normal", "signing_certificate_sha256": "a" * 64,
+        }}
+        comparison = package_size_report.compare_packages(normal, current)
+        self.assertEqual(comparison["delta_bytes"], 0)
+        self.assertFalse(comparison["signing_certificate_compared"])
+        historic = {**legacy, "file": "wdfz-android-debug-arm64-Less.apk"}
+        with self.assertRaisesRegex(ValueError, "variant"):
+            package_size_report.compare_packages(historic, {**legacy, "file": "wdfz-android-debug-arm64-Low.apk"})
+        for other in (legacy, {**normal, "file": "wdfz-android-debug-arm64-Less.apk"},
+                      {**current, "file": "wdfz-android-debug-arm64-Ultra.apk"},
+                      {**current, "build": {**current["build"], "variant": "Unknown"}}):
+            with self.subTest(other=other), self.assertRaisesRegex(ValueError, "variant"):
+                package_size_report.compare_packages(other, current)
+        incompatible = {**current, "build": {**current["build"], "signing_certificate_sha256": "b" * 64}}
+        with self.assertRaisesRegex(ValueError, "signing"):
+            package_size_report.compare_packages(current, incompatible)
+
+    def test_inflated_baseline_cannot_hide_growth(self):
+        report = {
+            "format": "apk", "build": {"engine": "4.7.2", "debug": True, "abi": "arm64-v8a"},
+            "sha256": "old", "container_bytes": 42, "overhead_bytes": 2,
+            "categories": {"other": {"stored_bytes": 40}}, "stored_bytes_by_path": {"asset": 40},
+        }
+        for bad in ({"container_bytes": 999999999}, {"stored_bytes": 100}, {"stored_bytes_by_path": {"asset": 39}}):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "accounting"):
+                package_size_report.compare_packages({**report, **bad}, report)
+
     def test_growth_budget_uses_the_larger_threshold(self):
         mib = 1024 ** 2
         for size, warning, blocking in [(100 * mib, 5 * mib, 15 * mib), (900 * mib, 9 * mib, 27 * mib)]:

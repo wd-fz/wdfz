@@ -133,12 +133,17 @@ func test_touch_layout_v2() -> void:
 	var torch_width := (edit._rects.torch as Rect2).size.x
 	edit._size_slider.value = 140
 	check(int(edit.layout.torch.s) == 140 and (edit._rects.torch as Rect2).size.x > torch_width * 1.3, "the editor sizes the selected control")
+	edit.select("bag")
+	edit._size_slider.value = 130
+	edit.select("lesson")
+	edit._size_slider.value = 85
 	edit._alpha_slider.value = 70
 	var saved := [{}]
 	edit.saved.connect(func(l: Dictionary) -> void: saved[0] = l)
 	edit._buttons.get_node("done").pressed.emit()
 	await _frames(2)
-	check(int(saved[0].get("opacity", 0)) == 70 and int(saved[0].torch.s) == 140, "done saves sizes and opacity")
+	check(int(saved[0].get("opacity", 0)) == 70 and int(saved[0].torch.s) == 140
+		and int(saved[0].bag.s) == 130 and int(saved[0].lesson.s) == 85, "done saves independent shortcut sizes and opacity")
 	ui.queue_free()
 	await _frames(2)
 
@@ -150,6 +155,7 @@ func test_touch_defaults_spaced() -> void:
 			var r := TouchLayout.resolve(view, {}, pct, [TouchLayout.status_reserve(view)])
 			var centers := {}
 			for id in TouchLayout.IDS: centers[id] = (r[id] as Rect2).get_center()
+			ok = ok and centers.bag.x < centers.lesson.x and centers.lesson.x < centers.manual.x
 			ok = ok and centers.manual.x < centers.map.x and centers.map.x < centers.pause.x
 			ok = ok and is_equal_approx(centers.hot1.y, centers.hot2.y) and centers.hot1.x < centers.hot2.x
 			ok = ok and centers.hot2.y < centers.torch.y and centers.torch.y < centers.interact.y and centers.interact.y < centers.sprint.y

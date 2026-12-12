@@ -223,6 +223,7 @@ def verify_apk(apk, reports, build_tools, release, summary):
         summary["compressed_entries"] = android_variants.verify_storage(archive, summary["variant"])
         package_budget.verify_apk(archive)
         shared_models = verify_campus_assets(archive)
+        summary["logical_assets_sha256"] = android_variants.logical_assets_sha256(archive)
         if shared_models != summary.get("shared_fallback_images", {}).get("models_shared", 0):
             raise RuntimeError("Android exported shared fallback count differs from staging")
         source_entries = [entry for entry in archive.infolist() if entry.filename.endswith(".glb.source")
@@ -306,7 +307,7 @@ def package_variants(base, prefix, reports, build_tools, keystore, env, release,
             source = base
             if variant != "Normal":
                 staged = None
-                if variant == "Less":
+                if variant == "Low":
                     staged = work / "fallback"
                     info["shared_fallback_images"] = fallback_sources.stage(ROOT, staged)
                 source = work / "unsigned.apk"

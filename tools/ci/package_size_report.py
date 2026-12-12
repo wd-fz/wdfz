@@ -13,7 +13,8 @@ import sys
 import tempfile
 import zipfile
 
-
+# Historical Less APKs remain auditable, but never supply the baseline for Low.
+APK_VARIANTS = ("Low", "Normal", "Ultra", "Less")
 MIB = 1024 * 1024
 BLOCK = MIB
 ZIP_LOCAL_HEADER = struct.Struct("<4s5H3I2H")
@@ -337,6 +338,7 @@ def inspect_zip(path, size):
         raise ValueError("ZIP byte accounting does not balance")
     return {
         "format": path.suffix.lower().lstrip("."),
+        "compressed_entries": sum(entry.method != str(zipfile.ZIP_STORED) for entry in entries),
         "container_bytes": size,
         "overhead_bytes": overhead,
         "local_headers_bytes": local_headers,
@@ -361,8 +363,22 @@ def audit_package(path, build=None):
     if build is not None:
         report["build"] = {key: build[key] for key in (
             "revision", "engine", "platform", "abi", "architecture", "debug", "release", "signed", "version",
-            "modeled_finishes_revision", "package_optimization",
+            "modeled_finishes_revision", "package_optimization", "file", "variant", "signing_certificate_sha256",
+            "base_apk_sha256", "compressed_entries", "shared_fallback_images", "scene_bytes_saved",
         ) if key in build}
+        if report["format"] == "apk":
+            variant = apk_variant(report)
+            compressed = report["compressed_entries"]
+            if "compressed_entries" in build and (type(build["compressed_entries"]) is not int
+                                                   or build["compressed_entries"] != compressed):
+                raise ValueError("APK compressed entries do not match its build metadata")
+            if variant and (variant == "Ultra") != (compressed == 0):
+                raise ValueError(f"APK compression policy does not match variant {variant}")
+            if variant and "base_apk_sha256" in build:
+                shared = any(name.startswith("assets/assets/packed_fallback/") and name.endswith(".bin")
+                             for name in report["stored_bytes_by_path"])
+                if shared != (variant in ("Less", "Low")):
+                    raise ValueError(f"APK shared fallback layout does not match variant {variant}")
         declared = build.get("package_optimization", {})
         bundles = report.get("nested_packs") or {path.name: report}
         report["optimizer_comparison"] = {
@@ -375,6 +391,24 @@ def audit_package(path, build=None):
     return report
 
 
+def apk_variant(report):
+    """Older audits dropped the variant from build metadata but retained the APK name."""
+    build = report.get("build", {})
+    variant = build.get("variant")
+    if "variant" in build and variant not in APK_VARIANTS:
+        raise ValueError(f"Unknown Android APK variant {variant!r}")
+    for filename in (report.get("file"), build.get("file")):
+        if not filename:
+            continue
+        suffix = PurePosixPath(filename).stem.rsplit("-", 1)[-1]
+        if suffix in APK_VARIANTS:
+            if variant and variant != suffix:
+                raise ValueError("APK filename contradicts its Android variant")
+            variant = suffix
+    # Legacy single-package releases remain comparable to each other, never to Normal.
+    return variant
+
+
 def comparison_key(report):
     build = report.get("build", {})
     kind = report.get("format")
@@ -384,7 +418,8 @@ def comparison_key(report):
         release = not build["debug"]
     if not platform or not build.get("engine") or not isinstance(release, bool):
         raise ValueError("A byte comparison needs the platform, engine and Debug/Release metadata for both packages")
-    return kind, platform, release, build["engine"], build.get("abi") or build.get("architecture"), build.get("signed")
+    variant = apk_variant(report) if kind == "apk" else None
+    return kind, platform, release, build["engine"], build.get("abi") or build.get("architecture"), build.get("signed"), variant
 
 
 def growth_budget(baseline_bytes, delta_bytes):
@@ -401,9 +436,38 @@ def growth_budget(baseline_bytes, delta_bytes):
     return {"status": status, "warning_bytes": warning, "blocking_bytes": blocking}
 
 
+def check_accounting(report):
+    """Reconcile a saved report before its size is used as a budget baseline."""
+    def count(value):
+        if type(value) is not int or value < 0:
+            raise ValueError("Package byte accounting requires non-negative integer byte counts")
+        return value
+
+    categories = report.get("categories")
+    paths = report.get("stored_bytes_by_path")
+    if (not isinstance(categories, dict) or not all(isinstance(group, dict) for group in categories.values())
+            or (paths is not None and not isinstance(paths, dict))):
+        raise ValueError("Package byte accounting requires a category inventory and valid path data")
+    stored = sum(count(group.get("stored_bytes")) for group in categories.values())
+    if (stored + count(report.get("overhead_bytes")) != count(report.get("container_bytes"))
+            or stored != count(report.get("stored_bytes", stored))
+            or (paths is not None and stored != sum(map(count, paths.values())))):
+        raise ValueError("Package byte accounting does not balance")
+
+
 def compare_packages(baseline, candidate):
-    if comparison_key(baseline) != comparison_key(candidate):
-        raise ValueError("Byte comparisons require the same platform, engine, architecture, signing and build class")
+    key = comparison_key(baseline)
+    if key != comparison_key(candidate):
+        raise ValueError("Byte comparisons require the same platform, engine, architecture, signing, build class and APK variant")
+    android = {}
+    if baseline["format"] == "apk":
+        old_cert = baseline["build"].get("signing_certificate_sha256")
+        new_cert = candidate["build"].get("signing_certificate_sha256")
+        if old_cert and new_cert and old_cert.lower() != new_cert.lower():
+            raise ValueError("Byte comparisons require the same APK signing certificate")
+        android = {"variant": apk_variant(baseline), "signing_certificate_compared": bool(old_cert and new_cert)}
+    check_accounting(baseline)
+    check_accounting(candidate)
     old_paths = baseline.get("stored_bytes_by_path")
     new_paths = candidate.get("stored_bytes_by_path")
     largest = []
@@ -418,6 +482,7 @@ def compare_packages(baseline, candidate):
     new_categories = candidate["categories"]
     delta = candidate["container_bytes"] - baseline["container_bytes"]
     return {
+        **android,
         "baseline_sha256": baseline["sha256"],
         "candidate_sha256": candidate["sha256"],
         "baseline_bytes": baseline["container_bytes"],

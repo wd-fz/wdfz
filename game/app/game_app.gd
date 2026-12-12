@@ -115,6 +115,8 @@ func _ready() -> void:
 		settings.save_file()
 		ui.apply_touch_scale(settings.get_int("touch_size"),settings.touch_layout))
 	ui.manual_requested.connect(_open_manual)
+	ui.bag_requested.connect(_request_bag)
+	ui.lesson_requested.connect(_lesson_press)
 	ui.torch_requested.connect(_touch_torch)
 	ui.hot_requested.connect(_touch_hot)
 	ui.glass.state.handprint_recorded.connect(_remember_window_marks)
@@ -1160,6 +1162,7 @@ func _cancel_cinematics() -> void:
 
 
 func return_to_menu() -> void:
+	_clear_map_ink()
 	_ground_handoff.clear()
 	if is_instance_valid(_hands): _hands.cancel_action()
 	atmosphere_view.clear(self)
@@ -2040,8 +2043,8 @@ func _item_keys(bag: InventoryModule) -> void:
 	if Input.is_action_just_pressed("bag"):
 		if ui.bag_open():
 			_close_bag()
-		elif player.enabled or knife_flow.captured():
-			_open_bag()
+		else:
+			_request_bag()
 	if not player.enabled and not knife_flow.captured():
 		return
 	var tsec := school().tsec if school() != null else 0.0
@@ -2164,6 +2167,16 @@ func _read_seat_card() -> void:
 	ui.show_choice(offer["text"], offer["labels"], false)
 
 
+func _can_use_play_tools() -> bool:
+	return session != null and not get_tree().paused and ui.play_tools_available() and not opening_busy() \
+		and not story().over() and not (is_instance_valid(lan) and lan.spectating()) \
+		and not (is_instance_valid(debug_flow) and debug_flow.blocks_simulation())
+
+
+func _request_bag() -> void:
+	if _can_use_play_tools() and items() != null and (player.enabled or knife_flow.captured()): _open_bag()
+
+
 func _open_manual() -> void:
 	if is_instance_valid(debug_flow) and debug_flow.blocks_simulation(): return
 	if knife_flow.captured() and not story().over():
@@ -2202,9 +2215,6 @@ func _handbook_action(action: String) -> void:
 		return
 	if ui._mode != "play" or session == null or story().over(): return
 	ui.notes_panel.hide()
-	if action == "bag":
-		_open_bag()
-		return
 	if action == "map":
 		_show_map()
 		if not is_instance_valid(ui.map_panel) or not ui.map_panel.visible: _close_document()
@@ -2214,7 +2224,6 @@ func _handbook_action(action: String) -> void:
 		_close_document()
 		return
 	match action:
-		"lesson": _lesson_press()
 		"think":
 			facilities().set_context(_facility_context())
 			facilities().think()
@@ -3954,7 +3963,7 @@ func _show_notes(query: String = "") -> void:
 		background = OpeningStory.background(session.character_id, is_instance_valid(lan) and lan.playing())
 	var actions: Array = []
 	if ui._mode == "play":
-		actions = [["bag", "背包"], ["map", "地图"], ["lesson", "课堂互动"], ["think", "逃生思路"]]
+		actions = [["map", "地图"], ["think", "逃生思路"]]
 		if school().at_card_seat(): actions.append(["seat_card", "查看名牌"])
 	ui.show_notes({"actions": actions, "goal": inv.goal(), "focus": focus, "routes": routes, "recent": listing["recent"], "groups": listing["groups"],
 		"progress": inv.progress(), "found": listing["found"], "query": query, "recollection": recollection.view(),
@@ -5290,12 +5299,12 @@ func _day_step(_delta: float) -> void:
 
 
 func _lesson_press() -> void:
+	if not _can_use_play_tools() or not player.enabled: return
 	if is_instance_valid(lan) and lan.playing():
 		lan.send("lesson")
 		return
-	if is_instance_valid(debug_flow) and debug_flow.blocks_simulation(): return
 	var dm := days()
-	if dm == null or ui.choice_open():
+	if dm == null:
 		return
 	var inv := investigation()
 	if inv != null:
@@ -6645,13 +6654,39 @@ func _lift_close() -> void:
 	lift.close_door(session.world_id, CampusGeometry.to_world(room, float(p[0]), float(p[2])))
 
 
+var _map_ink: ColorRect
+const MapLoadingInk := preload("res://game/presentation/ui/map_loading_ink.gd")
+
+
+func _clear_map_ink() -> void:
+	if not is_instance_valid(_map_ink): return
+	_map_ink.hide()
+	_map_ink.queue_free()
+	_map_ink = null
+
+
+func _track_map_load() -> void:
+	_clear_map_ink()
+	var room := _campus_world()
+	if room == null or not room.resident or room.geometry_ready or ui.loading(): return
+	var indicator := MapLoadingInk.new()
+	indicator.track(router.resident, room, ui.reduce_motion)
+	ui.hud.add_child(indicator)
+	ui.hud.move_child(indicator, 0)
+	_map_ink = indicator
+
+
 ## Switch scene inside the running session (old doEnterRoom / doExitRoom). Seamless moves keep input.
 func travel(world_id: String, pose: Dictionary, seamless: bool, buffer_visuals: bool = false) -> String:
 	if is_instance_valid(debug_flow): debug_flow.location_changing()
 	var keep_global := seamless and router.same_space(session.world_id, world_id)
 	var global_pose := router.resident.space.global_pose(session.world_id, player.capture_pose()) if keep_global else {}
 	var velocity_before := player.velocity
-	var error := router.switch_to(world_id, keep_global or (buffer_visuals and router.same_space(session.world_id, world_id)))
+	# Teleports on mobile can also use the resident collider and temporary
+	# geometry. A direct spawn outside the resident space still validates synchronously.
+	var same_school := router.same_space(session.world_id, world_id)
+	var mobile_change := same_school and session.world_id != world_id and router.resident.mobile_streaming
+	var error := router.switch_to(world_id, keep_global or (same_school and (buffer_visuals or mobile_change)))
 	if not error.is_empty():
 		ui.show_notice(error)
 		return error
@@ -6693,7 +6728,9 @@ func travel(world_id: String, pose: Dictionary, seamless: bool, buffer_visuals: 
 	inception_flow.changed_world()
 	_sync_world()
 	_hint_cooldown = 0.0
-	if from_world != world_id: campus_extension.enter(world_id)
+	if from_world != world_id:
+		_track_map_load()
+		campus_extension.enter(world_id)
 	return ""
 
 

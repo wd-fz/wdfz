@@ -94,12 +94,25 @@ func _floor_y(x: float, y: float, z: float) -> float:
 	return y
 
 
+## Only the four starting desks have an authored height checked against all
+## model tiers. Avoid indexing an entire classroom on its first visible frame.
+static func _on_starting_desk(entry: Dictionary, at: Vector3) -> bool:
+	if entry.id != InventoryModule.STANDARD_PACK or entry.get("world", "") != "teach1": return false
+	if not entry.has("yaw") or float(entry.yaw) != 0.0: return false
+	var room := CampusData.layout("teach1")
+	for col in range(48, 52):
+		if at.distance_squared_to(InventoryModule.seat_pack_position(room, col, 11)) < 1e-10:
+			return true
+	return false
+
+
 func _build(i: int, entry: Dictionary) -> void:
 	var holder := Node3D.new()
 	holder.name = "Ground_%d_%s" % [i, String(entry["id"])]
-	var x := float(entry["x"])
-	var z := float(entry["z"])
-	holder.position = Vector3(x, _floor_y(x, float(entry["y"]), z), z)
+	var at := Vector3(entry.x, entry.y, entry.z)
+	if not _on_starting_desk(entry, at):
+		at.y = _floor_y(float(entry.x), float(entry.y), float(entry.z))
+	holder.position = at
 	# A stable small turn per item so a pile does not look stamped.
 	holder.rotation.y = float(entry.get("yaw", float(hash("%s:%d" % [entry["id"], i]) % 628) / 100.0))
 	add_child(holder)

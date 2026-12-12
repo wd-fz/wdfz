@@ -85,11 +85,36 @@ func test_reference_collision() -> void:
 			total += 1
 		check(mismatches.is_empty(), "%s physics matches %d historical and %d revised collision results. Mismatches: %s" %
 			[scene["id"], scene["points"].size() - changed.size(), changed.size(), str(mismatches.slice(0, 5))])
+		if scene.id.begins_with("admin") or scene.id.begins_with("lab"):
+			_check_south_openings(scene.id, query)
 		for node: Node in bodies:
 			node.queue_free()
 		await _frames(2)
 	check(data["scenes"].size() == 34 and total == 55954, "collision comparison covers 34 planar scenes and 55,954 original-game samples")
-	check(adjusted_total == 6464, "all expected collision changes remain under test")
+	check(adjusted_total == 6498, "all expected collision changes remain under test")
+
+
+## Layout revision 17b0d69 replaces two south-wall cells with a 1.70 m
+## stair opening. The admin lift also replaces a third cell with two doors.
+## Keep independent points on both jambs and the closed doors, since opening
+## the entire wall would pass the newly walkable samples alone.
+func _check_south_openings(id: String, query: PhysicsShapeQueryParameters3D) -> void:
+	var admin := id.begins_with("admin")
+	var center := Vector3(21.5, 1, 10.5) if admin else Vector3(7, 1, 9.5)
+	var state := root.world_3d.direct_space_state
+	var radius := (query.shape as SphereShape3D).radius
+	for offset: float in [-.58, -.50, 0.0, .50, .58]:
+		query.transform = Transform3D(Basis.IDENTITY, center + Vector3.RIGHT * offset)
+		var blocked := not state.intersect_shape(query, 1).is_empty()
+		check(blocked == (absf(offset) + radius > .85), "%s east stair clearance and jamb at %.2f m" % [id, offset])
+	if not admin: return
+	# The old (-15, 10.5) wall sample now sits in the space between the
+	# landing and cabin leaves. Neither closed leaf can be crossed from there.
+	var between := Vector3(-15, 1, 10.5)
+	for face: float in [10.14, 10.93]:
+		var end := Vector3(-15, 1, face + signf(face - between.z) * .15)
+		var hit := state.intersect_ray(PhysicsRayQueryParameters3D.create(between, end, 1))
+		check(not hit.is_empty() and absf(hit.position.z - face) < .005, "%s closed lift leaf at %.2f m" % [id, face])
 
 
 func test_camera_lifecycle() -> void:

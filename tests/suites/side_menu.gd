@@ -120,6 +120,8 @@ func test_boot_and_preview() -> void:
 	check(not ui.boot_playing(), "the calm version ends by itself")
 	await _test_boot_timeline()
 	await _test_loading_screen()
+	if DisplayServer.get_name() != "headless":
+		await _test_oil_pixels()
 	# The campus panorama behind the menu: off by default, a baked picture panned round, released outside the menu.
 	var preview := ui.menu_preview
 	check(GameSettings.DEFAULTS["menu_orbit"] == 0, "fresh profiles show the corridor cover")
@@ -375,13 +377,27 @@ func _test_loading_screen() -> void:
 		return
 	check(line.horizontal_alignment == HORIZONTAL_ALIGNMENT_RIGHT and line.get_global_rect().position.y > screen.size.y * 0.5 and not line.text.is_empty(),
 		"a single line sits near the lower-right corner")
+	var start := screen.oil_level
+	_step(screen, 1.0 / 60.0)
+	var second := screen.oil_level
+	_step(screen, 1.0 / 60.0)
+	check(second > start and screen.oil_level - second > second - start,
+		"a fresh pour accelerates instead of starting at terminal speed")
+	check(is_equal_approx(screen._oil.get_shader_parameter(&"aspect"), screen.size.x / screen.size.y)
+		and is_equal_approx(screen._oil.get_shader_parameter(&"level"), screen.oil_level),
+		"the oil uses the viewport aspect and the measured liquid level")
 	screen.set_progress(0.45)
 	screen.set_progress(0.26)
 	check(percent.text == "45%", "the displayed percentage cannot go backwards")
 	var first := line.text
 	_step(screen, LoadingScreen.LINE_TIME - 0.07)
 	check(line.modulate.a < 0.1, "the previous line fades out gently")
+	var waiting_level := screen.oil_level
+	var waiting_time: float = screen._oil.get_shader_parameter(&"flow_time")
 	_step(screen, 0.8)
+	check(is_equal_approx(screen.oil_level, waiting_level) and percent.text == "45%"
+		and screen._oil.get_shader_parameter(&"flow_time") > waiting_time,
+		"individual drops keep moving without inventing progress during a wait")
 	check(line.text != first and line.modulate.a > 0.5, "the next line fades in after a few seconds")
 	screen.reduce_motion = true
 	screen.normal_campus = true
@@ -397,4 +413,55 @@ func _test_loading_screen() -> void:
 	screen.close()
 	_step(screen, screen.fade_out + 0.1)
 	check(screen.is_queued_for_deletion(), "a cancelled cover releases its resources")
+	await _frames(1)
+
+
+## Test the production shader with no LoadingScreen script or background layer.
+func _test_oil_pixels() -> void:
+	var viewport := SubViewport.new()
+	viewport.size = Vector2i(160, 90)
+	viewport.disable_3d = true
+	viewport.transparent_bg = true
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	root.add_child(viewport)
+	var surface := ColorRect.new()
+	surface.size = Vector2(viewport.size)
+	var material := ShaderMaterial.new()
+	material.shader = LoadingScreen.OIL
+	surface.material = material
+	viewport.add_child(surface)
+	material.set_shader_parameter(&"aspect", 160.0 / 90.0)
+	material.set_shader_parameter(&"level", -0.15)
+	await RenderingServer.frame_post_draw
+	check(viewport.get_texture().get_image().get_pixel(80, 45).a > 0.99, "the default oil cover retains its wall")
+	material.set_shader_parameter(&"overlay_only", true)
+	await RenderingServer.frame_post_draw
+	check(viewport.get_texture().get_image().get_used_rect().size == Vector2i.ZERO,
+		"a transition begins transparent")
+	material.set_shader_parameter(&"level", 0.44)
+	material.set_shader_parameter(&"flow_time", 2.4)
+	await RenderingServer.frame_post_draw
+	var frame := viewport.get_texture().get_image()
+	var detached := false
+	for x in frame.get_width():
+		var clear := false
+		for y in frame.get_height():
+			if frame.get_pixel(x, y).a < 0.1: clear = true
+			elif clear and frame.get_pixel(x, y).a > 0.9: detached = true
+	check(detached, "a falling drop separates from the front")
+	material.set_shader_parameter(&"flow_time", 3.0)
+	await RenderingServer.frame_post_draw
+	var later := viewport.get_texture().get_image()
+	var grew := false
+	var receded := false
+	for x in frame.get_width():
+		for y in frame.get_height():
+			var change := later.get_pixel(x, y).a - frame.get_pixel(x, y).a
+			if change > 0.7: grew = true
+			if change < -0.7: receded = true
+	check(grew and receded, "local streams stretch and retract independently at a fixed level")
+	material.set_shader_parameter(&"level", LoadingScreen.COVERED_LEVEL)
+	await RenderingServer.frame_post_draw
+	check(viewport.get_texture().get_image().detect_alpha() == Image.ALPHA_NONE, "a completed pour covers every pixel")
+	viewport.queue_free()
 	await _frames(1)

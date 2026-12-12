@@ -19,8 +19,44 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def read_model(path):
-    raw = path.read_bytes()
+def selected_hash(source, keys):
+    return digest(json_bytes({key: source[key] for key in keys if key in source}))
+
+
+def node_table(document, path):
+    """Local names are unique within each exported floor. Never match on array order."""
+    nodes = document.get("nodes", [])
+    names = [node.get("name") for node in nodes]
+    if not all(names) or len(set(names)) != len(names):
+        raise ValueError(f"Missing or ambiguous campus node names in {path}")
+    parents = {}
+    for node in nodes:
+        for index in node.get("children", []):
+            if not 0 <= index < len(nodes) or index in parents:
+                raise ValueError(f"Invalid campus hierarchy in {path}")
+            parents[index] = node["name"]
+    result = {}
+    for index, node in enumerate(nodes):
+        extras = node.get("extras", {})
+        row = {
+            "parent": parents.get(index),
+            "mesh": node.get("mesh"),
+            "transform_sha256": selected_hash(node, ("matrix", "translation", "rotation", "scale")),
+            "metadata_sha256": digest(json_bytes(extras)),
+        }
+        if "door_key" in extras:
+            row["door"] = {key: extras.get(key) for key in ("door_key", "state", "c", "r")}
+        if "wdfz_instances" in extras:
+            row["instances_sha256"] = selected_hash(extras, ("wdfz_instances", "wdfz_count"))
+        if "skin" in node:
+            row["skin"] = node["skin"]
+        result[node["name"]] = row
+    return result
+
+
+def read_model(path, raw=None):
+    if raw is None:
+        raw = path.read_bytes()
     magic, version, total, document_size, document_kind = struct.unpack_from("<4sIII4s", raw)
     if (magic, version, total, document_kind) != (b"glTF", 2, len(raw), b"JSON"):
         raise ValueError(f"Invalid GLB header in {path}")
@@ -33,7 +69,8 @@ def read_model(path):
 
 
 def model_signatures(path, name, tier, accessors_seen, primitives_seen):
-    document, buffer = read_model(path)
+    raw = path.read_bytes()
+    document, buffer = read_model(path, raw)
     views = document.get("bufferViews", [])
     accessors = document.get("accessors", [])
     signatures = {}
@@ -68,10 +105,32 @@ def model_signatures(path, name, tier, accessors_seen, primitives_seen):
             }
             fingerprint = digest(json_bytes(geometry))
             primitives_seen[fingerprint].add((tier, name, mesh_id, number))
-            meshes.append({"mesh": mesh_id, "primitive": number, "geometry": fingerprint, "material": primitive.get("material")})
+            meshes.append({"mesh": mesh_id, "primitive": number, "geometry": fingerprint,
+                           "material": primitive.get("material"), "attributes": geometry["attributes"],
+                           "indices": geometry["indices"], "targets": geometry["targets"]})
+    skins = []
+    for skin in document.get("skins", []):
+        entry = dict(skin)
+        if "inverseBindMatrices" in skin:
+            entry["inverseBindMatrices"] = accessor(skin["inverseBindMatrices"])
+        skins.append(digest(json_bytes(entry)))
+    # These are import settings, not proof that generated LOD or shadow buffers match.
+    import_path = path.with_suffix(".glb.import")
+    settings = {}
+    if import_path.is_file():
+        for line in import_path.read_text(encoding="utf-8").splitlines():
+            key, _, value = line.partition("=")
+            if key in {"meshes/generate_lods", "meshes/create_shadow_meshes"}:
+                settings[key] = value
     return {
         "file": name,
-        "source_bytes": path.stat().st_size,
+        "model": path.stem,
+        "source_sha256": digest(raw),
+        "source_bytes": len(raw),
+        "nodes": node_table(document, path),
+        "material_slots_sha256": [digest(json_bytes(mat)) for mat in document.get("materials", [])],
+        "skins_sha256": skins,
+        "mesh_import_settings": settings,
         "primitives": meshes,
         "accessors": len(signatures),
         "placement_and_node_metadata_sha256": digest(json_bytes(document.get("nodes", []))),
@@ -87,11 +146,19 @@ def inventory(project):
     aliases_path = campus / "room_models.json"
     aliases = json.loads(aliases_path.read_text(encoding="utf-8")) if aliases_path.is_file() else {}
     layouts = defaultdict(dict)
+    contracts = {}
     for path in sorted((campus / "layout").glob("*.json")):
         layout = json.loads(path.read_text(encoding="utf-8"))
         room = layout.get("id")
         if room:
             layouts[aliases.get(room, room)][room] = digest(json_bytes(layout))
+            contracts[room] = {
+                "model": aliases.get(room, room),
+                "host": layout.get("host"), "floor": layout.get("floor"),
+                "collision_sha256": selected_hash(layout, ("walls", "boxes")),
+                "doors_sha256": selected_hash(layout, ("doors", "retired_door")),
+                "navigation_sha256": selected_hash(layout, ("grid", "stairs", "spawn", "start", "exit_world")),
+            }
     accessors_seen = defaultdict(dict)
     primitives_seen = defaultdict(set)
     tiers = {
@@ -104,6 +171,9 @@ def inventory(project):
     }
     if any(not files for files in tiers.values()):
         raise ValueError("The project must contain GLB sources in all four campus tiers")
+    models = {file["model"] for file in tiers["Q0"]}
+    if any({file["model"] for file in files} != models for files in tiers.values()):
+        raise ValueError("Campus tier model sets differ")
     cross_tier_accessors = [group for group in accessors_seen.values() if len({key[0] for key in group}) > 1]
     cross_tier_primitives = sum(len({entry[0] for entry in group}) > 1 for group in primitives_seen.values())
     summary = {
@@ -113,7 +183,7 @@ def inventory(project):
         # A source-byte estimate; views can overlap and later native packing compresses them.
         "estimated_repeated_source_bytes": sum(sum(group.values()) - min(group.values()) for group in cross_tier_accessors),
     }
-    return {"summary": summary, "tiers": tiers}
+    return {"summary": summary, "tiers": tiers, "layout_contracts": contracts}
 
 
 if __name__ == "__main__":

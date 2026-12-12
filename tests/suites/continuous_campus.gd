@@ -680,6 +680,36 @@ func _check_mobile_slices(space: CampusSpace) -> void:
 		and car._lift_leaves.size() == 2 and absf(car._lift_leaves[0].position.x) > .8
 		and school.entry_models_left() == 0,
 		"staged admin car installs both moving doors and landing indicator with current opening")
+	var classroom := school.prepare("teach1", false)
+	school.warm_entry_models(PackedStringArray(["teach1"]))
+	_stage_room(school, "teach1")
+	var fixture_slices := 0
+	slices = 0
+	while school._visual != null and slices < 1000:
+		if school._staging._mirror_fixtures != null: fixture_slices += 1
+		school._advance_visual(0)
+		slices += 1
+	check(fixture_slices > 1 and classroom._mirror_fixtures != null and classroom.mirror_view == null,
+		"mirror assets are prepared over multiple slices without a live camera or reflection")
+	if classroom._mirror_fixtures != null:
+		var cached := weakref(classroom._mirror_fixtures) as WeakRef
+		var spots := TalesModule.new(space.rooms).mirrors("teach1")
+		check(not classroom._mirror_fixtures.matches((CampusData.tier + 1) % 4), "a mirror cannot borrow finishes from another tier")
+		for visit in 2:
+			classroom.activate()
+			var mirror := classroom.mirror_view
+			mirror.build(classroom.layout, spots)
+			check(mirror.fixtures == cached.get_ref() and mirror.fixtures.frame != null and mirror.fixtures.glass != null
+				and mirror.fixtures.silver != null and mirror.fixtures.patina != null and mirror.fixtures.bevel != null
+				and (mirror.fixtures.mist != null) == (CampusData.tier >= 2) and mirror._buf.is_empty() and mirror._view == null,
+				"revisiting a floor reuses its mirror finishes without carrying over a reflection")
+			var frame := mirror.find_child("mirror_frame", true, false) as MeshInstance3D
+			check(frame != null and frame.mesh == mirror.fixtures.frame and frame.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
+				"a streamed mirror uses the authored frame and original shadow setting")
+			mirror._buf.append([0.0, 0.0, 1.0])
+			classroom.deactivate()
+		classroom.discard_resident_model()
+		check(cached.get_ref() == null and classroom.has_node("Collision"), "eviction drops mirror assets and keeps the floor")
 	school.prepare("link2_3", false)
 	school.warm_entry_models(PackedStringArray(["link2_3"]))
 	_stage_room(school, "link2_3")
@@ -734,6 +764,15 @@ func test_nearby_visuals() -> void:
 	var at := app.player.global_position
 	app.player.velocity = Vector3(0, 0, -1)
 	app.travel("lab4", CampusData.rules().default_spawn("lab4"), true)
+	var ink := app._map_ink
+	check(is_instance_valid(ink) and not ink.visible and ink.mouse_filter == Control.MOUSE_FILTER_IGNORE,
+		"fast map changes start with no visible cover or input lock")
+	if is_instance_valid(ink):
+		ink._process(.25)
+		var material := ink.material as ShaderMaterial
+		check(ink.visible and material != null and material.get_shader_parameter("overlay_only") == true
+			and ink.get_index() == 0 and ink.size == app.ui.hud.size and not app.ui.loading(),
+			"delayed room shows only edge ink under an interactive HUD")
 	check(app.session.world_id == "lab4" and app.player.global_position.distance_to(at) < .001 and app.player.velocity.z == -1, "a cold stair crossing keeps position and movement")
 	check(not lab.geometry_ready and lab.get_node_or_null("ColdGeometry") == cold_view and lab.get_node("Collision") == body, "crossing retains the same temporary surfaces and live collision")
 	app._setting_changed("fxaa", 1)
@@ -742,6 +781,10 @@ func test_nearby_visuals() -> void:
 	var until := Time.get_ticks_msec() + 20000
 	while not lab.geometry_ready and Time.get_ticks_msec() < until: await _frames(1)
 	check(lab.geometry_ready and not lab.has_node("ColdGeometry"), "the visual worker replaces the temporary surfaces without another crossing")
+	if is_instance_valid(ink): ink._process(.3)
+	check(not is_instance_valid(ink) or ink.is_queued_for_deletion(), "the real room arrival retires the map ink")
+	app._track_map_load()
+	check(not is_instance_valid(app._map_ink), "a warm map never starts an overlay")
 	if lab.geometry_ready:
 		check(lab._door_leaves[door]["open"].visible and lab._door_bodies[door].disabled and lab.get_node("Collision") == body, "adoption retains the current door pose and permanent physics")
 	app.travel("teach1", CampusData.rules().start_pose(), false)

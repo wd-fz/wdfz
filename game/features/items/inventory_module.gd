@@ -342,13 +342,18 @@ func start_hands() -> void:
 	pack_uid = ""
 
 
+## West-facing desk. Leave the opposite corner clear for the name card.
+static func seat_pack_position(room: Dictionary, col: int, row: int) -> Vector3:
+	var desk := CampusGeometry.to_scene(room, CampusGeometry.tile_center(room, col, row))
+	return Vector3(desk.x - 0.04, 0.761, desk.y + 0.21)
+
+
 ## Use the player's seated pose so each member has a bag at their own place.
 func seat_pack(world: String, pose: Dictionary, seat_id: String) -> Dictionary:
 	var room: Variant = _rooms.get(world)
 	if room != null and not seat_id.is_empty():
-		var at_seat := CampusGeometry.to_scene(room, CampusGeometry.tile_center(room, seat_id.get_slice(":", 1).to_int(), seat_id.get_slice(":", 2).to_int()))
-		# The desk is west-facing. Leave the opposite corner clear for its name card.
-		var entry := pack_entry(STANDARD_PACK, world, Vector3(at_seat.x - 0.04, 0.761, at_seat.y + 0.21))
+		var position := seat_pack_position(room, seat_id.get_slice(":", 1).to_int(), seat_id.get_slice(":", 2).to_int())
+		var entry := pack_entry(STANDARD_PACK, world, position)
 		entry["yaw"] = 0.0
 		return entry
 	var at: Array = pose["position"]

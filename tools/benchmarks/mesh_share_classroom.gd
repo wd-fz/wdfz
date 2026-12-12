@@ -2,13 +2,15 @@ extends SceneTree
 ## Stage B2 classroom and corridor comparison. Generates native scenes under build/.
 
 const DIR := "res://build/mesh-share-classroom/"
-const SCRATCH := DIR + "signature.res"
 const MATERIALS := &"proof_mesh_materials"
 const SHARED_TIERS := [1, 2]
 const CORRIDOR_MESH := &"teach1_m4"
 const RSCC := preload("res://addons/package_optimizer/rscc.gd")
 const ROOM := "teach1"
 const VIEWS := [[8, 7, 10, 10, "classroom"], [17, 17, 24, 17, "corridor"]]
+# ResourceSaver embeds path-dependent IDs. Keep the generation path fixed and
+# isolate the two independent verification processes from one another.
+var _scratch := DIR + "signature.res"
 var failures := 0
 var _space: CampusSpace
 
@@ -24,8 +26,8 @@ func _expect(ok: bool, reason: String) -> void:
 
 
 func _signature(mesh: Mesh) -> String:
-	_expect(ResourceSaver.save(mesh, SCRATCH) == OK, "Could not serialize mesh")
-	return FileAccess.get_sha256(SCRATCH)
+	_expect(ResourceSaver.save(mesh, _scratch) == OK, "Could not serialize mesh")
+	return FileAccess.get_sha256(_scratch)
 
 
 func _geometry(mesh: Mesh) -> Mesh:
@@ -56,9 +58,12 @@ func _save_scene(model: Node3D, path: String) -> int:
 
 func _snapshot(model: Node3D) -> Dictionary:
 	var result := {}
+	var owners := {}
 	for node: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		if node.mesh == null: continue
 		var mesh: Mesh = node.mesh
+		var path := String(model.get_path_to(node))
+		if not owners.has(mesh): owners[mesh] = path
 		var materials := []
 		for slot in mesh.get_surface_count():
 			var material := mesh.surface_get_material(slot)
@@ -71,7 +76,8 @@ func _snapshot(model: Node3D) -> Dictionary:
 				var value: Variant = material.get(item.name)
 				props[item.name] = value.resource_path if value is Resource else value
 			materials.append([material.get_class(), props])
-		result[String(model.get_path_to(node))] = [node.transform, _signature(_geometry(mesh)), materials]
+		result[path] = [node.transform, _signature(_geometry(mesh)), materials, owners[mesh], node.cast_shadow,
+			node.get_meta("extras", {})]
 	return result
 
 
@@ -122,7 +128,7 @@ func _inspect_campus(model: Node3D, tier: int, render: bool) -> Dictionary:
 		var sight := state.intersect_ray(PhysicsRayQueryParameters3D.create(eye, target, 1))
 		floors += int(not floor.is_empty())
 		samples.append([floor.get("position"), floor.get("normal"), sight.get("position"), sight.get("normal")])
-	_expect(floors > 0, "Campus rays did not hit any floor")
+	_expect(floors == VIEWS.size(), "Missing classroom or corridor floor at Q%d" % tier)
 	var result := {"doors": {}, "samples": samples, "frames": []}
 	if not render:
 		for key: String in doors:
@@ -209,9 +215,12 @@ func _pack(side: String, scenes: Array[String], geometry: Array[String]) -> int:
 	return file.get_length() if file != null else 0
 
 
-func _capture_existing(side: String) -> void:
-	if side not in ["baseline", "candidate"] or DisplayServer.get_name() == "headless":
-		_expect(false, "Use --capture=baseline or --capture=candidate in a rendered window")
+func _inspect_pack(side: String, render: bool) -> void:
+	if side not in ["baseline", "candidate"]:
+		_expect(false, "Expected baseline or candidate")
+		return
+	if render and DisplayServer.get_name() == "headless":
+		_expect(false, "Capturing requires a rendered window")
 		return
 	if not ProjectSettings.load_resource_pack(ProjectSettings.globalize_path(DIR + side + ".pck")):
 		_expect(false, "Generate the room packages before capturing them")
@@ -224,6 +233,19 @@ func _capture_existing(side: String) -> void:
 			return
 		var model := packed.instantiate() as Node3D
 		_hydrate(model)
+		if not render:
+			# Compare a fresh process's mounted package against the original
+			# unshared fixture. This does not replace the two rendered captures.
+			var path := DIR + "baseline-%d.scn" % tier
+			var source := ResourceLoader.load(path, "PackedScene", ResourceLoader.CACHE_MODE_IGNORE) as PackedScene
+			if source == null:
+				model.free()
+				_expect(false, "Missing baseline " + path)
+				return
+			var original := source.instantiate() as Node3D
+			_expect(_snapshot(original) == _snapshot(model), "Pack differs from baseline at Q%d" % tier)
+			await _compare_collision(original, model, tier)
+			continue
 		var snapshot := await _inspect_campus(model, tier, true)
 		for index in snapshot.frames.size():
 			var frame: Image = snapshot.frames[index]
@@ -241,8 +263,13 @@ func _run() -> void:
 			_compare_frames()
 			quit(int(failures > 0))
 			return
-		if argument.begins_with("--capture="):
-			await _capture_existing(argument.trim_prefix("--capture="))
+		if argument.begins_with("--capture=") or argument.begins_with("--verify-pack="):
+			var side := argument.get_slice("=", 1)
+			var render := argument.begins_with("--capture=")
+			if side in ["baseline", "candidate"]: _scratch = DIR + "signature-" + side + ".res"
+			await _inspect_pack(side, render)
+			if FileAccess.file_exists(_scratch): DirAccess.remove_absolute(ProjectSettings.globalize_path(_scratch))
+			if not render: print("CLASSROOM PACK: %s, %d failures" % [side, failures])
 			quit(int(failures > 0))
 			return
 	var roots := []
@@ -256,8 +283,10 @@ func _run() -> void:
 	var geometry_files: Array[String] = []
 	var baseline_sizes := []
 	var original_mesh_ids := {}
+	var sources := {}
 	for tier in CampusData.MODEL_TIERS:
 		var path := CampusData.scene_path(ROOM, tier)
+		sources[path] = FileAccess.get_sha256(path)
 		var model := (ResourceLoader.load(path, "PackedScene", ResourceLoader.CACHE_MODE_IGNORE) as PackedScene).instantiate() as Node3D
 		roots.append(model)
 		var base := DIR + "baseline-%d.scn" % tier
@@ -308,16 +337,23 @@ func _run() -> void:
 				if before_state[key] == after_state.get(key, []): continue
 				var a: Array = before_state[key]
 				var b: Array = after_state.get(key, [])
-				print("Q%d %s original/candidate: %s" % [tier, key, [a.size(), b.size(), a[0] == b[0], a[1] == b[1], a[2] == b[2]] if not b.is_empty() else []])
+				var differences := []
+				for i in a.size():
+					if i >= b.size() or a[i] != b[i]: differences.append(i)
+				print("Q%d %s different snapshot fields: %s" % [tier, key, differences])
 				break
 		_expect(before_state == after_state, "Mesh or transform differs after reloading Q%d" % tier)
 		await _compare_collision(before, after, tier)
 		roots[tier].free()
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(SCRATCH))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(_scratch))
 	var baseline_pack := _pack("baseline", baseline_files, [])
 	var candidate_pack := _pack("candidate", candidate_files, geometry_files)
+	_expect(shared > 0 and candidate_pack > 0 and candidate_pack < baseline_pack, "No measured classroom PCK savings")
 	print("CLASSROOM SHARE: " + JSON.stringify({"identical_geometries": shared, "baseline_bytes": base_size,
 		"scene_bytes": floor_size, "bank_bytes": bank_size, "total_bytes": floor_size + bank_size,
 		"saved_bytes": base_size - floor_size - bank_size, "baseline_pck_bytes": baseline_pack,
-		"candidate_pck_bytes": candidate_pack, "failures": failures}))
+		"candidate_pck_bytes": candidate_pack, "saved_pck_bytes": baseline_pack - candidate_pack,
+		"baseline_pck_sha256": FileAccess.get_sha256(DIR + "baseline.pck"),
+		"candidate_pck_sha256": FileAccess.get_sha256(DIR + "candidate.pck"),
+		"source_sha256": sources, "failures": failures}))
 	quit(int(failures > 0))

@@ -1,6 +1,6 @@
 """Require the export-time lossless optimizer in every automated package."""
 import json
-from .package_size_report import audit_package
+from .package_size_report import apk_variant, audit_package
 
 POLICY = {"version": 1, "model_tiers": [0, 1, 2, 3], "scene_block_max": 1048576, "lossless": True}
 
@@ -47,3 +47,5 @@ def record_size_report(output, build, reports):
         "stored_bytes": report["stored_bytes"],
         "overhead_bytes": report["overhead_bytes"],
     }
+    if report["format"] == "apk" and (variant := apk_variant(report)):
+        build["size_report"]["variant"] = variant

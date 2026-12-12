@@ -45,15 +45,15 @@ jobs:
         with:
           path: ~/.android/wdfz-debug.keystore
           key: wdfz-android-debug-keystore-v1
-      - name: Export and verify signed Less, Normal and Ultra debug APKs
+      - name: Export and verify signed Low, Normal and Ultra debug APKs
         run: python tools/export_android.py --build-only
       - uses: actions/upload-artifact@v4
         with:
-          name: wdfz-android-debug-arm64-${{ github.sha }}-Less
+          name: wdfz-android-debug-arm64-${{ github.sha }}-Low
           path: |
-            build/packages/wdfz-android-debug-arm64-Less.apk
-            build/packages/wdfz-android-debug-arm64-Less.apk.sha256
-            build/packages/wdfz-android-debug-arm64-Less.build.json
+            build/packages/wdfz-android-debug-arm64-Low.apk
+            build/packages/wdfz-android-debug-arm64-Low.apk.sha256
+            build/packages/wdfz-android-debug-arm64-Low.build.json
           if-no-files-found: error
           compression-level: 0
           retention-days: 7

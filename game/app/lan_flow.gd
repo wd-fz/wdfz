@@ -760,8 +760,9 @@ func _place_view(member: String, scene: int, destination: String, pose: Dictiona
 		app._set_device_brightness(-1)
 		if destination in OtherworldBranch.WORLDS: app._reset_sensory()
 		# Returning from an isolated space can also use the resident campus collision.
-		app.router.switch_to(destination, app.router.school_ready())
+		var travel_error := app.router.switch_to(destination, app.router.school_ready())
 		app.session.world_id = destination
+		if travel_error.is_empty(): app._track_map_load()
 	if continuous: app.player.place(pose)
 	else: app.player.restore_pose(pose)
 	app._hint_cooldown = 0.0
@@ -1099,7 +1100,7 @@ func _physics_process(dt: float) -> void:
 		_input_window.clear()
 		prediction.clear()
 	if (app.player.enabled or app.knife_flow.captured()) and not app.player.editing_text():
-		if Input.is_action_just_pressed("bag"): app._open_bag()
+		if Input.is_action_just_pressed("bag"): app._request_bag()
 		if Input.is_action_just_pressed("torch"): send("item", {"item": "torch"})
 		for i in 2:
 			if Input.is_action_just_pressed("hot_%d" % (i + 1)): app._touch_hot(i)

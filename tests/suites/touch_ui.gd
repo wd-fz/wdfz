@@ -30,13 +30,17 @@ func test_layout() -> void:
 	check(TouchLayout.normalize({"stick":{"x":NAN,"y":20},"actions":{"x":50,"y":"bad"},"alien":{"x":0,"y":0}}).is_empty(),
 		"malformed or nonfinite layouts cannot enter settings")
 	var settings := GameSettings.new(_test_path.get_base_dir()+"/touch-layout.json")
-	settings.touch_layout = {"stick":{"x":31,"y":75}}
+	settings.touch_layout = {"stick":{"x":31,"y":75}, "bag":{"x":48,"y":20,"s":125}, "lesson":{"x":72,"y":42,"s":80}}
 	settings.set_value("touch_size",125)
 	settings.set_value("quality",1)
 	check(settings.save_file(),"custom touch layout writes beside settings")
 	var restored := GameSettings.new(settings.path)
 	restored.load_file()
 	check(same_json(restored.touch_layout,settings.touch_layout) and restored.get_int("touch_size") == 125,"layout survives a settings round trip")
+	var old := TouchLayout.resolve(canvas, {"manual":{"x":63,"y":7}}, 100)
+	check((old.manual as Rect2).get_center().is_equal_approx(Vector2(604.8,37.8))
+		and not old.manual.intersects(old.bag) and not old.manual.intersects(old.lesson),
+		"the new shortcuts yield to a manual moved in an older saved layout")
 	restored.reset_comfort()
 	check(restored.touch_layout.is_empty() and restored.get_int("touch_size") == 100 and restored.get_int("quality") == 1,"comfort reset clears the layout without changing quality")
 	DirAccess.remove_absolute(settings.path)
@@ -87,6 +91,21 @@ func test_controls() -> void:
 	check(not ui._hud_hidden, "the keyboard shortcut also restores the HUD")
 	ui.set_touch_enabled(true)
 	check(ui.get_node("%PauseButton").visible, "touch mode displays a pause symbol")
+	var team := TouchActionButton.new()
+	team.custom_minimum_size = Vector2(48,48)
+	team.hide()
+	ui.add_hud_action(team)
+	team.show()
+	await _frames(2)
+	check(TouchLayout.IDS.all(func(id: String) -> bool:
+		return not team.get_global_rect().intersects(ui.touch_control(id).get_global_rect())),
+		"the online team button leaves the top row and other controls reachable")
+	ui.apply_touch_scale(100, {"bag":{"x":55,"y":7}})
+	await _frames(2)
+	check(not team.get_global_rect().intersects(ui.touch_control("bag").get_global_rect()),
+		"the team action makes room for a customized bag button")
+	team.queue_free()
+	ui.apply_touch_scale(100)
 	ui.show_guidance("去北门核对底联。")
 	await _frames(2)
 	var task_button := ui.touch_control("tasks")
@@ -276,17 +295,39 @@ func test_app_actions() -> void:
 	app.start_new_game("hard")
 	app.set_physics_process(false)
 	await _frames(3)
+	app.lan._spectating = true
+	app.ui.bag_requested.emit()
+	app.ui.lesson_requested.emit()
+	check(not app.ui.bag_open() and not app.investigation().visible("desk"), "spectator shortcuts cannot act on another player")
+	app.lan._spectating = false
+	await _tap(app.ui.touch_control("bag"))
+	check(app.ui.bag_open() and not is_instance_valid(app.ui.notes_panel) and not app.player.enabled,
+		"the HUD opens the bag directly, without opening or constructing the manual")
+	await _tap(app.ui.bag_panel.find_child("BagClose",true,false))
+	check(app.player.enabled and not app.ui.bag_open(),"touch closing the bag returns gameplay input")
 	await _tap(app.ui._touch_buttons["manual"])
 	check(app.ui.notes_open() and not app.player.enabled,"mobile manual opens through the running app")
 	if app.ui.notes_open():
+		var labels: Array[String] = []
 		for button: Button in app.ui.notes_panel.entries.find_children("*", "Button", true, false):
-			if button.text != "背包": continue
-			app.ui.notes_panel._body.ensure_control_visible(button)
-			await _tap(button)
-			break
-	check(app.ui.bag_open() and not app.ui.notes_open() and not app.player.enabled,"manual opens the bag with no keyboard")
-	await _tap(app.ui.bag_panel.find_child("BagClose",true,false))
-	check(app.player.enabled and not app.ui.bag_open(),"touch closing the bag returns gameplay input")
+			labels.append(button.text)
+		check("地图" in labels and "逃生思路" in labels and "背包" not in labels and "课堂互动" not in labels,
+			"only the two promoted actions leave the manual")
+		app.ui.bag_requested.emit()
+		app.ui.lesson_requested.emit()
+		check(app.ui.notes_open() and not app.ui.bag_open() and not app.investigation().visible("desk"),
+			"late shortcut releases cannot act through the manual")
+		await _tap(app.ui.notes_panel.find_child("NotesClose",true,false))
+	await _tap(app.ui.touch_control("lesson"))
+	check(app.investigation().visible("desk") and app.player.enabled and not app.ui.notes_open(),
+		"the lesson shortcut follows the keyboard's first desk interaction")
+	app.school().tsec = 500.0
+	await _tap(app.ui.touch_control("lesson"))
+	check(app.ui.choice_open() and not app.days().lesson_key.is_empty() and not app.player.enabled,
+		"a second tap at the desk opens the existing classroom task")
+	app.ui.bag_requested.emit()
+	check(not app.ui.bag_open(), "the bag cannot replace a timed classroom choice")
+	if app.ui.choice_open(): app._choice_made(0)
 	app.items().add("torch")
 	await _tap(app.ui._touch_buttons["torch"])
 	check(app.items().torch_on,"mobile torch action reaches inventory rules")
@@ -300,6 +341,8 @@ func test_app_actions() -> void:
 	app.player.enabled = false  # Driving deliberately disables walking, not the UI joystick.
 	app.ui.set_drive_controls("driver")
 	await _frames(2)
+	check(not app.ui.touch_control("bag").is_visible_in_tree() and not app.ui.touch_control("lesson").is_visible_in_tree(),
+		"driving hides both walking shortcuts")
 	var stick := app.ui.stick
 	var at := stick.activation_area.get_center()
 	await _finger(6, at, true)

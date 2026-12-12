@@ -39,21 +39,25 @@ class AndroidVariantTests(unittest.TestCase):
                 apk.writestr("assets/main.scn", scene)
                 for name in ("resources.arsc", "lib/arm64-v8a/liba.so", "assets/level.ctex", "assets/data.json"):
                     apk.writestr(name, b"x" * 1024)
-            for profile in ("Less", "Ultra"):
+            with zipfile.ZipFile(source) as original_apk:
+                baseline = android.logical_assets_sha256(original_apk)
+                android.verify_storage(original_apk, "Normal")
+            for profile in ("Low", "Ultra"):
                 apk_file = root / (profile + ".apk")
-                android.repack(source, apk_file, profile, staged if profile == "Less" else None)
+                android.repack(source, apk_file, profile, staged if profile == "Low" else None)
                 with zipfile.ZipFile(apk_file) as apk:
                     self.assertIsNone(apk.testzip())
                     android.verify_storage(apk, profile)
+                    self.assertEqual(android.logical_assets_sha256(apk), baseline)
                     self.assertNotIn("META-INF/CERT.RSA", apk.namelist())
                     self.assertNotIn("META-INF/MANIFEST.MF", apk.namelist())
                     self.assertEqual(apk.read("META-INF/LICENSE"), b"retained")
                     self.assertEqual(apk.getinfo("assets/data.json").compress_type,
-                                     zipfile.ZIP_DEFLATED if profile == "Less" else zipfile.ZIP_STORED)
+                                     zipfile.ZIP_DEFLATED if profile == "Low" else zipfile.ZIP_STORED)
                     for name in ("resources.arsc", "lib/arm64-v8a/liba.so", "assets/level.ctex", "assets/main.scn"):
                         self.assertEqual(apk.getinfo(name).compress_type, zipfile.ZIP_STORED)
                     encoded = apk.read("assets/" + model)
-                    self.assertEqual(encoded.startswith(fallback_sources.MAGIC), profile == "Less")
+                    self.assertEqual(encoded.startswith(fallback_sources.MAGIC), profile == "Low")
                     self.assertEqual(fallback_sources.restore_original(encoded,
                         lambda name: apk.read(f"assets/{fallback_sources.CHUNKS}/{name}")), original)
                     compact = apk.read("assets/main.scn")
@@ -61,9 +65,21 @@ class AndroidVariantTests(unittest.TestCase):
                     self.assertEqual(codec.decode(compact[24:24 + size], len(raw)), raw)
                     self.assertEqual(compact[24 + size:], last + b"RSCC")
                     self.assertEqual(empty, len(last))
+            with zipfile.ZipFile(source, "a") as apk:
+                apk.writestr("assets/unexpected.bin", b"extra")
+            with zipfile.ZipFile(source) as changed:
+                self.assertNotEqual(android.logical_assets_sha256(changed), baseline)
             for corrupt in (scene[:12], scene[:-5] + b"RSCC", scene + b"RSCC"):
                 with self.assertRaises(ValueError):
                     codec.compact(corrupt)
+
+    def test_native_resources_and_legacy_profile_cannot_silently_ship(self):
+        with tempfile.TemporaryDirectory() as temp:
+            with zipfile.ZipFile(Path(temp) / "bad.apk", "w") as apk:
+                apk.writestr("assets/main.scn", b"x" * 128, zipfile.ZIP_DEFLATED)
+                for profile in ("Less", *android.PROFILES):
+                    with self.assertRaises(ValueError):
+                        android.verify_storage(apk, profile)
 
     def test_cannot_relabel_deflated_zip_as_ultra(self):
         with tempfile.TemporaryDirectory() as temp:

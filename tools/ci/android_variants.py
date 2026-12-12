@@ -1,5 +1,6 @@
 """Build the Android download choices from a single, verified Gradle export."""
 import ctypes
+import hashlib
 import re
 import struct
 import zipfile
@@ -7,7 +8,7 @@ import zlib
 
 from . import fallback_sources
 
-PROFILES = ("Less", "Normal", "Ultra")
+PROFILES = ("Low", "Normal", "Ultra")
 SIGNATURE = re.compile(r"META-INF/(?:[^/]+\.(?:SF|RSA|DSA|EC)|MANIFEST\.MF)", re.I)
 
 
@@ -37,9 +38,7 @@ class SceneCompressor:
             raise ValueError("Android scene compression failed")
         return buf[:length]
 
-    def compact(self, data):
-        if not data.startswith(b"RSCC"):
-            return data
+    def _blocks(self, data):
         if len(data) < 24 or data[-4:] != b"RSCC":
             raise ValueError("Invalid Android scene container")
         mode, block, length = struct.unpack_from("<III", data, 4)
@@ -49,7 +48,6 @@ class SceneCompressor:
         cursor = 16 + count * 4
         if cursor > len(data) - 4:
             raise ValueError("Invalid Android scene table")
-        result = bytearray(data[:cursor])
         for index in range(count):
             offset = 16 + 4 * index
             size, = struct.unpack_from("<I", data, offset)
@@ -59,18 +57,54 @@ class SceneCompressor:
             cursor += size
             expected = min(block, length - index * block)
             raw = self.decode(chunk, expected)
-            if expected:
+            yield offset, chunk, raw
+        if cursor != len(data) - 4:
+            raise ValueError("Trailing data in Android scene")
+
+    def compact(self, data):
+        if not data.startswith(b"RSCC"):
+            return data
+        result = None
+        for offset, chunk, raw in self._blocks(data):
+            if result is None:
+                _, block, length = struct.unpack_from("<III", data, 4)
+                result = bytearray(data[:16 + (length // block + 1) * 4])
+            if raw:
                 candidate = self.encode(raw)
-                if len(candidate) < size:
-                    if self.decode(candidate, expected) != raw:
+                if len(candidate) < len(chunk):
+                    if self.decode(candidate, len(raw)) != raw:
                         raise ValueError("Android scene round trip failed")
                     chunk = candidate
             struct.pack_into("<I", result, offset, len(chunk))
             result.extend(chunk)
-        if cursor != len(data) - 4:
-            raise ValueError("Trailing data in Android scene")
         result.extend(b"RSCC")
         return bytes(result)
+
+
+def logical_assets_sha256(archive):
+    """#74 B04/B63: compare actual gameplay data across container policies."""
+    digest = hashlib.sha256()
+    codec = SceneCompressor()
+    prefix = "assets/" + fallback_sources.CHUNKS + "/"
+    entries = [name for name in archive.namelist()
+               if name.startswith("assets/") and not name.endswith("/") and not name.startswith(prefix)]
+    if not entries or len(entries) != len(set(entries)):
+        raise ValueError("Empty or ambiguous Android resource manifest")
+    for name in sorted(entries):
+        payload = archive.read(name)
+        content = hashlib.sha256()
+        if name.endswith(".scn") and payload.startswith(b"RSCC"):
+            for _, _, block in codec._blocks(payload):
+                content.update(block)
+        elif name.endswith(".glb.source"):
+            content.update(fallback_sources.restore_original(payload, lambda key: archive.read(prefix + key)))
+        else:
+            content.update(payload)
+        path = name.encode("utf-8")
+        digest.update(struct.pack("<I", len(path)))
+        digest.update(path)
+        digest.update(content.digest())
+    return digest.hexdigest()
 
 
 def _compression(name, data, stored):
@@ -85,7 +119,7 @@ def _compression(name, data, stored):
 
 def repack(source, destination, profile, staged=None):
     """Normal keeps the original Gradle policy. Rebuild the other two before signing."""
-    if profile not in ("Less", "Ultra") or (profile == "Less") != (staged is not None):
+    if profile not in ("Low", "Ultra") or (profile == "Low") != (staged is not None):
         raise ValueError("Unexpected Android variant or fallback directory")
     compressor = SceneCompressor() if staged else None
     scene_savings = 0
@@ -123,6 +157,11 @@ def repack(source, destination, profile, staged=None):
 
 
 def verify_storage(archive, profile):
+    if profile not in PROFILES:
+        raise ValueError("Unknown Android download profile")
+    for entry in archive.infolist():
+        if entry.filename.endswith((".scn", ".ctex")) and entry.compress_type != zipfile.ZIP_STORED:
+            raise ValueError("Native scenes and textures must remain mappable")
     compressed = sum(entry.compress_type != zipfile.ZIP_STORED for entry in archive.infolist())
     if (profile == "Ultra") != (compressed == 0):
         raise ValueError(f"Wrong APK compression policy for {profile}")
@@ -131,15 +170,16 @@ def verify_storage(archive, profile):
 
 def verify_set(builds):
     if [item.get("variant") for item in builds] != list(PROFILES):
-        raise ValueError("Expected Less, Normal and Ultra Android packages")
-    for field in ("signing_certificate_sha256", "base_apk_sha256"):
+        raise ValueError("Expected Low, Normal and Ultra Android packages")
+    for field in ("signing_certificate_sha256", "base_apk_sha256", "logical_assets_sha256"):
         values = {item.get(field, "") for item in builds}
         if len(values) != 1 or not re.fullmatch("[a-f0-9]{64}", values.pop()):
             raise ValueError(f"Android packages must share one {field}")
-    less, normal, ultra = builds
-    if not 0 < less["bytes"] < normal["bytes"] < ultra["bytes"]:
-        raise ValueError("Android download sizes must increase from Less to Normal to Ultra")
-    if not (less.get("shared_fallback_images", {}).get("models_shared", 0) > 0
-            and less.get("compressed_entries", 0) > 0 and normal.get("compressed_entries", 0) > 0
+    low, normal, ultra = builds
+    if not 0 < low["bytes"] < normal["bytes"] < ultra["bytes"]:
+        raise ValueError("Android download sizes must increase from Low to Normal to Ultra")
+    if not (low.get("shared_fallback_images", {}).get("models_shared", 0) > 0
+            and not any(item.get("shared_fallback_images") for item in (normal, ultra))
+            and low.get("compressed_entries", 0) > 0 and normal.get("compressed_entries", 0) > 0
             and ultra.get("compressed_entries") == 0):
         raise ValueError("Unexpected compression in the Android package set")

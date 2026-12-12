@@ -133,8 +133,29 @@ func _check_tiers() -> void:
 			var part := "LandingIndicator" if id == "lift_admin" else "StairEntranceLining"
 			_expect(model != null and model.has_node(part), "fitted visual " + id)
 			if model != null: model.free()
+		_check_starting_desks(space, tier)
 		print("MODEL TIER ", tier, " regions=", space.frames.size(), " actors=", CampusData.EXTENDED_MODELS.size(),
 			" props=", props, " finishes=153 failed=", _failed)
+
+
+## The opening bags bypass a cold mesh index. Fail when a rebaked model no
+## longer matches the authored height, even if the item placement test passes.
+func _check_starting_desks(space: CampusSpace, tier: int) -> void:
+	var school := CampusResident.new()
+	school.space = space
+	school.active = "teach1"
+	root.add_child(school)
+	var room := school.prepare("teach1")
+	room.visible = true
+	var model := room.get_node_or_null("Model") as Node3D
+	_expect(model != null and room.visual_tier == tier, "desk model tier %d" % tier)
+	if model != null:
+		model.visible = true
+		for col in range(48, 52):
+			var at := InventoryModule.seat_pack_position(CampusData.layout("teach1"), col, 11)
+			var height := room.visual_ground.height(at.x, at.z)
+			_expect(absf(height - at.y) < 0.000001, "desk %d tier %d surface %f" % [col, tier, height])
+	school.free()
 
 
 func _check_meshes(node: Node, path: String) -> void:

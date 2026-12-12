@@ -28,6 +28,27 @@ func compare(node: Node3D, sample: Dictionary, label: String) -> void:
 			check(quad!=null and quad.size.distance_to(Vector2(g["plane"][0],g["plane"][1]))<.00001,label+" plane dimensions")
 	for i in mini(node.get_child_count(),sample["children"].size()): compare(node.get_child(i),sample["children"][i],label+"/"+str(i))
 
+func _lab_east_props(fx: AtmosFx, sample: Dictionary) -> Array:
+	var expected: Array = sample["props"].duplicate()
+	# The original lab had only a west stair. Keep its signs and the mop,
+	# inserting a matching pair on the east jamb beside the new floor number.
+	var landing := Node3D.new()
+	StairLining.fit_landings(landing, sample["room"])
+	check(fx.signs.size() == 2 and fx.signs[1] == fx.get_child(2), sample["room"] + " both emergency signs registered")
+	for i in 2:
+		var twin: Dictionary = sample["props"][i].duplicate(true)
+		twin.p[0] = 7.0 + 1.25
+		twin.q = [0, 1, 0, 0]
+		expected.insert(2 + i, twin)
+		var node := fx.get_child(2 + i) as MeshInstance3D if fx.get_child_count() > 2 + i else null
+		if node == null: continue
+		var bounds: AABB = (node.transform * node.get_aabb()).grow(.001)
+		for part: Node in landing.get_children():
+			if part is MeshInstance3D:
+				check(not bounds.intersects(part.transform * part.get_aabb()), sample["room"] + " east exit sign and glow clear landing and floor plate")
+	landing.free()
+	return expected
+
 func test_original_props() -> void:
 	var camera := Camera3D.new()
 	root.add_child(camera)
@@ -36,9 +57,10 @@ func test_original_props() -> void:
 	for sample: Dictionary in original_data()["floors"]:
 		var room := CampusData.layout(sample["room"])
 		fx.setup(room)
-		check(fx.get_child_count()==sample["props"].size(),sample["room"]+" original floor decoration count")
-		for i in mini(fx.get_child_count(), sample["props"].size()):
-			var expected: Dictionary = sample["props"][i]
+		var props: Array = _lab_east_props(fx, sample) if room.host == "lab" else sample["props"]
+		check(fx.get_child_count()==props.size(),sample["room"]+" floor decoration count")
+		for i in mini(fx.get_child_count(), props.size()):
+			var expected: Dictionary = props[i]
 			if room.host == "teach" and i < 2:
 				# The east stair opening moved one metre in floor-local X. Its
 				# exit sign and glow follow it; their geometry and materials still match.

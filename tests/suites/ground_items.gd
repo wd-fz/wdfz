@@ -66,9 +66,47 @@ func test_rules() -> void:
 	check(full.ground.size() == InventoryModule.GROUND_MAX and is_equal_approx(float(full.ground[-1]["x"]), InventoryModule.GROUND_MAX + 2), "the ground list is bounded and keeps the newest")
 	full.reset()
 	check(full.ground.is_empty(), "a new run starts with nothing on the ground")
+	_test_opening_desk_heights()
 	_test_weight_and_copies()
 	_test_personal_bag()
 	_test_grid_rules()
+
+
+func _test_opening_desk_heights() -> void:
+	var bag := _bag()
+	var items := GroundItems.new()
+	var queries: Array[Vector2] = []
+	items.ground_height = func(x: float, z: float) -> float:
+		queries.append(Vector2(x, z))
+		return 0.86  # Within snapping range, distinct from the opening desk.
+	var seats: Array[Dictionary] = []
+	for column in range(48, 52):
+		seats.append(bag.seat_pack("teach1", {}, "teach1:%d:11" % column))
+	items.sync(seats)
+	check(queries.is_empty() and items.count() == 4, "all four opening bags skip the surface query")
+	for i in seats.size():
+		var holder := items.get_child(i) as Node3D
+		check(is_equal_approx(holder.position.y, 0.761), "opening bag rests on desk %d" % (48 + i))
+
+	var first := seats[0]
+	var dropped := first.duplicate()
+	dropped.erase("yaw")
+	var others: Array[Dictionary] = [dropped]
+	for change: Dictionary in [
+		{"id": "torch"}, {"id": InventoryModule.LARGE_PACK}, {"world": "teach2"}, {"yaw": 0.2},
+		{"x": first.x - 1.0}, {"x": first.x + 4.0}, {"x": first.x + 0.5},
+		{"z": first.z + 0.02}, {"y": first.y + 0.02},
+	]:
+		others.append(first.merged(change, true))
+	queries.clear()
+	items.sync(others)
+	var expected: Array[Vector2] = []
+	for i in others.size():
+		expected.append(Vector2(others[i].x, others[i].z))
+		var holder := items.get_child(i) as Node3D
+		check(is_equal_approx(holder.position.y, 0.86), "other drops use the measured surface: %s" % others[i])
+	check(queries == expected, "every other drop queries its own coordinates exactly once")
+	items.free()
 
 
 func _test_personal_bag() -> void:

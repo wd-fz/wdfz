@@ -62,6 +62,11 @@ func setup(r: Dictionary) -> void:
 			if row.substr(x, 1) != "S" or (x > 0 and row.substr(x - 1, 1) == "S"):
 				continue
 			var p := CampusGeometry.to_scene(r, Vector2(float(r["ox"]) + (x + 1) * float(r["tw"]), float(r["oy"]) + y * float(r["th"])))
+			# StairLining puts a floor number above the new lab east doorway.
+			# Face the corridor from the adjacent plaster jamb, clear of that plate.
+			var lab_east: bool = r["host"] == "lab" and p.x > 0
+			if lab_east:
+				p.x += 1.25
 			var sign_mesh := MeshInstance3D.new()
 			var q := QuadMesh.new()
 			q.size = Vector2(0.36, 0.135)
@@ -72,6 +77,7 @@ func setup(r: Dictionary) -> void:
 			m.albedo_texture = tex
 			RenderMaterials.set_override(sign_mesh, m)
 			sign_mesh.position = Vector3(p.x, 2.55, p.y - 0.06)
+			if lab_east: sign_mesh.rotation.y = PI
 			sign_mesh.name = "ExitSign"
 			add_child(sign_mesh)
 			signs.append(sign_mesh)
@@ -89,6 +95,7 @@ func setup(r: Dictionary) -> void:
 			light.disable_fog = true
 			RenderMaterials.set_override(glow, light)
 			glow.position = Vector3(p.x,2.5,p.y-.05)
+			if lab_east: glow.rotation.y = PI
 			glow.name = "ExitGlow"
 			add_child(glow)
 	_build_props(r, door)
