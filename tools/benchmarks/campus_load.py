@@ -15,10 +15,31 @@ import statistics
 import subprocess
 import sys
 import tempfile
+import time
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = Path(__file__).with_name("campus_load.gd")
 PREFIX = "CAMPUS LOAD RESULT "
+
+
+def measure(command, env, profile, stream, timeout):
+    """Sample Linux process PSS outside the game loop. Missing counters stay unknown."""
+    peak_kib = 0
+    with subprocess.Popen(command, env=env, cwd=profile, stdout=stream, stderr=subprocess.STDOUT) as process:
+        rollup = Path(f"/proc/{process.pid}/smaps_rollup")
+        deadline = time.monotonic() + timeout
+        while process.poll() is None:
+            try:
+                match = re.search(r"^Pss:\s+(\d+) kB", rollup.read_text(), re.M)
+                if match:
+                    peak_kib = max(peak_kib, int(match[1]))
+            except OSError:
+                pass
+            if time.monotonic() > deadline:
+                process.kill()
+                raise subprocess.TimeoutExpired(command, timeout)
+            time.sleep(0.2)
+        return process.returncode, peak_kib or None
 
 
 def main():
@@ -67,17 +88,17 @@ def main():
                 print(f"Running {sample}/{args.samples} {scenario} ({log})", flush=True)
                 with log.open("w") as stream:
                     try:
-                        finished = subprocess.run([*command, f"--case={scenario}"], env=env, cwd=profile,
-                                                  stdout=stream, stderr=subprocess.STDOUT, timeout=args.timeout)
+                        code, peak = measure([*command, f"--case={scenario}"], env, profile, stream, args.timeout)
                     except subprocess.TimeoutExpired:
                         sys.exit(f"{scenario} exceeded {args.timeout}s; see {log}")
                 lines = log.read_text().splitlines()
                 results = [line[len(PREFIX):] for line in lines if line.startswith(PREFIX)]
-                if finished.returncode or len(results) != 1 or any(
+                if code or len(results) != 1 or any(
                     "SCRIPT ERROR:" in line or "ERROR:" in line for line in lines
                 ):
                     sys.exit(f"{scenario} failed; see {log}")
                 row = json.loads(results[0])
+                row["sampled_peak_pss_kib"] = peak
                 if args.display != "headless" and (row["renderer"], row["driver"]) != (args.renderer, "vulkan"):
                     sys.exit(f"requested Vulkan backend unavailable; see {log}")
                 if args.display != "headless" and row["resolution"] != [int(n) for n in args.resolution.split("x")]:

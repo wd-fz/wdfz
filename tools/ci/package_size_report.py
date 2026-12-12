@@ -313,6 +313,7 @@ def inspect_zip(path, size):
                             pack.write(data)
                         pack.seek(0)
                         packs[name] = inspect_pck(pack, info.file_size)
+                        packs[name]["sha256"] = digest.hexdigest()
                 elif name.startswith(prefix) and name.endswith((".remap", ".import")):
                     if info.file_size > BLOCK:
                         raise ValueError(f"Oversized Godot import record {name!r}")

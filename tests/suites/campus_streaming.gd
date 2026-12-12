@@ -71,13 +71,36 @@ func test_mesh_loading_backend() -> void:
 		var floor_body := region.get_node("Collision")
 		resident.warm_entry_models(PackedStringArray([id]))
 		resident._start_model(id)
-		check((resident._worker != null) == has_renderer and region.geometry_ready != has_renderer,
+		check((resident._worker != null) == has_renderer and not region.geometry_ready,
 			"the renderer determines whether the cold scene is read asynchronously: " + id)
 		var deadline := Time.get_ticks_msec() + 30000
 		while resident.entry_models_left() > 0 and Time.get_ticks_msec() < deadline:
 			await _frames(1)
 		check(region.geometry_ready and region.visual_tier == 0 and region.get_node("Collision") == floor_body,
 			"raw or baked geometry installs on the original collision body: " + id)
+		check(resident.last_visual_costs.has("mount") and resident.last_visual_costs.has("clip"), "mount and clipping are timed separately")
+	var partial := resident.prepare("admin2", false)
+	var body := partial.get_node("Collision")
+	resident.warm_entry_models(PackedStringArray(["admin2"]))
+	resident._start_model("admin2")
+	var end := Time.get_ticks_msec() + 30000
+	while resident._candidate == null and Time.get_ticks_msec() < end: await _frames(1)
+	check(resident._candidate != null and not partial.geometry_ready, "instantiation yields before publishing")
+	resident.cancel_entry_models()
+	check(resident._candidate == null and resident._staging == null and not partial.has_node("Model") and partial.get_node("Collision") == body, "cancelling a detached candidate keeps physics")
+	resident.warm_entry_models(PackedStringArray(["admin2"]))
+	resident._start_model("admin2")
+	CampusData.tier = 1
+	while resident.entry_models_left() > 0 and Time.get_ticks_msec() < end: await _frames(1)
+	check(partial.geometry_ready and partial.visual_tier == 1 and partial.get_node("Collision") == body and resident.cancelled_requests >= 2, "a stale tier cannot replace the requested model")
+	var by_size := {}
+	var reused := 0
+	for node: CollisionShape3D in body.get_children():
+		var box := node.shape as BoxShape3D
+		if box == null: continue
+		if by_size.get(box.size) == box: reused += 1
+		by_size[box.size] = box
+	check(reused > 0, "static colliders share immutable shapes without merging state")
 	resident.free()
 	CampusData.tier = previous_tier
 

@@ -116,6 +116,13 @@ class PackageSizeReportTests(unittest.TestCase):
             "<QQ16sI", 0, len(payload), hashlib.md5(payload, usedforsecurity=False).digest(), 0,
         )
         data = header + payload.ljust(16, b"\0") + table
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "game.zip"
+            with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr("game.pck", data)
+            nested = package_size_report.audit_package(path)["nested_packs"]["game.pck"]
+            self.assertEqual(nested["sha256"], hashlib.sha256(data).hexdigest())
+            self.assertEqual(nested["container_bytes"], len(data))
         report = package_size_report.inspect_pck(io.BytesIO(data), len(data))
         self.assertEqual(report["optimizer_payload"]["unique_textures"], 1)
         self.assertEqual(report["unrecognized_texture_headers"], [name.rstrip(b"\0").decode()])

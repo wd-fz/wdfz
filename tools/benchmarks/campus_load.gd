@@ -8,6 +8,26 @@ var app: GameApp
 var started := 0
 var previous_frame := 0
 var worst_frame_ms := 0.0
+var elapsed_frames := PackedFloat64Array()
+var cpu_frames := PackedFloat64Array()
+var gpu_frames := PackedFloat64Array()
+var stages := {}
+var last_costs := {}
+
+
+func _stats(values: PackedFloat64Array) -> Dictionary:
+	if values.is_empty(): return {}
+	values.sort()
+	var n := values.size()
+	var slow := ceili(n * 0.01)
+	var total := 0.0
+	var overruns := 0
+	for i in n:
+		if values[i] > 33.0: overruns += 1
+		if i >= n - slow: total += values[i]
+	return {"samples": n, "p50": values[ceili(n * .50) - 1], "p95": values[ceili(n * .95) - 1],
+		"p99": values[ceili(n * .99) - 1], "max": values[-1], "over_33_ms": overruns,
+		"one_percent_low_fps": 1000.0 * slow / total if total > 0.0 else null}
 
 
 func _initialize() -> void:
@@ -16,8 +36,21 @@ func _initialize() -> void:
 
 func _frame() -> void:
 	var now := Time.get_ticks_usec()
-	worst_frame_ms = maxf(worst_frame_ms, (now - previous_frame) / 1000.0)
+	var dt := (now - previous_frame) / 1000.0
+	worst_frame_ms = maxf(worst_frame_ms, dt)
 	previous_frame = now
+	elapsed_frames.append(dt)
+	if DisplayServer.get_name() != "headless":
+		var rid := root.get_viewport_rid()
+		var cpu := RenderingServer.viewport_get_measured_render_time_cpu(rid)
+		var gpu := RenderingServer.viewport_get_measured_render_time_gpu(rid)
+		if cpu > 0.0: cpu_frames.append(cpu)
+		if gpu > 0.0: gpu_frames.append(gpu)
+	if is_instance_valid(app.router.resident):
+		var current: Variant = app.router.resident.get("last_visual_costs")
+		if current is Dictionary and current.has("id") and not is_same(current, last_costs):
+			stages[current.id] = current
+			last_costs = current
 
 
 func _elapsed() -> float:
@@ -88,6 +121,7 @@ func _run() -> void:
 		"render_scale": root.scaling_3d_scale, "model_tier": CampusData.tier}
 	started = Time.get_ticks_usec()
 	previous_frame = started
+	if not headless: RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(), true)
 	process_frame.connect(_frame)
 	if scenario == "new":
 		app._start_at_desk("easy", "none", StudentCast.DEFAULT, false)
@@ -114,6 +148,10 @@ func _run() -> void:
 	_frame()
 	process_frame.disconnect(_frame)
 	report["entry_worst_frame_ms"] = worst_frame_ms
+	report["entry_frames_ms"] = _stats(elapsed_frames)
+	report["render_cpu_ms"] = _stats(cpu_frames)
+	report["render_gpu_ms"] = _stats(gpu_frames)
+	report["regions_usec"] = stages
 	report["classroom"] = _model_counts()
 	if report.classroom.is_empty() or not app.player.enabled or paused or not app.router.school_ready():
 		_fail("classroom model, collision or player control missing")

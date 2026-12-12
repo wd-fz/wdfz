@@ -653,6 +653,14 @@ func _load_then(world_id: String, work: Callable, entry_pose: Variant = null, ho
 	CampusEntryLog.mark("activate " + world_id)
 	work.call()
 	if generation != _load_generation: return
+	# Build the first visible objects during entry. Neither action advances
+	# gameplay or consumes a network snapshot. A cancelled load owns no work.
+	var spawn := _campus_world() if session != null else null
+	if spawn != null and spawn.resident and not hold_for_team:
+		if spawn.mirror_view != null and tales() != null and spawn.mirror_view.count() == 0:
+			spawn.mirror_view.build(spawn.layout, tales().mirrors(session.world_id))
+		if items() != null and not lan.playing():
+			_ground_step(items())
 	if not hold_for_team:
 		ui.set_loading(0.98)
 		if DisplayServer.get_name() != "headless": await RenderingServer.frame_post_draw
@@ -1415,7 +1423,7 @@ func _campus_step(delta: float) -> void:
 		if router.stream.automatic() and not router.warm(String(crossing["world"])):
 			router.prepare(String(crossing["world"]))
 		else:
-			travel(crossing["world"], crossing["pose"], crossing.get("seamless", true))
+			travel(crossing["world"], crossing["pose"], crossing.get("seamless", true), true)
 	_refresh_interaction_prompt(delta)
 
 
@@ -2842,7 +2850,7 @@ func _finish_death() -> void:
 		if items() != null:
 			items().snack_t = 0.0
 		var seated := school().start_seated("teach1")
-		travel("teach1", seated, false)
+		travel("teach1", seated, false, true)
 		player.seated = true
 		player.enabled = false
 		ui.hide_death()
@@ -3311,7 +3319,7 @@ func _facility_travel(e: Dictionary) -> void:
 		pose = {"position": [s.x, 0.05, s.y], "yaw": CampusGeometry.yaw_from_ang(float(e["ang"])), "pitch": 0.0}
 	else:
 		pose = campus().default_spawn(world)
-	travel(world, pose, false)
+	travel(world, pose, false, true)
 
 
 # ---- the low-SAN picture (game/features/school/sensory_rules.gd) ----
@@ -4599,7 +4607,24 @@ func _score_step(delta: float) -> void:
 ## Only an ordinary run owns the checkpoint used to resume an ordinary save.
 func _persist_replay_checkpoint(clear: bool = false) -> void:
 	if speedrun.run.is_empty():
-		_write_side("runlog_cur.json", null if clear else _runlog.pack())
+		if clear:
+			_write_side("runlog_cur.json", null)
+		else:
+			# Preserve the last replay if storage fills or the app is interrupted.
+			var path := saves.side_path("runlog_cur.json")
+			var temporary := path + ".tmp"
+			DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+			var file := FileAccess.open(temporary, FileAccess.WRITE)
+			if file == null:
+				push_warning("无法写入本局回放，已保留上次进度。")
+				return
+			file.store_string(JSON.stringify(_runlog.pack(), "", false))
+			file.flush()
+			var error := file.get_error()
+			file.close()
+			if error != OK or DirAccess.rename_absolute(temporary, path) != OK:
+				DirAccess.remove_absolute(temporary)
+				push_warning("回放保存失败，已保留上次进度。")
 
 
 ## Everything the ending's score needs from the other modules.

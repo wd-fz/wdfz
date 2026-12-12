@@ -404,6 +404,36 @@ func _add_menu_sheet(sheet: Control) -> void:
 	_sync_menu_sheets()
 
 
+## Remember each covered layer independently. A third page must not overwrite
+## the focus or scroll position that belongs to the first one.
+func _block_layer(layer: Control, blocked: bool) -> void:
+	if blocked and not layer.has_meta(&"modal_return"):
+		var state := {"scrolls": []}
+		var focus := get_viewport().gui_get_focus_owner()
+		if focus != null and (layer == focus or layer.is_ancestor_of(focus)):
+			state["focus"] = weakref(focus)
+		for scroll: ScrollContainer in layer.find_children("*", "ScrollContainer", true, false):
+			if not scroll.is_visible_in_tree(): continue
+			if scroll is TouchScroll: scroll.stop_motion()
+			state.scrolls.append([weakref(scroll), scroll.scroll_horizontal, scroll.scroll_vertical])
+		layer.set_meta(&"modal_return", state)
+	layer.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED if blocked else Control.MOUSE_BEHAVIOR_INHERITED
+	layer.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED if blocked else Control.FOCUS_BEHAVIOR_INHERITED
+	if blocked or not layer.has_meta(&"modal_return"): return
+	var restore: Dictionary = layer.get_meta(&"modal_return")
+	layer.remove_meta(&"modal_return")
+	if not layer.is_visible_in_tree(): return
+	if restore.has("focus"):
+		var target := restore.focus.get_ref() as Control
+		if is_instance_valid(target) and target.is_visible_in_tree() and (target == layer or layer.is_ancestor_of(target)):
+			target.grab_focus()
+	for row: Array in restore.scrolls:
+		var scroll := row[0].get_ref() as ScrollContainer
+		if is_instance_valid(scroll) and scroll.is_visible_in_tree():
+			scroll.scroll_horizontal = row[1]
+			scroll.scroll_vertical = row[2]
+
+
 var _world_sheets: Array[Control] = []
 var _world_shade: ColorRect
 var _world_blur: ColorRect
@@ -418,7 +448,9 @@ func add_world_sheet(sheet: Control) -> void:
 	$Root.add_child(sheet)
 	_world_sheets.append(sheet)
 	sheet.visibility_changed.connect(_sync_world_sheets)
-	sheet.tree_exited.connect(func() -> void: _world_sheets.erase(sheet))
+	sheet.tree_exited.connect(func() -> void:
+		_world_sheets.erase(sheet)
+		_sync_world_sheets.call_deferred())
 	_sync_world_sheets()
 
 
@@ -435,8 +467,7 @@ func _sync_world_sheets() -> void:
 		if not is_instance_valid(sheet): continue
 		var has_modal: bool = (sheet == bag_panel and is_instance_valid(_bag_transfer_panel)) or (sheet is PhonePanel and sheet.photo_open())
 		var covered: bool = (visible_sheets.has(sheet) and sheet != top) or has_modal
-		sheet.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED if covered else Control.MOUSE_BEHAVIOR_INHERITED
-		sheet.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED if covered else Control.FOCUS_BEHAVIOR_INHERITED
+		_block_layer(sheet, covered)
 	_world_shade.visible = visible_sheets.size() == 1
 	_world_blur.visible = visible_sheets.size() >= 2
 	if top != null:
@@ -447,7 +478,7 @@ func _sync_world_sheets() -> void:
 
 func _sync_menu_sheets() -> void:
 	if not is_instance_valid(pause_screen) or not is_instance_valid(_sheet_shade) or not is_inside_tree(): return
-	var sheets: Array = [choice_panel, ach_panel, _import_panel, records_panel, results_panel, settings_panel, _layout_editor]
+	var sheets: Array = [choice_panel, selection_panel, ach_panel, _import_panel, records_panel, results_panel, settings_panel, _layout_editor]
 	var top: Control
 	if menu.visible or pause_panel.visible:
 		for sheet: Variant in sheets:
@@ -459,13 +490,11 @@ func _sync_menu_sheets() -> void:
 		_sheet_return_focus = weakref(focus)
 	_menu_covered = covered
 	for base: Control in [menu_screen, pause_screen]:
-		base.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED if covered else Control.FOCUS_BEHAVIOR_INHERITED
-		base.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED if covered else Control.MOUSE_BEHAVIOR_INHERITED
+		_block_layer(base, covered and base.is_visible_in_tree())
 	for sheet: Variant in sheets:
 		if not is_instance_valid(sheet): continue
 		var blocked: bool = covered and sheet != top and sheet.is_visible_in_tree()
-		sheet.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED if blocked else Control.FOCUS_BEHAVIOR_INHERITED
-		sheet.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED if blocked else Control.MOUSE_BEHAVIOR_INHERITED
+		_block_layer(sheet, blocked)
 	_sheet_shade.visible = covered
 	if covered:
 		var insertion := top.get_index() - int(_sheet_shade.get_index() < top.get_index())
@@ -923,7 +952,8 @@ func show_status(place: String, period: String, state: String, clock: String) ->
 	_status_on = true
 	_clock_text = "时间不明" if clock.strip_edges().is_empty() else clock
 	_status_line.visible = true
-	_status_line.text = "%s  ·  %s" % [place, period]
+	var line := "%s  ·  %s" % [place, period]
+	if _status_line.text != line: _status_line.text = line
 	var color := UISkin.WARM if state == "warn" else (UISkin.DANGER if state == "exam" else UISkin.MUTED)
 	if _status_line.get_theme_color("font_color") != color:
 		_status_line.add_theme_color_override("font_color", color)
@@ -1645,8 +1675,7 @@ func choose_bag_target(labels: Array[String], selected: Callable) -> void:
 	_close_bag_transfer()
 	var page := UISkin.modal_shade($Root, 0.42)
 	_bag_transfer_panel = page
-	bag_panel.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
-	bag_panel.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
+	_block_layer(bag_panel, true)
 	var box := PanelContainer.new()
 	box.add_theme_stylebox_override("panel", UISkin.bag_panel(16))
 	page.add_child(box)
@@ -1689,8 +1718,7 @@ func _close_bag_transfer() -> void:
 	_bag_transfer_panel.hide()
 	_bag_transfer_panel.queue_free()
 	_bag_transfer_panel = null
-	bag_panel.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED
-	bag_panel.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_INHERITED
+	_block_layer(bag_panel, false)
 	var transfer := bag_panel.find_child("BagTransfer", true, false) as Button
 	if is_instance_valid(transfer) and transfer.is_visible_in_tree(): transfer.grab_focus()
 
@@ -1727,7 +1755,14 @@ func select_hud_slot(index: int) -> void:
 			button.queue_redraw()
 
 
+var _cached_hot_ids: Array = []
+var _cached_hot_names: Array = []
+
+
 func show_hot(text: String, ids: Array = [], names: Array = []) -> void:
+	if text == _hot_label.text and ids == _cached_hot_ids and names == _cached_hot_names: return
+	_cached_hot_ids = ids.duplicate()
+	_cached_hot_names = names.duplicate()
 	_hot_label.text = text
 	for i in 2:
 		var id := String(ids[i]) if i < ids.size() and ids[i] != null else ""
@@ -3465,7 +3500,7 @@ func show_selection(title: String, mode: String, entries: Array) -> void:
 	if not is_instance_valid(selection_panel):
 		selection_panel = SelectionPanel.new()
 		selection_panel.reduce_motion = reduce_motion
-		$Root.add_child(selection_panel)
+		_add_menu_sheet(selection_panel)
 		selection_panel.confirmed.connect(choice_selected.emit)
 		selection_panel.canceled.connect(_selection_canceled)
 	selection_panel.open(title, mode, entries)
