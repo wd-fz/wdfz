@@ -5,6 +5,7 @@ signal picked(id: String)
 signal dismissed
 var selected := ""
 var cards: Dictionary = {}
+var _portraits: Dictionary[String, TextureRect] = {}
 var confirm: Button
 var studio: StudentStudio
 var _studio_mount: MarginContainer
@@ -90,7 +91,7 @@ func _ready() -> void:
 		inside.offset_right = -6
 		inside.add_theme_constant_override("separation", 5)
 		var portrait := TextureRect.new()
-		portrait.texture = load("res://assets/characters/%s.webp" % id)
+		_portraits[id] = portrait
 		portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		portrait.custom_minimum_size.x = 42
@@ -119,6 +120,8 @@ func _ready() -> void:
 func open(id: String, owners: Dictionary = {}, local: String = "") -> void:
 	if not visible:
 		_from = weakref(get_viewport().gui_get_focus_owner())
+		for role: String in _portraits:
+			_portraits[role].texture = CampusData.portrait(role)
 		studio = StudentStudio.new()
 		_studio_mount.add_child(studio)
 	_slots = owners

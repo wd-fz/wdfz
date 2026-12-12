@@ -11,5 +11,5 @@ texture_filter = 3
 metadata/reference_orm = true
 metadata/reference_id = "C09"
 metadata/reference_name = "粗面防水卷材"
-metadata/reference_span_m = 0.55
+metadata/reference_span_m = 2.2
 metadata/reference_relief_mm = 2.3

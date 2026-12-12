@@ -6,7 +6,7 @@ const DIRECTORY := "res://assets/campus/figures/otherworld/%s.glb"
 const GRIN_SHADER := preload("res://game/presentation/world/campus/garage_grin.gdshader")
 const APPARITION_SCALE := {"patroller":1.12, "roam":1.15}
 static var _models: Dictionary = {}
-static var _pupil_face: Mesh
+static var _pupil_faces: Dictionary[String, Mesh] = {}
 var face: MeshInstance3D
 var animation: AnimationPlayer
 var _patrol_time := 0.0
@@ -16,6 +16,8 @@ static func make(kind: String, packed: PackedScene = null, variant: int = 0, app
 	var actor := OtherworldFigure.new()
 	var path := DIRECTORY % kind
 	var scene := CampusData.extended_actor_scene(path)
+	if scene == null and CampusData.ORIGINAL_ACTORS.has(path):
+		return make("person", packed, variant, apparent)
 	if scene == null:
 		scene = _models.get(kind, packed) as PackedScene
 		if scene == null or not scene.can_instantiate(): scene = CampusData.actor_scene(path, false)
@@ -36,15 +38,18 @@ static func make(kind: String, packed: PackedScene = null, variant: int = 0, app
 		model.add_child(actor.face)
 	elif kind in ["person", "sit"] and variant % 2 == 1:
 		# Both classroom appearances share geometry and materials across an entire seating row.
-		if _pupil_face == null:
-			_pupil_face = actor.face.mesh.duplicate() as Mesh
-			for index in _pupil_face.get_surface_count():
-				var base := _pupil_face.surface_get_material(index) as StandardMaterial3D
+		var key := CampusData.actor_key(path)
+		var pupil_face := _pupil_faces.get(key) as Mesh
+		if pupil_face == null:
+			pupil_face = actor.face.mesh.duplicate() as Mesh
+			_pupil_faces[key] = pupil_face
+			for index in pupil_face.get_surface_count():
+				var base := pupil_face.surface_get_material(index) as StandardMaterial3D
 				if base != null and base.resource_name.contains("cornea"):
 					var cloudy := base.duplicate() as StandardMaterial3D
 					cloudy.albedo_color = Color("98a29a")
-					_pupil_face.surface_set_material(index, cloudy)
-		actor.face.mesh = _pupil_face
+					pupil_face.surface_set_material(index, cloudy)
+		actor.face.mesh = pupil_face
 	actor.animation = model.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if actor.animation != null:
 		var rig := model.find_child("Skeleton3D", true, false) as Skeleton3D

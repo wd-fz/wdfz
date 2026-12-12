@@ -11,5 +11,5 @@ texture_filter = 3
 metadata/reference_orm = true
 metadata/reference_id = "B05"
 metadata/reference_name = "架空连廊石砖"
-metadata/reference_span_m = 1.2
+metadata/reference_span_m = 3.6
 metadata/reference_relief_mm = 5.5

@@ -161,8 +161,8 @@ func _prepare_reflection() -> void:
 	key.look_at(Vector3.ZERO)
 	_pair = Node3D.new()
 	_view.add_child(_pair)
-	_pupil = OtherworldFigure.make("person")
-	_echo = OtherworldFigure.make("person", null, 1)
+	_pupil = OtherworldFigure.make("x07")
+	_echo = OtherworldFigure.make("x07b", null, 1)
 	_pair.add_child(_pupil)
 	_pair.add_child(_echo)
 	_pupil.position.x = .049

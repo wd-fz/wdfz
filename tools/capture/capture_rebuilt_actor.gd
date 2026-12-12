@@ -25,6 +25,7 @@ func _save(img: Image, label: String) -> void:
 
 
 func _run() -> void:
+	CampusData.selected_model_detail = CampusData.EXTENDED_MIN_DETAIL
 	for arg: String in OS.get_cmdline_user_args():
 		if not arg.begins_with("--"): id = arg
 	out = "res://build/previews/rebuilt/" + id

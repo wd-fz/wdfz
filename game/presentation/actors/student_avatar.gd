@@ -3,6 +3,7 @@ extends Node3D
 ## The lobby and both game views use the same skinned asset and in-place clips.
 const LOCOMOTION := ["idle", "walk", "run", "back", "left", "right", "turn_left", "turn_right", "limp"]
 var character := ""
+var _model_key := ""
 var animation: AnimationPlayer
 var skeleton: Skeleton3D
 var clip := ""
@@ -30,7 +31,10 @@ func dress_teacher() -> void:
 
 
 func _load_actor(id: String, height: float) -> void:
-	if id == character: return
+	var base := "res://assets/characters/%s.glb" % id
+	var key := CampusData.actor_key(base)
+	if id == character and key == _model_key and _model != null: return
+	_model_key = key
 	if _model != null:
 		remove_child(_model)
 		_model.queue_free()
@@ -42,7 +46,7 @@ func _load_actor(id: String, height: float) -> void:
 	_reading_book = null
 	animation = null
 	skeleton = null
-	var scene := CampusData.actor_scene("res://assets/characters/%s.glb" % id)
+	var scene := CampusData.actor_scene(base)
 	_model = scene.instantiate() as Node3D if scene != null else null
 	if _model == null: return
 	for part: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
@@ -157,6 +161,25 @@ func _equipment(mask: int) -> void:
 
 static func _prop(bit: int) -> Node3D:
 	var root := Node3D.new()
+	root.position = Vector3(0, -.045, -.018)
+	# The world avatar holds the same accessory as the first-person hands.
+	# Its grip is centred at the hand bone, with the torch pointing along -Y.
+	const PROPS := "res://assets/campus/hands/gesture_objects.glb"
+	if not CampusData.extended_model_path(PROPS, CampusData.selected_model_detail).is_empty():
+		var id := "torch" if bit == 1 else "phone" if bit == 4 else "open_umbrella"
+		var item := SchoolObjectModels.make(id, PROPS)
+		if item.mesh != null:
+			if bit == 1:
+				item.rotation.x = -PI/2
+				item.position.z = .04
+			elif bit == 4:
+				item.rotation.x = PI/2 + .35
+				item.position = -item.basis.y * .006
+			else:
+				item.position.y = .012
+			root.add_child(item)
+			return root
+		item.free()
 	var mesh := MeshInstance3D.new()
 	var mat := StandardMaterial3D.new()
 	mat.roughness = 0.76
@@ -199,5 +222,4 @@ static func _prop(bit: int) -> Node3D:
 		root.add_child(canopy)
 	mesh.material_override = mat
 	root.add_child(mesh)
-	root.position = Vector3(0, -.045, -.018)
 	return root

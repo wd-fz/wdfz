@@ -11,5 +11,5 @@ texture_filter = 3
 metadata/reference_orm = true
 metadata/reference_id = "D05"
 metadata/reference_name = "红色塑胶跑道"
-metadata/reference_span_m = 0.4
+metadata/reference_span_m = 2.8
 metadata/reference_relief_mm = 1.3

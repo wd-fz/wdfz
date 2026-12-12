@@ -10,7 +10,7 @@ var normal := false
 var teacher: Node3D
 signal room_sound(cue: String, point: Vector3)
 static var _uniforms: Array[Mesh] = []
-static var _checked_uniforms := false
+static var _seat_key := ""
 var _gaze_time := 0.0
 var _face_step := 0.0
 var _sound_wait := 3.0
@@ -156,9 +156,12 @@ func _pose(data: Dictionary, kind: String) -> void:
 
 
 static func seated_pupil(index: int) -> MeshInstance3D:
-	if not _checked_uniforms:
-		_checked_uniforms = true
-		var scene := CampusData.actor_scene("res://assets/characters/classmates.glb")
+	var base := "res://assets/characters/classmates.glb"
+	var key := CampusData.actor_key(base)
+	if key != _seat_key:
+		_seat_key = key
+		_uniforms.clear()
+		var scene := CampusData.actor_scene(base)
 		var extras := scene.instantiate() if scene != null else null
 		if extras != null:
 			for part: MeshInstance3D in extras.find_children("*", "MeshInstance3D", true, false):

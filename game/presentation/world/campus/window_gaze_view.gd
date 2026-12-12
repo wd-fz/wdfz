@@ -9,7 +9,7 @@ var pupil: OtherworldFigure
 
 func build(nz: float) -> void:
 	name = "WindowGaze"
-	pupil = OtherworldFigure.make("person")
+	pupil = OtherworldFigure.make("x07")
 	pupil.position = Vector3(0, 0, -nz * .27)
 	pupil.rotation.y = PI if nz > 0 else 0.0
 	add_child(pupil)

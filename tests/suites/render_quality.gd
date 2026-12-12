@@ -9,8 +9,16 @@ func test_lighting_tiers() -> void:
 		"lower model settings do not select expansion assets")
 	check(CampusData.extended_model_path(original, 2, approved) == sample and CampusData.extended_model_path(original, 3, approved) == sample,
 		"the default detail and higher can select a registered expansion")
-	check(CampusData.extended_model_path(original, 3).is_empty() and CampusData.actor_scene(sample) != null,
-		"the incomplete expansion catalog leaves the shipped model available")
+	var missing := {original: "res://assets/characters/approved/absent.glb"}
+	check(CampusData.extended_model_path(original, 3, missing).is_empty() and CampusData.actor_scene(original, false) != null,
+		"an unavailable expansion leaves the shipped model available")
+	check(CampusData.extended_model_path(original, 2) == "res://assets/characters/approved/lin.glb",
+		"fine detail uses the independent Lin model in the production catalog")
+	for base: String in CampusData.EXTENDED_MODELS:
+		check(CampusData.extended_model_path(base, 1).is_empty() and ResourceLoader.exists(CampusData.ORIGINAL_ACTORS.get(base, base), "PackedScene"),
+			"standard detail keeps the original " + base)
+		check(CampusData.extended_model_path(base, 2) == CampusData.EXTENDED_MODELS[base],
+			"fine detail resolves the reviewed model " + base)
 	var light := CampusLighting.new()
 	root.add_child(light)
 	light.setup("teach1", CampusData.layout("teach1"), null, 0)

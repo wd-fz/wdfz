@@ -10,6 +10,7 @@ var _hands := {}
 var _holding := {"L":"", "R":""}
 var _character := StudentCast.DEFAULT
 var _phase := 0.
+var _sprint_grip := 0.
 var _action := ""
 var _elapsed := 0.
 var _item := ""
@@ -100,6 +101,10 @@ func action_name() -> String:
 
 
 func hand_node(side: String) -> Node3D:
+	# A live quality change must also replace already instantiated wrist meshes.
+	if _hands.has(side) and _hands[side].extended != (CampusData.selected_model_detail >= CampusData.EXTENDED_MIN_DETAIL):
+		_hands[side].free()
+		_hands.erase(side)
 	if not _hands.has(side):
 		var hand := Rig.new()
 		hand.build(_character,side,true)
@@ -161,6 +166,7 @@ func update(delta: float, torch_on: bool, brolly_up: bool, phone_open: bool, sho
 	if _action != "":
 		_elapsed += delta
 		if _elapsed >= float(Gestures.LENGTH[_action]): cancel_action()
+	_sprint_grip = move_toward(_sprint_grip, 1.0 if running else 0.0, delta * 5.0)
 	_phase += delta * (9. if running else 6. if moving else 1.2)
 	_draw(_elapsed / float(Gestures.LENGTH[_action]) if not _action.is_empty() else 0., moving, running)
 
@@ -241,6 +247,14 @@ func _draw(t: float, moving: bool, running: bool) -> void:
 		hand.show()
 		var pos: Vector3 = state.position
 		var b: Basis = state.basis
+		var prop: Transform3D = state.prop
+		if hand.projected and state.object == "torch" and state.to == "cylinder":
+			# V02 shows the thumb on the switch. Roll the wrist about the grip,
+			# preserving the beam axis and centre of the equipped object.
+			var pivot := prop * Vector3(0, .04, .010)
+			var roll := Basis(Vector3.RIGHT, deg_to_rad(lerpf(99.0, 50.0, _sprint_grip)))
+			pos += b * (pivot - roll * pivot)
+			b = b * roll
 		var braced: bool = side=="L" and _action.is_empty() and _crouched and _brace.origin.is_finite() and not _driving and _holding.L==""
 		if _action.is_empty() and not _driving and not braced:
 			var q := _phase+(1. if side=="L" else 0.)
@@ -257,7 +271,6 @@ func _draw(t: float, moving: bool, running: bool) -> void:
 		if _action=="cover": pole = Vector3(sign_x*.30,-.19,-.103)
 		hand.bend_arm(b.inverse()*(shoulder-pos),b.inverse()*(pole-pos))
 		hand.fingers(state["from"],state.to,state.blend)
-		var prop: Transform3D = state.prop
 		if _action=="medkit" and side=="L" and _support.origin.is_finite() and not String(state.object).is_empty():
 			prop = hand.global_transform.affine_inverse()*_support
 		if _action == "pickup" and _has_ground_pose and not String(state.object).is_empty():

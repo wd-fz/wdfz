@@ -2,6 +2,8 @@ extends Node3D
 ## Wrist space is metric. +Y follows the fingers, +Z is the back of the hand.
 const GESTURE_OBJECTS := "res://assets/campus/hands/gesture_objects.glb"
 const MOVING_OBJECTS := ["open_umbrella", "open_map", "chalk_box", "medicine_bottle", "bottle_cap", "loose_pill", "open_medkit", "used_medkit", "dressing", "foil_tab", "open_snack", "strap_watch"]
+## Only the hand versions of these objects differ from their world counterparts.
+const CLOSE_UP := ["torch", "phone", "usb", "chalk", "card", "snack", "medkit"]
 const SHARED := preload("res://game/presentation/world/campus/school_object_models.gd")
 static var _tables: Dictionary = {}
 static var _boxes: Dictionary = {}
@@ -9,14 +11,17 @@ static var _skin_details: Dictionary[String,WeakRef] = {}
 
 
 static func pickup_point(id: String) -> Vector3:
-	if not _boxes.has(id):
+	var key := "%s/%d" % [id, int(CampusData.selected_model_detail >= CampusData.EXTENDED_MIN_DETAIL)]
+	if not _boxes.has(key):
 		var path: String = GESTURE_OBJECTS if id in MOVING_OBJECTS else SHARED.OBJECTS
 		var model := SHARED.make(id,path)
-		_boxes[id] = model.get_aabb() if model.mesh else AABB()
+		_boxes[key] = model.get_aabb() if model.mesh else AABB()
 		model.free()
-	var bounds: AABB = _boxes[id]
+	var bounds: AABB = _boxes[key]
 	return bounds.position + bounds.size*Vector3(.83,.65,.61)
 
+var extended := false
+var projected := false
 var skeleton: Skeleton3D
 var side := "R"
 var model_id := StudentCast.DEFAULT
@@ -39,9 +44,11 @@ func build(character: String, which_side: String, first_person: bool) -> void:
 	model_id = StudentCast.resolve(character)
 	side = which_side
 	name = "Hand_" + side
+	extended = CampusData.selected_model_detail >= CampusData.EXTENDED_MIN_DETAIL
 	var path := "res://assets/campus/hands/articulated/%s_%s.glb" % [model_id, side]
 	var packed := CampusData.actor_scene(path)
 	if not packed: return
+	if not packed.resource_path.is_empty(): path = packed.resource_path
 	var instance := packed.instantiate()
 	add_child(instance)
 	skeleton = instance.find_child("*Skeleton*", true, false) as Skeleton3D
@@ -89,6 +96,11 @@ func set_quality(tier: int) -> void:
 	_detail = detailed
 	if not _attached.is_empty(): object("",Transform3D.IDENTITY)
 	if not _skin_mesh or _skin_surface<0: return
+	# Projected hands carry normal maps in their own UV layout.
+	var source := _skin_mesh.mesh.surface_get_material(_skin_surface) as StandardMaterial3D
+	if source and source.normal_texture:
+		projected = true
+		return
 	var finish: StandardMaterial3D
 	if detailed:
 		var key := model_id
@@ -145,7 +157,12 @@ func object(id: String, placement: Transform3D) -> void:
 			_prop.free()
 		if not id.is_empty():
 			var path: String = GESTURE_OBJECTS if id in MOVING_OBJECTS else SHARED.OBJECTS
-			_prop = SHARED.make(id, path)
+			if id in CLOSE_UP and not CampusData.extended_model_path(GESTURE_OBJECTS, CampusData.selected_model_detail).is_empty():
+				_prop = SHARED.make(id, GESTURE_OBJECTS)
+				if not _prop.mesh:
+					_prop.free()
+					_prop = null
+			if not is_instance_valid(_prop): _prop = SHARED.make(id, path)
 			_prop.name = "Held_" + id
 			add_child(_prop)
 			_prop.layers = CampusLighting.HAND_LAYER
@@ -167,7 +184,7 @@ func object(id: String, placement: Transform3D) -> void:
 					barrel.metallic_specular = .32
 					barrel.normal_scale = minf(.26,barrel.normal_scale)
 					RenderMaterials.set_surface_override(_prop,i,barrel)
-			if id == "open_map" and _prop.mesh:
+			if id == "open_map" and _prop.mesh and not _prop.mesh.surface_get_material(0).resource_name.begins_with("V03_"):
 				var ink := StandardMaterial3D.new()
 				ink.vertex_color_use_as_albedo = true
 				ink.vertex_color_is_srgb = false
@@ -187,7 +204,7 @@ func object(id: String, placement: Transform3D) -> void:
 				for finish_id: String in ["K02", "L02"]:
 					for i in _prop.mesh.get_surface_count():
 						var source := _prop.mesh.surface_get_material(i)
-						if source.get_meta(&"reference_id", "") == finish_id:
+						if source.get_meta(&"reference_id", "") == finish_id or source.resource_name == "V02_" + finish_id:
 							var lit := StandardMaterial3D.new()
 							lit.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 							lit.albedo_color = Color("#fff2c8") if lens.is_empty() else Color.WHITE

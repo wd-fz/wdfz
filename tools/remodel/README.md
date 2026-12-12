@@ -74,14 +74,14 @@ godot --path . --script res://tools/capture/capture_student_portraits.gd
 
 ## 审定原图重建（`approved/`）
 
-按[审定原图逐项重建模](../../docs/plan/审定原图逐项重建模.md)计划，直接从 v0.7.2 图册的审定原图重建人物。每项一份配置，入口是 `build.py --item <项>`。目前完成 R01 林澈（图册第 19 页）、R02 沈墨（第 20 页）和 R03 乔禾（第 21 页），都已换进游戏，即 `assets/characters/lin.glb`、`shen.glb` 和 `qiao.glb`。
+按[审定原图逐项重建模](../../docs/plan/审定原图逐项重建模.md)计划，直接从 v0.7.2 图册的审定原图重建人物。每项一份配置，入口是 `build.py --item <项>`。这里先说明 R01 林澈（图册第 19 页）、R02 沈墨（第 20 页）和 R03 乔禾（第 21 页）。其余各组入口和分档接入方法见[拓展模型交付](#拓展模型交付)。
 
 ```bash
 pip install numpy scipy opencv-python-headless pillow mediapipe rembg onnxruntime trimesh rtree xatlas
 VK_ICD_FILENAMES=/opt/lavapipe/lvp_icd.json xvfb-run -a -s "-screen 0 1600x2200x24" \
   python3 tools/remodel/approved/build.py --item r01 --pdf wdfz-0.7.2-model-comparison.pdf \
   --godot <Godot 4.7.2> --pictures <对照图目录>
-cp build/approved/r01/lin_r01.glb assets/characters/lin.glb
+python3 tools/remodel/approved/relief.py build/approved/r01/lin_r01.glb assets/characters/approved/lin.glb
 godot --headless --path . --editor --import
 ```
 
@@ -92,7 +92,7 @@ godot --headless --path . --editor --import
   - R03 用：`cloth`（上衣和裤子分在模板的两个材质里）、`collar='none'`（圆领，不做外套领和衬衫领）、`skin_gr`（红上衣不算肤色）、`shoe_scale_reg`（鞋拟合时的缩放约束）、`rigid_arms`（短袖，露出的手臂保持拟合的位置）、`mirror_side`（拟合身体时 +X 一侧也取镜像的侧面栏）、`lift_neckline`（T 恤领口在两侧和背后抬到原图的领口线）、`level_hem`（T 恤下摆一圈放到原图下摆的高度）、`front_strands`（正面栏里脸旁碎发的框，烘焙时头部不取那里）。
 - 输入有三样，都核对 SHA-256，不符就停：
   - 图册里该项那一页的第一张图，用 poppler 的 `pdfimages -j -f <页> -l <页>` 取出；
-  - 重建前的人物模型，作模板（骨骼和动画）。换进游戏后仓库里的文件就是新模型了，所以脚本统一用 `git show beea420:assets/characters/<人物>.glb` 取出旧文件，也可以用 `--template` 传入；
+  - 重建前的人物模型，作模板（骨骼和动画）。为固定输入版本，脚本统一用 `git show beea420:assets/characters/<人物>.glb` 取出旧文件，也可以用 `--template` 传入；
   - MediaPipe 的人脸关键点模型，首次运行时下载。
 - 中间结果和输出写在 `build/approved/<项>/`，不入库。`--from-step <脚本名>` 从某一步接着跑。在有显示器的机器上不需要 `xvfb-run` 和 `VK_ICD_FILENAMES`。
   - 有的配件模块会自己缓存文件：R02 的 `acc_r02.py` 存下抹掉镜框的各栏图；`step3c.py` 建好镜框后，存下镜框在正面、侧面的投影，以及沿投影再抹一遍的图。
@@ -164,11 +164,11 @@ godot --headless --path . --editor --import
     - `capture_rebuild.gd` 按原图各栏的位置和比例摆正交相机拍照，另拍三个透视视角；
     - 给了 `--pictures` 时，`compose.py` 再把原图和渲染并排拼成对照图。
 
-在没有 GPU 的 Linux 容器里，从空目录跑完全程（不拍 Godot 对照图），R01、R02 各约 11 分钟，R03 约 12 分钟。按上面的依赖版本，生成的模型与仓库里换进游戏的文件逐字节相同：
+在没有 GPU 的 Linux 容器里，从空目录跑完全程（不拍 Godot 对照图），R01、R02 各约 11 分钟，R03 约 12 分钟。以下摘要对应初次重建输出。交付时另加局部法线并写入独立目录。
 
-- `lin_r01.glb`：SHA-256 `f204cb27ef267febf306b987424184554e7bc80703ad2be1603e3619b184b9e2`，即 `assets/characters/lin.glb`；
-- `shen_r02.glb`：SHA-256 `2b675e3e04a9a06a67e4546ef41cff4982e4ff56ba74626d188c9cdedbb1f26d`，即 `assets/characters/shen.glb`；
-- `qiao_r03.glb`：SHA-256 `a21267cbe904a1a13d03ff3843e235b734e3c005d139fed3cfa61d2cce0c5653`，即 `assets/characters/qiao.glb`。
+- `lin_r01.glb`：SHA-256 `f204cb27ef267febf306b987424184554e7bc80703ad2be1603e3619b184b9e2`；
+- `shen_r02.glb`：SHA-256 `2b675e3e04a9a06a67e4546ef41cff4982e4ff56ba74626d188c9cdedbb1f26d`；
+- `qiao_r03.glb`：SHA-256 `a21267cbe904a1a13d03ff3843e235b734e3c005d139fed3cfa61d2cce0c5653`。
 
 检查用的工具：
 
@@ -182,3 +182,37 @@ godot --headless --path . --editor --import
 - `tools/capture/capture_rebuilt_actor.gd`：在游戏里拍重建的人物。选人界面拍全身、四分之三、背面和近景，开场教室从斜前方和两侧拍座位上的坐姿（R02 的包挂在左胯，另一侧专看包和椅子），再拍教室门内持手电站着和走动。`godot --path . --script res://tools/capture/capture_rebuilt_actor.gd -- lin`，输出在 `build/previews/rebuilt/lin/`。
 
 贴图直接取自审定原图的像素，原图的布光也一起烘了进去，没有去光照。原图只有一个侧面（人物面朝画面左侧），另一侧的贴图用它镜像。这三处与计划不同，用户已确认。
+
+## 拓展模型交付
+
+从仓库根目录构建。保留所有旧模型和头像。先准备 [A–Q 表面和物件](approved/surfaces/README.md)的法线，再重建各组。R01–R03 的 PDF 输入及模板见上文，其余各组按各自 README 读取构建用 PNG。
+
+- [R04 许棠](approved/xu/README.md) · [R05 男](approved/boy/README.md) · [R05 女](approved/girl/README.md) · [R06 教师](approved/teacher/README.md)
+- [X01–X09](approved/entities/README.md) · [V01–V08](approved/hands/README.md)
+- `relief.py` 对 R01–R03 的皮肤、眉发及 R05 的衣物和鞋分别混入局部法线，检查位置、索引和 UV 保持一致。输入要用本次重建的原始输出。`seated.py` 由处理后的两份动态模型读取 `sit_loop`，每人生成一个共用静态表面。以下命令以各组的重建输出均已生成、Godot 4.7.2 在 PATH 中为前提。
+
+```sh
+python3 -m pip install meshoptimizer==0.2.30a0
+src=tools/remodel/approved
+out=assets/characters/approved
+for pair in lin:r01 shen:r02 qiao:r03; do
+  name=${pair%:*}
+  item=${pair#*:}
+  python3 "$src/relief.py" "build/approved/$item/${name}_$item.glb" "$out/$name.glb"
+done
+for who in boy girl; do
+  python3 "$src/relief.py" "build/approved/$who/class_${who}_r05.glb" "$out/class_$who.glb"
+done
+python3 "$src/seated.py" "$out/class_boy.glb" "$out/class_girl.glb" "$out/classmates.glb"
+godot --headless --path . --import
+godot --headless --path . --script res://tools/remodel/approved/check_delivery.gd
+```
+
+需要图形设备的复拍命令如下。头像命令会写入拓展目录，追加 `--xu-only` 可单独更新许棠。教室命令将帧写到 `build/previews/approved/`。
+
+```sh
+godot --path . --script res://tools/capture/capture_student_portraits.gd -- --approved
+godot --path . --script res://tools/capture/capture_approved_classroom.gd
+```
+
+核对缺件时在一次性工程副本中暂存 `assets/characters/approved/lin.glb` 及其 `.import` 到工程外，运行 `godot --headless --path . --script res://tools/remodel/approved/check_delivery.gd -- --missing-lin`，检查低档模型和头像回退。恢复两个文件并重新导入，再执行完整的交付检查。
