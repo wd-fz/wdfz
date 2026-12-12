@@ -513,6 +513,7 @@ func _run_features() -> void:
 	await geometry.test_campus_joins()
 	await geometry.test_stair_entrances()
 	await geometry.test_resident_doorways()
+	await geometry.test_upper_orange_walk()
 	# Keep the original execution order; splitting suites must not drop coverage.
 	print("CASE: framework._test_clock")
 	framework._test_clock()

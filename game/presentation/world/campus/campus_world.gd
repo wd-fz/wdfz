@@ -775,7 +775,7 @@ func start_openings(model: Node3D, phase: String) -> CampusShell.OpeningWork:
 	if phase == "clip":
 		var hole := _cabin_opening()
 		if hole.has_volume(): return CampusShell.start_openings(model, [hole])
-	elif phase == "landings" and (scene_id.begins_with("admin") or scene_id.begins_with("lab")):
+	elif phase == "landings" and StairLining.has_landing_cuts(scene_id):
 		_landing_plan = StairLining.prepare_landings(model, scene_id)
 		return CampusShell.start_openings(model, _landing_plan.cuts)
 	return null

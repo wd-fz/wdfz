@@ -91,13 +91,17 @@ static func add_to_model(model: Node3D, id: String) -> void:
 	model.add_child(lining)
 
 
+static func has_landing_cuts(id: String) -> bool:
+	return id.begins_with("admin") or id.begins_with("lab") or id in CampusSpace.UPPER_WALK_ROOMS
+
+
 ## Shared by the resident model and previews. The imported floor still has a
 ## solid outer wall here. Remove only the opening, keeping its slab and lintel.
 static func fit_landings(model: Node3D, id: String) -> void:
 	if id == "lift_admin":
 		_indicator(model, Vector3(.61, 1.78, -.88), 0)
 		return
-	if not (id.begins_with("admin") or id.begins_with("lab")): return
+	if not has_landing_cuts(id): return
 	var plan := prepare_landings(model, id)
 	if not plan.cuts.is_empty(): CampusShell.carve_boxes(model, plan.cuts)
 	finish_landings(model, plan)
@@ -120,10 +124,27 @@ static func prepare_landings(model: Node3D, id: String) -> Dictionary:
 			_metal(model,base+Vector3(.064*i-.12,1.01+.015*(i%3),.004*i),Vector3(.07,.05,.11),Color("d8cdb0"))
 		_plate(model,base+Vector3(-2,2.48,-.08),"洗手间")
 	var cuts: Array[AABB] = []
+	# Keep the older GLBs and the Android fallback on the same portal as physics.
+	# A lab needs plaster returns. The open teaching gallery only loses its rail.
+	var walk := Vector3.ZERO
+	var half := 0.0
+	if id in CampusSpace.UPPER_WALK_ROOMS:
+		for door: Dictionary in CampusData.rules().link_doorways(id):
+			if door.edge != "s": continue
+			var edge: Vector2 = door.center
+			walk = Vector3(edge.x, 0, edge.y)
+			half = door.half
+			if room.host == "lab":
+				# Cut a narrow margin for the jambs. Preserve the slab and ceiling.
+				cuts.append(AABB(walk + Vector3(-half - .10, .005, -CampusSpace.WALK_INSET),
+					Vector3(2 * (half + .10), 2.85, CampusSpace.WALK_INSET + .06)))
+			else:
+				cuts.append(CampusSpace.walk_opening(edge, half))
+			break
 	var stairs := Vector3.ZERO
 	for door: Dictionary in CampusData.rules().stair_doorways(id):
 		var p: Vector2 = door.center
-		if p.x > 0:
+		if room.host != "teach" and p.x > 0:
 			stairs = Vector3(p.x, 0, p.y - .5)
 			cuts.append(AABB(stairs + Vector3(-1.84, .008, -.39), Vector3(3.68, 2.83, 1.55)))
 	var at := Vector3.ZERO
@@ -132,13 +153,23 @@ static func prepare_landings(model: Node3D, id: String) -> Dictionary:
 		var landing := CampusGeometry.to_scene(room, lift.world(id, ElevatorModule.GEO.landing, 0))
 		at = Vector3(landing.x, 0, landing.y)
 		cuts.append(AABB(at + Vector3(-1.36, .008, -.47), Vector3(2.72, 2.83, 1.54)))
-	return {"cuts": cuts, "stairs": stairs, "at": at, "room": room}
+	return {"cuts": cuts, "stairs": stairs, "at": at, "room": room, "walk": walk, "half": half}
 
 
 static func finish_landings(model: Node3D, plan: Dictionary) -> void:
 	var stairs: Vector3 = plan.stairs
 	var at: Vector3 = plan.at
 	var room: Dictionary = plan.room
+	var walk: Vector3 = plan.walk
+	var half: float = plan.half
+	if half > 0 and room.host == "lab":
+		_reface(model, walk + Vector3.FORWARD * .97, half + .10, half, CampusSpace.WALK_HEIGHT)
+	elif half > 0:
+		# End the cut handrail on posts just outside the clear opening.
+		for side in [-1, 1]:
+			var post := walk + Vector3(side * (half + .045), 0, -.92)
+			_metal(model, post + Vector3.UP * .552, Vector3(.092, 1.104, .18), Color("49423d"))
+			_metal(model, post + Vector3.UP * .082, Vector3(.095, .164, .193), Color("736f64"))
 	if stairs != Vector3.ZERO:
 		_reface(model, stairs, 1.84, .85, 2.3)
 		_metal(model, stairs + Vector3(0, -.016, .98), Vector3(1.69, .058, 2.07), Color("736f64"))

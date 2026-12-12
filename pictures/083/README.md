@@ -1,5 +1,7 @@
 # v0.8.3 横屏交互复核
 
+另见[三、四楼橙色之路接口修复对照](orange-walk/README.md)。
+
 取自 `b717e6d6` 的 Godot 4.7.2 窗口。Linux X11，Vulkan Mobile，llvmpipe，960 × 540。重用真实教室、GameUI 及 LoadingScreen，设定摄像机、触控模式和等待进度。用于核查构图、叠层、百分比和触控位置。光照和进度为固定测试输入，不能用于判断手机帧率或实际加载耗时。
 
 ## 教室和跨区

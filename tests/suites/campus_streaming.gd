@@ -107,7 +107,7 @@ func test_mesh_loading_backend() -> void:
 
 
 func _check_opening_worker(resident: CampusResident) -> void:
-	for id: String in ["teach1", "admin1", "lab2"]:
+	for id: String in ["teach1", "admin1", "lab2", "teach3", "lab3", "teach4", "lab4"]:
 		var world := resident._make(id)
 		world.layout = CampusData.layout(id)
 		var original := CampusData.instantiate_model(id, 0)

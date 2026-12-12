@@ -7,6 +7,11 @@ const BRIDGES := ["link1_1", "link1", "link1_3", "link1_4", "link2_1", "link2", 
 const DORM_HOSTS := ["dormN", "dormS", "dormSpine"]
 ## The outdoor deck extends 12 cm below its registered walking surface.
 const BRIDGE_SLAB_MARGIN := .15
+## The orange walk was extended above the original building meshes. On these
+## floors the old rails and inner walls sit a full tile behind the facade.
+const UPPER_WALK_ROOMS := ["teach3", "teach4", "lab3", "lab4"]
+const WALK_INSET := 1.15
+const WALK_HEIGHT := 2.4
 const DORM_PASSAGES := ["dorm_link1", "dorm_link2", "dorm_link3"]
 const SEPARATE := ["dream_top", "lift_dream", "portal_tunnel"] + OtherworldBranch.WORLDS
 const SECONDARY_STAIRS := ["stair_admin_e", "stair_lab_e"]
@@ -406,5 +411,17 @@ func bridge_openings() -> Array[AABB]:
 			var b := center + side * half + outward * .28
 			var corner := a.min(b)
 			var size := (a - b).abs()
-			openings.append(frame(id) * AABB(Vector3(corner.x, -.02, corner.y), Vector3(size.x, 2.42, size.y)))
+			openings.append(frame(id) * AABB(Vector3(corner.x, -.02, corner.y), Vector3(size.x, WALK_HEIGHT + .02, size.y)))
+			if id in ["link2_3", "link2_4"] and connection.peer.room.begins_with("teach"):
+				# Keep the deck and the paving under the inset gallery rail.
+				var peer: Dictionary = connection.peer
+				var room: Dictionary = rooms[peer.room]
+				var at := CampusGeometry.to_scene(room, peer.p)
+				openings.append(frame(peer.room) * walk_opening(at, half))
 	return openings
+
+
+## Both upper walkways meet local south edges, including the rotated teaching block.
+static func walk_opening(at: Vector2, half: float) -> AABB:
+	return AABB(Vector3(at.x - half, .005, at.y - WALK_INSET),
+		Vector3(half * 2, WALK_HEIGHT - .005, WALK_INSET + .06))
