@@ -353,13 +353,6 @@ def fittings(models):
         tint="b3a98c",
         close=False,
     )
-    # A second, incomplete reflection on the falling side of the wave.
-    for start, extent, r in [(0.2, 1.6, 0.048), (3.8, 1.95, 0.03)]:
-        points = [
-            (r * cos(a), 0.0021 + 0.00041 * sin(4 * a), r * sin(a))
-            for a in np.linspace(start, start + extent, 18)
-        ]
-        models["rain_ripple"].path("L07", points, 0.00052, "b6c3c9", 5)
     revolve(
         models["reagent_meniscus"],
         "O06",

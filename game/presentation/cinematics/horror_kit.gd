@@ -294,7 +294,11 @@ static func hand(opts: Dictionary = {}) -> Node3D:
 	var thumb := _chain(thumb_base, [THUMB_LEN[0], THUMB_LEN[1] * long, THUMB_LEN[2] * (1.0 + (long - 1.0) * .6)], .0128 * flesh, thin, q, mat, nail)
 	var controls := {"fingers": fingers, "thumb": thumb, "wrist": wrist, "side": side}
 	root.set_meta("horror_hand", controls)
-	var packed := CampusData.actor_scene(OtherworldFigure.DIRECTORY % "hand")
+	# On the lowest tier keep only the articulated procedural mesh. Loading
+	# the skinned hand as well costs more than all five low-detail chains.
+	var packed: PackedScene
+	if q > 0:
+		packed = CampusData.actor_scene(OtherworldFigure.DIRECTORY % "hand", q >= CampusData.EXTENDED_MIN_DETAIL)
 	if packed != null:
 		var anatomical := packed.instantiate() as Node3D
 		var rig := anatomical.find_child("Skeleton3D",true,false) as Skeleton3D

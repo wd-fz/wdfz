@@ -290,11 +290,13 @@ func test_opening_asset_recovery() -> void:
 	var actor := Node3D.new()
 	view.add_child(actor)
 	var uniforms := ClassmatesView._uniforms
+	var key := ClassmatesView._seat_key
 	ClassmatesView._uniforms = []
-	view._checked_uniforms = true
+	ClassmatesView._seat_key = CampusData.actor_key("res://assets/characters/classmates.glb")
 	view._show_mode({"actor": actor, "node": view, "kind": "sit", "teacher": false, "seat": 4, "civilian": null})
 	check(actor.visible, "an unreadable uniform library leaves the pupil visible without indexing an empty array")
 	ClassmatesView._uniforms = uniforms
+	ClassmatesView._seat_key = key
 	view.free()
 	var paths := PackedStringArray(["res://assets/characters/classmates.glb",
 			"res://assets/characters/teacher.glb", OtherworldFigure.DIRECTORY % "sit"])

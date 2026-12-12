@@ -86,7 +86,11 @@ func test_dressed() -> void:
 	if clothes != null:
 		for i in clothes.mesh.get_surface_count():
 			labels.append(clothes.get_active_material(i).resource_name)
-	check(labels == ["Worn wool and hardware", "Weathered fabric", "Scuffed soles and uppers", "Fractured ash skin"],
+	var base := OtherworldFigure.DIRECTORY % "person"
+	var expected := ["Worn wool and hardware", "Weathered fabric", "Scuffed soles and uppers", "Fractured ash skin"]
+	if CampusData.actor_key(base) != base:
+		expected = ["Frayed warp", "X05 Weathered fabric", "X05 Scuffed soles and uppers", "X05 Fractured ash skin"]
+	check(labels == expected,
 		"the staged pupil has separate jacket, trousers, footwear and skin materials (%s)" % [labels])
 	var head := actor.get_meta("head") as Node3D
 	var joint := head.get_parent() as BoneAttachment3D

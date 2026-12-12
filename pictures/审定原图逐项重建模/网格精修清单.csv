@@ -85,7 +85,7 @@ PP,school_fixtures.glb,mirror_frame,920,2072,"POSITION,NORMAL,TEXCOORD_0,indices
 PP,school_fixtures.glb,mirror_glass,58,346,"POSITION,NORMAL,TEXCOORD_0,indices,COLOR_0"
 PP,school_fixtures.glb,paper_sample,44,132,"POSITION,NORMAL,TEXCOORD_0,indices,COLOR_0"
 PP,school_fixtures.glb,paper_sample_notch,296,384,"POSITION,NORMAL,TEXCOORD_0,indices,COLOR_0"
-PP,school_fixtures.glb,rain_ripple,1200,1552,"POSITION,NORMAL,TEXCOORD_0,indices,COLOR_0"
+PP,school_fixtures.glb,rain_ripple,1200,240,"POSITION,NORMAL,TEXCOORD_0,indices,COLOR_0"
 PP,school_fixtures.glb,reagent_meniscus,1476,1692,"POSITION,NORMAL,TEXCOORD_0,indices,COLOR_0"
 PP,school_objects.glb,archivekey,2164,2604,"POSITION,NORMAL,TEXCOORD_0,indices,COLOR_0"
 PP,school_objects.glb,atlas,6644,6644,"POSITION,NORMAL,TEXCOORD_0,indices,COLOR_0"

@@ -162,12 +162,21 @@ func test_live() -> void:
 	check(app.school().seated and paused and not app.player.enabled and exam.phase == "waiting", "normal campus starts seated at the exam")
 	var uniforms := ClassmatesView._uniforms
 	check(not uniforms.is_empty() and (uniforms[0].surface_get_material(0) as BaseMaterial3D).vertex_color_use_as_albedo, "normal students wear the colours painted on the meshes")
-	var staff_cloth: BaseMaterial3D
+	var painted := false
+	var fabric := false
+	var skin := false
 	for child in app._mates_nodes.teacher.get_children():
-		if child is StudentAvatar:
-			var uniform := child.find_child("Uniform", true, false) as MeshInstance3D
-			if uniform != null: staff_cloth = uniform.get_active_material(0) as BaseMaterial3D
-	check(staff_cloth != null and staff_cloth.vertex_color_use_as_albedo, "the invigilator uses the authored clothing and skin colours")
+		if not child is StudentAvatar: continue
+		for part: MeshInstance3D in child.find_children("*", "MeshInstance3D", true, false):
+			for surface in part.mesh.get_surface_count():
+				var mat := part.get_active_material(surface) as BaseMaterial3D
+				if mat == null: continue
+				if mat.resource_name == "CampusCloth": painted = mat.vertex_color_use_as_albedo
+				if mat.resource_name == "R06_casualsuit": fabric = mat.albedo_texture != null
+				if mat.resource_name == "Skin": skin = mat.albedo_texture != null
+	var teacher := "res://assets/characters/teacher.glb"
+	var detailed := CampusData.actor_key(teacher) != teacher
+	check((fabric and skin) if detailed else painted, "the invigilator uses the selected model's authored clothing and skin colours")
 	panel._submit.pressed.emit()
 	check(not panel._peek_row.visible, "only the tech talent can use phone hints in the exam")
 	panel._pick(2)

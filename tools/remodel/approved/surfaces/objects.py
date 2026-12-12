@@ -13,7 +13,7 @@ HERE = Path(__file__).resolve().parent
 TOOLS = HERE.parents[1]
 sys.path[:0] = [str(HERE), str(TOOLS)]
 import blender_reference_props as workshop
-from reference_prop_details import detailed_objects, detailed_vehicle, fixtures, revolve
+from reference_prop_details import detailed_objects, detailed_vehicle, fixtures, revolve, skin
 from reference_props import Object
 from small_fittings import desk_items, fittings, folded_stocks, instruments, sundries, trim_surfaces, wheels
 from fittings import banner, cabin_trim, documents, meniscus, wrap_leather
@@ -219,11 +219,17 @@ def hardware():
     models = fixtures()
     models['anniversary_cloth'] = banner()
     meniscus(models["reagent_meniscus"])
-    # L07. A dying outer wave and an advancing crest within the existing radius.
+    # The splash pool instances this ring many times. Sculpt the crest in
+    # six rows sharing one material (24 * 5 * 2 = 240 triangles).
     rain = models['rain_ripple']
-    for r, h in ((.037, .0011), (.055, .0013)):
-        ring = [(r*cos(a), h+.00033*sin(4*a), r*sin(a)) for a in np.linspace(0, tau, 41)]
-        rain.path('L07', ring, .00066, 'c1d5d1', 6)
+    rain.parts.clear()
+    rows = []
+    angles = np.linspace(0, tau, 24, endpoint=False)
+    for r, h in ((.035, 0), (.040, .0016), (.047, .0048), (.050, .0043), (.055, .0015), (.060, 0)):
+        rows.append([((r+.0013*sin(3*a))*cos(a),
+                      h*(.74+.19*cos(7*a)+.07*cos(4*a)),
+                      (r+.0013*sin(3*a))*sin(a)) for a in angles])
+    skin(rain, "L07", rows)
     # L06. Pressed mounting clips hold the mirror inside its channel.
     frame = models['mirror_frame']
     for side in (-1, 1):
