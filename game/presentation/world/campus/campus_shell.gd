@@ -12,6 +12,7 @@ static func partition(model: Node3D, space: CampusSpace) -> Dictionary:
 	# Link 2's enclosed ground-floor corridor still uses its original street proxy.
 	var holes := space.bridge_volumes(CampusSpace.BRIDGES.filter(func(id: String) -> bool: return id != "link2_1"))
 	holes.append_array(space.bridge_openings())
+	holes.append_array(space.shaft_openings())
 	for opening in space.garage_openings():
 		# The exported kiosk has a solid front across the upper landing. Clear
 		# the same doorway and flights as the paving, up to the doorway header.
@@ -44,7 +45,7 @@ static func partition(model: Node3D, space: CampusSpace) -> Dictionary:
 		group.name = "Facade_" + id
 		groups[id] = group
 		footprints.push_front({"rect": space.stair_bounds(id).grow(.15), "floors": [id]})
-	for id: String in ["lift_teach", "lift_lab"]:
+	for id: String in ElevatorModule.CARS:
 		var group := Node3D.new()
 		group.name = "Facade_" + id
 		groups[id] = group

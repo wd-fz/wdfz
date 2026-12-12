@@ -58,6 +58,19 @@ func test_collision() -> void:
 			for d: float in [-.7,0,.7,1.4]:
 				var point: Vector3=space.frame(stair.id)*Vector3(0,level*float(stair.rise)+.92,-2.8+d)
 				free_at(point,"stair "+id+" "+String(stair.id)+" d="+str(d))
+		if stair.host in ["lab","admin","teach"]:
+			var way := CampusPortals.stair_line(stair.rooms.size(),stair.rise,CampusPortals.stair_half_width(stair))
+			var state := root.world_3d.direct_space_state
+			for i in range(1,way.size()):
+				var start := Vector3(way[i-1].x,way[i-1].h,way[i-1].z)
+				var end := Vector3(way[i].x,way[i].h,way[i].z)
+				var steps := ceili(start.distance_to(end)/.32)
+				for n in steps:
+					var feet: Vector3 = space.frame(stair.id)*start.lerp(end,float(n)/steps)
+					var label := "%s flight %d sample %d" % [stair.id,i,n]
+					free_at(feet+Vector3.UP*.94,label)
+					var support := PhysicsRayQueryParameters3D.create(feet+Vector3.UP*.25,feet-Vector3.UP*.24,1)
+					check(not state.intersect_ray(support).is_empty(), "floor under "+label)
 	# Both corridors pass the east teaching stair at different heights.
 	var east_stair := space.frame("stair_teach_e")
 	for surface: Dictionary in CampusData.rules().stair_surfaces("stair_teach_e"):
@@ -107,14 +120,15 @@ func test_collision() -> void:
 	lift.reset()
 	lift.lifts.teach.door=1.0
 	lift.lifts.lab.door=1.0
+	lift.lifts.admin.door=1.0
 	for node: CampusWorld in worlds: node.apply_lift_doors(lift)
 	await _frames(2)
-	for id: String in ["teach1","lab1"]:
+	for id: String in ["teach1","lab1","admin1"]:
 		for d: float in [1.0,.4,0,-.7,-1.2]:
 			var local:=CampusGeometry.to_scene(space.rooms[id],lift.world(id,d,0))
 			free_at(space.frame(id)*Vector3(local.x,.92,local.y),"lift "+id+" "+str(d))
 	for world in worlds:
-		if world.layout.get("walls",[]).is_empty() or world.scene_id in ["lift_teach","lift_lab"]: continue
+		if world.layout.get("walls",[]).is_empty() or world.scene_id in ElevatorModule.CARS: continue
 		var gallery := world._gallery_edge(world._extent())
 		var cut := space.cabin_cut(world.scene_id)
 		for wall_rect: Dictionary in world.layout.walls:
