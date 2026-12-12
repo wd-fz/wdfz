@@ -86,7 +86,10 @@ def project(finish, raw, field, surface):
         rgb = target * (.85 + surface.coverage[:, :, None] * .22)
     if code in ('D09', 'N08'):
         # One rectified period of actual yellow and black paint, with its chips.
-        rgb = raw * np.clip(118. / (np.mean(mean) + 6), .8, 2.3)
+        # Fit the yellow paint to the lit portion of the band. Normalising
+        # the whole patch overexposes the paint whenever black dominates.
+        yellow = (raw[:, :, 0] > 1.35 * raw[:, :, 2]) & (mean > np.median(mean))
+        rgb = raw * np.clip(141. / np.quantile(mean[yellow], .82), 1., 1.85)
         blend_texture_edges(rgb)
     if code in ('E03', 'E04', 'E05', 'E09'):
         rgb *= (1 + .20 * surface.lightness)[:, :, None]
@@ -127,6 +130,79 @@ def project(finish, raw, field, surface):
     return rgb
 
 
+def diffuse_colour(finish, raw, rgb):
+    """Estimate the worn material's colour from its own registered swatches."""
+    # Self-lit and translucent stock shares the light source or backing
+    # with the scene. Preserve its highlights and constrain only the base
+    # level. The same RGB feeds the emission map, so leave isolated glints
+    # alone. Opacity and light energy still come from the game state.
+    if finish.id in {'L01', 'L03', 'L04', 'L05', 'L06', 'L07', 'M07', 'M08', 'O06', 'O08',
+                     'P04', 'P06', 'P08', 'P09'}:
+        lum = raw @ LUMA
+        level = np.quantile(lum, .73)
+        mapped = np.quantile(rgb[..., :3] @ LUMA, .73)
+        gain = np.clip(1.08 * level / max(1., mapped), .45 if finish.emission else .73, .95)
+        glint = fade(max(80., level), 255., lum)
+        rgb[..., :3] *= (gain + (1. - gain) * glint)[..., None]
+        return
+    # Photographic and masked layers need a separate transfer function.
+    # Retain the radial iris fibres and hair while attenuating clipped
+    # highlights from the original eye. The shader provides the catchlight.
+    if finish.id in {'H06', 'H07'}:
+        direct = rgb[..., :3]
+        # The brow is matte, with lower reflectance than the iris.
+        gain = 1.05 if finish.id == 'H06' else .93
+        rgb[..., :3] = direct * gain / (1. + .23 * (direct / 255.) ** 2)
+        return
+    if finish.id == 'L08':
+        # Droplet peaks on top of the clear pane. Retain substrate visibility.
+        sparkle = fade(90., 190., raw @ LUMA)
+        rgb[..., :3] *= (1.09 + .14 * sparkle)[..., None]
+        return
+    if finish.id in {'L09', 'M02', 'M03', 'M06', 'M09', 'O03', 'O05', 'P05'}:
+        # Transfer each mark's pigment through its original coverage mask.
+        # Preserve edge antialiasing and keep low-opacity fringes free of
+        # the concrete, glass, or paper behind the photographed mark.
+        alpha = rgb[..., 3] / 255.
+        density = fade(.12, .8, alpha)
+        direct = rgb[..., :3]
+        measured = np.clip(raw * 1.17, direct * .30, direct * 1.35)
+        if finish.id == 'M03':
+            # Finger marks deposit dark grime in ridges. Cap the wall
+            # highlights to avoid pale rings around the fingertip.
+            measured = np.minimum(measured, direct * .84)
+        rgb[..., :3] = direct + (.35 + .48 * density)[..., None] * (measured - direct)
+        return
+    if finish.id in {'D09', 'N08'}:
+        return
+    # Reject the shadows of neighbouring objects and narrow specular glints
+    # before combining the lit parts of separately registered faces. Never
+    # sample outside the material itself, even on small or folded objects.
+    faces = raw if isinstance(raw, list) else [raw]
+    colours = []
+    for face in faces:
+        pixels = face.reshape(-1, 3)
+        luminance = pixels @ LUMA
+        low, high = np.quantile(luminance, [.42, .78])
+        colours.append(pixels[(luminance >= low) & (luminance <= high)].mean(axis=0))
+    measured = np.median(colours, axis=0)
+    pigment = np.float32(list(bytes.fromhex(finish.pigment)))
+    value = max(1., float(measured @ LUMA))
+    base = float(pigment @ LUMA)
+    # A single photograph cannot identify absolute illumination. Use the
+    # catalogue as a prior, with tighter limits on dark, metallic and
+    # transparent stock for which the photographed diffuse term is weak.
+    loss_limit = .36 - .11 * finish.metallic
+    if base < 75 or finish.opacity < 1:
+        loss_limit = min(loss_limit, .22)
+    gain = np.clip(.32 + .68 * 1.12 * value / base, 1. - loss_limit, 1.)
+    # Constrain colour adaptation separately from brightness. Keep the
+    # luminance variations, worn edges, normal/ORM maps and alpha intact.
+    chroma = np.clip(measured / value - pigment / base, -.25, .25)
+    shift = .32 * base * (chroma - chroma @ LUMA)
+    rgb[..., :3] = np.maximum(0, (rgb[..., :3] + shift) * gain)
+
+
 def bake(finish, sheet, out):
     code = finish.id
     size = 512 if code in NEAR_SURFACES else 256
@@ -149,6 +225,9 @@ def bake(finish, sheet, out):
         raw = register(sheet, patch, n, size)
         surface = PATTERNS[finish.pattern](field, finish.pattern)
         rgb = project(finish, raw, field, surface)
+        if code in ALTERNATES:
+            raw = [raw] + [register(sheet, region, n, size) for region in ALTERNATES[code]]
+    diffuse_colour(finish, raw, rgb)
     bake_maps(finish, field, surface, rgb, base, out, pbr_size=pbr)
 
 

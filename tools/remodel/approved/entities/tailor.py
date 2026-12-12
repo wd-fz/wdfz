@@ -2,7 +2,7 @@
 
 import numpy as np
 from scipy.interpolate import PchipInterpolator
-from core import grid, smooth, sample, tubes, cv2
+from core import grid, smooth, sample, tubes, cv2, vertex_normals
 
 # centre, crown, sole, side centre, rear centre, rear crown and sole.
 VIEWS = {
@@ -290,7 +290,7 @@ class Tailor:
             cap = np.interp(y, [100, 150, 263, 287, 347], [56, 52, 51, 48, 50])
             # Fingers must not be baked into the fabric below the cuff.
             occlusion = smooth(262, 293, y) * smooth(362, 338, y)
-            xx = xx * (1 - occlusion) + np.clip(xx, -cap, cap) * occlusion
+            xx -= np.sign(xx) * np.maximum(0, abs(xx) - cap) * 1.55 * occlusion
         if part == 2:
             xx = np.sign(xx) * np.maximum(abs(xx), np.maximum(2, x - r + 2))
             xx = np.where(y < 356, np.clip(xx, -43, 43), xx)
@@ -298,12 +298,12 @@ class Tailor:
         front = sample(a, self.cx - xx, y)
         back_x = xx
         if part == 0:
-            far = np.minimum(abs(xx), np.where(y < 351, 45, r - 3))
-            back_x = np.sign(xx) * far
+            # Continue the visible weave under the sleeve. Holding the last
+            # column fixed turned the shoulder into horizontal scan lines.
+            edge = 45 + (r - 48) * smooth(327, 371, y)
             if i in (1, 2):
-                back_x = np.sign(xx) * np.minimum(
-                    abs(xx), np.interp(y, [100, 280, 350, 530], [48, 51, 53, 75])
-                )
+                edge = np.interp(y, [100, 280, 350, 530], [48, 51, 53, 75])
+            back_x = xx - np.sign(xx) * np.maximum(0, abs(xx) - edge) * 1.72
         back = sample(a, self.back + back_x, self.by(y))
         if i == 7:
             # Use the unobscured mirror for torso, profile for the outer
@@ -313,8 +313,14 @@ class Tailor:
             elif part == 1:
                 front = sample(a, 504 + s * 10, 35 + (y - 10) * 0.933)
             else:
-                front = sample(a, 495 + s * 7, np.maximum(361, 35 + (y - 10) * 0.933))
+                front = sample(a, 495 + s * 7, np.clip(35 + (y - 10) * 0.933, 361, 561))
             back = sample(a, 748 + xx * 1.08, 330 + (y - 94) * 0.97) if part == 0 else front
+            if part == 0 and self.a.role == "x07b":
+                # The second figure has its own narrow window of visible
+                # cloth from the neckline to the outside of the far shoulder.
+                collar = sample(a, 851 - xx * 1.12, 237 + (y - 94) * 1.16)
+                use = smooth(819, 842, 851 - xx * 1.12) * smooth(164, 135, y)
+                front = np.uint8(front + (collar.astype(float) - front) * use[..., None])
         if part == 0 and i < 3:
             # Below the sleeve the original contains a narrow hand shadow.
             # Extend nearby cloth into these occluded strips.
@@ -334,10 +340,11 @@ class Tailor:
             profile = sample(a, sx, sy)
             mask = smooth(0.76, 0.25, abs(c))
             if part == 0:
-                # Exclude the occluding arm in the side view.
-                mask *= smooth(348, 375, y)
+                # The upper collar and lower hem are visible on either
+                # side of the occluding arm in the profile.
+                mask *= smooth(348, 375, y) + (smooth(125, 98, y) if i < 5 else 0)
             if i == 7 and part == 2:
-                profile = sample(a, 511 - c * 10, np.maximum(361, 35 + (y - 10) * 0.933))
+                profile = sample(a, 511 - c * 10, np.clip(35 + (y - 10) * 0.933, 361, 565))
                 mask *= smooth(0.25, 0.75, s * side)
             if part == 2 and i in (1, 2):
                 mask *= smooth(410 if i == 2 else 532, 425 if i == 2 else 548, y)
@@ -346,7 +353,24 @@ class Tailor:
             # Register the stripe around the exposed deltoid and elbow.
             stripe = sample(a, self.cx - side * (x + (r - 5) + 2 * c), y)
             color += (stripe - color) * smooth(0.70, 0.98, side * s)[..., None]
-        return np.uint8(np.clip(color, 0, 255))
+        # Remove the photographed grazing highlights from the shoulder
+        # and neck. Hanging folds and the lamp in the game supply them again.
+        if part < 2:
+            value = color.mean(2)
+            highlight = smooth(93 if i == 5 else 48, 195 if i == 5 else 128, value)
+            glint = smooth(177, 119, y) * highlight
+            color *= 1 - 0.41 * glint[..., None]
+        # Compensate the fill in the wool reference. Pale fabric and the
+        # blue school stripes retain a higher diffuse reflectance.
+        albedo = 0.73 + 0.14 * smooth(36, 90, color.mean(2))
+        if i == 7:
+            # The striped sleeves and trousers come from the dark side
+            # view. Keep the cool highlights on the tracksuit weave.
+            albedo = (0.84, 1.10, 1.41)[part] if self.a.role == "x07" else (0.60, .81, 1.07)[part]
+            if part == 2:
+                # Preserve the outer piping from the side view.
+                albedo -= .33 * smooth(.71, .98, side * s)
+        return np.uint8(np.clip(color * np.asarray(albedo)[..., None], 0, 255))
 
     def loft(self, part, side, slot, mat):
         i = self.id
@@ -370,11 +394,24 @@ class Tailor:
         if part == 0 and i <= 2:
             y[-1] += 1.5 * np.sin(angle[-1] * 13) + 0.75 * self.rng.normal(size=cols)
         if part == 2 and i <= 2:
-            x += 3 * smooth(343, 275, y)
+            # The high thigh rings were poking through the back panel and
+            # appearing as two dark rectangular patches above the knees.
+            # Tuck the trousers underneath the actual local coat section.
+            hem = self.profiles[0].x[-1]
+            tuck = smooth(hem - 2, hem - 32, y)
+            x -= 3.5 * tuck
+            r -= 2.5 * tuck
+            d -= 4 * tuck
         x = side * x + (r + crease) * np.sin(angle)
         if part == 0 and i <= 2:
             d += 8 * smooth(330, 415, y)
         z = z - (d + crease) * np.cos(angle)
+        if part == 2 and i <= 2:
+            coat_r, coat_d, _, coat_z = np.moveaxis(self.profiles[0](np.minimum(y, hem)), -1, 0)
+            frac = np.hypot(x / (coat_r - 4), (z - coat_z) / (coat_d - 4))
+            shrink = 1 - (1 - 1 / np.maximum(1, frac)) * smooth(hem + 12, hem - 8, y)
+            x *= shrink
+            z = coat_z + (z - coat_z) * shrink
         if part == 0 and i == 1:
             # Split the front below the last fastening and open the hem.
             spread = 13 * smooth(220, 526, y)
@@ -508,6 +545,51 @@ class Tailor:
             v = v.reshape(-1, 3)
             self.a.add(0, v, grid(*a.shape), self.button, binding=binding(self.a, v, 0))
 
+    def footwear(self, base, p, box):
+        """Wrap the uppers from toe to heel using independent side profiles."""
+        i = self.id
+        image = self.a.image
+        toe, rim, heel, sole = {
+            1: (245, 592, 343, 618), 2: (260, 580, 349, 612),
+            3: (245, 571, 331, 598), 4: (257, 582, 353, 606),
+            5: (326, 556, 418, 591), 6: (316, 553, 218, 582),
+            7: (465, 576, 538, 596),
+        }[i]
+        v, theta = np.mgrid[0:1:192j, -np.pi:np.pi:192j]
+        s, c = np.sin(theta), np.cos(theta)
+        l, t, r, b = box
+        front = sample(image, (l + r) * .5 - .39 * (r - l) * s, t + (b - t) * (.12 + .79*v))
+        if i == 7:
+            back = front
+        else:
+            x0 = [0, 444, 456, 448, 454, 530, 482][i]
+            back = sample(image, x0 + (r - l)*.31*s, self.by(t + (b - t)*(.12 + .79*v)))
+        side = sample(image, toe + (heel - toe) * (.5 - .43*c), rim + (sole - rim) * (.08 + .84*v))
+        blend = smooth(-.62, .62, c)[..., None]
+        col = front * blend + back * (1 - blend)
+        col += (side - col) * smooth(.92, .39, abs(c))[..., None]
+        # The highlights at the toe of the photographed leather belong
+        # to the studio lamp. Keep the grime and seams on the actual shoe.
+        glint = smooth(42, 132, col.mean(2)) * (.19 if i in (5, 6, 7) else .54)
+        col = np.uint8(col * (.91 - glint)[..., None])
+        mat = self.a.mat(f"X{i:02} Scuffed soles and uppers", col, rough=.90, detail=2)
+        x, y, z = p.T
+        xz = np.column_stack([abs(x), z])
+        offset = xz - .5 * (xz.min(0) + xz.max(0))
+        dx, dz = (offset / np.ptp(xz, axis=0)).T
+        turn = .5 + np.arctan2(dx, -dz) / (2*np.pi)
+        uv = np.stack([turn, np.clip(1 - y/.105, .006, .994)], 1)
+        # Duplicate the last strip at the heel seam, preserving the exact
+        # position, smooth normals and joint weights on both sides.
+        faces = base["indices"]
+        seam = np.ptp(turn[faces], 1) > .5
+        normal = vertex_normals(p, faces)
+        bind = (base["JOINTS_0"], base["WEIGHTS_0"])
+        self.a.add(0, p, faces[~seam], mat, uv, bind, normal)
+        uv2 = uv.copy()
+        uv2[turn < .5, 0] += 1
+        self.a.add(0, p, faces[seam], mat, uv2, bind, normal)
+
     def extremities(self):
         # Keep anatomical finger articulation and sole contact. Register both
         # sides individually so that the reference's fingertips stay on skin.
@@ -539,10 +621,12 @@ class Tailor:
                 y += 0.017 * blend
                 if i == 2:
                     # Fold the fingertips into the palm on the closed-hand pose.
-                    flex = smooth(0.89, 0.78, y)
-                    x += s * 0.024 * flex
-                    z += 0.028 * flex
-                    y += 0.043 * flex
+                    flex = smooth(0.913, 0.797, y)
+                    x += s * (0.018 * flex - 0.012 * flex**2)
+                    z += (-0.034 - z) * 0.48 * smooth(.938, .867, y)
+                    y += 0.064 * flex**1.75
+                elif i <= 4:
+                    z += (endpoint[3] / self.f - z) * .18 * smooth(cuff, cuff - .117, y)
             else:
                 foot = self.profiles[2](self.profiles[2].x[-1])
                 x += s * (foot[2] / self.f - self.a.bones["FootL"][1][0])
@@ -555,18 +639,23 @@ class Tailor:
                 6: ((25, 303, 49, 343), (40, 563, 81, 590)),
                 7: ((478, 321, 500, 352), (465, 577, 540, 597)),
             }[i][int(not skin)]
+            if not skin:
+                self.footwear(base, p, box)
+                continue
             l, t, r, b = box
             u, v = np.mgrid[0:1:192j, 0:1:192j]
             img = sample(self.a.image, l + (r - l) * (0.16 + 0.68 * v), t + (b - t) * (0.09 + 0.79 * u))
-            material = self.a.mat("X%02d " % i + label, img, rough=0.84, detail=1 if skin else 2)
-            horiz = 0.62 * abs(x) + 0.38 * z if skin else 0.54 * abs(x) - 0.46 * z
+            if i == 7:
+                # Use the unobscured skin at the raised palm of this figure.
+                palm = sample(self.a.image, 137 + 19 * v, 128 + 19 * u)
+                img = np.uint8(.70 * palm + .30 * img)
+            else:
+                img = np.uint8(.88 * img)
+            material = self.a.mat("X%02d " % i + label, img, rough=0.86, detail=1)
+            horiz = 0.62 * abs(x) + 0.38 * z
             lo, hi = np.percentile(horiz[mask], [1, 99])
             u = np.clip((hi - horiz) / (hi - lo), 0, 1)
-            v = (
-                np.clip((np.max(y[mask]) - y) / (np.ptp(y[mask]) + 0.0001), 0.005, 0.995)
-                if skin
-                else np.clip(1 - y / 0.1, 0.01, 0.99)
-            )
+            v = np.clip((np.max(y[mask]) - y) / (np.ptp(y[mask]) + 0.0001), 0.005, 0.995)
             self.a.add(0, p, faces, material, np.column_stack([u, v]), (base["JOINTS_0"], base["WEIGHTS_0"]))
 
     def build(self):

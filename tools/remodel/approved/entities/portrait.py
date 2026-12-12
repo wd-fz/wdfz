@@ -62,16 +62,44 @@ def portrait_texture(a):
     u = cx + delta
     v = cy + pitch * delta
     skin = sample(a.image, u, v)
-    # Spread actual temple/cheek samples into the hidden sides and the nape.
-    # The rear half of the head has its own UV area, without facial features.
-    band = sample(
-        a.image,
-        lo + (hi - lo) * (0.15 + 0.05 * np.sin(x * 0.062)),
-        line[1] + (lip[1] - line[1]) * (0.33 + 0.29 * np.cos(y * 0.044)),
-    )
-    if a.item == 1:
-        band = sample(a.image, 748 + np.sin(x * 0.022) * 31, 136 + np.cos(y * 0.034) * 21)
-    band = cv2.GaussianBlur(band, (9, 9), 2.05)
+    # Sample unoccluded cheek and jaw skin on the near side of each
+    # close-up. A two-axis warp avoids repeating one scan line behind
+    # the ears or projecting the lips down the length of the neck.
+    patches = {
+        "patroller": (748, 140, 25, 27),
+        "roam": (805, 191, 16, 22),
+        "corridor": (753, 203, 28, 39),
+        "teacher": (869, 303, 19, 26),
+        "person": (765, 315, 18, 21),
+        "sit": (765, 315, 18, 21),
+        "perimeter": (865, 275, 15, 13),
+        "x07": (736, 193, 6, 8),
+        "x07b": (838, 194, 5, 6),
+        "mouthless": (169, 251, 23, 13),
+        "wide": (496, 257, 24, 14),
+        "offset": (814, 254, 22, 16),
+    }
+    u0, v0, uw, vh = patches[a.role]
+    du = np.sin(0.052 * x + 0.29 * np.sin(y * 0.023))
+    dv = np.sin(0.039 * y + 0.31 * np.sin(x * 0.059))
+    band = sample(a.image, u0 + du * uw, v0 + dv * vh)
+    if a.item == 3:
+        # On X03 the charcoal inset ends against a pale nape.
+        neck = sample(a.image, 844 + du * 11, 279 + dv * 14)
+        edge = smooth(105, 136, y)[..., None]
+        band = np.uint8(band * (1 - edge) + neck * edge)
+    if a.item == 8:
+        # Use the entire available width at the base of the neck.
+        # The top row of the sheet contains three separate shirt collars.
+        neck = sample(a.image, u0 + np.clip(.42 * x, -27, 27), v0 + np.clip(.49 * (y - 139), -12, 14))
+        edge = smooth(105, 132, y)[..., None]
+        band = np.uint8(band * (1 - edge) + neck * edge)
+    band = cv2.GaussianBlur(band, (7, 7), 1.5)
+    # Occlusion under the jaw, behind the ears and at the hairline.
+    shadow = 1 - 0.24 * np.exp(-((y - 121) / 19)**2) - 0.21 * smooth(52, 99, abs(x))
+    if a.item != 8:
+        shadow -= 0.22 * smooth(45, 79, abs(x)) * smooth(-2, 45, y)
+    band = np.uint8(band * shadow[..., None])
     if a.item in (4, 8):
         # At this yaw the far cheek runs into the background or collar.
         # Reuse the visible opposite cheek outside the mouth and brow.
@@ -82,7 +110,10 @@ def portrait_texture(a):
             skin = np.uint8(skin * (1 - blend) + band * blend)
     if a.item == 1:
         band = np.uint8(band * 0.58)
-    fade = smooth(54, 76, abs(x)) + smooth(101, 123, y)
+    fade = smooth(54, 75, abs(x)) + smooth(99, 121, y)
+    if a.item == 6:
+        # The wall occludes the near jaw in the lower part of this panel.
+        fade += smooth(64, 93, y) * smooth(27, 50, x)
     fade = np.clip(fade, 0, 1)[..., None]
     skin = np.uint8(skin * (1 - fade) + band * fade)
     if a.item == 4:
@@ -109,7 +140,15 @@ def portrait_texture(a):
         zone = smooth(42, 28, abs(x)) * smooth(15, 9, abs(y - 75))
         zone = zone[..., None]
         skin = np.uint8(skin * (1 - zone) + cv2.GaussianBlur(skin, (33, 33), 8) * zone * 0.70)
-    return np.hstack([skin, cv2.resize(band, (256, h))])
+    # Bake a matte diffuse surface. Hair roots under the moving lock
+    # geometry are dark enough to read as hair at oblique angles.
+    hairline = {1: -69, 2: -43, 3: -53, 4: -82, 5: -73, 6: -54, 7: -66, 8: -81}[a.item]
+    edge = hairline + 85 * smooth(39, 91, abs(x)) + 6 * np.sin(0.30 * x)
+    hair = smooth(edge + 11, edge - 6, y)
+    skin = np.uint8(skin * (1 - 0.62 * hair[..., None]))
+    band = np.uint8(band * (1 - 0.64 * smooth(46, 12, y)[..., None]))
+    pigment = {1: .81, 2: .76, 3: .83, 4: .95, 5: .97, 6: .85, 7: .94, 8: .93}[a.item]
+    return np.uint8(np.hstack([skin, cv2.resize(band, (256, h))]) * pigment)
 
 
 class Head:
@@ -126,14 +165,15 @@ class Head:
         self.face_mat = a.mat("X%02d Fractured ash skin" % self.i, self.mask, detail=1)
         self.dry = a.mat("Lifted edges", rgb="453a34", rough=0.98)
         self.dark = a.mat("Fissure bed", rgb="160f11")
-        self.hairshade = a.mat("Damp strands", rgb="101116", rough=0.76)
-        self.highlight = a.mat("Stray hairs", rgb="24242a", rough=0.67)
+        self.hairshade = a.mat("Damp strands", rgb="090a0d", rough=0.89)
+        self.highlight = a.mat("Stray hairs", rgb="15151c", rough=0.79)
 
     def uv(self, p):
         x, y, z = p.T
         d = (self.eye - y) / (self.eye - self.lip) * 76
-        x = x + np.sign(x) * smooth(-0.064, -0.019, z) * 0.017
-        d = np.where(y < -0.072, 122 + (-0.072 - y) * 122, d)
+        # Let U open up past the zygoma so the ear has its own span.
+        x = x + np.tanh(x / .023) * smooth(-0.071, 0.029, z) * np.maximum(0, 0.106 * self.k - abs(x))
+        d = np.where(y < -0.072, 113 + (-0.072 - y) * 665, d)
         return np.column_stack([(0.5 - x / (0.226 * self.k)) * 0.75, (d + 147) / 338]).clip(
             [0.004, 0.004], [0.746, 0.996]
         )
@@ -226,11 +266,11 @@ class Head:
         zbuf = minimum_filter(zbuf, size=7)
         ix = distance_transform_edt(zbuf > 0.25, return_distances=False, return_indices=True)
         self.zbuf = cv2.GaussianBlur(zbuf[tuple(ix)], (23, 23), 5)
-        side = (p[t, 2].mean(1) > -0.030) | (p[t, 1].mean(1) < -0.079)
+        side = p[t, 2].mean(1) > 0.025
         n = vertex_normals(p, t)
         self.a.add(self.m, p, t[~side], self.face_mat, self.uv(p), normals=n)
         theta = np.arctan2(p[:, 0], p[:, 2])
-        back_uv = np.column_stack([0.875 + theta * 0.035, 0.45 - p[:, 1] * 1.8]).clip(
+        back_uv = np.column_stack([0.875 + theta * 0.082, self.uv(p)[:, 1]]).clip(
             [0.754, 0.01], [0.996, 0.99]
         )
         self.a.add(self.m, p, t[side], self.face_mat, back_uv, normals=n)
@@ -292,16 +332,24 @@ class Head:
             self.a.add(self.m, p, grid(*yy.shape), self.dark)
         # Separate enamel crowns around a curved dental arch. X02 and X08
         # expose dedicated mesh handles to the animation and lighting code.
-        pmat = a.mat("Damp enamel", rgb="493d2e" if self.i == 2 else "51483e", rough=0.68)
+        enamel = {2: "3e3425", 4: "413d37", 7: "37332b", 8: "463e37"}.get(self.i, "4a4136")
+        pmat = a.mat("Damp enamel", rgb=enamel, rough=0.78)
         mesh = "Enamel" if self.i == 2 else "Mouth" if a.close else self.m
         for tooth, pos in enumerate(np.linspace(-0.78, 0.78, 10)):
             a0, b0 = np.mgrid[-np.pi * 0.5 : np.pi * 0.5 : 7j, 0 : np.pi * 2 : 11j]
-            width = span * 0.079
+            width = span * (0.079 + 0.009 * np.sin(tooth * 2.4))
             factor = np.sqrt(1 - pos**2)
-            length = h * (0.65 + 0.12 * np.sin(3.3 * tooth)) * factor
+            length = h * (0.63 + 0.14 * np.sin(2.6 * tooth)) * factor
+            if a.role == "wide":
+                # The raised side of the grin exposes more of the uneven
+                # crowns, with two shorter, recessed incisors opposite it.
+                length *= 0.87 - .23 * pos
+                if tooth in (4, 7):
+                    length *= .69
             c = np.cos(a0) ** 0.6
             x = span * pos + width * c * np.cos(b0)
             y = seam(x / span) + length * (0.38 + np.sin(a0))
+            y += .0008 * np.sin(4.1 * tooth)
             z = arch_z(x, y) - 0.0035 - 0.0019 * c * np.sin(b0)
             p = np.stack([x, y, z], -1).reshape(-1, 3)
             a.add(mesh, p, grid(*x.shape), pmat)
@@ -433,7 +481,7 @@ class Head:
         long = i in [5, 7, 8]
         line = {1: 0.114, 2: 0.075, 3: 0.107, 4: 0.117, 5: 0.113, 6: 0.105, 7: 0.109, 8: 0.104}[i]
         base = 0.051 * k
-        rx = k * (0.09 if i in [2, 3, 6] else 0.085)
+        rx = k * (0.09 if i in [2, 3, 6, 8] else 0.085)
         rz = k * 0.114
 
         def shell(t, theta, extra=0):
@@ -444,6 +492,8 @@ class Head:
                 line + 0.008 * np.cos(5 * theta + 0.9)
             ) * front
             end += 0.023 * np.exp(-(((abs(theta) - 1.53) / 0.22) ** 2))
+            if long:
+                end -= .026 * np.exp(-(((abs(theta) - 1.09) / .39) ** 2))
             if i == 2:
                 # Open the swept part on the brow. Short broken clumps cross it.
                 end += front * (0.044 - 0.012 * np.sin(4 * theta + 0.5) + 0.008 * np.sin(13 * theta))
@@ -455,8 +505,12 @@ class Head:
             if i == 2:
                 ripple += 0.0035 * np.sin(9 * theta - 4 * t) + 0.003 * np.cos(7 * theta + 2.3 * t)
             r = (1 + ripple / rx) * np.sin(phi)
-            xx = (rx + extra) * r * np.sin(theta)
-            yy = base + (top - base + extra) * np.cos(phi) - 0.001 * t
+            # Displace the part and break up the formerly level crown.
+            root = {1: .014, 2: -.013, 3: .011, 4: -.020, 5: .005, 6: -.015, 7: .009, 8: .005}[i]
+            xx = (rx + extra) * r * np.sin(theta) + root * (1 - t)**2
+            yy = base + (top - base) * np.cos(phi) - 0.001 * t
+            yy += extra * np.cos(phi) * smooth(.11, .64, phi)
+            yy -= (0.004 + 0.0026 * np.sin(9 * theta - t*7) + .0014 * np.cos(14*theta + t)) * np.sin(np.pi*t)**2
             yy -= 0.004 * (1 + np.cos(theta * 4 + 0.4)) * np.sin(phi) ** 2
             zz = 0.005 - (rz + extra) * r * np.cos(theta)
             return np.stack([xx, yy, zz], -1)
@@ -486,7 +540,10 @@ class Head:
                 )
                 mix = smooth(0.4, 0.07, abs(np.cos(theta)))[..., None]
                 pic = pic * (1 - mix) + profile * mix
-        mat = a.mat("X%02d Damp hair strands" % i, np.uint8(pic * 0.80), rough=0.83)
+        # Cap the rim highlights embedded in the original. The individual
+        # raised bundles carry the directional reflection in the renderer.
+        pic *= (1 - 0.39 * smooth(35, 72, pic.mean(2)))[..., None]
+        mat = a.mat("X%02d Damp hair strands" % i, np.uint8(pic * 0.66), rough=0.92)
         a.add(1, p.reshape(-1, 3), grid(*t.shape), mat, uv.reshape(-1, 2))
         rng = self.rng
         # Interleaved tapered locks and flyaways. Flyaways use a thinner
@@ -510,26 +567,29 @@ class Head:
             radius = (0.00127 if batch == 0 else 0.00039) * (0.07 + np.sin(np.pi * length) ** 0.46)
             pts, tri = tubes(paths, radius, 4)
             a.add(1, pts, tri, self.hairshade if batch == 0 else self.highlight)
-        if i in (2, 5):
-            # Build discrete tapering locks, sweeping away from a displaced part.
-            count = 54 if i == 2 else 40
+        # Layer clumped locks under the thin flyaways. Keep the swept part
+        # offset on the short styles and centred on the tied-back styles.
+        for side_view in (-1, 1):
+            count = {1: 25, 2: 29, 3: 26, 4: 26, 5: 23, 6: 24, 7: 20, 8: 31}[i]
             t = np.linspace(0, 1, 13)[None, :]
-            side = rng.choice([-1., 1.], (count, 1))
-            start = rng.uniform(-0.22, 0.16, (count, 1))
-            width = rng.uniform(0.25 if i == 2 else 0.48, 1.65, (count, 1))
+            side = side_view
+            offset = {1: 0.27, 2: -0.03, 3: 0.08, 4: -0.35, 5: 0.03, 6: -0.06, 7: 0.02, 8: 0.05}[i]
+            start = offset + rng.uniform(-0.20, 0.20, (count, 1))
+            width = rng.uniform(0.25 if i == 2 else 0.48, 1.87, (count, 1))
             sweep = width * side * np.sin(t * np.pi * 0.57)
             angle = start + sweep + rng.uniform(-0.27, 0.27, (count, 1)) * t**2
             if i == 2:
                 angle += 0.12 * np.sin(10 * t + start * 9)
             v = 0.19 + t * 0.86
-            spread = rng.uniform(0.004, 0.019 if i == 2 else 0.009, (count, 1))
+            spread = rng.uniform(0.004, 0.010 if long else 0.019, (count, 1))
             path = shell(v, angle, 0.002 + spread * np.sin(t * 2.55))
-            fall = rng.uniform(0.008, 0.075 if i == 2 else 0.089, (count, 1))
+            length = {1: .042, 2: .075, 3: .069, 4: .043, 5: .089, 6: .055, 7: .080, 8: .122}[i]
+            fall = rng.uniform(0.008, length, (count, 1))
             path[:, :, 1] -= fall * t**2.8
             # Keep each raised lock inside the original character height.
             path[:, :, 1] = np.minimum(path[:, :, 1], top - 0.004 - 0.0015 * np.sin(6 * t + start))
             path[:, :, 2] -= 0.012 * t * np.cos(angle)
-            radius = rng.uniform(0.0011, 0.0034, (count, 1)) * (0.02 + (1 - t)**0.6)
+            radius = rng.uniform(0.0011, 0.0037, (count, 1)) * (0.02 + (1 - t)**0.6)
             pts, tri = tubes(path, radius, 5)
             a.add(1, pts, tri, self.hairshade)
         # Wisps arch above the brow and droop in front of the cheek or ear.
@@ -556,6 +616,20 @@ class Head:
             )
             a.add(1, pts, tri, self.hairshade)
         if long:
+            # Irregular temple locks sit in front of each ear and continue
+            # below the cheek without being painted onto the jaw.
+            t = np.linspace(0, 1, 12)[None, :]
+            for sign in (-1, 1):
+                start = rng.uniform(.45, .97, (22, 1))
+                theta = sign * (start + rng.uniform(.13, .46, (22, 1)) * np.sin(t * 2.3))
+                drop = rng.uniform(.029, .131 if i == 8 else .074, (22, 1))
+                strands = shell(.33 + t * .67, theta, .005 + .006 * np.sin(2.7*t))
+                strands[:, :, 1] -= drop * t**2
+                strands[:, :, 0] += sign * .007 * np.sin(8*t + 25*drop)
+                strands[:, :, 2] -= .011 * t
+                radii = rng.uniform(.00085, .00265, (22, 1)) * (.03 + (1-t)**.62)
+                pts, tri = tubes(strands, radii, 4)
+                a.add(1, pts, tri, self.hairshade)
             u, t = np.mgrid[0:1:33j, -np.pi : np.pi : 33j]
             r = np.interp(u, [0, 0.11, 0.23, 0.59, 0.86, 1], [0.044, 0.025, 0.048, 0.046, 0.031, 0.001])
             r += 0.003 * np.sin(11 * t + 3 * u) * np.sin(u * np.pi)

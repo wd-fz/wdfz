@@ -42,18 +42,19 @@ def swatch(kind,view):
     plate = nd.binary_erosion(v.mask,iterations=2) if view!='close' else np.ones((h,w),bool)
     if kind=='hair':
         if view=='close':
-            plate = polygon((h,w),[(1082,322),(1104,210),(1155,108),(1218,72),(1291,59),(1341,72),
-                (1397,122),(1443,217),(1456,334),(1434,413),(1370,450),(1370,415),(1417,359),
-                (1432,282),(1415,256),(1405,277),(1378,225),(1343,177),(1292,151),(1245,164),
-                (1213,217),(1183,295),(1152,347),(1171,369),(1192,378),(1207,450),(1137,431),
-                (1101,379)],1007)
+            plate = polygon((h,w),[(87,322),(101,224),(124,165),(165,107),(209,80),(257,64),
+                (291,62),(323,71),(369,99),(398,145),(429,211),(450,321),(434,397),(369,444),
+                (366,414),(391,361),(413,341),(426,281),(422,262),(412,260),(398,278),
+                (377,234),(343,186),(320,162),(296,148),(265,153),(235,176),(222,214),
+                (206,242),(194,282),(159,323),(138,351),(117,270),(113,310),(146,367),
+                (170,370),(196,440),(148,443),(114,412)],0)
         else:
             plate &= y<160
             if view=='front':
                 plate &= (y<61) | (x<np.interp(y,[61,80,98,115,145,160],[188,173,163,148,151,162])) | (x>np.interp(y,[61,80,98,115,145,160],[200,216,229,242,233,231]))
             if view=='side':
-                plate &= (y<68)|(x>np.interp(y,[68,87,100,130,150],[478,501,533,536,527]))
-        plate &= (g<62)&(r<69)&(b<67)
+                plate &= (y<68)|(x>np.interp(y,[68,80,90,100,105,112,124,135,150],[475,483,495,505,508,533,535,531,526]))
+        plate &= (g<85)&(r<94)&(b<91) if view=='close' else (g<62)&(r<69)&(b<67)
     elif kind=='vest':
         if view=='close':
             plate &= (y>=523)&(y<1024)&(x>1068)&(r>g*1.05)&(g<115)
@@ -134,11 +135,15 @@ def project(kind,p,n,tri,bary):
         # discontinuous normals of the pleat troughs, keeping adjacent stripes continuous.
         nx,nz = x/.196,(z+.012)/.156
     if kind=='hair':
-        xy = close.project(p)[0]
+        xy = np.empty_like(front)
+        # Register the crown and temples independently of the slight facial roll.
+        # Retain the close-up flow of the forelocks where the silhouette turns sideways.
+        xy[:,0] = 275 - 1740*x
+        xy[:,1] = 57 + (1.7006721-y)*1760
         d = read(swatch('hair','close'),xy)
-        k = ease((-.026-z)/.032)*ease((.10-np.abs(x))/.019)
+        k = ease((.046-z)/.045)*ease((.107-np.abs(x))/.014)
         a = d*k[:,None]+a*(1-k[:,None])
-        nx,nz = x/.097,(z+.011)/.117
+        nx,nz = x/.102,(z-.022)/.082
     if kind=='vest':
         xy = close.project(p)[0]
         d = read(swatch('vest','close'),xy)

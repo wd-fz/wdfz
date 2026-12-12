@@ -10,7 +10,17 @@ static func apply_character_palette(mesh: Mesh) -> void:
 	if mesh == null: return
 	for surface in mesh.get_surface_count():
 		var material := mesh.surface_get_material(surface) as BaseMaterial3D
-		if material == null or material.vertex_color_use_as_albedo: continue
+		if material == null: continue
+		# GLTFDocument preserves extras, but ignores KHR_materials_specular.
+		# Convert glTF's dielectric reflectance (0.04 * factor) to the
+		# Godot specular slider (0.16 * slider²). Leave legacy meshes alone.
+		var extras: Variant = material.get_meta(&"extras", {})
+		if extras is Dictionary and extras.has("wdfz_specular_factor"):
+			var factor := clampf(float(extras["wdfz_specular_factor"]), 0.0, 1.0)
+			var specular: float = 0.5 * sqrt(factor)
+			if not is_equal_approx(material.metallic_specular, specular):
+				material.metallic_specular = specular
+		if material.vertex_color_use_as_albedo: continue
 		if material.resource_name in ["CampusCloth", "SeatedBoyTwill", "SeatedGirlTwill"]:
 			material.vertex_color_use_as_albedo = true
 

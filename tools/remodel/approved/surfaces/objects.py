@@ -11,10 +11,11 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 TOOLS = HERE.parents[1]
-sys.path.insert(0, str(TOOLS))
+sys.path[:0] = [str(HERE), str(TOOLS)]
 import blender_reference_props as workshop
 from reference_prop_details import detailed_objects, detailed_vehicle, fixtures, revolve
 from reference_props import Object
+from fittings import banner, cabin_trim, documents, meniscus, wrap_leather
 
 with (TOOLS / 'reference_surfaces.csv').open(encoding='utf-8') as stream:
     PERIOD = {r['id']: float(r['span_m']) for r in csv.DictReader(stream)}
@@ -25,6 +26,9 @@ def metric(mapping):
     # the default per-object frequency with the actual stock width in metres.
     for name, obj in mapping.items():
         for code, part in obj.parts.items():
+            if name == 'anniversary_cloth' and code == 'J09':
+                # DayBanner projects the complete 1024 x 96 text here.
+                continue
             v = np.asarray(part.vertices)
             uv = np.asarray(part.uv)
             for axis, pair in enumerate(((2, 1), (0, 2), (0, 1))):
@@ -39,8 +43,10 @@ def metric(mapping):
                 uv = v[:, (0, 2)] / (.32, .231) + .5
             if name == 'phone' and code == 'K04':
                 uv = v[:, (0, 2)] / (.071, .145) + .5
-            if name == 'anniversary_cloth' and code == 'J09':
-                uv *= (45, 4)
+            if name == 'driver_rim' and code == 'N03':
+                wrap_leather(part, uv)
+            if name == 'dashboard' and code == 'N05':
+                uv = (v[:, (0, 2)] + (0, .51)) / (.39, .54) + .5
             part.uv = uv.tolist()
     return mapping
 
@@ -106,9 +112,12 @@ def objects():
     reverse_sheet(models['envelope'], 'J03', 1, .00029, lambda p:
                   len(p) == 3 and np.ptp(p[:, 0]) > .2 and p[:, 1].min() > .011)
     reverse_sheet(models['paper'], 'J01', 4, .00027)
+    documents(models)
     # J02. The binding wire crosses the spine and turns into the book block.
     for name in ('notebook', 'hw'):
         book = models[name]
+        reverse_sheet(book, 'J02', 1, .00022, lambda p:
+                      len(p) == 3 and np.ptp(p[:, 0]) > .030 and p[:, 1].max() > .029)
         for z in (-.061, .061):
             book.path('K06', [(-.071, .0152, z-.005), (-.073, .0175, z-.004),
                               (-.073, .0175, z+.004), (-.071, .0152, z+.005)],
@@ -181,6 +190,7 @@ def vehicle():
             for z in np.linspace(-.37, -.04, 16):
                 xx = x+side*.003
                 dash.rod('N03', (xx, -.5748, z), (xx, -.5749, z+.010), .00089, tint='d1c5b5', n=5)
+    cabin_trim(dash)
     wheel = models['driver_rim']
     for side in (-1, 1):
         for level in (.020, .028, .036):
@@ -190,6 +200,8 @@ def vehicle():
 
 def hardware():
     models = fixtures()
+    models['anniversary_cloth'] = banner()
+    meniscus(models["reagent_meniscus"])
     # L07. A dying outer wave and an advancing crest within the existing radius.
     rain = models['rain_ripple']
     for r, h in ((.037, .0011), (.055, .0013)):

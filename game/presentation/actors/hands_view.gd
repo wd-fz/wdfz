@@ -201,7 +201,8 @@ func _gesture(side: String, t: float, ratio: float, target: Vector3, held_item: 
 		"inspect", "wake", "cover", "watch", "map", "pill", "snack", "medkit":
 			if _action == "inspect" and not _item.is_empty() and _item != side: return {}
 			var surface := global_transform.affine_inverse()*_support if _support.origin.is_finite() else _support
-			var both := Gestures.together(_action,t,left,ratio,_character,surface)
+			var projected := _action in ["inspect","cover","pill","snack"] and (hand_node(side) as Rig).projected
+			var both := Gestures.together(_action,t,left,ratio,_character,surface,projected)
 			return base if both.is_empty() else both
 		"card":
 			if _item == "receipt":
@@ -261,6 +262,18 @@ func _draw(t: float, moving: bool, running: bool) -> void:
 			var amp := .017 if running else .0065 if moving else .0018
 			pos += Vector3(sin(q)*amp,absf(cos(q))*amp,-.006 if running else 0.)
 			b = Basis(Vector3.RIGHT,sin(q)*(.11 if running else .035 if moving else .006))*b
+		if hand.projected and state.object in ["torch","open_umbrella"] and state.to in ["cylinder","shaft"]:
+			# Retain the established walking path. Turn the hand around the
+			# moving shaft, keeping the torch switch under the thumb.
+			var umbrella: bool = state.object == "open_umbrella"
+			var grip := prop.origin if umbrella else prop * Vector3(0,.04,.010)
+			var roll := deg_to_rad(52. if umbrella else lerpf(16.,25.,_sprint_grip))
+			state.position = pos
+			state.basis = b
+			Gestures.turn_at_grip(state,grip,Basis(Vector3.RIGHT,roll),umbrella)
+			pos = state.position
+			b = state.basis
+			prop = state.prop
 		# Away from a reachable world object, pull the complete rig toward the
 		# eye uniformly. Hands/props keep their natural mutual depth and outline.
 		var near_scale := 1. if _driving or braced or contact.is_finite() or (_action=="medkit" and _support.origin.is_finite()) else .82

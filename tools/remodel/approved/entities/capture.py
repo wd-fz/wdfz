@@ -6,6 +6,10 @@ from core import ROOT, DIR, HERE, SHEETS
 from glbio import Glb
 
 
+STAGE = (HERE / "stage.gd").relative_to(ROOT)
+MATERIALS = Path("game/presentation/world/render_materials.gd")
+
+
 def factors():
     runtime = (ROOT / "game/presentation/actors/otherworld_figure.gd").read_text()
     return json.loads(re.search(r"const APPARITION_SCALE\s*:=\s*(\{.*?\})", runtime).group(1))
@@ -71,7 +75,12 @@ def mini(root):
     (root / "project.godot").write_text(
         'config_version=5\n[application]\nconfig/name="X studio"\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n'
     )
+    # Keep the stage and the real material helper at their repository
+    # paths. Loading two copies of class_name RenderMaterials would make
+    # the standalone preload and the gameplay script conflict.
     for f in [
+        STAGE,
+        MATERIALS,
         "game/presentation/actors/otherworld_figure.gd",
         "game/presentation/actors/figure_gait.gd",
         "game/presentation/world/campus/garage_grin.gdshader",
@@ -87,10 +96,13 @@ static func actor_key(path: String) -> String: return path
 static func extended_actor_scene(_path: String) -> PackedScene: return null
 static func actor_scene(_path: String, _flag: bool = true) -> PackedScene: return null
 """)
-    (root / "render_materials.gd").write_text("""class_name RenderMaterials
+    # Migrate an earlier isolated studio that had a single-method stub.
+    stub = root / "render_materials.gd"
+    if stub.exists() and stub.read_text() == """class_name RenderMaterials
 extends RefCounted
 static func set_override(part: MeshInstance3D, m: Material) -> void: part.material_override = m
-""")
+""":
+        stub.unlink()
 
 
 def main():
@@ -122,7 +134,8 @@ def main():
     for k in ["DATA", "CACHE", "CONFIG"]:
         env["XDG_" + k + "_HOME"] = str(work / "godotdata" / k.lower())
     cmd = ["godot", "--path", str(proj), "--audio-driver", "Dummy"]
-    if not (proj / ".godot/global_script_class_cache.cfg").exists():
+    cache = proj / ".godot/global_script_class_cache.cfg"
+    if not cache.exists() or f"res://{MATERIALS}" not in cache.read_text():
         subprocess.run(cmd + ["--headless", "--editor", "--quit"], env=env, check=True, timeout=45)
     subprocess.run(
         cmd
@@ -135,7 +148,7 @@ def main():
             "--resolution",
             "800x800",
             "--script",
-            str(HERE / "stage.gd"),
+            f"res://{STAGE}",
             "--",
             str(cfg),
         ],

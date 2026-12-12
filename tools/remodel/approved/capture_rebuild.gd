@@ -1,4 +1,6 @@
 extends SceneTree
+
+const ActorMaterials = preload("../../../game/presentation/world/render_materials.gd")
 ## Renders a rebuilt character GLB at the camera positions of its approved reference sheet.
 ## Usage: godot --path <any folder> --script <this file> -- <capture.json>
 ## The JSON lists the GLB, the output folder, orthographic views (yaw in degrees, centre x/y and
@@ -44,12 +46,8 @@ func _run() -> void:
 		return
 	model = doc.generate_scene(state)
 	world.add_child(model)
-	# as RenderMaterials.apply_character_palette does in the game: R03's watch takes its colour from the vertices
 	for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
-		for i in mi.mesh.get_surface_count():
-			var m := mi.mesh.surface_get_material(i) as BaseMaterial3D
-			if m != null and m.resource_name == "CampusCloth":
-				m.vertex_color_use_as_albedo = true
+		ActorMaterials.apply_character_palette(mi.mesh)
 	camera = Camera3D.new()
 	world.add_child(camera)
 	camera.current = true

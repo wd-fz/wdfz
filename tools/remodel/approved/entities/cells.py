@@ -50,5 +50,13 @@ def native_shots(role, views):
         if pose == "angled":
             v["size"] = .39
         selected[pose] = v
+    if role == "class_boy":
+        # X09 is a scale comparison. Retain the common scale for the main
+        # audit and also shoot each row at its own measured crown and sole.
+        # Both extra shots use the same mesh and lens orientation.
+        for key, crown, sole in (("upper", 88, 498), ("lower", 80, 496)):
+            metres_per_pixel = 1.7236325/(sole-crown)
+            selected[key] = dict(selected["base"], name=key, size=512*metres_per_pixel,
+                                 y=(sole-256)*metres_per_pixel)
     # Shots that set an arm pose must follow neutral views in the shared rig.
     return sorted(selected.values(), key=lambda view: view["name"] in ("palm", "wall"))

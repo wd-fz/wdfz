@@ -130,8 +130,17 @@ class Shapes:
             f,n = f[ok],n[ok]
             normals = np.zeros_like(p)
             for ii in f.T: np.add.at(normals,ii,unit(n))
-            # Merge duplicate angular seam normals on curved surfaces.
-            _,inverse = np.unique(np.round(p,7),axis=0,return_inverse=True)
+            # Smooth duplicate vertices across cylindrical UV cuts only.
+            # The planar caps of the LCD, card, tin and blister packets meet
+            # bevels at the same position. Welding those normals produces a
+            # triangular highlight across an otherwise flat face.
+            # A grid or a cap has an independent index range. Recover its
+            # bounds from crossed index intervals even for flipped triangles.
+            changes = np.zeros(len(p)+1,int)
+            np.add.at(changes,f.min(1),1)
+            np.add.at(changes,f.max(1),-1)
+            islands = np.cumsum(np.r_[0,np.cumsum(changes)[:-2]==0])
+            _,inverse = np.unique(np.c_[np.round(p,7),islands],axis=0,return_inverse=True)
             merged = np.zeros_like(p)
             np.add.at(merged,inverse,normals)
             norm = unit(merged[inverse])

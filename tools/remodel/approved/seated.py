@@ -79,6 +79,10 @@ def make_seat(out, path, name):
     offset = 0
     indices = []
     for p in actor.primitives():
+        # The row shares one opaque draw per pupil. Do not flatten alpha
+        # wisps to opaque needles. The main cap and braid stay skinned.
+        if p["material"] == "R05_Flyaways":
+            continue
         use, triangles = compact(p)
         mat = next(m for m in doc["materials"] if m["name"] == p["material"])
         base = mat["pbrMetallicRoughness"]
@@ -120,6 +124,8 @@ def make_seat(out, path, name):
                                bounds=key == "POSITION", normalized=color)
     prim = {"attributes": attrs, "indices": out.array(np.concatenate(indices), "SCALAR", "H"),
             "material": image_material(out, name+"Twill", paint, .87)}
+    material = out.doc["materials"][prim["material"]]
+    material["extras"] = {"wdfz_specular_factor": .29}
     index = len(out.doc["meshes"])
     out.doc["nodes"].append({"name": name, "mesh": index})
     out.doc["scenes"][0]["nodes"].append(index)

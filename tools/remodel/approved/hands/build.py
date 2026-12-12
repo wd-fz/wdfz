@@ -6,10 +6,10 @@ import numpy as np
 from atlas import DEST, HANDS, Geometry, Library, Template, emit, micro_normal, patch, rgb, verify
 from clothing import sew
 from forms import unit
-from palm import SIZE, MM, anatomy, project_skin
+from palm import SIZE, MM, anatomy, chart_blend, complexion, project_skin
 
 
-def manicure(lib,skin,role,mirror):
+def manicure(lib,skin,role,mirror,shade):
     # Fit a curved nail bed to each distal phalanx. Raycast in its local frame
     # so the plate follows the skin instead of floating as a disc at a joint.
     geo = Geometry()
@@ -67,23 +67,30 @@ def manicure(lib,skin,role,mirror):
                 a += 32
                 b += 32
     image = patch(2,[188,518,202,514,206,530,193,532],96,144)
-    image = rgb((image.astype(float)-np.median(image,axis=(0,1)))*.73+[199,151,141])
-    image[:16] = rgb(image[:16]*.63+np.array([226,216,203])*.37)
-    material = lib.material('Natural nail',image=image,rough=.42)
+    image = rgb((image.astype(float)-np.median(image,axis=(0,1)))*.73+shade+[14,6,12])
+    # Curve the free edge around the bed and soften its transition into the plate.
+    y,x = np.indices(image.shape[:2])
+    lip = np.clip((11.+13.*(x/48.-1)**2-y)/4.,0,1)[:,:,None]
+    image = rgb(image+lip*(shade+[38,43,45]-image)*.61)
+    material = lib.material('Natural nail',image=image,rough=.56)
     emit(lib,geo,material,mirror)
 
 
 def build_role(role,output,finish):
     skin = anatomy(role)
-    pigment = project_skin(role)
+    shade = complexion(role)
+    blend = chart_blend(skin)
+    pigment = project_skin(role,shade,blend)
     relief = micro_normal(pigment,finish/'H05_normal.png',amount=2.)
+    flat = np.array([127.5,127.5,255.])
+    relief = rgb(flat+(relief-flat)*np.hstack([blend,blend]))
     for side,mirror in [('L',-1),('R',1)]:
         lib = Library()
         template = Template(HANDS/'articulated'/f'{role}_{side}.glb')
         template.transfer_rig(lib)
-        material = lib.material('Hand skin',image=pigment,rough=.61,normal=relief)
+        material = lib.material('Hand skin',image=pigment,rough=.72,normal=relief)
         emit(lib,skin,material,mirror)
-        manicure(lib,skin,role,mirror)
+        manicure(lib,skin,role,mirror,shade)
         sew(lib,role,mirror,finish/'I06_normal.png')
         lib.save(output/f'{role}_{side}.glb')
 

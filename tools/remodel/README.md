@@ -191,20 +191,41 @@ godot --headless --path . --editor --import
 - [X01–X09](approved/entities/README.md) · [V01–V08](approved/hands/README.md)
 - `relief.py` 对 R01–R03 的皮肤、眉发及 R05 的衣物和鞋分别混入局部法线，检查位置、索引和 UV 保持一致。输入要用本次重建的原始输出。`seated.py` 由处理后的两份动态模型读取 `sit_loop`，每人生成一个共用静态表面。以下命令以各组的重建输出均已生成、Godot 4.7.2 在 PATH 中为前提。
 
-```sh
+R01–R06 的模型在进入游戏前共用一次多视角校色流程。先用 `groom.py` 调整前三名角色的耳颌过渡和沿头皮生长的发束，再拍摄七人的四个视角。每轮都从原始模型出发，将原图与前一轮实渲之间的颜色偏差投回可见三角面，沿相邻网格平滑，烘入一份共用的基础色图集。五轮后用 X09 两排的校服再校正一次男同学。校色时排除不可见表面和不稳定的轮廓边缘。验收时保留全部像素。
+
+Godot 4.7.2 导入时保留 GLB 材质的 `extras`。把 `KHR_materials_specular` 的系数另存为 `wdfz_specular_factor`，游戏和复拍脚本都通过 `RenderMaterials.apply_character_palette` 设置反光值。没有此标记的原材质沿用旧值。下列 Bash 命令需要可用的图形显示、编译器和已构建的各组输入。原始 PNG 包须含校验清单。
+
+```bash
+set -e
+REF=/path/to/wdfz-建模参考原图
+work="$(mktemp -d)"
 python3 -m pip install meshoptimizer==0.2.30a0
 src=tools/remodel/approved
 out=assets/characters/approved
+raw="$work/raw"
+mkdir -p "$raw" "$out"
 for pair in lin:r01 shen:r02 qiao:r03; do
   name=${pair%:*}
   item=${pair#*:}
-  python3 "$src/relief.py" "build/approved/$item/${name}_$item.glb" "$out/$name.glb"
+  python3 "$src/relief.py" "build/approved/$item/${name}_$item.glb" "$work/$name.glb"
 done
 python3 -m pip install python-fcl==0.7.0.11
-python3 "$src/shen_collar.py" "$out/shen.glb" "$out/shen.glb" --verify
+python3 "$src/shen_collar.py" "$work/shen.glb" "$work/shen.glb" --verify
+python3 "$src/groom.py" "$work" "$raw"
+cp build/approved/r04/xu_r04.glb "$raw/xu.glb"
+cp build/approved/teacher/teacher_r06.glb "$raw/teacher.glb"
 for who in boy girl; do
-  python3 "$src/relief.py" "build/approved/$who/class_${who}_r05.glb" "$out/class_$who.glb"
+  python3 "$src/relief.py" "build/approved/$who/class_${who}_r05.glb" "$raw/class_$who.glb"
 done
+python3 "$src/capture_people.py" "$work/input" --models "$raw"
+feedback=()
+for step in 1 2 3 4 5; do
+  python3 "$src/balance_people.py" "$REF" "$raw" "$work/input" "$out" "${feedback[@]}"
+  python3 "$src/capture_people.py" "$work/$step" --models "$out"
+  feedback+=(--feedback "$work/$step")
+done
+WDFZ_NATIVE_CELLS=1 python3 "$src/entities/capture.py" "$work/X" class_boy
+python3 "$src/balance_people.py" "$REF" "$raw" "$work/input" "$out" class_boy "${feedback[@]}" --lineup "$work/X/shots/class_boy-base.png"
 python3 "$src/seated.py" "$out/class_boy.glb" "$out/class_girl.glb" "$out/classmates.glb"
 godot --headless --path . --import
 godot --headless --path . --script res://tools/remodel/approved/check_delivery.gd
@@ -240,6 +261,12 @@ python3 "$src/pixel_review.py" "$REF" "$FRAMES" "$FRAMES/review.csv"
 `reference_views.json` 固定人物机位，包括各自的原图分栏尺寸。`entities/cells.py` 记录实体原图区域。X09 把身高对照分为两个三人组，各按自己的窗口核对。画面机位在对比之前设定。`WDFZ_NATIVE_CELLS` 只改变拍摄脚本的输出画幅和取景。复拍要求输出尺寸与原图窗口一致，摄像机、渲染驱动、光照及背景对结果均有影响。
 
 `pixel_review.py` 读取原始 PNG 和未压缩为 JPEG 的 Godot 帧。原图窗口左上角计入，右下边界不计入。脚本逐个比较 RGB 通道，不重采样、不遮罩、不调色。任一视角存在差异，写入 CSV 后退出码为 1。结构、文件哈希或尺寸不匹配时抛出错误。独立的 [PR 66 数据表](../../pictures/审定原图逐项重建模/原图像素复核.csv) 包含每个窗口的精确范围、RGB 哈希和差异统计。
+
+CSV 的 `different_r/g/b` 分列三个通道的不同像素数，`max_r/g/b` 为各通道最大绝对误差，`sum_absolute_rgb` 为绝对误差总和。总和除以三倍像素数即平均误差。逐像素零色差要求所有窗口的总和都等于零。X09 另用以下命令复核两排独立取景，结果与固定机位分开报告。
+
+```bash
+python3 "$src/pixel_review.py" "$REF" "$FRAMES" "$FRAMES/rows.csv" --row-check
+```
 
 单独检验导入是否稳定时，执行两次下列命令，使用不同输出目录。`inspect_imports.gd` 拆开同坐标的姿势和物件库，并在拍摄时冻结 Godot 由 `_vehicle` 后缀生成的物理节点。游戏内物理行为不受影响。
 

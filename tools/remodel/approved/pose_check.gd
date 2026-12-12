@@ -1,4 +1,6 @@
 extends SceneTree
+
+const ActorMaterials = preload("../../../game/presentation/world/render_materials.gd")
 ## Animation check for a rebuilt character: every clip sampled at a few times, rendered from the
 ## front three-quarter (and an optional close-up of the neck), so seams, gaps and poke-through that
 ## only show once the skeleton moves can be seen. Built in code; needs no imported project resources.
@@ -46,13 +48,8 @@ func _run() -> void:
 		return
 	model = doc.generate_scene(state)
 	world.add_child(model)
-	# as RenderMaterials.apply_character_palette does in the game: the old models' bag and jacket trims
-	# take their colour from the vertices
 	for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
-		for i in mi.mesh.get_surface_count():
-			var m := mi.mesh.surface_get_material(i) as BaseMaterial3D
-			if m != null and m.resource_name in ["CampusCloth", "SeatedBoyTwill", "SeatedGirlTwill"]:
-				m.vertex_color_use_as_albedo = true
+		ActorMaterials.apply_character_palette(mi.mesh)
 	player = model.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	camera = Camera3D.new()
 	world.add_child(camera)

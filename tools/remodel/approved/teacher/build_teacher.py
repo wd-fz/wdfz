@@ -42,6 +42,18 @@ def checked(path, expected):
     return str(path)
 
 
+def refresh_parts(transfer=False):
+    import pickle
+    from sculpt import reshape, bake_details
+
+    with open("step4.pkl", "rb") as stream:
+        parts = pickle.load(stream)
+    reshape(parts)
+    if transfer:
+        bake_details(parts)
+    return parts
+
+
 def stage(name):
     # R05 supplies the faster silhouette fit, traced hair masks, template
     # albedo lookup and export hooks. Use the base portrait and bake routines:
@@ -65,23 +77,21 @@ def stage(name):
     elif name == "step4":
         runpy.run_module("step4", run_name="__main__")
         shutil.copyfile("tex_skin.png", "skin_base.png")
+        shutil.copyfile("tex_cloth.png", "cloth_base.png")
     elif name == "refine":
         import refine
 
+        # Existing R06 bake caches predate the separate shirt pass.
+        if not Path("cloth_base.png").exists():
+            shutil.copyfile("tex_cloth.png", "cloth_base.png")
         shutil.copyfile("skin_base.png", "tex_skin.png")
         refine.touch_up()
+        refresh_parts(transfer=True)
     elif name == "export_glb":
         from boy import export_glb
-        import pickle
 
         sys.modules["export_glb"] = export_glb
-        with open("step4.pkl", "rb") as stream:
-            parts = pickle.load(stream)
-        # Preserve the original rig height after fitting the fringe.
-        from refine import ease
-
-        crown = parts["hair"]["V"][:, 1]
-        crown += (CONFIG["height"] - crown.max()) * ease((crown - 1.675) / (crown.max() - 1.675))
+        parts = refresh_parts()
         joints = export_glb.joint_positions(parts)
         export_glb.build(parts, joints, "teacher_r06.glb")
     elif name in ("template_face", "step1_face"):

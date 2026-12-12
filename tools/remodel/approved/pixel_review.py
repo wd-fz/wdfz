@@ -79,6 +79,13 @@ def compare(a, b):
             round(float(diff.mean()), 3), int(diff.max()), *hashes)
 
 
+def channel_errors(a, b):
+    """For diagnostics only. A nonzero delta in ANY channel still fails."""
+    diff = np.abs(np.asarray(a,dtype=np.int16)-np.asarray(b,dtype=np.int16))
+    return (*np.count_nonzero(diff,axis=(0,1)).tolist(),
+            *diff.max(axis=(0,1)).tolist(),int(diff.sum()))
+
+
 def references(root):
     files = {}
     for row in (root/"原图校验.sha256").read_text(encoding="utf-8-sig").splitlines():
@@ -97,31 +104,44 @@ def main():
     parser.add_argument("references", type=Path)
     parser.add_argument("frames", type=Path)
     parser.add_argument("csv", type=Path)
+    parser.add_argument("--row-check",action="store_true",
+                        help="Supplemental X09 row framing only. Always run the full comparison too.")
     args = parser.parse_args()
     files = references(args.references)
     records = []
-    for name, view, rect, shot in groups():
+    panels = list(groups())
+    if args.row_check:
+        panels = [("X09",row,(230,y,570,y+512),f"X/shots/class_boy-{row}.png")
+                  for y,row in ((0,"upper"),(512,"lower"))]
+    for name, view, rect, shot in panels:
         original = rgb(files[name])
         x0, y0, x1, y1 = rect
         if not (0 <= x0 < x1 <= original.width and 0 <= y0 < y1 <= original.height):
             raise ValueError(f"Invalid crop: {name} {rect}")
         try:
-            metrics = compare(original.crop(rect), rgb(args.frames/shot))
+            ref, frame = original.crop(rect), rgb(args.frames/shot)
+            metrics = (*compare(ref,frame),*channel_errors(ref,frame))
         except ValueError as exc:
             raise ValueError(f"{name} {shot}: {exc}") from exc
         records.append((name, view, shot, *rect, *metrics))
-    if (len(files) != 40 or {r[0] for r in records} != files.keys() or
+    if args.row_check:
+        if len(records)!=2 or records[0][2]==records[1][2]:
+            raise ValueError("Both X09 row shots are required")
+    elif (len(files) != 40 or {r[0] for r in records} != files.keys() or
             len({r[:2] for r in records}) != len(records) or len(records) != 285):
         raise ValueError("Incomplete or duplicate reference views")
     with args.csv.open("w", encoding="utf-8", newline="") as f:
         writer = csv.writer(f, lineterminator="\n")
         writer.writerow(["sheet", "view", "frame", "x0", "y0", "x1", "y1", "pixels", "different_rgb_pixels",
-                         "rgb_mae", "max_error", "original_rgb_sha256", "godot_rgb_sha256"])
+                         "rgb_mae", "max_error", "original_rgb_sha256", "godot_rgb_sha256",
+                         "different_r","different_g","different_b","max_r","max_g","max_b","sum_absolute_rgb"])
         writer.writerows(records)
     exact = sum(r[8] == 0 for r in records)
-    print(len(files), "sources", len(records), "pairs", sum(r[7] for r in records), "pixels",
+    print(len({r[0] for r in records}), "sources", len(records), "pairs", sum(r[7] for r in records), "pixels",
           sum(r[8] for r in records), "different", exact, "exact pairs")
     # A report is still written on mismatch. Never return success for a failed gate.
+    if args.row_check:
+        print("Supplementary X09 diagnostic only. No release verdict.")
     if exact != len(records):
         raise SystemExit(1)
 

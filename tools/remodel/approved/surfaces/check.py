@@ -44,20 +44,34 @@ def maps():
     print(len(CODES), 'finishes', len(expected), 'maps', Counter(p.stem[3:] or 'base' for p in expected))
 
 
+def read_field(doc, data, index):
+    field = doc['accessors'][index]
+    view = doc['bufferViews'][field['bufferView']]
+    dtype = {5121:'u1', 5123:'<u2', 5125:'<u4', 5126:'<f4'}[field['componentType']]
+    offset = view.get('byteOffset', 0) + field.get('byteOffset', 0)
+    width = {'VEC2':2, 'VEC3':3, 'SCALAR':1}[field['type']]
+    return np.ndarray((field['count'], width), dtype=dtype, buffer=data, offset=offset,
+                      strides=(view.get('byteStride', np.dtype(dtype).itemsize * width),
+                               np.dtype(dtype).itemsize))
+
+
+def banner_print(doc, data, part):
+    # The in-game DayBanner text must span the entire cloth once.
+    uv = read_field(doc, data, part['attributes']['TEXCOORD_0'])
+    faces = read_field(doc, data, part['indices']).reshape(-1, 3)
+    a, b, c = uv[faces].transpose(1, 0, 2)
+    u, v = (b - a).T
+    x, y = (c - a).T
+    area = (u*y - x*v) * .5
+    assert np.allclose(uv.min(0), 0) and np.allclose(uv.max(0), 1)
+    assert np.all(area < 0), (area.min(), area.max())
+    assert abs(area.sum() + 1) < 1.e-5
+
+
 def closed_sheet(doc, data, part, name):
     # Join geometric positions split by UV / tangent seams in the exporter.
-    def get(index):
-        field = doc['accessors'][index]
-        view = doc['bufferViews'][field['bufferView']]
-        dtype = {5121:'u1', 5123:'<u2', 5125:'<u4', 5126:'<f4'}[field['componentType']]
-        offset = view.get('byteOffset', 0) + field.get('byteOffset', 0)
-        width = {'VEC3':3, 'SCALAR':1}[field['type']]
-        return np.ndarray((field['count'], width), dtype=dtype, buffer=data, offset=offset,
-                          strides=(view.get('byteStride', np.dtype(dtype).itemsize * width),
-                                   np.dtype(dtype).itemsize))
-
-    positions = get(part['attributes']['POSITION'])
-    indices = get(part['indices']).reshape(-1,3)
+    positions = read_field(doc, data, part['attributes']['POSITION'])
+    indices = read_field(doc, data, part['indices']).reshape(-1,3)
     _, vertex = np.unique(positions, axis=0, return_inverse=True)
     triangles = vertex[indices]
     sides = np.concatenate([triangles[:,[0,1]], triangles[:,[1,2]], triangles[:,[2,0]]])
@@ -80,6 +94,9 @@ def catalogue(path):
         if 'mesh' not in node:
             continue
         parts = doc['meshes'][node['mesh']]['primitives']
+        if path.parent.name == 'approved' and node['name'] == 'anniversary_cloth':
+            assert len(parts) == 1
+            banner_print(doc, body, parts[0])
         codes, bounds, triangles = set(), [], 0
         for part in parts:
             if path.parent.name == 'approved' and node['name'] in ('map','atlas','paper','envelope'):

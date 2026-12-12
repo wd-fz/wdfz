@@ -1,6 +1,8 @@
 extends SceneTree
 ## Draw the actual GLB in a separate Godot project. No reference image enters the viewport.
 
+const ActorMaterials = preload("../../../../game/presentation/world/render_materials.gd")
+
 var config: Dictionary
 var stage: Node3D
 var cam: Camera3D
@@ -63,6 +65,10 @@ func _run() -> void:
 		stage.add_child(subject)
 		print(spec["role"], " bones ", rig.get_bone_count() if rig else 0, " clips ", animation.get_animation_list() if animation else [])
 		for mi: MeshInstance3D in subject.find_children("*","MeshInstance3D",true,false):
+			if spec["role"] == "class_boy":
+				# Use the same authored cloth and specular response as R05.
+				ActorMaterials.apply_character_palette(mi.mesh)
+				continue
 			for i in mi.mesh.get_surface_count():
 				if mi.mesh.surface_get_format(i) & Mesh.ARRAY_FORMAT_COLOR:
 					var mat := mi.mesh.surface_get_material(i) as BaseMaterial3D

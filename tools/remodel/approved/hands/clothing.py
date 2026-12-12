@@ -9,17 +9,19 @@ from palm import SIZE
 
 def timepiece(lib, worn=False, ratio=1.):
     m = Shapes(lib)
-    dark = lib.material('V03_Band','272830',rough=.61)
+    band_photo = patch(1,[281,553,309,531,315,540,288,560],110,56)
+    grain = micro_normal(band_photo,amount=1.42)
+    dark = lib.material('V03_Band','1c1e23',rough=.71,normal=grain)
     trim = lib.material('V03_Rim','4e5257',rough=.29,metal=.64)
     hole = lib.material('V01_Slots','0e1011')
     ink = lib.material('V03_Indices','dddcdc',rough=.36,metal=.18)
     # As seen from the thumb side. u follows the arm; v spans the width.
-    dial = patch(3,[718,475,768,470,774,524,724,530],160,160,1.2)
+    dial = patch(3,[718,475,768,470,774,524,724,530],160,160)
     # The physical hands and index bars sit above the crystal on this model.
     v,u = np.indices(dial.shape[:2])
     middle = np.hypot(v-80,u-80)<74
-    dial[middle] = rgb(np.clip(dial[middle],18,46))
-    face = lib.material('V03_Crystal',image=dial,rough=.38)
+    dial[middle] = rgb(np.clip(dial[middle],12,35))
+    face = lib.material('V03_Crystal',image=dial,rough=.48)
     rx,rz = (27.0,20.5) if worn else (32.7*ratio,24.8*ratio)
     t = np.linspace(0,2*np.pi,81)
     def band(u,d):
@@ -45,8 +47,8 @@ def timepiece(lib, worn=False, ratio=1.):
         r = 2*np.pi*i/12
         v = np.array([np.cos(r),np.sin(r),0])
         m.box(ink,origin+v*13.5+Z*6.74,2.35,.36,.15,.08,Z,v,steps=1)
-    for delta,z in [([8.6,9.,0],6.85),([-4.,-7.2,0],7.0)]:
-        m.cylinder(ink,origin+Z*z,origin+Z*z+delta,.28,8)
+    for delta,z in [([9.3,8.2,0],6.86),([6.7,2.5,0],7.02),([-8.,-10.,0],7.22)]:
+        m.cylinder(ink,origin+Z*z,origin+Z*z+delta,.17 if z>7.1 else .34,8)
     m.cylinder(trim,origin+Z*6.76,origin+Z*7.52,1.1,14)
     return m
 
@@ -59,8 +61,8 @@ CLOTH = {
 }
 # (depth below wrist, half widths in the palm plane and across its thickness).
 CUFFS = {
-    'lin':[(14,24,17),(12,28,21),(13,31,23),(17,32,24),(26,33,25),(27,32,24),
-           (29,33,25),(36,34,26),(41,35,27),(43,34,26),(45,36,28)],
+    'lin':[(13,24,17),(10,28,21),(10,30,23),(11,31,24),(13,32,24),(17,32,24),
+           (25,33,25),(32,34,26),(39,35,27),(41,35,27),(42,34,26),(43,34,26),(45,36,28)],
     'shen':[(47,26,19),(46,29,22),(48,33,25),(51,34,26),(54,34,26),(55,33,25),
             (57,35,27),(62,35,27),(63,34,26),(65,36,28),(69,37,29)],
     'qiao':[(184,34,26),(181,42,35),(183,44,37),(186,44,37),(189,44,37),
@@ -99,8 +101,13 @@ def cloth_image(role, cuff):
         thread = (np.abs(yy-.79)<.024)&((x%9)<6)
         img[thread]*=1.16
     knit = np.sin(x*np.pi*.87)*np.sin(y*np.pi*.55)*.048
-    rib = np.sin(x*np.pi*2/8)*(.11 if cuff and role!='xu' else .02)
-    factor = dict(lin=.81,shen=.84,qiao=.87,xu=.92)[role]
+    if role=='lin' and cuff:
+        # V01 elastic has long ribs from wrist to sleeve. Suppress the broad
+        # horizontal shadows from the foreshortened source before wrapping.
+        coarse = cv2.GaussianBlur(img,(0,0),8.)
+        img = img-.84*(coarse-np.median(img,axis=(0,1)))
+    rib = np.cos(x*np.pi*2/8)*(.16 if cuff and role!='xu' else .02)
+    factor = dict(lin=.64,shen=.68,qiao=.67,xu=.73)[role]
     return rgb(img*(1.+knit+rib)[:,:,None]*factor)
 
 
@@ -110,14 +117,17 @@ def sew(lib,role,mirror,stock):
         a,d = np.meshgrid(np.linspace(0,2*np.pi,count+1),np.array(levels)[:,0])
         rx,rz = (np.array(levels)[:,i:i+1] for i in [1,2])
         if mode=='cuff':
-            amp = dict(lin=.014,shen=.032,xu=.0025,qiao=.003)[role]
-            radius = 1+amp*np.cos((46 if role=='lin' else 32)*a+.11*d)+.006*np.sin(12*a-.07*d)
+            amp = dict(lin=.018,shen=.037,xu=.0025,qiao=.003)[role]
+            ribs = 64 if role=='lin' else 32
+            radius = 1+amp*np.cos(ribs*a+.28*np.sin(9*a+.082*d))+.006*np.sin(12*a-.07*d)
         else:
             # Compression folds buckle towards the seam rather than parallel cylinders.
             pleats = .064*np.cos(9*a-.09*d)+.035*np.cos(13*a+.133*d)
             tension = np.exp(-(d-d.min())/62)
             radius = 1+(.022+.024*tension)*np.sin(6*a+d*.057)+tension*pleats
             radius += .038*np.sin(.127*d+1.68*np.sin(3*a)+.62*np.sin(5*a))
+            # At the elastic seam the outer shell puckers around the smaller cuff.
+            radius += .053*tension*np.cos(16*a+1.3*np.sin(d*.18+3*a))
         uv = np.dstack([a/(2*np.pi),(d-d.min())/(np.ptp(d) if mode=='cuff' else 186)])
         points = np.dstack([rx*radius*np.cos(a),-d,rz*radius*np.sin(a)])
         m.grid(material,points,uv,smooth=True)
@@ -126,18 +136,18 @@ def sew(lib,role,mirror,stock):
         detail = micro_normal(image,stock if cuff else None,amount=1.22)
         mat = lib.material('Sewn cuff' if cuff else 'School sleeve',image=image,rough=.89,normal=detail,both=True)
         if cuff:
-            band(mat,CUFFS[role],144,mode='cuff')
+            band(mat,CUFFS[role],256 if role=='lin' else 160,mode='cuff')
         else:
             start = dict(lin=44,shen=68,qiao=195,xu=99)[role]
             rx,rz = (45,38) if role=='qiao' else ((41,34) if role=='xu' else (35,27))
             levels = [(start+2,rx-2,rz-2),(start-1,rx+1,rz+1),(start+1,rx+4,rz+4)]
-            for d in sorted(set(range(start+4,280,8)) | set(range(280,631,16))):
+            for d in sorted(set(range(start+4,start+48,4)) | set(range(start+48,280,8)) | set(range(280,631,16))):
                 ax = np.interp(d,[start,start+15,220,340,475,630],[rx+6,rx+10,51,57,63,71])
                 levels.append((d,ax,ax-7))
             if levels[-1][0]<630: levels.append((630,71,64))
             band(mat,levels,48)
     if role=='xu':
-        ivory = patch(1,[652,602,689,616,679,642,624,625],180,160,1.18)
+        ivory = patch(1,[652,602,689,616,679,642,624,625],180,160,.95)
         mat = lib.material('V01_Poplin',image=ivory,rough=.88)
         band(mat,[(47,35,28),(50,37,29),(55,40,32),(64,41,34),(75,43,35),
                   (83,43,34),(89,44,35),(99,43,35),(108,43,35)],80)

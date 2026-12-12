@@ -93,17 +93,40 @@ def warp(sheet, refs, xy, shade):
     # Erase the colour of the background at the thumb web and between fingers.
     residual = fill-low
     valid_detail = cv2.GaussianBlur(valid.astype(np.float32),(0,0),4)[:,:,None]
-    result = shade + .96*residual*valid_detail + .32*(low-base)
+    result = shade + 1.04*residual*valid_detail + .46*(low-base)
     edge = cv2.distanceTransform(valid.astype('uint8'),cv2.DIST_L2,3)
     return np.clip(result,shade-49,shade+48),np.clip(edge/14,0,1)[:,:,None]
 
 
-def project_skin(role):
+def complexion(role):
+    """Measure each student's palm including the sides of the thumb in V01."""
+    img = SHEETS[1].astype(np.int16)
+    r,g,b = img.transpose(2,0,1)
+    hull = cv2.convexHull(np.rint(np.asarray(PALMS[role])*SCALE).astype(np.int32))
+    area = cv2.fillConvexPoly(np.zeros(r.shape,np.uint8),hull,1)
+    valid = (area>0)&(r>b+12)&(r>g+5)&(g>b-5)&(b>32)
+    assert valid.sum()>15000
+    return np.median(img[valid],axis=0).astype(np.float32)
+
+
+def chart_blend(skin):
+    """Fade to a common pigment and normal across actual split UV edges."""
+    _,idx,counts = np.unique(skin.vertices,axis=0,return_inverse=True,return_counts=True)
+    seam = counts[idx]>1
+    layer = np.ones((HEIGHT,WIDTH),np.uint8)
+    uv = np.rint((skin.uv*[2,1]%1)*[WIDTH,HEIGHT]).astype(np.int32)
+    edges = skin.faces[:,[[0,1],[1,2],[2,0]]].reshape(-1,2)
+    edges = edges[seam[edges].all(1)]
+    cv2.polylines(layer,uv[edges],False,0,3)
+    distance = cv2.distanceTransform(layer,cv2.DIST_L2,5)
+    a = np.clip(distance/7.,0,1)
+    return (a*a*(3-2*a))[:,:,None]
+
+
+def project_skin(role,shade,blend):
     y,x = np.mgrid[:HEIGHT,:WIDTH].astype(np.float32)+.5
     x,y = x/WIDTH*160-82,194-y/HEIGHT*424
     xy = np.dstack([x,y])
-    palette = dict(lin=[184,143,122],shen=[180,139,116],qiao=[194,151,128],xu=[208,167,145])
-    shade = np.float32(palette[role])
     front, _ = warp(1,PALMS[role],xy,shade)
     back, _ = warp(8,DORSAL,xy,shade)
     for number,points in PATCHES:
@@ -118,8 +141,11 @@ def project_skin(role):
     raw[~skin] = np.median(raw[skin],axis=0)
     arm = shade+(raw-np.median(raw[skin],axis=0))*.54
     mix = np.clip((y+13)/20,0,1)[:,:,None]
-    noise = np.random.default_rng(17).normal(0,1.9,(*y.shape,1))
-    result = [rgb(noise + m*mix + arm*(1-mix)) for m in (back,front)]
+    # Keep pigment variations in the two charts. Average them in the narrow
+    # mip gutter so an oblique thumb never reveals a jagged colour boundary.
+    neutral = .5*(back+front)
+    noise = np.random.default_rng(17).normal(0,1.55,(*y.shape,1))
+    result = [rgb(noise+(neutral+(m-neutral)*blend)*mix+arm*(1-mix)) for m in (back,front)]
     return np.hstack(result)
 
 
@@ -208,7 +234,16 @@ def anatomy(role):
     dorsal = np.clip((z+6)/13,0,1)
     tendon = sum(np.exp(-((x-(n*y/95)) / 3.3)**2) for n in (-23,0,18,33))
     pads = np.exp(-((x+21)/16)**2-((y-43)/28)**2)+.58*np.exp(-((x-24)/13)**2-((y-38)/23)**2)
-    p[:,2] += soft*(.81*tendon*dorsal-1.44*pads*(1-dorsal))
+    p[:,2] += soft*(1.16*tendon*dorsal-1.88*pads*(1-dorsal))
+    # Round the dorsal knuckle heads where the tendons meet the proximal
+    # phalanges. The contact side of the palm retains the wheel and tool pads.
+    mound = np.zeros(len(p))
+    for cx,cy in MM[9::4]:
+        mound += np.exp(-((x-cx)/8.3)**2-((y-cy+4.)/10.8)**2)
+    p[:,2] += 1.82*mound*np.clip((z+9)/9,0,1)
+    # Converging extensor and flexor tendons continue below the base of the palm.
+    raised = np.exp(-((x+.12*y+5)/3.4)**2)+.62*np.exp(-((x-.10*y-8)/3.9)**2)
+    p[:,2] += .84*np.exp(-((y+13)/33)**2)*raised*np.tanh(z/8)
     wrist = np.exp(-((y+7)/23)**2)
     p[:,0] *= 1+.052*wrist
     p[:,2] *= 1+.042*wrist

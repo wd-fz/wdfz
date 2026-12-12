@@ -150,7 +150,11 @@ def build(parts, joint_world, out_path, tex_quality=96):
     images, textures = [], []
 
     def add_image(path, fmt='JPEG'):
-        im = Image.open(path).convert('RGB')
+        im = Image.open(path)
+        # Preserve the physical taper of the fine hair strands. RGB-only
+        # conversion made their transparent tips render as opaque needles.
+        if fmt != 'PNG' or im.mode != 'RGBA':
+            im = im.convert('RGB')
         buf = io.BytesIO()
         if path.endswith('tex_cloth.png'):
             import cv2

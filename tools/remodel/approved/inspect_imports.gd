@@ -96,6 +96,8 @@ func _run() -> void:
 		var retained: Array[Material] = []
 		var split := group == "props" or name in ["classmates", "gesture_objects"]
 		for node: MeshInstance3D in instance.find_children("*", "MeshInstance3D", true, false):
+			if group == "characters":
+				RenderMaterials.apply_character_palette(node.mesh)
 			parts.append(node)
 			node.visible = not split
 			for i in node.mesh.get_surface_count():

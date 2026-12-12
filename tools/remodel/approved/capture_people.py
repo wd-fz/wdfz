@@ -8,7 +8,8 @@ from tempfile import TemporaryDirectory
 HERE = Path(__file__).resolve().parent
 
 
-def capture(out, godot, roles):
+def capture(out, godot, roles, models=None):
+    models = (models or (HERE.parents[2]/"assets/characters/approved")).resolve()
     views = json.loads((HERE / "reference_views.json").read_text())
     with TemporaryDirectory() as directory:
         project = Path(directory)
@@ -18,7 +19,7 @@ def capture(out, godot, roles):
         config = project / "capture.json"
         for role in roles or views:
             dest = out.resolve() / role
-            model = HERE.parents[2] / "assets/characters/approved" / (role+".glb")
+            model = models / (role+".glb")
             config.write_text(json.dumps(dict(glb=str(model), out=str(dest), views=views[role], persp=[])))
             stage = "teacher/capture_teacher.gd" if role == "teacher" else "capture_rebuild.gd"
             subprocess.run([godot, "--path", str(project), "--audio-driver", "Dummy", "--windowed",
@@ -34,5 +35,6 @@ if __name__ == "__main__":
     parser.add_argument("out", type=Path)
     parser.add_argument("roles", nargs="*")
     parser.add_argument("--godot", default="godot")
+    parser.add_argument("--models", type=Path, help="Folder with the GLBs for this calibration pass")
     args = parser.parse_args()
-    capture(args.out, args.godot, args.roles)
+    capture(args.out, args.godot, args.roles, args.models)

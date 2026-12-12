@@ -15,22 +15,22 @@ def metal(lib):
 
 def torch(lib):
     m = Shapes(lib)
-    finish = patch(2,[168,408,198,397,205,413,173,426],192,112,1.47)
-    woven = patch(2,[208,481,219,478,232,511,222,515],84,128,1.62)
-    case = lib.material('V02_Anodized',image=finish,normal=micro_normal(finish,amount=1.82),metal=.43,rough=.56)
-    grip = lib.material('V02_Knurl',image=woven,normal=micro_normal(woven,amount=2.),rough=.54,metal=.35)
+    finish = patch(2,[168,408,198,397,205,413,173,426],192,112,1.05)
+    woven = patch(2,[208,481,219,478,232,511,222,515],84,128,1.17)
+    case = lib.material('V02_Anodized',image=finish,normal=micro_normal(finish,amount=1.82),metal=.61,rough=.73)
+    grip = lib.material('V02_Knurl',image=woven,normal=micro_normal(woven,amount=2.),rough=.74,metal=.49)
     seal = lib.material('V02_O_ring','101116',rough=.84)
     switch = lib.material('V02_Silicone','2e3031',rough=.73)
     lens = lib.material('V02_K02','fff1d8',rough=.18)
     bulb = lib.material('V02_L02','ffffff')
     c = Y*40
     profile = [(-125,29),(-124.5,30.4),(-123,31),(-115,31),(-114,30),(-113,30),(-112,31),
-               (-102,31),(-100,30),(-94,29),(-92,28),(-91,28),(-90,29),(-82,29),(-80,28),
-               (-73,22),(-70,21),(-49,21),(-46,18.2),(-40,18),(-34,16.6),(56,16.6),(59,18),
+               (-102,31),(-100,30.9),(-94,30.8),(-93,29.2),(-91,29.2),(-90,30.5),(-82,30.5),
+               (-80,29),(-79,25),(-77,24.7),(-75,24.7),(-74,22),(-49,21),(-46,18.2),(-40,18),(-34,16.6),(56,16.6),(59,18),
                (63,18.5),(64,18),(65,18.6),(86,18.6),(88,19),(96,19),(97,18)]
     m.lathe(case,c,Z,profile,56,repeat=4)
-    m.lathe(grip,c,Z,[(-36,17.2),(-35,17.7),(55,17.7),(56,17.2)],72,repeat=8,
-            relief=lambda a,h:.23*np.cos(28*a))
+    tread = [(-36,17.2),*[(h,17.7) for h in np.linspace(-35,55,51)],(56,17.2)]
+    m.lathe(grip,c,Z,tread,96,repeat=8,relief=lambda a,h:.24*np.cos(24*a)*np.cos(h*.94))
     m.lathe(grip,c,Z,[(69,18.6),(70,19),(83,19),(84,18.6)],56,repeat=6)
     for z,r in [(-114,30.4),(-91,28.5),(-75,24),(-42,18),(-38,17.8),(60,18.6),(65,18.9),(87,19.1)]:
         m.lathe(seal,c,Z,[(z-1,r-.7),(z-.5,r+.2),(z+.4,r+.2),(z+1,r-.6)],48)
@@ -49,10 +49,10 @@ def torch(lib):
 
 def umbrella(lib):
     m = Shapes(lib)
-    photo = patch(2,[362,11,458,8,480,60,367,125],256,224,1.51)
-    cloth = lib.material('V02_Gore',image=photo,rough=.48,normal=micro_normal(photo,amount=1.54),both=True)
-    rubber = patch(2,[420,477,440,471,452,535,431,540],85,156,1.72)
-    grip = lib.material('V02_Crook',image=rubber,normal=micro_normal(rubber,amount=1.32),rough=.42)
+    photo = patch(2,[362,11,458,8,480,60,367,125],256,224,1.18)
+    cloth = lib.material('V02_Gore',image=photo,rough=.65,normal=micro_normal(photo,amount=1.54),both=True)
+    rubber = patch(2,[420,477,440,471,452,535,431,540],85,156,1.12)
+    grip = lib.material('V02_Crook',image=rubber,normal=micro_normal(rubber,amount=1.32),rough=.59)
     seam = lib.material('V02_Binding','1c2029',rough=.65)
     steel = metal(lib)
     m.lathe(steel,np.zeros(3),Y,[(28,4),(85,4),(86,4.8),(93,4.8),(94,3.7),
@@ -60,17 +60,19 @@ def umbrella(lib):
     for y,r,h in [(48,7,8),(90,5.6,4),(272,5.1,9),(319,7.2,4),(325,8.4,14),(342,5,4)]:
         m.cylinder(steel,Y*y,Y*(y+h),r,20)
     a = np.linspace(0,PI,28)
-    hook = np.c_[26.5*(1-np.cos(a)),-76-27*np.sin(a),np.zeros_like(a)]
-    m.tube(grip,np.vstack([[0,52,0],[0,-60,0],hook,[53,-69,0],[53,-58,0]]),8.55,24,first=Z)
-    m.disk(grip,[53,-58,0],Y,8.55)
-    m.disk(grip,[0,52,0],Y,8.55)
+    hook = np.c_[29*(1-np.cos(a)),-75-31*np.sin(a),np.zeros_like(a)]
+    m.tube(grip,np.vstack([[0,52,0],[0,-60,0],hook,[58,-67,0],[58,-54,0]]),9.4,24,first=Z)
+    m.disk(grip,[58,-54,0],Y,9.4)
+    m.disk(grip,[0,52,0],Y,9.4)
+    for x,y in [(0,51),(0,-60),(58,-55)]:
+        m.lathe(seam,[x,y,0],Y,[(-1.3,9.28),(-.72,9.77),(.72,9.77),(1.24,9.28)])
     for k in range(8):
         start = PI*k/4
         u,v = np.meshgrid(np.linspace(0,1,17),np.linspace(.007,1,16))
         theta = start+PI/4*u
         tension = np.sin(PI*u)
         rad = 430*v*(1-.052*tension**2)
-        y = 516-143*v**2+12*tension*np.sqrt(v)
+        y = 516-143*v**2+12*tension*np.sqrt(v)+tension*v**2*np.sin(u*32+v*3)*1.7
         pts = np.dstack([rad*np.cos(theta),y,rad*np.sin(theta)])
         # Radial UV follows each cut; the folds stretch with the bent ribs.
         uv = np.dstack([.5+(u-.5)*(.2+.8*v),v])
@@ -91,8 +93,8 @@ def phone(lib):
     trim = lib.material('V03_Steel','595f6b',metal=.62,rough=.31)
     rim = patch(3,[120,143,167,145,166,154,118,152],192,56,1.35)
     display = patch(3,[117,156,167,159,155,226,104,222],220,372)
-    cover = lib.material('V03_Bezel',image=rim,rough=.36)
-    panel = lib.material('V03_LCD',image=display,rough=.33,glow=.68)
+    cover = lib.material('V03_Bezel',image=rim,rough=.48)
+    panel = lib.material('V03_LCD',image=display,rough=.44,glow=.19)
     m.box(dark,Y*5.8,76,150,9.5,9)
     m.box(trim,Y*9.9,75.2,149.2,3.8,8.2)
     m.box(cover,Y*11.95,74,148,1.45,8.6)
@@ -113,7 +115,7 @@ def phone(lib):
 def folded_map(lib):
     m = Shapes(lib)
     # Correct the projective distortion of the sheet, then exclude the two thumbs.
-    paper = patch(3,[132,478,372,478,398,631,105,630],512,352,1.16)
+    paper = patch(3,[132,478,372,478,398,631,105,630],512,352,.84)
     yy,xx = np.indices(paper.shape[:2],dtype=np.float32)
     # The upper edge sinks towards the actual central fold. Inverse-register
     # its two contours separately to keep the corridor off the map.
@@ -123,19 +125,29 @@ def folded_map(lib):
     # Fill hidden corners with unprinted fibres from the same margin and
     # carry the thin border across the occlusion. Feather at the thumb edge.
     mask = np.zeros(yy.shape,np.uint8)
-    for poly in [[(0,235),(33,224),(55,233),(59,261),(32,349),(0,351)],
-                 [(450,226),(482,218),(511,231),(511,351),(460,351)]]:
+    for poly in [[(0,236),(27,227),(46,231),(55,243),(59,261),(43,301),(36,351),(0,351)],
+                 [(453,241),(469,222),(488,228),(511,250),(511,351),(476,351),(469,315)]]:
         cv2.fillPoly(mask,[np.array(poly)],255)
-    margin = cv2.remap(paper,187+xx%17,67+yy%10,cv2.INTER_CUBIC)
-    line = (np.abs(xx-11)<1)|(np.abs(xx-496)<1)|(np.abs(yy-334)<1)
-    margin[line] = rgb(margin[line]*.68)
+    # Use the low-frequency tone of the actual paper and sample its fibre
+    # contrast at the blank upper margin. Reconnect the obscured printed bands.
+    rng = np.random.default_rng(3)
+    fibre = paper[54:88,171:210].astype(float)
+    margin = np.median(fibre,axis=(0,1)) + rng.normal(0,fibre.std()*.68,(*xx.shape,1))
+    lines = (11,496,68,447)
+    line = sum(np.exp(-((xx-u)/1.22)**2) for u in lines)
+    line += np.exp(-((yy-333)/1.23)**2)+np.exp(-((yy-257)/1.5)**2)
+    margin = rgb(margin*(1-np.minimum(.39,line*.28))[:,:,None])
+    margin[(xx>18)&(yy<239)&(xx<65)] = paper[206,40]
+    margin[(xx<493)&(yy<255)&(xx>453)] = paper[211,469]
     alpha = cv2.GaussianBlur(mask,(0,0),2.5)[:,:,None]/255.
     paper = rgb((1.-alpha)*paper+alpha*margin)
     ink = lib.material('V03_Map',image=paper,normal=micro_normal(paper,amount=.52),rough=.86)
-    blank = lib.material('V03_Reverse','d3ceba')
+    blank = lib.material('V03_Reverse','918c85')
     u,v = np.meshgrid(np.linspace(0,1,49),np.linspace(0,1,25))
-    h = 6*np.abs((u*4)%2-1)+1.24*np.sin(2*PI*v+u*18)+.46*np.cos(PI*v*7)
-    front = np.dstack([332*u-166,h,232*v-116+.9*np.cos(22*u)])
+    fold = np.abs((u*4)%2-1)
+    h = 7*fold+1.2*np.sin(2*PI*v+u*18)+.41*np.cos(PI*v*7)
+    sag = 11*(1-abs(u*2-1))*(1-v)**2
+    front = np.dstack([324*u-162,h,219*v-108+.9*np.cos(22*u)+sag])
     m.grid(ink,front,np.dstack([u,v]),flip=True)
     back = front-Y*.44
     m.grid(blank,back)
@@ -146,10 +158,10 @@ def folded_map(lib):
 
 def tin(lib):
     m = Shapes(lib)
-    lid = patch(4,[84,96,150,104,143,141,72,133],256,174,1.48)
-    wall = patch(4,[74,138,141,146,139,160,77,151],224,60,1.62)
+    lid = patch(4,[84,96,150,104,143,141,72,133],256,174,1.22)
+    wall = patch(4,[74,138,141,146,139,160,77,151],224,60,1.25)
     steel = lib.material('V04_Brushed',image=wall,normal=micro_normal(wall,amount=.73),metal=.46,rough=.6)
-    tinplate = lib.material('V04_Lid',image=lid,normal=micro_normal(lid,amount=.71),metal=.38,rough=.49)
+    tinplate = lib.material('V04_Lid',image=lid,normal=micro_normal(lid,amount=1.38),metal=.38,rough=.61)
     crack = lib.material('V04_Joint','29282a')
     rolled = lib.material('V04_Lip','89878a',rough=.5,metal=.63)
     m.box(steel,Y*14,96,62,28,3.2)
@@ -159,6 +171,10 @@ def tin(lib):
     m.box(rolled,Y*29.,98.1,64.1,1.65,3.4)
     a = np.linspace(0,PI,18)
     m.tube(rolled,np.c_[8.4*np.cos(a),28-4.1*np.sin(a),31.9+0*a],.91,8)
+    m.box(steel,[0,24.8,31.36],12.,8.4,.68,1.2,Z)
+    m.box(rolled,[0,23.9,31.76],9.4,1.6,.56,.59,Z)
+    for x in (-35,24):
+        m.cylinder(rolled,[x,28,-31.6],[x+12,28,-31.6],1.45,12)
     m.export('chalk_box')
 
 
@@ -173,10 +189,19 @@ def usb(lib):
     m.box(black,[-3.5,7.4,0],26.8,18,8.1,3.3)
     m.box(casing,[-3.1,11.7,0],25.4,17.1,1.8,3.1)
     m.box(casing,[-3.1,3.7,0],25.4,17.1,1.1,3.1)
-    m.box(steel,[16,6.4,0],18,14,7.6,1.)
+    # Fold the USB housing around a recessed insulator and four contacts.
+    # Keep the front at x=25 so the gameplay plug meets the port as before.
+    m.box(black,[14.,6.4,0],13.8,13.4,7.,.86)
+    for dz in (-6.81,6.81):
+        m.box(steel,[16.,6.4,dz],18,.38,7.3,.12)
+    for dy in (2.8,10.):
+        m.box(steel,[16.,dy,0],18,13.84,.4,.16)
+    m.box(black,[22.,5.,0],5.3,12.86,3.6,.36)
+    contact = lib.material('V05_Pins','b59661',rough=.46,metal=.69)
+    for z in [-4.5,-1.5,1.5,4.5]:
+        m.box(contact,[22.,6.8,z],4.2,1.1,.18,.21)
     for z in [-3.7,3.7]:
         m.box(black,[19,10.3,z],3.45,2.48,.33,.3)
-    m.box(black,[25.12,6.5,0],11.6,4.4,.36,.48,X,Z)
     m.cylinder(steel,[-5,12.5,0],[-5,13.1,0],5.6)
     m.cylinder(black,[-5,13.1,0],[-5,13.3,0],4.45)
     m.export('usb')
@@ -185,9 +210,9 @@ def usb(lib):
 def medicine(lib):
     bottle = Shapes(lib)
     plastic = patch(6,[349,253,391,248,390,290,352,294],152,152,1.65)
-    shade = rgb(np.clip(plastic.astype(float)*.44+130,120,233))
-    mat = lib.material('V06_HDPE',image=shade,rough=.52)
-    pill = patch(6,[503,164,513,164,513,174,503,174],84,84,1.55)
+    shade = rgb(np.clip(plastic.astype(float)*.42+82,94,188))
+    mat = lib.material('V06_HDPE',image=shade,rough=.64)
+    pill = patch(6,[503,164,513,164,513,174,503,174],84,84,1.19)
     chalky = lib.material('V06_Tablet',image=pill,rough=.85)
     hollow = lib.material('V06_Score','938e88')
     bottle.lathe(mat,[0,0,0],Y,[(1,17),(1.2,18.6),(2.1,19.5),(4,20),(46,20),(49,19.6),(51,18.7),
@@ -217,15 +242,21 @@ def medicine(lib):
 
 
 def wrapper(lib):
-    wrapper = patch(6,[812,158,857,181,838,226,790,199],168,196,1.37)
-    crumb = patch(6,[841,131,853,135,845,163,828,155],140,136,1.44)
+    wrapper = patch(6,[812,158,857,181,838,226,790,199],168,196,1.01)
+    crumb = patch(6,[841,131,853,135,845,163,828,155],140,136,1.16)
     film = lib.material('V06_Foil',image=wrapper,normal=micro_normal(wrapper,amount=1.14),rough=.54,both=True)
     pastry = lib.material('V06_Biscuit',image=crumb,normal=micro_normal(crumb,amount=2.6),rough=.85)
-    edge = lib.material('V06_Crimp','b6b6b9',rough=.64)
+    edge = lib.material('V06_Crimp','86858a',rough=.64)
+    baked = lib.material('V06_Crumb','886742',rough=.92)
     for opened in (True,False):
         m = Shapes(lib)
-        length = 26 if opened else 67
-        m.box(pastry,[24 if opened else 0,7.,0],88 if opened else 101,31,12.4,4)
+        length = 14 if opened else 67
+        m.box(pastry,[27 if opened else 0,7.,0],91 if opened else 101,31,12.4,4)
+        if opened:
+            for x in [20,32,44,56,68]:
+                for z in [-9,0,9]:
+                    m.lathe(baked,[x,13.21,z],Y,[(0,.95),(.21,.72),(.04,.51)],10)
+                    m.disk(baked,[x,13.25,z],Y,.51,10)
         u,a = np.meshgrid(np.linspace(0,1,17),np.linspace(0,2*PI,53))
         def curve(t): return np.sign(t)*np.abs(t)**.46
         x = -66.+(length+66)*u
@@ -246,28 +277,28 @@ def wrapper(lib):
         m.export('open_snack' if opened else 'snack')
     m = Shapes(lib)
     u,v = np.meshgrid(np.linspace(0,1,8),np.linspace(0,1,19))
-    m.grid(film,np.dstack([-14+39*u+1.24*np.sin(v*PI*17),5.6*np.sin(PI*u)+2.1*np.sin(v*PI*4)+u*6,-13+25*v]))
+    m.grid(film,np.dstack([-13+14*u+1.24*np.sin(v*PI*17),3.2*np.sin(PI*u)+1.2*np.sin(v*PI*4)-u*4,-13+25*v]))
     m.export('foil_tab')
 
 
 def pack(lib):
-    cloth = patch(6,[420,609,601,606,599,630,419,633],260,64,1.43)
+    cloth = patch(6,[420,609,601,606,599,630,419,633],260,64,1.15)
     net = patch(6,[439,510,558,497,556,521,438,533],184,77,1.27)
-    tape = patch(6,[577,570,596,565,604,584,582,592],128,120,1.42)
-    gauze = patch(6,[434,555,505,548,507,574,437,579],174,96,1.24)
+    tape = patch(6,[577,570,596,565,604,584,582,592],128,120,.99)
+    gauze = patch(6,[434,555,505,548,507,574,437,579],174,96,.92)
     fabric = lib.material('V06_Canvas',image=cloth,normal=micro_normal(cloth,amount=1.88),rough=.86,both=True)
     lining = lib.material('V06_Lining','232631',rough=.9)
     mesh = lib.material('V06_Web',image=net,normal=micro_normal(net,amount=1.6),rough=.83)
     teeth = lib.material('V06_Zipper','696b78',metal=.44,rough=.53)
     plaster = lib.material('V06_Plasters',image=gauze,rough=.79)
-    paper = lib.material('V06_Sachet',image=patch(6,[524,551,542,549,552,584,534,587],94,112,1.23))
+    paper = lib.material('V06_Sachet',image=patch(6,[524,551,542,549,552,584,534,587],94,112,.92))
     cotton = lib.material('V06_Linen',image=tape,rough=.85)
     a = np.linspace(0,2*PI,65)
     def curve(t): return np.sign(t)*np.abs(t)**.45
     def rim(u,v,h):
         return np.c_[u*curve(np.cos(a)),h+1.37*np.cos(3*a),-v*curve(np.sin(a))]
     def lid(s,t):
-        return np.stack([s*(100-4*t),47+t*90-4*s*s+1.35*np.cos(5*s),-60-41*t+6*s*s+2*np.sin(t*PI)],-1)
+        return np.stack([s*(100-4*t),47+t*(93-11*s*s)+1.35*np.cos(5*s),-60-41*t+6*s*s+5*np.sin(t*PI)],-1)
     for state in ('medkit','open_medkit','used_medkit'):
         m = Shapes(lib)
         rows = [rim(*dims) for dims in [(89,55,2),(99,62,6),(102,65,14),(104,66,31),(102,64,44),
@@ -288,6 +319,8 @@ def pack(lib):
             m.grid(fabric,flap)
             m.grid(mesh,lid(u*.89,v*.43+.084)+Z*3.)
             m.tube(teeth,flap[-1],1.57,7)
+            for s in np.linspace(-.95,.95,45):
+                m.box(teeth,lid(s,1.)+Z,1.73,2.86,2.2,.31,Z,steps=1)
             for side in (0,-1):
                 m.tube(lining,flap[:,side],2.65,8)
             m.tube(lining,lid(u[0]*.9,v[0]+.54)+Z*3.,2.3,7)
@@ -317,7 +350,7 @@ def pack(lib):
 
 def small_items(lib):
     m = Shapes(lib)
-    white = patch(6,[107,430,127,438,124,445,105,436],128,60,1.32)
+    white = patch(6,[107,430,127,438,124,445,105,436],128,60,1.05)
     mat = lib.material('V06_Chalk',image=white,normal=micro_normal(white,amount=2.),rough=.94)
     m.lathe(mat,Y*5,Z,[(-34,4.5),(-33.4,5),(26,4.8),(32.7,4.6),(34,3.4)],28,
             relief=lambda a,h:.12*np.sin(a*7+h*.3))
@@ -325,9 +358,9 @@ def small_items(lib):
     m.disk(mat,[0,5,-34],-Z,4.62)
     m.export('chalk')
     m = Shapes(lib)
-    surface = patch(6,[761,443,810,435,813,474,766,479],176,136,1.54)
-    mat = lib.material('V06_Card',image=surface,rough=.57)
-    m.box(mat,Y*3,94,64,2.,4.1)
+    surface = patch(6,[761,443,810,435,813,474,766,479],176,136,.99)
+    mat = lib.material('V06_Card',image=surface,rough=.73)
+    m.box(mat,Y*2.4,90,60,1.16,4.1)
     m.export('card')
 
 

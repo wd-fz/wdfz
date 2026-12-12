@@ -2,7 +2,7 @@
 import argparse
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont, ImageOps
+from PIL import Image, ImageDraw, ImageFont
 from atlas import ROOT, verify, SHEETS
 
 OUT = ROOT/'pictures/审定原图逐项重建模/V'
@@ -12,16 +12,16 @@ LAYOUT = [(2,2),(3,1),(2,2),(3,2),(3,2),(3,2),(2,2),(2,2)]
 def compare(shots, output, number):
     cols,rows = LAYOUT[number-1]
     ref = Image.fromarray(SHEETS[number])
-    scene_w,scene_h = 768,512
-    original_w = 332 if number==2 else scene_w if cols==2 else 512
-    original_h = 664 if number==2 else 512
+    name = f'V{number:02d}'
+    with Image.open(shots/(name+'a.png')) as frame:
+        scene_w,scene_h = frame.size
+    original_w,original_h = ref.width//cols,ref.height//rows
     gap,margin = 8,18
     h = max(scene_h,original_h)
     w = original_w+scene_w+gap
     canvas = Image.new('RGB',(w+2*margin,2*margin+38+(h+gap)*(rows*cols)-gap),'#181c22')
     draw = ImageDraw.Draw(canvas)
     font = ImageFont.truetype('DejaVuSans.ttf',21)
-    name = f'V{number:02d}'
     draw.text((margin,margin-2),name+'    /    PNG',font=font,fill='#f0ede6')
     draw.text((margin+original_w+gap,margin-2),'Godot 4.7.2     /     3D',font=font,fill='#f0ede6')
     for i in range(cols*rows):
@@ -29,11 +29,13 @@ def compare(shots, output, number):
         view = ref.crop((x*1536//cols,y*1024//rows,(x+1)*1536//cols,(y+1)*1024//rows))
         frame = Image.open(shots/(name+chr(97+i)+'.png')).convert('RGB')
         origin = margin+38+i*(h+gap)
-        view = ImageOps.contain(view,(original_w,h),Image.Resampling.LANCZOS)
-        frame = ImageOps.contain(frame,(scene_w,h),Image.Resampling.LANCZOS)
+        if frame.size!=(scene_w,scene_h):
+            raise ValueError(f'Inconsistent frame size for {name}')
         canvas.paste(view,(margin,origin+(h-view.height)//2))
         canvas.paste(frame,(margin+original_w+gap,origin+(h-frame.height)//2))
-    canvas.save(output/(name+'.jpg'),quality=93,subsampling=0,optimize=True)
+    scratch = output/(name+'.tmp')
+    canvas.save(scratch,'JPEG',quality=93,subsampling=0,optimize=True)
+    scratch.replace(output/(name+'.jpg'))
 
 
 def main():

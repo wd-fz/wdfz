@@ -4,6 +4,7 @@ extends SceneTree
 const HAND := preload("res://game/presentation/actors/articulated_hand.gd")
 var errors := PackedStringArray()
 var samples := 0
+var gloss_samples := 0
 
 
 func _initialize() -> void:
@@ -56,6 +57,18 @@ func _pose(id: String) -> void:
 		return
 	_check(avatar._model.scene_file_path.contains("/approved/"), "unselected " + id)
 	_check(bones.get_bone_count() == (59 if id == "xu" else 23), "joints " + id)
+	var skin_checked := false
+	for instance: MeshInstance3D in avatar._model.find_children("*", "MeshInstance3D", true, false):
+		for idx in instance.mesh.get_surface_count():
+			var mat := instance.mesh.surface_get_material(idx) as BaseMaterial3D
+			if not mat: continue
+			var extras: Variant = mat.get_meta(&"extras", {})
+			if extras is Dictionary and extras.has("wdfz_specular_factor"):
+				_check(is_equal_approx(mat.metallic_specular, 0.5 * sqrt(float(extras["wdfz_specular_factor"]))),
+						"specular " + id + "/" + mat.resource_name)
+				gloss_samples += 1
+				if mat.resource_name == "Skin": skin_checked = true
+	_check(skin_checked, "imported specular metadata " + id)
 	var clips := player.get_animation_list()
 	_check(clips.size() == (2 if id == "teacher" else 26), "clips " + id)
 	for clip in clips:
@@ -129,6 +142,7 @@ func _review() -> void:
 	_actors()
 	for id: String in ["lin", "shen", "qiao", "xu", "class_boy", "class_girl", "teacher"]:
 		_pose(id)
+	print("MATERIAL SPECULAR ", gloss_samples)
 	for id: String in StudentCast.IDS:
 		for side: String in ["L", "R"]:
 			var hand := HAND.new()

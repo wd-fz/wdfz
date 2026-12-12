@@ -201,6 +201,7 @@ def materials(tex):
         },
         {
             "name": "R06_CombedHair",
+            "extensions": {"KHR_materials_specular": {"specularFactor": 0.08}},
             "doubleSided": True,
             "pbrMetallicRoughness": {
                 "baseColorTexture": {"index": tex["hair"]},
