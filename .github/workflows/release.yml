@@ -172,6 +172,7 @@ jobs:
           name: reports-android-release-${{ github.sha }}
           path: |
             build/reports/android-release/summary.json
+            build/reports/android-release/*.size.json
             build/reports/android-release/manifest*.log
             build/reports/android-release/signature.log
             build/reports/android-release/alignment.log
