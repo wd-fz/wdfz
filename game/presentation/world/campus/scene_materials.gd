@@ -16,7 +16,7 @@ static func has_vertex_palette(mesh: ArrayMesh, surface: int) -> bool:
 ## Both the old world builder and the new metric models supply object-local UVs.
 ## The source UV period varies by family. Keep the mapping fixed to a moving
 ## door, chair, or lift instead of projecting textures in stationary world space.
-static func _reference(old: BaseMaterial3D, quality: int) -> BaseMaterial3D:
+static func _reference(old: BaseMaterial3D, quality: int, sources: Dictionary) -> BaseMaterial3D:
 	var id: String = old.get_meta(SLOTS.SLOT, "")
 	var name := old.resource_name
 	if name.begins_with("WDFZ_SLOT_"): id = name.trim_prefix("WDFZ_SLOT_")
@@ -33,10 +33,23 @@ static func _reference(old: BaseMaterial3D, quality: int) -> BaseMaterial3D:
 	id = id.trim_suffix("_flake")
 	var detail := FINISHES.detail_level(quality)
 	if old.get_meta(&"campus_material_detail", -1) == detail: return old
-	var reference := FINISHES.material(id, quality)
-	if reference == null: return null
 	var period := float(old.get_meta(SLOTS.PERIOD, 1.0))
-	if name.begins_with("wdfz_live:"):
+	var live := name.begins_with("wdfz_live:")
+	var key := "%s/%s/%s/%s/%s" % [id,detail,period,modeled_blade,bark_flake]
+	var weak: WeakRef
+	var cached: BaseMaterial3D
+	if not live:
+		# An already bound variant outlives its weakly cached source. Check it
+		# before loading the .tres or any of its maps a second time.
+		_variants_lock.lock()
+		weak = _variants.get(key) as WeakRef
+		cached = weak.get_ref() as BaseMaterial3D if weak != null else null
+		_variants_lock.unlock()
+		if cached != null: return cached
+	if not sources.has(id): sources[id] = FINISHES.material(id, quality)
+	var reference := sources[id] as StandardMaterial3D
+	if reference == null: return null
+	if live:
 		# Lighting collects these exact names and continually writes albedo_color.
 		# Keep its instance identity and response when quality changes in a live room.
 		old.albedo_texture = reference.albedo_texture
@@ -64,12 +77,6 @@ static func _reference(old: BaseMaterial3D, quality: int) -> BaseMaterial3D:
 			old.emission_texture = null
 		old.set_meta(&"campus_material_detail", detail)
 		return old
-	var key := "%s/%s/%s/%s/%s" % [id,detail,period,modeled_blade,bark_flake]
-	_variants_lock.lock()
-	var weak := _variants.get(key) as WeakRef
-	var cached := weak.get_ref() as BaseMaterial3D if weak != null else null
-	_variants_lock.unlock()
-	if cached != null: return cached
 	# A streaming worker can wait for the main thread to allocate rendering resources.
 	var material := reference.duplicate() as BaseMaterial3D
 	material.resource_name = reference.resource_name
@@ -107,42 +114,62 @@ static func _reference(old: BaseMaterial3D, quality: int) -> BaseMaterial3D:
 static func apply(model: Node, quality: int) -> int:
 	if model == null:
 		return 0
-	var meshes := {}
-	for n: Node in model.find_children("*", "MeshInstance3D", true, false):
-		if (n as MeshInstance3D).mesh != null:
-			meshes[(n as MeshInstance3D).mesh] = true
-	for n: Node in model.find_children("*", "MultiMeshInstance3D", true, false):
-		var mm := (n as MultiMeshInstance3D).multimesh
-		if mm != null and mm.mesh != null:
-			meshes[mm.mesh] = true
-	# A glTF material may be shared by surfaces with and without COLOR_0.
-	# Include the authored colour whenever any surface supplies it. This also
-	# repairs imports where the colours survived but their material flag did not.
-	var palettes: Dictionary[BaseMaterial3D, bool] = {}
+	var binding := Binding.new(model, quality)
+	binding.advance()
+	return binding.changed
+
+
+## Keep the cross-mesh vertex-palette union and reference sources for one pass,
+## including when the mobile loader yields between mesh assignments.
+class Binding:
 	var changed := 0
-	for mesh: Mesh in meshes:
-		var array_mesh := mesh as ArrayMesh
-		for i in mesh.get_surface_count():
-			var mat := mesh.surface_get_material(i) as BaseMaterial3D
-			if mat == null: continue
-			var finish := _reference(mat, quality)
-			if finish:
-				if finish != mat:
-					mesh.surface_set_material(i, finish)
-					changed += 1
-				continue
-			if not palettes.get(mat, false):
-				palettes[mat] = mat.vertex_color_use_as_albedo or has_vertex_palette(array_mesh, i)
-	for mat: BaseMaterial3D in palettes:
-		var restore_color := palettes[mat] and not mat.vertex_color_use_as_albedo
-		var matte := mat.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED and (
-			mat.diffuse_mode != BaseMaterial3D.DIFFUSE_LAMBERT or mat.specular_mode != BaseMaterial3D.SPECULAR_DISABLED
-			or not is_zero_approx(mat.metallic) or not is_equal_approx(mat.roughness, MATTE))
-		if restore_color: mat.vertex_color_use_as_albedo = true
-		if matte:
-			mat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT
-			mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-			mat.metallic = 0.0
-			mat.roughness = MATTE
-		if restore_color or matte: changed += 1
-	return changed
+	var _quality: int
+	var _meshes: Array
+	var _next := 0
+	var _palettes: Dictionary[BaseMaterial3D, bool] = {}
+	var _sources := {}
+
+
+	func _init(model: Node, quality: int) -> void:
+		_quality = quality
+		var meshes := {}
+		for n: Node in model.find_children("*", "MeshInstance3D", true, false):
+			if (n as MeshInstance3D).mesh != null:
+				meshes[(n as MeshInstance3D).mesh] = true
+		for n: Node in model.find_children("*", "MultiMeshInstance3D", true, false):
+			var mm := (n as MultiMeshInstance3D).multimesh
+			if mm != null and mm.mesh != null:
+				meshes[mm.mesh] = true
+		_meshes = meshes.keys()
+
+
+	func advance(deadline: int = -1) -> bool:
+		while _next < _meshes.size():
+			var mesh: Mesh = _meshes[_next]
+			_next += 1
+			var array_mesh := mesh as ArrayMesh
+			for i in mesh.get_surface_count():
+				var mat := mesh.surface_get_material(i) as BaseMaterial3D
+				if mat == null: continue
+				var finish := SceneMaterials._reference(mat, _quality, _sources)
+				if finish:
+					if finish != mat:
+						mesh.surface_set_material(i, finish)
+						changed += 1
+					continue
+				if not _palettes.get(mat, false):
+					_palettes[mat] = mat.vertex_color_use_as_albedo or SceneMaterials.has_vertex_palette(array_mesh, i)
+			if deadline >= 0 and Time.get_ticks_usec() >= deadline: return false
+		for mat: BaseMaterial3D in _palettes:
+			var restore_color := _palettes[mat] and not mat.vertex_color_use_as_albedo
+			var matte := mat.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED and (
+				mat.diffuse_mode != BaseMaterial3D.DIFFUSE_LAMBERT or mat.specular_mode != BaseMaterial3D.SPECULAR_DISABLED
+				or not is_zero_approx(mat.metallic) or not is_equal_approx(mat.roughness, MATTE))
+			if restore_color: mat.vertex_color_use_as_albedo = true
+			if matte:
+				mat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT
+				mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+				mat.metallic = 0.0
+				mat.roughness = MATTE
+			if restore_color or matte: changed += 1
+		return true

@@ -10,10 +10,19 @@ extends RefCounted
 
 const MAX_EVENTS := 600
 const MAX_PAT := 7200
+const TRACK_BATCH := 64
+
+## point() only appends. A fresh run, discard or restore replaces samples.
+var _track_parts := PackedStringArray()
+var _encoded_count := 0
+var _encoded_tail: Array = []
 
 var run := ""
 var scenes: Array = []
-var samples: Array = []
+var samples: Array = []:
+	set(value):
+		samples = value
+		_reset_encoding()
 var pat: Array = []          # [t, scene index, x/2, y/2]
 var clock: Array = []        # [t, day, tsec]
 var events: Array = []       # [t, kind, text, pts, scene index, x/2, y/2]
@@ -133,6 +142,10 @@ func tick(dt: float, patrol_state: Dictionary, fresh_ach: Array) -> bool:
 	if _acc >= 0.5:
 		_acc = 0.0
 		point(false)
+	# Spread the cost of rebuilding an old checkpoint or a long speedrun over
+	# ticks. Never trust a corrupt/incomplete suffix from the original file.
+	if samples.size() - _encoded_count >= TRACK_BATCH:
+		_encode_through(_encoded_count + TRACK_BATCH)
 	if _pat_acc >= 1.0:
 		_pat_acc = 0.0
 		if bool(patrol_state.get("walk", false)):
@@ -149,8 +162,25 @@ func tick(dt: float, patrol_state: Dictionary, fresh_ach: Array) -> bool:
 	return false
 
 
+func _reset_encoding() -> void:
+	_track_parts.clear()
+	_encoded_count = 0
+	_encoded_tail = []
+
+
+func _encode_through(stop: int) -> void:
+	# Rebuild if a trim or correction invalidated the previous delta anchor.
+	if _encoded_count > samples.size() or (_encoded_count > 0 and samples[_encoded_count - 1] != _encoded_tail):
+		_reset_encoding()
+	if _encoded_count >= stop: return
+	_track_parts.append(RunTrack.encode_range(samples, _encoded_count, stop))
+	_encoded_count = stop
+	_encoded_tail = samples[stop - 1].duplicate()
+
+
 func pack() -> Dictionary:
-	return {"v": 1, "map_version": SaveSchema.MAP_VERSION, "run": run, "scenes": scenes.duplicate(), "track": RunTrack.encode(samples), "pat": pat.duplicate(true), "clock": clock.duplicate(true),
+	_encode_through(samples.size())
+	return {"v": 1, "map_version": SaveSchema.MAP_VERSION, "run": run, "scenes": scenes.duplicate(), "track": "".join(_track_parts), "pat": pat.duplicate(true), "clock": clock.duplicate(true),
 		"events": events.duplicate(true), "start": start, "partial": partial}
 
 

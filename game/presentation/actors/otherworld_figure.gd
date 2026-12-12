@@ -9,6 +9,9 @@ static var _models: Dictionary = {}
 static var _pupil_faces: Dictionary[String, Mesh] = {}
 var face: MeshInstance3D
 var animation: AnimationPlayer
+## Instances keep their meshes, but ResourceLoader only caches the PackedScene
+## while someone owns it. Release it with the last instance of this model.
+var _extended_scene: PackedScene
 var _patrol_time := 0.0
 
 
@@ -20,6 +23,7 @@ static func make(kind: String, packed: PackedScene = null, variant: int = 0, app
 		kind = "person"
 		path = DIRECTORY % kind
 	var actor := OtherworldFigure.new()
+	actor._extended_scene = scene
 	if scene == null:
 		scene = _models.get(kind, packed) as PackedScene
 		if scene == null or not scene.can_instantiate(): scene = CampusData.actor_scene(path, false)

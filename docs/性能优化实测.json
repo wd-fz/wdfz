@@ -1,0 +1,384 @@
+{
+  "date": "2026-12-12",
+  "base": "2c8a31b20ae723463c1c11c4ff1d03e3769d26ac",
+  "engine": "4.7.2.stable.official.ed1daf0bf",
+  "host": "Linux x86_64 / AMD EPYC 9V74 / headless",
+  "pck": {
+    "linux": {
+      "before": {
+        "entries": 5631,
+        "sha256": "f4bd980d25e11a65543a011b16aec01cc251782a923ad16830685ad46a09b113",
+        "container_bytes": 616412948,
+        "overhead_bytes": 603940,
+        "stored_bytes": {
+          "audio": 5640532,
+          "fonts": 1726585,
+          "godot_scenes": 434666817,
+          "godot_textures": 136828994,
+          "interface": 514033,
+          "other": 5447089,
+          "resident_exterior": 30984958
+        }
+      },
+      "after": {
+        "entries": 5631,
+        "sha256": "4b70bfdc247c6316f7ca1c159257d7e3898c6a8f153f287a319f43df25d0b856",
+        "container_bytes": 566134148,
+        "overhead_bytes": 604083,
+        "stored_bytes": {
+          "audio": 5640532,
+          "fonts": 1726585,
+          "godot_scenes": 391752733,
+          "godot_textures": 136828994,
+          "interface": 514268,
+          "other": 5453704,
+          "resident_exterior": 23613249
+        }
+      }
+    },
+    "android_release": {
+      "before": {
+        "entries": 5957,
+        "sha256": "f62b8847eaf273d0d342d569553ccbae19d078ee6573835c7cc9f7072e72a115",
+        "container_bytes": 882148172,
+        "overhead_bytes": 634367,
+        "stored_bytes": {
+          "audio": 5640532,
+          "fonts": 1726585,
+          "godot_scenes": 434666817,
+          "godot_textures": 136828994,
+          "interface": 514033,
+          "original_model_fallback": 256909870,
+          "other": 14242009,
+          "resident_exterior": 30984965
+        }
+      },
+      "after": {
+        "entries": 5957,
+        "sha256": "b1450dd71bce6bf6348bd65a1ef5a2fdcba2be755f1a605658cde719e5161c6d",
+        "container_bytes": 831868284,
+        "overhead_bytes": 634512,
+        "stored_bytes": {
+          "audio": 5640532,
+          "fonts": 1726585,
+          "godot_scenes": 391752733,
+          "godot_textures": 136828994,
+          "interface": 514268,
+          "original_model_fallback": 256909870,
+          "other": 14248624,
+          "resident_exterior": 23612166
+        }
+      }
+    }
+  },
+  "entry_quality_2_ms": {
+    "compression_only": {
+      "before": {
+        "new": {
+          "loading_complete_ms": [2418.695, 2371.808, 2188.302, 2448.644, 2609.129],
+          "playable_ms": [2788.144, 2722.356, 2535.743, 2801.923, 2954.56],
+          "entry_worst_frame_ms": [908.223, 884.256, 759.905, 747.841, 819.939],
+          "doorway_ms": [214.672, 215.405, 202.201, 267.381, 202.562]
+        },
+        "continue": {
+          "loading_complete_ms": [2203.971, 1648.63, 2070.647, 1639.467, 1759.052],
+          "playable_ms": [3258.477, 2615.277, 3168.624, 2398.19, 2657.087],
+          "entry_worst_frame_ms": [911.886, 715.012, 916.681, 552.399, 715.709],
+          "doorway_ms": [17.699, 20.267, 18.244, 11.913, 13.642]
+        }
+      },
+      "after": {
+        "new": {
+          "loading_complete_ms": [2779.144, 2515.835, 2706.563, 2318.55, 2754.775],
+          "playable_ms": [3134.092, 2863.029, 3068.769, 2664.842, 3125.597],
+          "entry_worst_frame_ms": [843.187, 820.291, 832.972, 776.18, 990.056],
+          "doorway_ms": [224.166, 235.954, 251.531, 238.003, 259.363]
+        },
+        "continue": {
+          "loading_complete_ms": [1843.984, 1625.304, 1693.047, 1759.078, 1516.511],
+          "playable_ms": [2792.537, 2520.95, 2684.554, 2701.016, 2499.028],
+          "entry_worst_frame_ms": [760.903, 712.837, 784.681, 778.983, 797.491],
+          "doorway_ms": [169.55, 12.748, 15.159, 12.68, 17.407]
+        }
+      }
+    },
+    "before_late_fixes": {
+      "before": {
+        "new": {
+          "loading_complete_ms": [2227.454, 2549.299, 2340.602, 2384.675, 2623.826],
+          "playable_ms": [2589.382, 2898.067, 2705.392, 2748.041, 2976.753],
+          "entry_worst_frame_ms": [682.072, 924.371, 771.566, 785.547, 1013.566],
+          "doorway_ms": [181.665, 233.891, 249.168, 207.615, 213.63]
+        },
+        "continue": {
+          "loading_complete_ms": [1699.75, 1686.974, 1883.981, 1743.118, 1696.583],
+          "playable_ms": [2512.949, 2621.278, 2810.415, 2613.013, 2680.464],
+          "entry_worst_frame_ms": [610.797, 810.759, 753.676, 707.837, 780.61],
+          "doorway_ms": [17.059, 13.41, 14.417, 12.693, 13.301]
+        }
+      },
+      "after": {
+        "new": {
+          "loading_complete_ms": [2291.519, 2202.097, 2309.897, 2146.306, 2586.801],
+          "playable_ms": [2656.429, 2571.077, 2655.158, 2493.474, 2995.595],
+          "entry_worst_frame_ms": [748.769, 705.144, 772.712, 765.87, 865.921],
+          "doorway_ms": [208.072, 206.166, 187.544, 203.88, 281.887]
+        },
+        "continue": {
+          "loading_complete_ms": [1362.044, 1548.989, 1647.927, 1699.629, 1466.385],
+          "playable_ms": [2227.636, 2395.758, 2430.566, 2488.804, 2327.451],
+          "entry_worst_frame_ms": [664.705, 638.163, 618.712, 575.005, 674.631],
+          "doorway_ms": [11.425, 16.778, 10.866, 15.96, 12.43]
+        }
+      }
+    },
+    "final": {
+      "before": {
+        "new": {
+          "loading_complete_ms": [2898.163, 2471.064, 2791.956, 2472.096, 2445.489],
+          "playable_ms": [3280.084, 2845.376, 3171.373, 2836.045, 2798.856],
+          "entry_worst_frame_ms": [1015.956, 946.504, 1080.771, 951.782, 956.005],
+          "doorway_ms": [243.521, 240.949, 280.861, 242.695, 238.001]
+        },
+        "continue": {
+          "loading_complete_ms": [1542.982, 1490.716, 1745.231, 1477.096, 1538.497],
+          "playable_ms": [2376.403, 2363.719, 2722.623, 2521.86, 2438.27],
+          "entry_worst_frame_ms": [574.382, 667.384, 820.347, 837.585, 723.707],
+          "doorway_ms": [15.914, 12.655, 14.114, 14.659, 14.57]
+        }
+      },
+      "after": {
+        "new": {
+          "loading_complete_ms": [2247.234, 2569.798, 2200.315, 2322.942, 2295.03],
+          "playable_ms": [2610.544, 2981.969, 2548.961, 2767.789, 2762.007],
+          "entry_worst_frame_ms": [820.5, 951.665, 825.042, 827.571, 921.943],
+          "doorway_ms": [96.941, 103.923, 90.543, 108.297, 102.477]
+        },
+        "continue": {
+          "loading_complete_ms": [1582.279, 1605.37, 1438.719, 1540.758, 1507.844],
+          "playable_ms": [2317.185, 2306.548, 2272.888, 2262.024, 2384.133],
+          "entry_worst_frame_ms": [566.455, 542.018, 640.931, 532.845, 642.525],
+          "doorway_ms": [13.719, 21.563, 13.832, 14.79, 40.777]
+        }
+      }
+    }
+  },
+  "collision_and_cast": {
+    "before": {
+      "layout": {
+        "box_geometry_sha256": "298026fe80c749bb7eba546b8bc24271a9ee317a9dff6ec3d2626131098ca418",
+        "box_resources": 11528,
+        "boxes": 11531,
+        "regions": 49
+      },
+      "build": {
+        "median_static_bytes_delta": 55643228,
+        "median_us": 119233,
+        "microseconds": [107562, 108272, 109782, 119233, 123909, 142988, 239318],
+        "samples": 7
+      },
+      "classroom": {
+        "first_median_us": 81731,
+        "remaining_median_us": 14079,
+        "remaining_us": [11512, 12657, 13702, 14079, 14167, 15879, 26415],
+        "samples": 7,
+        "seats": 50
+      }
+    },
+    "after": {
+      "layout": {
+        "box_geometry_sha256": "298026fe80c749bb7eba546b8bc24271a9ee317a9dff6ec3d2626131098ca418",
+        "box_resources": 1394,
+        "boxes": 11531,
+        "regions": 49
+      },
+      "build": {
+        "median_static_bytes_delta": 38789448,
+        "median_us": 124969,
+        "microseconds": [97258, 100817, 110470, 124969, 127522, 141967, 165243],
+        "samples": 7
+      },
+      "classroom": {"first_median_us": 73860, "remaining_median_us": 1319, "remaining_us": [1294, 1309, 1318, 1319, 1331, 1344, 2067], "samples": 7, "seats": 50}
+    }
+  },
+  "replay": {
+    "before": [{"checkpoint_count": 7, "json_median_us": 317, "json_sha256": "5505cd50e12dd8946de61d107fbf11dc077c3fe050322f019f43ef99755f5e2f", "minutes": 30, "pack_median_us": 6518, "pack_us": [6366, 6397, 6400, 6518, 7044, 8696, 9370], "samples": 3740, "valid": true}, {"checkpoint_count": 7, "json_median_us": 1088, "json_sha256": "987c86a86584dbb44290743c10d2e5eb33b643cb0cef073b301cf8303b45977c", "minutes": 120, "pack_median_us": 25795, "pack_us": [25222, 25528, 25580, 25795, 25914, 26144, 29204], "samples": 14540, "valid": true}],
+    "after": [{"checkpoint_count": 7, "json_median_us": 299, "json_sha256": "5505cd50e12dd8946de61d107fbf11dc077c3fe050322f019f43ef99755f5e2f", "minutes": 30, "pack_median_us": 141, "pack_us": [132, 136, 137, 141, 157, 172, 218], "samples": 3740, "valid": true}, {"checkpoint_count": 7, "json_median_us": 1173, "json_sha256": "987c86a86584dbb44290743c10d2e5eb33b643cb0cef073b301cf8303b45977c", "minutes": 120, "pack_median_us": 654, "pack_us": [617, 623, 630, 654, 679, 766, 769], "samples": 14540, "valid": true}]
+  },
+  "lighting_hud": {
+    "before": {
+      "hud_median_us": 11.745,
+      "iterations": 2000,
+      "lamps": 12,
+      "lighting_sha256": "e8c455069d6f05b2c44b16955789281e38335130ec36e8776e709d63e28062df",
+      "samples": 7,
+      "select_median_us": 16.138,
+      "update_regions_median_us": 89.892
+    },
+    "after": {
+      "hud_median_us": 1.3455,
+      "iterations": 2000,
+      "lamps": 12,
+      "lighting_sha256": "e8c455069d6f05b2c44b16955789281e38335130ec36e8776e709d63e28062df",
+      "samples": 7,
+      "select_median_us": 5.58,
+      "update_regions_median_us": 71.576
+    }
+  },
+  "adoption": {
+    "0": {
+      "teach1": {
+        "visual_sha256": "de7cbd03635cf27841beef9e6eb76856f9dfe6e38012dd3a64fe1490a608912f",
+        "before_peak_us": [132526, 69233, 70677, 69050, 67447],
+        "after_peak_us": [30712, 37479, 26209, 27361, 27530],
+        "after_cpu_us": [140399, 99141, 66110, 64139, 64295],
+        "slices": [19, 9, 8, 7, 7]
+      },
+      "lab4": {
+        "visual_sha256": "9d5abeb982e39d9d792f5e593cb5534f5f4a230c21a22450a15e37b8c659dc2c",
+        "before_peak_us": [77829, 39924, 40892, 40006, 41281],
+        "after_peak_us": [27027, 28782, 29108, 29492, 30341],
+        "after_cpu_us": [77881, 54018, 52587, 48566, 50028],
+        "slices": [12, 5, 5, 5, 5]
+      },
+      "admin4": {
+        "visual_sha256": "fd8b6d9a84f345df01c8e2677708537192e46a1e1a78bcf126ffd1481e9e41e2",
+        "before_peak_us": [40256, 1320, 1214, 1134, 1259],
+        "after_peak_us": [5584, 1971, 1297, 1231, 1182],
+        "after_cpu_us": [42665, 1971, 1297, 1231, 1182],
+        "slices": [10, 1, 1, 1, 1]
+      },
+      "link2_3": {
+        "visual_sha256": "fcae68fd712dc2ec32bed7434abe438ecd17e672ed7148e6b5952ddc769dd500",
+        "before_peak_us": [25858, 19946, 20644, 20513, 20151],
+        "after_peak_us": [12046, 12126, 12911, 12786, 12940],
+        "after_cpu_us": [24694, 19181, 20615, 20750, 20729],
+        "slices": [4, 3, 3, 3, 3]
+      },
+      "garage1": {
+        "visual_sha256": "f24ef2b48c099030743b4bae70bacd59ce0713bba536bb82ffa7cfd944621295",
+        "before_peak_us": [108294, 87345, 82055, 82454, 86652],
+        "after_peak_us": [62455, 54679, 56833, 53851, 52945],
+        "after_cpu_us": [108041, 86894, 93107, 84274, 84771],
+        "slices": [7, 6, 6, 6, 6]
+      }
+    },
+    "1": {
+      "teach1": {
+        "visual_sha256": "3900e3b30ba4223e49a2d566b4ab61272b98ead77415548b96bba5894d600e12",
+        "before_peak_us": [193054, 120012, 128508, 115588, 139140],
+        "after_peak_us": [36100, 36058, 39280, 57861, 35187],
+        "after_cpu_us": [187090, 112586, 137439, 177224, 110222],
+        "slices": [21, 9, 10, 10, 9]
+      },
+      "lab4": {
+        "visual_sha256": "5beb203b18b4d5ccd473bfed29495649e0062f8a94cbb4b182e9fed44e5b1a82",
+        "before_peak_us": [93547, 54638, 61829, 56947, 61829],
+        "after_peak_us": [30569, 29586, 29351, 28861, 29463],
+        "after_cpu_us": [87844, 54445, 54836, 53181, 55964],
+        "slices": [12, 5, 5, 5, 5]
+      },
+      "admin4": {
+        "visual_sha256": "ee13e25c31b83900f6de1124abc0ebb8fe7ed5105d4475d8141af6b31e920124",
+        "before_peak_us": [47797, 1514, 1308, 1263, 1871],
+        "after_peak_us": [4291, 1509, 1390, 1320, 1407],
+        "after_cpu_us": [33706, 1509, 1390, 1320, 1407],
+        "slices": [9, 1, 1, 1, 1]
+      },
+      "link2_3": {
+        "visual_sha256": "338d74edb927063190bb615de76e2b2d038a3632119b51ebb059c28223acec73",
+        "before_peak_us": [28810, 23294, 20561, 20873, 22372],
+        "after_peak_us": [11861, 12324, 11777, 12324, 12003],
+        "after_cpu_us": [23894, 19245, 19084, 20040, 18909],
+        "slices": [4, 3, 3, 3, 3]
+      },
+      "garage1": {
+        "visual_sha256": "e2e5ef287e1899775477225f10056210ce61e75e7c7a05dea7b6b536ec4c06a7",
+        "before_peak_us": [95749, 66960, 65755, 65576, 67563],
+        "after_peak_us": [43349, 34904, 35350, 34782, 38507],
+        "after_cpu_us": [85198, 63048, 63082, 62698, 67436],
+        "slices": [7, 6, 6, 6, 6]
+      }
+    },
+    "2": {
+      "teach1": {
+        "visual_sha256": "290fd1b163b1d05939d7506c279fb1e84e235cf4e1f0d9f50007d6d33abba3b0",
+        "before_peak_us": [428366, 151181, 124039, 122759, 126647],
+        "after_peak_us": [40701, 39025, 48869, 39043, 38804],
+        "after_cpu_us": [323305, 143318, 146885, 129167, 133124],
+        "slices": [25, 9, 9, 9, 9]
+      },
+      "lab4": {
+        "visual_sha256": "b64206254f7f1b1fa27f16d99aeaab2c24578cc7f518c21bfe102ccd4ca8f886",
+        "before_peak_us": [171522, 109997, 55510, 55225, 56320],
+        "after_peak_us": [31829, 30592, 28657, 29495, 30908],
+        "after_cpu_us": [153081, 60682, 59847, 60400, 60291],
+        "slices": [14, 5, 5, 6, 5]
+      },
+      "admin4": {
+        "visual_sha256": "d60930764319c53d3bced91526053fd86fcadbea1abe9f58b1bd340dc25b1188",
+        "before_peak_us": [134107, 1630, 1463, 1488, 1543],
+        "after_peak_us": [26275, 1478, 1328, 1394, 1294],
+        "after_cpu_us": [85527, 1478, 1328, 1394, 1294],
+        "slices": [12, 1, 1, 1, 1]
+      },
+      "link2_3": {
+        "visual_sha256": "a4e96c834baa54ffb03453f849a92d7ed61a8f61e4df3577a564b54cfe9602db",
+        "before_peak_us": [39056, 33217, 25348, 25881, 26250],
+        "after_peak_us": [13269, 13661, 13632, 12657, 13201],
+        "after_cpu_us": [34163, 26713, 25571, 25273, 25509],
+        "slices": [4, 3, 3, 3, 3]
+      },
+      "garage1": {
+        "visual_sha256": "538358e2b84312bd1a686bedd42d6bbd2b77271a3c8be817b96516065d606b15",
+        "before_peak_us": [157883, 109388, 110188, 123608, 123472],
+        "after_peak_us": [50662, 46518, 45672, 47871, 47171],
+        "after_cpu_us": [138143, 112277, 108913, 111537, 111787],
+        "slices": [10, 7, 7, 7, 7]
+      }
+    },
+    "3": {
+      "teach1": {
+        "visual_sha256": "c4da23f414c159c03e577e5feeff0badf3bca127fb2c26c6d7c1dae976169042",
+        "before_peak_us": [378075, 166607, 167137, 170666, 216851],
+        "after_peak_us": [67804, 61363, 60856, 59622, 72722],
+        "after_cpu_us": [327105, 177563, 169192, 167659, 226753],
+        "slices": [24, 9, 9, 9, 10]
+      },
+      "lab4": {
+        "visual_sha256": "2c6b5ffb2226023f34f317e3a8a37a3c7ac90d0123a3d7269a250df7949f1026",
+        "before_peak_us": [199233, 82162, 91011, 87104, 125345],
+        "after_peak_us": [62317, 49403, 60274, 58453, 50365],
+        "after_cpu_us": [239089, 106448, 107607, 116728, 97441],
+        "slices": [16, 5, 5, 5, 5]
+      },
+      "admin4": {
+        "visual_sha256": "0a148f588b4848a76602889e5f88d710887405d1ae2064faa47f90d23c604e5c",
+        "before_peak_us": [149199, 2420, 1461, 1626, 1384],
+        "after_peak_us": [31065, 3000, 2460, 2497, 2465],
+        "after_cpu_us": [117683, 3000, 2460, 2497, 2465],
+        "slices": [13, 1, 1, 1, 1]
+      },
+      "link2_3": {
+        "visual_sha256": "d495622e7c4e1b98e00d58ce4662115213118691a8266203813301a8cc05ab98",
+        "before_peak_us": [53519, 30584, 30694, 29050, 25760],
+        "after_peak_us": [48353, 17482, 17879, 17870, 13804],
+        "after_cpu_us": [83283, 33107, 34075, 33081, 27731],
+        "slices": [5, 3, 3, 3, 3]
+      },
+      "garage1": {
+        "visual_sha256": "71e73b1496deada70b6e606faaae84546c4de4f1c5835da65e426e928ec3f3a1",
+        "before_peak_us": [173818, 126931, 133101, 125486, 147826],
+        "after_peak_us": [66692, 49120, 58038, 54289, 57094],
+        "after_cpu_us": [170683, 128179, 136575, 137431, 144091],
+        "slices": [10, 7, 7, 7, 7]
+      }
+    }
+  },
+  "exterior_sha256": {
+    "0": "d8202956082d9c1446b7b6671409070481eaf3f873b9f9abd50f7ee9ae1f1cc2",
+    "1": "e9c45fa39458b89362ec428f4446a5082a14e0b860ef605e468ab9794ec63915",
+    "2": "2bb718ab7082175e3849be4e616dc6d4bfe72218a2e355b4f341e154b305316e",
+    "3": "822f6244c4c2cba0acbbb87723fd613e2e82baa22b61e57fbd6dadd611897e17"
+  }
+}

@@ -9,6 +9,8 @@ var _textures: Dictionary = {}
 var _report: Dictionary = {}
 var _output := ""
 var _staged_fallback := ""
+var _work_dir := ""
+const EXPORT_ZSTD_LEVEL := 18
 
 
 func _get_name() -> String:
@@ -20,6 +22,7 @@ func _export_begin(features: PackedStringArray, debug: bool, path: String, _flag
 	_output = path
 	_staged_fallback = OS.get_environment("WDFZ_STAGED_FALLBACK") if debug and "android" in features else ""
 	_report = {"policy": POLICY, "output": path, "scenes": 0, "scene_bytes_before": 0, "scene_bytes_after": 0,
+		"dense_saved_bytes": 0, "dense_scenes": 0, "dense_level": 0,
 		"textures": 0, "unique_textures": 0, "texture_bytes_before": 0, "texture_bytes_after": 0, "lossless_verified": 0}
 	add_file("res://assets/package_policy.json", JSON.stringify(POLICY).to_utf8_buffer(), false)
 	if not _staged_fallback.is_empty():
@@ -29,11 +32,46 @@ func _export_begin(features: PackedStringArray, debug: bool, path: String, _flag
 	_add_exteriors()
 
 
+func _stage_scenes(directory: String) -> void:
+	if OS.get_environment("WDFZ_FAST_PACK") == "1": return
+	# Keep the high compression setting out of the game and the import pipeline.
+	var config := FileAccess.open(directory.path_join("project.godot"), FileAccess.WRITE)
+	if config == null:
+		push_error("Cannot create temporary encoder configuration")
+		return
+	config.store_string("config_version=5\n[compression]\nformats/zstd/compression_level=%d\n" % EXPORT_ZSTD_LEVEL)
+	config.close()
+	var output := []
+	var code := OS.execute(OS.get_executable_path(), [
+		"--headless", "--path", ProjectSettings.globalize_path(directory),
+		"--script", ProjectSettings.globalize_path("res://addons/package_optimizer/stage_scenes.gd"),
+		"--", ProjectSettings.globalize_path("res://"),
+	], output, true)
+	var log := "\n".join(output)
+	if code != 0 or log.contains("ERROR:"):
+		push_error("Scene encoding failed (%d): %s" % [code, log])
+		return
+	_report.dense_level = EXPORT_ZSTD_LEVEL
+
+
+func _compact(path: String, original: PackedByteArray) -> Dictionary:
+	var staged := _work_dir.path_join(path.get_file() + ".dense")
+	var candidate := PackedByteArray()
+	if _report.dense_level > 0 and FileAccess.file_exists(staged):
+		candidate = FileAccess.get_file_as_bytes(staged)
+	var result := RSCC.compact(original, candidate)
+	if not result.has("error") and result.data.size() < result.baseline_bytes:
+		_report.dense_scenes += 1
+		_report.dense_saved_bytes += result.baseline_bytes - result.data.size()
+	return result
+
+
 func _add_exteriors() -> void:
 	var directory := "res://.godot/resident-exterior-%d-%d" % [OS.get_process_id(), Time.get_ticks_usec()]
 	if DirAccess.make_dir_recursive_absolute(directory) != OK:
 		push_error("Cannot create temporary directory for the resident campus")
 		return
+	_work_dir = directory
 	var output := []
 	var code := OS.execute(OS.get_executable_path(), [
 		"--headless", "--path", ProjectSettings.globalize_path("res://"),
@@ -44,19 +82,17 @@ func _add_exteriors() -> void:
 	if code != 0:
 		push_error("Exterior bake failed (%d): %s" % [code, "\n".join(output)])
 	else:
+		_stage_scenes(directory)
 		for tier: int in POLICY.model_tiers:
 			var destination := Exterior.PATH % tier
 			var path := directory.path_join(destination.get_file())
-			var result := RSCC.compact(FileAccess.get_file_as_bytes(path))
+			var result := _compact(path, FileAccess.get_file_as_bytes(path))
 			if result.has("error"):
 				push_error("Exterior bake: %s: %s" % [path, result.error])
 				break
 			add_file(destination, result.data, false)
 			_report.exterior_bytes += result.data.size()
 			_report.exterior_tiers.append(tier)
-	for file in DirAccess.get_files_at(directory):
-		DirAccess.remove_absolute(directory.path_join(file))
-	DirAccess.remove_absolute(directory)
 	print("RESIDENT EXTERIORS: %.1f MiB" % (_report.exterior_bytes / 1048576.0))
 
 
@@ -89,7 +125,7 @@ func _export_file(path: String, type: String, features: PackedStringArray) -> vo
 		var original := FileAccess.get_file_as_bytes(imported)
 		# Unsupported future import formats keep the engine's normal export path.
 		if original.size() < 4 or original.slice(0, 4) != RSCC.MAGIC: return
-		var result := RSCC.compact(original)
+		var result := _compact(imported, original)
 		if result.has("error"):
 			push_error("Package optimizer: %s: %s" % [path, result.error])
 			return
@@ -122,6 +158,11 @@ func _export_file(path: String, type: String, features: PackedStringArray) -> vo
 
 
 func _export_end() -> void:
+	if not _work_dir.is_empty():
+		for name in DirAccess.get_files_at(_work_dir):
+			DirAccess.remove_absolute(_work_dir.path_join(name))
+		DirAccess.remove_absolute(_work_dir)
+		_work_dir = ""
 	var directory := "res://build/reports/package-size"
 	DirAccess.make_dir_recursive_absolute(directory)
 	var file := FileAccess.open(directory.path_join(_output.get_file() + ".json"), FileAccess.WRITE)

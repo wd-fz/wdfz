@@ -25,9 +25,19 @@ static func _put(out: PackedStringArray, v: int) -> void:
 
 
 static func encode(samples: Array) -> String:
+	return encode_range(samples, 0, samples.size())
+
+
+## Encode [first, stop) against its predecessor, so joining ranges yields the
+## exact original stream, including jumps in time, scene, position or heading.
+static func encode_range(samples: Array, first: int, stop: int) -> String:
 	var out := PackedStringArray()
 	var prev := [0, 0, 0, 0, 0]
-	for p: Array in samples:
+	if first > 0:
+		var previous: Array = samples[first - 1]
+		for k in FIELDS: prev[k] = roundi(float(previous[k]))
+	for i in range(first, stop):
+		var p: Array = samples[i]
 		for k in FIELDS:
 			var v := roundi(float(p[k]))
 			_put(out, v - int(prev[k]))

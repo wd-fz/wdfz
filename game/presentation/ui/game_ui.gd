@@ -1691,19 +1691,23 @@ func select_hud_slot(index: int) -> void:
 
 
 func show_hot(text: String, ids: Array = [], names: Array = []) -> void:
-	_hot_label.text = text
+	if _hot_label.text != text: _hot_label.text = text
 	for i in 2:
 		var id := String(ids[i]) if i < ids.size() and ids[i] != null else ""
+		var shown := String(names[i]) if i < names.size() and id != "" else id
+		var button := _touch_buttons["hot1" if i == 0 else "hot2"] as TouchActionButton
+		# Inventory mutates its arrays in place. Keep the last values per slot;
+		# select_hud_slot updates the selection border independently of the item.
+		if _hot_ids[i] == id and button.slot_name == shown: continue
+		_hot_ids[i] = id
 		var texture := UIArt.item(id)
 		if _hot_art[i].texture != texture:
 			_hot_art[i].texture = texture
 		_hot_art[i].visible = texture != null
-		var shown := String(names[i]) if i < names.size() and id != "" else id
 		var slot := _hot_icons.get_child(i) as PanelContainer
-		var button := _touch_buttons["hot%d" % (i + 1)] as TouchActionButton
 		(slot.get_theme_stylebox("panel") as StyleBoxFlat).border_width_bottom = int(_hot_art[i].visible and button.slot_selected)
 		slot.queue_redraw()
-		button.show_slot_item(texture, shown if not id.is_empty() else "")
+		button.show_slot_item(texture, shown)
 
 
 ## Death: a dark red fade while the (not yet ported) death scene would play, then the record
@@ -3722,6 +3726,7 @@ func show_touch_sprint(value: bool) -> void:
 
 
 func show_sprint_available(value: bool) -> void:
+	if _sprint_available == value: return
 	_sprint_available = value
 	_update_sprint_label()
 
@@ -3927,6 +3932,7 @@ var _search_ring: ProgressBar
 var _hot_label: Label
 var _hot_icons: HBoxContainer
 var _hot_art: Array[TextureRect] = []
+var _hot_ids := [null, null] # First refresh also sets accessible names for empty slots.
 
 
 func show_location(text: String) -> void:

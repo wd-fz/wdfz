@@ -1,7 +1,39 @@
 extends "res://tests/support/test_suite.gd"
 ## Pixel, geometry and light budgets follow the active renderer.
 
+func _check_shared_light_budget() -> void:
+	var group := Node3D.new()
+	root.add_child(group)
+	group.position = Vector3(47, 3, 80)
+	var lamps: Array[OmniLight3D] = []
+	# Include equally distant lamps on either side of several budget cutoffs.
+	for x: float in [21.0, 2.0, -2.0, 0.5, 4.0, 1.0, -4.0, 18.0, 3.0, -3.0, 17.99, -18.0, 6.0, 12.0, 7.0, 9.0, 25.0]:
+		var lamp := OmniLight3D.new()
+		group.add_child(lamp)
+		lamp.position.x = x
+		lamp.shadow_enabled = true
+		lamps.append(lamp)
+	lamps[3].light_energy = 0.0
+	for offset: float in [0.0, 0.125, -19.0, 80.0, 1.0]:
+		var at := group.global_position + Vector3.RIGHT * offset
+		var ordered := lamps.duplicate()
+		ordered.sort_custom(func(a: OmniLight3D, b: OmniLight3D) -> bool:
+			return a.global_position.distance_squared_to(at) < b.global_position.distance_squared_to(at))
+		for limit: int in [0, 2, 3, 4, 20]:
+			CampusLighting.select_local_lights(lamps.duplicate(), at, limit)
+			var matched := true
+			var active := 0
+			for lamp: OmniLight3D in ordered:
+				var expected := lamp.light_energy > .001 and lamp.global_position.distance_squared_to(at) < 324.0 and active < limit
+				if expected: active += 1
+				if lamp.visible != expected or lamp.shadow_enabled: matched = false
+			check(matched, "shared lamp budget matches the original sort at offset %s, limit %s" % [offset, limit])
+		lamps[3].light_energy = 1.0
+	group.free()
+
+
 func test_lighting_tiers() -> void:
+	_check_shared_light_budget()
 	var original := "res://assets/characters/lin.glb"
 	var sample := "res://assets/characters/classmates.glb"
 	var approved := {original: sample}

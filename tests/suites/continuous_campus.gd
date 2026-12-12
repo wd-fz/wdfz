@@ -113,6 +113,7 @@ func test_collision() -> void:
 		for d: float in [1.0,.4,0,-.7,-1.2]:
 			var local:=CampusGeometry.to_scene(space.rooms[id],lift.world(id,d,0))
 			free_at(space.frame(id)*Vector3(local.x,.92,local.y),"lift "+id+" "+str(d))
+	var previous_desk: Shape3D
 	for world in worlds:
 		if world.layout.get("walls",[]).is_empty() or world.scene_id in ["lift_teach","lift_lab"]: continue
 		var gallery := world._gallery_edge(world._extent())
@@ -140,6 +141,15 @@ func test_collision() -> void:
 			var places := 0
 			for row: String in world.layout.grid: places += row.count("d") + row.count("P")
 			check(desks.size() == places, "each classroom desk has one tabletop on " + world.scene_id)
+			if desks.size() >= 2:
+				var first := desks[0] as CollisionShape3D
+				var second := desks[1] as CollisionShape3D
+				check(first.shape == second.shape and first.position != second.position, "identical desk boxes reuse geometry with distinct placements")
+				check(first.shape != previous_desk and world._box_shapes.is_empty(), "a room releases its construction cache and owns its shapes")
+				previous_desk = first.shape
+				second.disabled = true
+				check(not first.disabled, "disabling one collision owner leaves its neighbour enabled")
+				second.disabled = false
 			if not desks.is_empty():
 				var table := (desks[0] as Node3D).position
 				var chair := table + Vector3(.4 + CampusArchitecture.DESK_SETBACK, 0, 0)
@@ -491,6 +501,11 @@ func test_portal_continuity(app: GameApp) -> void:
 			for destination: String in [b, a]:
 				app.dread().visits.clear()
 				check(app.travel(destination, pose, true).is_empty(), "can cross " + label + " toward " + destination)
+				var expected_lights: Array[CampusWorld] = []
+				for region: CampusWorld in school.regions.values():
+					if region.scene_id == destination or school._visible_neighbours.has(region.scene_id):
+						expected_lights.append(region)
+				check(school.view_lighting() == expected_lights, "visible light regions retain school order across " + label)
 				check(app.player.global_position.distance_to(at) < .001 and _portal_visuals(school) == visuals, "the same position sees the same surfaces through " + label + " toward " + destination)
 				light = app._campus_world().lighting
 				check(is_equal_approx(light.time, 19.0) and is_equal_approx(light.overcast, .6), "lighting and rain keep their phase through " + label)
@@ -582,6 +597,60 @@ func check_presentations(app: GameApp) -> void:
 	await _frames(2)
 
 
+## Emulate a finished Android reader while using the dummy renderer in CI.
+## An expired deadline forces a yield at the next safe boundary, independent of CPU speed.
+func _stage_room(school: CampusResident, id: String) -> void:
+	var room: CampusWorld = school.regions[id]
+	school._staging = school._make(id)
+	school._staging.layout = room.layout
+	school._staging.render_options = room.render_options
+	school._staging_tier = CampusData.tier
+	school._prepare_loaded_scene(CampusData.load_scene(id, CampusData.tier), 0)
+
+
+func _check_mobile_slices(space: CampusSpace) -> void:
+	var school := CampusResident.new()
+	school.space = space
+	school.mobile_streaming = true
+	root.add_child(school)
+	var room := school.prepare("lab4", false)
+	var body := room.get_node("Collision")
+	var door: String = room.door_keys()[0]
+	school.warm_entry_models(PackedStringArray(["lab4", "lab4"]))
+	_stage_room(school, "lab4")
+	school._advance_visual(0)
+	var early := school._visual.model
+	check(school.entry_models_left() == 1 and not early.is_inside_tree() and not room.geometry_ready,
+		"one entry ticket survives yielding with a detached model")
+	school.cancel_entry_models()
+	school._advance_visual(0)
+	check(not is_instance_valid(early) and school._staging == null and school._retry_after.is_empty(),
+		"cancelling between slices frees the tree and permits an immediate retry")
+	school.warm_entry_models(PackedStringArray(["lab4"]))
+	_stage_room(school, "lab4")
+	early = school._visual.model
+	room.render_options = {"lighting_detail": (room.material_quality() + 1) % 4}
+	school._advance_visual(0)
+	check(not is_instance_valid(early) and school.entry_models_left() == 1 and school._retry_after.is_empty(),
+		"a lighting edit cannot install an old material pass or consume the entry ticket")
+	_stage_room(school, "lab4")
+	room.set_door_open(door, true)
+	var slices := 0
+	while school._visual != null and slices < 1000:
+		school._advance_visual(0)
+		slices += 1
+	check(slices > CampusWorld.VisualBuild.Step.DONE and room.geometry_ready and room.get_node("Collision") == body
+		and room._door_leaves[door]["open"].visible and school.entry_models_left() == 0,
+		"mesh and material slices install once, on the original collider with current door state")
+	school.prepare("link2_3", false)
+	school.warm_entry_models(PackedStringArray(["link2_3"]))
+	_stage_room(school, "link2_3")
+	school._advance_visual(0)
+	var bridge := school._visual.model
+	school.free()
+	check(not is_instance_valid(bridge), "leaving the school releases the replacement bridge root between slices")
+
+
 func test_nearby_visuals() -> void:
 	var app: GameApp = APP.instantiate()
 	app.saves = SaveStore.new(_test_path.get_base_dir() + "/nearby/slot.json")
@@ -590,6 +659,7 @@ func test_nearby_visuals() -> void:
 	app._setting_changed("quality", 0)
 	app.router.school_ids()
 	var school := app.router.resident
+	_check_mobile_slices(school.space)
 	school.nearby_visuals = true
 	school.mobile_streaming = true
 	school.prepare("teach1", false)
@@ -628,6 +698,9 @@ func test_nearby_visuals() -> void:
 	app.travel("lab4", CampusData.rules().default_spawn("lab4"), true)
 	check(app.session.world_id == "lab4" and app.player.global_position.distance_to(at) < .001 and app.player.velocity.z == -1, "a cold stair crossing keeps position and movement")
 	check(not lab.geometry_ready and lab.get_node_or_null("ColdGeometry") == cold_view and lab.get_node("Collision") == body, "crossing retains the same temporary surfaces and live collision")
+	app._setting_changed("fxaa", 1)
+	check(not lab.geometry_ready and not lab.has_node("Model") and lab.get_node_or_null("ColdGeometry") == cold_view,
+		"editing graphics before a streamed floor arrives cannot synchronously install an untracked model")
 	var until := Time.get_ticks_msec() + 20000
 	while not lab.geometry_ready and Time.get_ticks_msec() < until: await _frames(1)
 	check(lab.geometry_ready and not lab.has_node("ColdGeometry"), "the visual worker replaces the temporary surfaces without another crossing")
@@ -639,6 +712,19 @@ func test_nearby_visuals() -> void:
 	while lab.geometry_ready and Time.get_ticks_msec() < until: await _frames(1)
 	check(not lab.has_node("Model") and lab.get_node("Collision") == body and lab.visual_ground._nodes.is_empty(), "distant models are released in bounded steps while physics remains")
 	var pose := app.campus().default_spawn("out")
+	app.travel("out", pose, false)
+	var garage: CampusWorld = school.regions.garage1
+	var garage_body := garage.get_node("Collision")
+	var lane := app.campus()._garage_lane
+	app.player.place({"position": [lane.get_center().x, .05, lane.position.y], "yaw": PI, "pitch": 0.0})
+	app._campus_step(1.0 / 60.0)
+	check(app.session.world_id == "garage1" and not garage.geometry_ready and garage.has_node("ColdGeometry")
+		and garage.get_node("Collision") == garage_body and app.player.position.distance_to(Vector3(28.5, 0, -.5)) < .6,
+		"an unprepared garage uses the buffered crossing without changing the driveway destination")
+	until = Time.get_ticks_msec() + 20000
+	while not garage.geometry_ready and Time.get_ticks_msec() < until: await _frames(1)
+	check(garage.geometry_ready and garage.get_node("Collision") == garage_body and not garage.has_node("ColdGeometry"),
+		"garage detail replaces only the temporary surfaces after entry")
 	app.travel("out", pose, false)
 	app.items().add("battery")
 	app.save_game(true)
@@ -657,6 +743,12 @@ func test_nearby_visuals() -> void:
 	var distant := school.prepare("admin4")
 	var distant_collision := distant.get_node("Collision")
 	check(distant.geometry_ready and occupied.geometry_ready, "both floor models are resident before Android trims the campus")
+	distant.visual_tier = (CampusData.tier + 1) % 4
+	school.configure_graphics(app.settings.graphics(), app.player.camera)
+	check(not distant.geometry_ready and distant.get_node("Collision") == distant_collision and occupied.geometry_ready,
+		"quality changes drop obsolete hidden cache entries without rebuilding distant models")
+	school.prepare("admin4")
+	check(distant.geometry_ready and distant.visual_tier == CampusData.tier, "the same region can become resident at the current tier")
 	school.trim_memory(false)
 	check(not distant.geometry_ready and not school._low_memory and occupied.geometry_ready, "hiding Android frees a hidden floor while preserving the active floor and future prefetch")
 	school.prepare("admin4")

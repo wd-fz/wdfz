@@ -314,12 +314,20 @@ static func _overlapping_holes(bounds: AABB, holes: Array[AABB]) -> Array[AABB]:
 	return result
 
 
-static func carve_boxes(model: Node3D, holes: Array[AABB]) -> void:
-	for node: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+## Optional scratch state lets a detached mobile room yield between the large
+## independently clipped material meshes. Keep traversal order identical.
+static func carve_boxes(model: Node3D, holes: Array[AABB], pending: Array[Node] = [], deadline: int = -1) -> bool:
+	if pending.is_empty():
+		pending.assign(model.find_children("*", "MeshInstance3D", true, false))
+		pending.reverse()
+	while not pending.is_empty():
+		var node := pending.pop_back() as MeshInstance3D
 		if node.mesh == null: continue
 		var xf := _transform(node, model)
 		var cuts := _overlapping_holes(xf * node.mesh.get_aabb(), holes)
-		if not cuts.is_empty(): node.mesh = _subtract_holes(node.mesh, xf, cuts)
+		if not cuts.is_empty():
+			node.mesh = _subtract_holes(node.mesh, xf, cuts)
+			if deadline >= 0 and not pending.is_empty() and Time.get_ticks_usec() >= deadline: return false
 	for node: MultiMeshInstance3D in model.find_children("*", "MultiMeshInstance3D", true, false):
 		var parent := _transform(node, model)
 		var source := node.multimesh
@@ -349,6 +357,7 @@ static func carve_boxes(model: Node3D, holes: Array[AABB]) -> void:
 			if source.use_colors:
 				tints.append(Color(colors[i*3],colors[i*3+1],colors[i*3+2]) if colors.size() >= (i+1)*3 else source.get_instance_color(i))
 		CampusPreview.set_instances(node, kept, tints)
+	return true
 
 
 static func _subtract(mesh: Mesh, xf: Transform3D, box: AABB) -> ArrayMesh:

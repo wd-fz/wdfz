@@ -22,19 +22,21 @@ func _bounds(scene: Node3D) -> AABB:
 
 
 func _run() -> void:
-	var packer := PCKPacker.new()
+	var packaged := "--packaged" in OS.get_cmdline_user_args()
 	var path := "user://forced-model-fallback-%d.pck" % Time.get_ticks_usec()
-	if packer.pck_start(path) != OK:
-		quit(1)
-		return
-	for id: String in ROOMS:
-		var original := "res://assets/campus_q0/scenes/" + CampusData.model_id(id) + ".glb"
-		if packer.add_file(original + ".source", original) != OK:
+	if not packaged:
+		var packer := PCKPacker.new()
+		if packer.pck_start(path) != OK:
 			quit(1)
 			return
-	if packer.flush() != OK or not ProjectSettings.load_resource_pack(path, false):
-		quit(1)
-		return
+		for id: String in ROOMS:
+			var original := "res://assets/campus_q0/scenes/" + CampusData.model_id(id) + ".glb"
+			if packer.add_file(original + ".source", original) != OK:
+				quit(1)
+				return
+		if packer.flush() != OK or not ProjectSettings.load_resource_pack(path, false):
+			quit(1)
+			return
 	var failed := false
 	for id: String in ROOMS:
 		var native := CampusData.instantiate_model(id, 0)
@@ -49,13 +51,16 @@ func _run() -> void:
 		var equal := not expected.size.is_zero_approx() and expected.is_equal_approx(actual)
 		print("FALLBACK ", id, " extent=", equal, " ms=", duration)
 		failed = failed or not equal
-	var absent := CampusData.instantiate_loaded_model(null, "lab2", 0)
-	if absent != null:
-		absent.free()
-		failed = true
+	# Only the synthetic pack deliberately omits this fifth backup.
+	if not packaged:
+		var absent := CampusData.instantiate_loaded_model(null, "lab2", 0)
+		if absent != null:
+			absent.free()
+			failed = true
 	var diagnostic := CampusEntryLog.report()
 	print(diagnostic)
-	failed = failed or not diagnostic.contains("房间模型导入  成功 4/4") or not diagnostic.contains("房间 glTF 回退  成功 4/5")
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	var expected_count := "4/4" if packaged else "4/5"
+	failed = failed or not diagnostic.contains("房间模型导入  成功 4/4") or not diagnostic.contains("房间 glTF 回退  成功 " + expected_count)
+	if not packaged: DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	print("ANDROID MODEL FALLBACK: ", "failed" if failed else "passed")
 	quit(int(failed))

@@ -317,6 +317,50 @@ func _test_run_records() -> void:
 	check(other.run == "r2" and other.samples.is_empty() and other.partial == 1, "when it does not match it starts again, marked partial")
 	var done := log.finish()
 	check(done["track"] != "" and RunTrack.decode(String(done["track"])).size() == log.samples.size(), "a clear hands over the encoded track")
+	_test_incremental_track()
+
+
+func _test_incremental_track() -> void:
+	var log := RunLog.new()
+	log.begin("long")
+	var valid := true
+	for step in 350:
+		log.scene = "teach1" if step % 33 < 20 else "out"
+		log.now_s = step * .5
+		log.pos = Vector2(step * 5, -step * 9)
+		log.ang = (step % 64) * TAU / 64.0
+		if log.tick(.5, {}, []) and step < 100:
+			# The rest of the run builds batches without intermediate disk saves.
+			valid = valid and log.pack().track == RunTrack.encode(log.samples)
+	check(valid and log._encoded_count > 100 and log._encoded_count < log.samples.size(),
+		"periodic checkpoints match the full stream and long runs encode batches before a clear")
+	var saved := log.pack()
+	check(saved.track == RunTrack.encode(log.samples) and log.pack().track == saved.track,
+		"repeated checkpoints remain byte-identical with scene changes, negative positions and heading wraps")
+	log.samples.back()[2] += 100
+	check(log.pack().track == RunTrack.encode(log.samples), "a corrected final sample invalidates the encoded delta anchor")
+	log.samples.resize(100)
+	check(log.pack().track == RunTrack.encode(log.samples), "a truncated track cannot retain its old encoded tail")
+	var second := RunLog.new()
+	second.restore("long", saved)
+	second.tick(.01, {}, [])
+	check(second._encoded_count == RunLog.TRACK_BATCH, "the first tick after a long restore rebuilds a single batch")
+	second.scene = "out"
+	second.pos = Vector2(-40, 800)
+	second.now_s = 200
+	var finished := second.finish()
+	check(finished.track == RunTrack.encode(second.samples) and RunTrack.decode(finished.track) == second.samples,
+		"a forced final point flushes a partly rebuilt checkpoint")
+	saved.track += "A!AAAAA"
+	log.restore("long", saved)
+	log.point(true)
+	check(log.pack().track == RunTrack.encode(log.samples) and RunTrack.decode(log.pack().track) == log.samples,
+		"an incomplete or corrupt suffix is never copied ahead of new samples")
+	log.begin("next")
+	check(log.pack().track.is_empty() and log.finish().track == RunTrack.encode(log.samples),
+		"a new run cannot inherit the previous track")
+	log.discard()
+	check(log.pack().track.is_empty(), "discard drops encoded batches too")
 
 
 func _test_record_collisions(pack: Dictionary) -> void:

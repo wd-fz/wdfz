@@ -102,8 +102,26 @@ func test_controls() -> void:
 	ui.show_hot("", ["key", "phone"], ["车钥匙", "手机"])
 	check(ui._touch_buttons.hot1.slot_item == UIArt.item("key") and ui._touch_buttons.hot2.slot_item == UIArt.item("phone"),
 		"assigned shortcuts display their item portraits")
+	var shortcuts := ["key", "phone"]
+	var labels := ["车钥匙", "手机"]
+	var edge := (ui._hot_icons.get_child(1) as PanelContainer).get_theme_stylebox("panel") as StyleBoxFlat
+	ui.select_hud_slot(1)
+	var style_changes := [0]
+	edge.changed.connect(func() -> void: style_changes[0] += 1)
+	for tick in 10: ui.show_hot("", shortcuts, labels)
+	check(style_changes[0] == 0 and edge.border_width_bottom == 1 and ui._touch_buttons.hot2.slot_selected,
+		"unchanged items keep the independent selection and do not invalidate the slot style")
+	labels[1] = "手机 80%"
+	ui.show_hot("新提示", shortcuts, labels)
+	check(ui._hot_label.text == "新提示" and ui._touch_buttons.hot2.accessibility_name.ends_with(labels[1]),
+		"an in-place shortcut name change refreshes its accessible label")
+	shortcuts[1] = "torch"
+	ui.show_hot("", shortcuts, labels)
+	check(ui._hot_art[1].texture == UIArt.item("torch") and ui._touch_buttons.hot2.slot_item == UIArt.item("torch"),
+		"mutating the assigned ID updates both portraits even if the name stays constant")
 	ui.show_hot("", ["key", ""], ["车钥匙", ""])
-	check(ui._touch_buttons.hot2.slot_item == null and ui._touch_buttons.hot2.slot_name.is_empty(), "clearing a shortcut also clears its item portrait")
+	check(ui._touch_buttons.hot2.slot_item == null and ui._touch_buttons.hot2.slot_name.is_empty() and edge.border_width_bottom == 0,
+		"clearing a shortcut also clears its item portrait and border")
 	ui.cut_mode(true)
 	check(not ui.touch_controls.visible and not ui.hud.visible, "cinematic captions have the screen without the touch controls")
 	ui.cut_mode(false)

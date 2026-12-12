@@ -11,6 +11,8 @@ extends Node3D
 ## Presentation only: the rules (what an anomaly is, SAN) are not touched. The old build's random numbers here are
 ## "presentation random" — they never decide a rule.
 
+var _prefetching := false
+var _warm_scene: PackedScene
 var _hallu: Node3D
 var _hallu_life := 0.0
 var _hallu_next := 12.0
@@ -33,8 +35,36 @@ func _init() -> void:
 	_rng.seed = 777
 
 
+## Both silhouettes share the corridor scene. Warm it close to the first
+## possible appearance, without changing the timers or sampling any randomness.
+func _warm_figure() -> void:
+	if _prefetching or _warm_scene != null or is_instance_valid(_hallu) or is_instance_valid(_appar): return
+	if not is_inside_tree() or CampusStream.uses_dummy_renderer(): return
+	var path := CampusData.actor_key(OtherworldFigure.DIRECTORY % "corridor")
+	if not ResourceLoader.exists(path, "PackedScene"): return
+	if ResourceLoader.load_threaded_request(path, "PackedScene") == OK:
+		_prefetching = true
+		_collect_figure(get_tree(), weakref(self), path)
+
+
+## Consume the request even if the player has left this room. Holding only a
+## WeakRef avoids retaining the world or blocking a crossing to join the read.
+static func _collect_figure(tree: SceneTree, owner_ref: WeakRef, path: String) -> void:
+	while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		await tree.process_frame
+	var scene := ResourceLoader.load_threaded_get(path) as PackedScene
+	var target := owner_ref.get_ref() as Phantoms
+	if target == null: return
+	target._prefetching = false
+	if not is_instance_valid(target._hallu) and not is_instance_valid(target._appar) \
+			and CampusData.actor_key(OtherworldFigure.DIRECTORY % "corridor") == path:
+		target._warm_scene = scene
+
+
 func _figure(_kind: String) -> Node3D:
+	# Resolve again through the normal loader for tier changes and fallback.
 	var f := OtherworldFigure.make("corridor")
+	_warm_scene = null
 	f.visible = false
 	add_child(f)
 	return f
@@ -55,12 +85,10 @@ func smile_mode() -> String:
 ## stand: Callable(world Vector2) -> bool, whether a point can be stood on. cam is the eye in scene metres;
 ## ang the facing in old world angle; room the room dict or null outdoors; h the floor height.
 func hallucinate(delta: float, on: bool, san: float, cam: Vector3, ang: float, room: Variant, h: float, stand: Callable) -> void:
-	if _hallu == null or not is_instance_valid(_hallu):
-		_hallu = _figure("tall")
 	if not on or san >= 32.0:
-		_hallu.visible = false
+		if hallu_visible(): _hallu.visible = false
 		return
-	if _hallu.visible:
+	if hallu_visible():
 		_hallu_life -= delta
 		var a_to := atan2(_hallu.position.z - cam.z, _hallu.position.x - cam.x)
 		if CampusGeometry.ang_diff(a_to, ang) < 0.22 or _hallu_life <= 0.0:
@@ -69,6 +97,7 @@ func hallucinate(delta: float, on: bool, san: float, cam: Vector3, ang: float, r
 		return
 	_hallu_next -= delta
 	if _hallu_next > 0.0:
+		if _hallu_next <= 3.0: _warm_figure()
 		return
 	var side := -1.0 if _rng.randf() < 0.5 else 1.0
 	for _k in 6:
@@ -79,6 +108,7 @@ func hallucinate(delta: float, on: bool, san: float, cam: Vector3, ang: float, r
 		if not stand.call(w):
 			continue
 		var s := CampusGeometry.to_scene(room, w)
+		if not is_instance_valid(_hallu): _hallu = _figure("tall")
 		_hallu.position = Vector3(s.x, h, s.y)
 		_hallu.rotation.y = atan2(_hallu.position.x - cam.x, _hallu.position.z - cam.z)
 		_hallu.visible = true
@@ -89,12 +119,10 @@ func hallucinate(delta: float, on: bool, san: float, cam: Vector3, ang: float, r
 
 ## on: playing, nothing else going on. dark: indoors or night. torch: the torch is lit. line_clear(a, b) -> bool in old units.
 func apparition(delta: float, on: bool, dark: bool, torch: bool, san: float, cam: Vector3, ang: float, room: Variant, h: float, stand: Callable, line_clear: Callable) -> void:
-	if _appar == null or not is_instance_valid(_appar):
-		_appar = _figure("person")
 	if not on:
-		_appar.visible = false
+		if appar_visible(): _appar.visible = false
 		return
-	if _appar.visible:
+	if appar_visible():
 		_appar_life -= delta
 		var dx := _appar.position.x - cam.x
 		var dz := _appar.position.z - cam.z
@@ -111,6 +139,7 @@ func apparition(delta: float, on: bool, dark: bool, torch: bool, san: float, cam
 		return
 	_appar_next -= delta
 	if _appar_next > 0.0:
+		if dark and _appar_next <= 3.0: _warm_figure()
 		return
 	_appar_next = 6.0
 	if not dark:
@@ -125,6 +154,7 @@ func apparition(delta: float, on: bool, dark: bool, torch: bool, san: float, cam
 				var w := me + dir * d
 				if stand.call(w) and stand.call(w + Vector2(4, 0)) and stand.call(w - Vector2(4, 0)) and stand.call(w + Vector2(0, 4)) and stand.call(w - Vector2(0, 4)):
 					var s := CampusGeometry.to_scene(room, w)
+					if not is_instance_valid(_appar): _appar = _figure("person")
 					_appar.position = Vector3(s.x, h, s.y)
 					_appar.rotation.y = atan2(_appar.position.x - cam.x, _appar.position.z - cam.z)
 					_appar.visible = true

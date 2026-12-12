@@ -5,9 +5,9 @@ extends Node3D
 ## engine/scene.js addRoomLights with content/scene-data.js ROOM_LIGHTS. Reads the game clock only;
 ## never writes game state. Three.js physical light units are mapped by fixed factors (see ENERGY_*).
 
-const SKY_NIGHT := ["#03060a", "#070c11", "#0c141a", "#111b22"]
-const SKY_DAY := ["#4f5961", "#66707a", "#848c93", "#9aa0a3"]
-const SKY_GOLD := ["#2a2f3c", "#4c4852", "#7d6559", "#94776a"]
+const SKY_NIGHT := [Color("#03060a"), Color("#070c11"), Color("#0c141a"), Color("#111b22")]
+const SKY_DAY := [Color("#4f5961"), Color("#66707a"), Color("#848c93"), Color("#9aa0a3")]
+const SKY_GOLD := [Color("#2a2f3c"), Color("#4c4852"), Color("#7d6559"), Color("#94776a")]
 const MOON_DIR := Vector3(-0.42, 0.80, 0.43)
 ## three.js candela (decay 2) -> Godot omni energy; ambient / directional radiance -> energy.
 const ENERGY_POINT := 1.0 / 14.0
@@ -240,6 +240,34 @@ func _select_local_lights(camera: Camera3D) -> void:
 
 
 static func select_local_lights(lights: Array[OmniLight3D], at: Vector3, limit: int) -> void:
+	# Neighbouring floors share this budget every physics tick. Measure each light
+	# once and sort only the eligible numeric distances, without script callbacks.
+	const RANGE_SQUARED := 18.0 * 18.0
+	var distances := PackedFloat64Array()
+	distances.resize(lights.size())
+	var nearby := PackedFloat64Array()
+	for i in lights.size():
+		var lamp := lights[i]
+		var distance := lamp.global_position.distance_squared_to(at) if lamp.light_energy > .001 else INF
+		distances[i] = distance
+		if distance < RANGE_SQUARED: nearby.append(distance)
+	var cutoff := RANGE_SQUARED if limit > 0 else 0.0
+	if limit > 0 and nearby.size() > limit:
+		nearby.sort()
+		cutoff = nearby[limit]
+		if nearby[limit - 1] == cutoff:
+			# Godot sort_custom is unstable. At a tied boundary the original input
+			# (including dark and distant lamps) determines which fixtures win.
+			_select_tied_lights(lights.duplicate(), at, limit)
+			return
+	for i in lights.size():
+		var lamp := lights[i]
+		var enabled := distances[i] < cutoff
+		if lamp.visible != enabled: lamp.visible = enabled
+		if lamp.shadow_enabled: lamp.shadow_enabled = false
+
+
+static func _select_tied_lights(lights: Array[OmniLight3D], at: Vector3, limit: int) -> void:
 	lights.sort_custom(func(a: OmniLight3D, b: OmniLight3D) -> bool: return a.global_position.distance_squared_to(at) < b.global_position.distance_squared_to(at))
 	var active := 0
 	for l: OmniLight3D in lights:
@@ -274,10 +302,6 @@ func campus_daylight() -> bool:
 	return scene_id not in ["garage1", "stair_garage", "portal_tunnel", "lift_dream", "dream_top"]
 
 
-static func _hex(h: String) -> Color:
-	return Color.html(h)
-
-
 static func smooth01(a: float, b: float, x: float) -> float:
 	var t := clampf((x - a) / (b - a), 0.0, 1.0)
 	return t * t * (3.0 - 2.0 * t)
@@ -297,15 +321,15 @@ func sun_at(h: float) -> Dictionary:
 
 
 func sky_colors(h: float) -> Array[Color]:
-	var s := sun_at(h)
+	return _sky_colors(sun_at(h))
+
+
+func _sky_colors(s: Dictionary) -> Array[Color]:
 	var out: Array[Color] = []
 	for j in 4:
-		var n := _hex(SKY_NIGHT[j])
-		var d := _hex(SKY_DAY[j])
-		var g := _hex(SKY_GOLD[j])
-		var c := n.lerp(d, s["day"])
-		c = c.lerp(g, float(s["gold"]) * 0.85)
-		out.append(c)
+		var night: Color = SKY_NIGHT[j]
+		var c := night.lerp(SKY_DAY[j], s["day"])
+		out.append(c.lerp(SKY_GOLD[j], float(s["gold"]) * 0.85))
 	return out
 
 
@@ -423,7 +447,7 @@ func update(dt: float, tsec: float, camera: Camera3D) -> void:
 	var d: Vector3 = sun["dir"] if day > 0.02 and (shared_sky or not indoor) else MOON_DIR
 	d = d.slerp(MOON_DIR, depth)
 	sun_light.look_at_from_position(d * 16.0, Vector3.ZERO, Vector3.UP if absf(d.normalized().y) < 0.99 else Vector3.FORWARD)
-	var sky := sky_colors(h)
+	var sky := _sky_colors(sun)
 	var fnight := 1.0 - day
 	var dark_fog := Color(0.032 - 0.02 * fnight, 0.040 - 0.024 * fnight, 0.042 - 0.024 * fnight)
 	var normal_fog := 0.0 if blackout else world_normal

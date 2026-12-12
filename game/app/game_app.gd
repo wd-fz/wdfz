@@ -1411,7 +1411,8 @@ func _campus_step(delta: float) -> void:
 		if router.stream.automatic() and not router.warm(String(crossing["world"])):
 			router.prepare(String(crossing["world"]))
 		else:
-			travel(crossing["world"], crossing["pose"], crossing.get("seamless", true))
+			# A driveway changes the local pose, but its collision is already resident.
+			travel(crossing["world"], crossing["pose"], crossing.get("seamless", true), true)
 	_refresh_interaction_prompt(delta)
 
 
@@ -3673,7 +3674,8 @@ func _apply_graphics() -> void:
 	_apply_torch_quality(q,options)
 	var cw:=_campus_world()
 	if is_instance_valid(router.resident): router.resident.configure_graphics(options, player.camera)
-	if cw!=null:
+	if cw!=null and not cw.resident:
+		# Resident regions were handled above. A cold floor must stay queued.
 		cw.configure_rendering(options,player.camera)
 		if cw.visual_tier!=CampusData.tier:
 			cw.reload_models(player.position)

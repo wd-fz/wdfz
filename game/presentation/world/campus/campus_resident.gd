@@ -6,6 +6,9 @@ const GARAGE_PREFETCH_DISTANCE := 27.0
 const PORTAL_TRANSITION_DISTANCE := 2.0
 const PORTAL_VIEW_HEIGHT := 1.5
 const MODEL_RETRY_MS := 10000
+## Soft limit between indivisible mesh operations. A single step may take longer.
+const VISUAL_SLICE_USEC := 3000
+const ENTRY_SLICE_USEC := 12000
 const EVICTION_INTERVAL_MS := 400
 const DETAIL_LIMIT := 12
 const MOBILE_DETAIL_LIMIT := 4
@@ -26,12 +29,14 @@ var _next_memory_probe := 0
 var _portals: Array[Dictionary] = []
 var _visible_neighbours := PackedStringArray()
 var _preview_lights: Dictionary = {}
+var _lit_regions: Array[CampusWorld] = []
 var _wanted := PackedStringArray()
 var _entry_models := PackedStringArray()
 var _retry_after: Dictionary = {}
 var _worker: Thread
 var _staging: CampusWorld
 var _staging_tier := -1
+var _visual: CampusWorld.VisualBuild
 var _reading_raw_exterior := false
 var _lift_landing := ""
 var _view_at := Vector3.ZERO
@@ -76,6 +81,7 @@ func prepare(id: String, with_model: bool = true) -> CampusWorld:
 	world.prepare_collision()
 	if fresh:
 		regions[id] = world
+		_lit_regions.clear()
 		world.set_collision_enabled(visible)
 		add_child(world)
 		builds += 1
@@ -87,7 +93,7 @@ func prepare(id: String, with_model: bool = true) -> CampusWorld:
 func warm_entry_models(ids: PackedStringArray) -> void:
 	_entry_models.clear()
 	for id: String in ids:
-		if not regions[id].geometry_ready:
+		if not regions[id].geometry_ready and not _entry_models.has(id):
 			_entry_models.append(id)
 
 
@@ -109,6 +115,7 @@ func select(id: String, ready_only: bool = false) -> CampusWorld:
 		previous.deactivate(true)
 		_preview_lights[active] = previous
 	var changed := active != id
+	if changed: _lit_regions.clear()
 	active = id
 	_preview_lights.erase(id)
 	if not world.geometry_ready:
@@ -130,6 +137,7 @@ func suspend() -> void:
 		previous.deactivate()
 	for world: CampusWorld in _preview_lights.values(): world.clear_lighting()
 	_preview_lights.clear()
+	_lit_regions.clear()
 	active = ""
 	_wanted.clear()
 	_visible_neighbours.clear()
@@ -181,7 +189,10 @@ func update_view(at: Vector3) -> void:
 		if not sides.has(portal["a"]) and not sides.has(portal["b"]): continue
 		visible_regions[portal["a"]] = true
 		visible_regions[portal["b"]] = true
-	_visible_neighbours = PackedStringArray(visible_regions.keys())
+	var neighbours := PackedStringArray(visible_regions.keys())
+	if _visible_neighbours != neighbours:
+		_visible_neighbours = neighbours
+		_lit_regions.clear()
 	_shelter = _threshold_shelter(at, thresholds, sides)
 	_refresh_visibility()
 	if not nearby_visuals: return
@@ -275,21 +286,23 @@ func _release_distant_model() -> bool:
 
 
 func view_lighting() -> Array[CampusWorld]:
+	# Keep region order (including distance ties) but only revisit the full
+	# school when the visible set changes. Light state still advances each tick.
+	if not _lit_regions.is_empty(): return _lit_regions
 	for id: String in _preview_lights.keys():
 		if _visible_neighbours.has(id): continue
 		(_preview_lights[id] as CampusWorld).clear_lighting()
 		_preview_lights.erase(id)
-	var lit: Array[CampusWorld] = []
 	for id: String in regions:
 		var world: CampusWorld = regions[id]
 		if id == active:
-			lit.append(world)
+			_lit_regions.append(world)
 		elif _visible_neighbours.has(id):
 			if not _preview_lights.has(id):
 				world._build_lighting(false)
 				_preview_lights[id] = world
-			lit.append(world)
-	return lit
+			_lit_regions.append(world)
+	return _lit_regions
 
 
 ## Fade into the garage's dedicated palette on the way down the shaft.
@@ -334,17 +347,25 @@ func _refresh_visibility() -> void:
 
 
 func _process(_delta: float) -> void:
-	if _worker != null:
-		if _worker.is_alive(): return
-		var result: Variant = _worker.wait_to_finish()
-		_worker = null
-		if _staging.scene_id == "out" or mobile_streaming:
-			_accept_model(_prepare_loaded_scene(result as PackedScene))
+	if _worker != null or _visual != null:
+		var budget := VISUAL_SLICE_USEC if _entry_models.is_empty() else ENTRY_SLICE_USEC
+		if _visual != null:
+			_advance_visual(Time.get_ticks_usec() + budget)
 		else:
-			_accept_model(result as Node3D)
+			if _worker.is_alive(): return
+			var result: Variant = _worker.wait_to_finish()
+			_worker = null
+			if _staging.scene_id == "out" or mobile_streaming:
+				_prepare_loaded_scene(result as PackedScene, Time.get_ticks_usec() + budget)
+			else:
+				_accept_model(result as Node3D)
+		# A partially prepared tree is private to this job until it is installed.
+		if _visual != null: return
 		# Dispatch the next detached load now. A synchronous exterior still
 		# gets its own frame, as do normal gameplay adoptions and evictions.
 		if _entry_models.is_empty() or _entry_models[0] == "out": return
+	while not _entry_models.is_empty() and regions[_entry_models[0]].geometry_ready:
+		_entry_models.remove_at(0)
 	if not _entry_models.is_empty():
 		_start_model(_entry_models[0])
 		return
@@ -365,6 +386,7 @@ func _start_model(id: String) -> void:
 			if not _entry_models.has(id) and not _wanted.has(id): return
 	_staging = _make(id)
 	_staging.layout = regions[id].layout
+	_staging.render_options = regions[id].render_options
 	_staging_tier = CampusData.tier
 	# Deserializing a cold PackedScene allocates mesh RIDs before instantiate().
 	# The dummy mesh store cannot allocate while another thread edits the exterior.
@@ -394,34 +416,56 @@ func _start_model(id: String) -> void:
 		_accept_model(_staging._prepare_visual(_staging_tier))
 
 
-func _prepare_loaded_scene(scene: PackedScene) -> Node3D:
+func _still_needed() -> bool:
 	var id := _staging.scene_id
-	if _staging_tier != CampusData.tier or regions[id].geometry_ready or (not _entry_models.has(id) and not _wanted.has(id)):
-		return null
+	var world: CampusWorld = regions[id]
+	return _staging_tier == CampusData.tier and _staging.material_quality() == world.material_quality() \
+		and not world.geometry_ready and (_entry_models.has(id) or _wanted.has(id))
+
+
+func _prepare_loaded_scene(scene: PackedScene, deadline: int) -> void:
+	if not _still_needed():
+		_accept_model(null)
+		return
+	var id := _staging.scene_id
+	var model: Node3D
 	if id == "out" and not _reading_raw_exterior:
-		var baked := CampusWorld.BakedExterior.restore(scene)
-		if baked != null: return baked
-		scene = CampusData.load_scene(id, _staging_tier)
-	var raw := CampusData.instantiate_loaded_model(scene, id, _staging_tier)
-	return _staging._prepare_visual(_staging_tier, raw) if raw != null else null
+		model = CampusWorld.BakedExterior.restore(scene)
+		if model == null: scene = CampusData.load_scene(id, _staging_tier)
+	if model == null: model = CampusData.instantiate_loaded_model(scene, id, _staging_tier)
+	if model == null:
+		_accept_model(null)
+		return
+	_visual = CampusWorld.VisualBuild.new(model)
+	if Time.get_ticks_usec() < deadline: _advance_visual(deadline)
+
+
+func _advance_visual(deadline: int) -> void:
+	# A room change, graphics edit or memory trim can invalidate a detached
+	# model between slices. Dispose of stale work before touching more meshes.
+	if _still_needed() and not _visual.advance(_staging, _staging_tier, deadline): return
+	_accept_model(_visual.model)
 
 
 func _accept_model(model: Node3D) -> void:
 	var id := _staging.scene_id
 	var entry := _entry_models.has(id)
+	var world: CampusWorld = regions[id]
+	var outdated := _staging_tier != CampusData.tier or _staging.material_quality() != world.material_quality()
 	_staging.free()
 	_staging = null
-	if _staging_tier != CampusData.tier:
+	_visual = null
+	if outdated:
 		if model != null: model.free()
 		return # An entry ticket stays pending until its current detail tier is ready.
 	if entry: _entry_models.erase(id)
-	if model == null:
-		if entry or _wanted.has(id): _retry_after[id] = Time.get_ticks_msec() + MODEL_RETRY_MS
-		return
-	var world: CampusWorld = regions[id]
 	if world.geometry_ready or (not entry and not _wanted.has(id)):
-		model.free()
+		if model != null: model.free()
 		return
+	if model == null:
+		_retry_after[id] = Time.get_ticks_msec() + MODEL_RETRY_MS
+		return
+	_retry_after.erase(id)
 	# Bind just before attaching: doors and the lift may have moved during the load.
 	model.visible = id == active or _visible_neighbours.has(id)
 	world._install_model(model, _staging_tier)
@@ -433,6 +477,11 @@ func _exit_tree() -> void:
 	if _memory_events != null:
 		_memory_events.disconnect("memory_trim_requested", _consume_android_trim)
 		_memory_events = null
+	if _visual != null:
+		_visual.model.free()
+		_visual = null
+		_staging.free()
+		_staging = null
 	if _worker == null: return
 	while _worker.is_alive():
 		RenderingServer.force_sync()
@@ -465,6 +514,11 @@ func apply_doors(doors: Dictionary) -> void:
 
 func configure_graphics(options: Dictionary, camera: Camera3D) -> void:
 	for world: CampusWorld in regions.values():
+		# Do not reload off-screen cache entries synchronously at the new tier.
+		# The normal queue can rewarm them if still near the player's route.
+		if not active.is_empty() and nearby_visuals and world.streamed_detail and world.geometry_ready and world.visual_tier != CampusData.tier \
+				and world.scene_id != active and not _visible_neighbours.has(world.scene_id) and not _entry_models.has(world.scene_id):
+			world.discard_resident_model()
 		world.configure_rendering(options, camera)
 		if world.geometry_ready and world.visual_tier != CampusData.tier: world.reload_models(world.to_local(camera.global_position))
 	update_view(camera.global_position)

@@ -62,12 +62,17 @@ static func pack(raw: PackedByteArray, block: int = BLOCK) -> PackedByteArray:
 	return result
 
 
-static func compact(original: PackedByteArray) -> Dictionary:
+static func compact(original: PackedByteArray, candidate := PackedByteArray()) -> Dictionary:
 	var unpacked := unpack(original)
 	if unpacked.has("error"): return unpacked
 	var raw: PackedByteArray = unpacked.data
 	var encoded := pack(raw)
+	var baseline := mini(original.size(), encoded.size())
+	# An offline candidate is untrusted. Never ship it just because it is small.
+	if not candidate.is_empty() and candidate.size() < baseline:
+		encoded = candidate
 	var verified := unpack(encoded)
-	if verified.has("error") or verified.data != raw:
+	if verified.has("error") or verified.block > BLOCK or verified.data != raw:
 		return {"error": "Lossless verification failed"}
-	return {"data": encoded if encoded.size() < original.size() else original, "raw_bytes": raw.size()}
+	return {"data": encoded if encoded.size() < original.size() else original,
+		"raw_bytes": raw.size(), "baseline_bytes": baseline}

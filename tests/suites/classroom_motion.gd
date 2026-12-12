@@ -2,6 +2,7 @@ extends "res://tests/support/test_suite.gd"
 
 
 func test_material_lifecycle() -> void:
+	_check_cast_scene_lifetime()
 	var camera := Camera3D.new()
 	root.add_child(camera)
 	camera.position = Vector3(0, 2, 5)
@@ -28,6 +29,27 @@ func test_material_lifecycle() -> void:
 		await _frames(2)
 	camera.queue_free()
 	await _frames(2)
+
+
+func _check_cast_scene_lifetime() -> void:
+	var detail := CampusData.selected_model_detail
+	CampusData.selected_model_detail = CampusData.EXTENDED_MIN_DETAIL
+	var path := CampusData.actor_key(OtherworldFigure.DIRECTORY % "sit")
+	var cached := ResourceLoader.has_cached(path)
+	var first := OtherworldFigure.make("sit")
+	var second := OtherworldFigure.make("sit")
+	check(first._extended_scene != null and first._extended_scene == second._extended_scene and first.face != second.face,
+		"seated pupils share their approved source scene but own distinct face nodes")
+	first.free()
+	check(ResourceLoader.has_cached(path), "one remaining actor keeps the approved scene available")
+	CampusData.selected_model_detail = 0
+	var low := OtherworldFigure.make("sit")
+	check(low._extended_scene == null and low.face.mesh != null, "a live approved cast cannot override the original low-detail model")
+	second.free()
+	check(cached or not ResourceLoader.has_cached(path), "no permanent high-detail scene cache survives the last actor")
+	low.free()
+	CampusData.selected_model_detail = detail
+
 
 func test_otherworld() -> void:
 	var view:=ClassmatesView.new()

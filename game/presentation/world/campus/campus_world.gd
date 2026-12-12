@@ -33,6 +33,8 @@ var _west_trial_stage := 0
 var mirror_view: MirrorView
 var canteen_view: CanteenView
 var lighting: CampusLighting
+## Local to one collision build. Rooms may be prepared by different workers.
+var _box_shapes: Dictionary[Vector3, BoxShape3D] = {}
 var _door_bodies: Dictionary = {}   # key -> closed panel collider
 var _open_leaf_bodies: Dictionary = {}
 var _door_leaves: Dictionary = {}   # key -> {"closed": Node3D, "open": Node3D}
@@ -228,6 +230,7 @@ func prepare_collision() -> void:
 	if has_node("Collision"): return
 	layout = CampusData.layout(scene_id)
 	_build_collision()
+	_box_shapes.clear()
 
 
 func prepare_geometry() -> void:
@@ -748,7 +751,43 @@ func _load_visual_source(tier: int) -> Node3D:
 	return CampusData.instantiate_model(scene_id, tier)
 
 
-## Processes a detached model; the background loader never touches a live World3D.
+## Raw imports and recovered GLBs use the same ordered steps on the desktop
+## worker, in synchronous previews and in the mobile main-thread slices.
+class VisualBuild:
+	enum Step { REFIT, INSTANCES, STRUCTURE, MATERIALS, BATCHES, DONE }
+	var model: Node3D
+	var _step := 0
+	var _cuts: Array[Node] = []
+	var _materials: SceneMaterials.Binding
+
+
+	func _init(raw: Node3D) -> void:
+		model = raw
+		if model.has_meta(BakedExterior.FACADES): _step = Step.DONE
+
+
+	func advance(world: CampusWorld, tier: int, deadline: int = -1) -> bool:
+		while _step < Step.DONE:
+			match _step:
+				Step.REFIT:
+					# Bridge refits can replace and free the original root.
+					model = CampusArchitecture.refit(model, world.scene_id)
+				Step.INSTANCES:
+					world._prepare_instances(model)
+				Step.STRUCTURE:
+					if not world._prepare_structure(model, _cuts, deadline): return false
+				Step.MATERIALS:
+					if _materials == null: _materials = SceneMaterials.Binding.new(model, world.material_quality())
+					if not _materials.advance(deadline): return false
+					_materials = null
+					if world.scene_id == "garage1": SchoolObjectModels.refit_garage(model, world.layout, tier)
+				Step.BATCHES:
+					world._prepare_batches(model, tier)
+			_step += 1
+			if deadline >= 0 and Time.get_ticks_usec() >= deadline: return false
+		return true
+
+
 func _prepare_visual(tier: int, model: Node3D = null) -> Node3D:
 	if model == null: model = _load_visual_source(tier)
 	if model == null: return null
@@ -756,17 +795,27 @@ func _prepare_visual(tier: int, model: Node3D = null) -> Node3D:
 		SceneMaterials.apply(model, material_quality())
 		CampusArchitecture.set_tree_bark(model, tier, material_quality())
 		return model
-	model = CampusArchitecture.refit(model, scene_id)
+	var build := VisualBuild.new(model)
+	build.advance(self, tier)
+	return build.model
+
+
+func _prepare_instances(model: Node3D) -> void:
 	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		if mesh.has_meta("extras") and (mesh.get_meta("extras") as Dictionary).has("wdfz_instances"):
 			_to_multimesh(mesh)
+
+
+func _prepare_structure(model: Node3D, pending: Array[Node], deadline: int) -> bool:
 	if resident and scene_id in ["lift_teach", "lift_lab"]:
 		CampusPreview.clip(model, Plane(Vector3.BACK, -1.04))
 		CampusShell.carve_box(model,AABB(Vector3(-.49,0,-1.1),Vector3(.98,2.4,.3)))
 		_car_leaves(model)
 	elif resident and is_room():
 		var cut := space.cabin_cut(scene_id)
-		if cut.has_area(): CampusShell.carve_box(model, AABB(Vector3(cut.position.x,-.4,cut.position.y),Vector3(cut.size.x,space.floor_height(scene_id)+.5,cut.size.y)))
+		if cut.has_area():
+			var hole := AABB(Vector3(cut.position.x,-.4,cut.position.y),Vector3(cut.size.x,space.floor_height(scene_id)+.5,cut.size.y))
+			if not CampusShell.carve_boxes(model, [hole], pending, deadline): return false
 	if resident and layout.get("flags", {}).get("stairwell", false):
 		var stair := CampusPortals.stair_config(space.campus.stair_layout, scene_id)
 		var outer := CampusPortals.stair_half_width(stair) + StairLining.SHAFT_WALL_DEPTH
@@ -777,8 +826,10 @@ func _prepare_visual(tier: int, model: Node3D = null) -> Node3D:
 	StairLining.add_to_model(model, scene_id)
 	if resident and scene_id == "teach6":
 		CampusShell.carve_box(model, AABB(Vector3(-2.85,0,7.5),Vector3(1.7,4,3)))
-	SceneMaterials.apply(model, material_quality())
-	if scene_id == "garage1": SchoolObjectModels.refit_garage(model, layout, tier)
+	return true
+
+
+func _prepare_batches(model: Node3D, tier: int) -> void:
 	if streamed_detail and model.has_node("Furnishings"):
 		CampusBatches.optimize(model.get_node("Furnishings"))
 	# The open garage has almost no hidden geometry from its normal view. Profiling
@@ -808,7 +859,6 @@ func _prepare_visual(tier: int, model: Node3D = null) -> Node3D:
 		else:
 			CampusBatches.add_occluder(model)
 	if scene_id == "out": CampusArchitecture.add_courtyard(model, resident, material_quality(), space)
-	return model
 
 
 func _install_model(model: Node3D, tier: int) -> void:
@@ -1839,8 +1889,14 @@ func _add_slab(body: StaticBody3D, s: Dictionary) -> void:
 
 
 func _add_box(parent: Node3D, r: Rect2, y0: float, y1: float, kind: String) -> CollisionShape3D:
-	var shape := BoxShape3D.new()
-	shape.size = Vector3(maxf(r.size.x, 0.001), y1 - y0, maxf(r.size.y, 0.001))
+	# Only the immutable dimensions are shared. Each collider keeps its own
+	# transform, metadata and enabled state, including both poses of a door.
+	var size := Vector3(maxf(r.size.x, 0.001), y1 - y0, maxf(r.size.y, 0.001))
+	var shape := _box_shapes.get(size) as BoxShape3D
+	if shape == null:
+		shape = BoxShape3D.new()
+		shape.size = size
+		_box_shapes[size] = shape
 	var node := CollisionShape3D.new()
 	node.shape = shape
 	node.position = Vector3(r.position.x + r.size.x * 0.5, (y0 + y1) * 0.5, r.position.y + r.size.y * 0.5)
