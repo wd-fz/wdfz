@@ -3,6 +3,7 @@ extends "res://tests/support/test_suite.gd"
 # The browser fixture supplies the original positions, glyph advances and timing.
 # The campus pilot has a new transcript in the same slots.
 const REVISED_LINES := {
+	"AnthroPrank AI · 安抄派智能　校园试点档案": "AnthroPrank AI · 安超派智能　校园试点档案",
 	"首次部署：2026-09-01": "用途仅限疏散演练",
 	"部署前：无任何异常记录": "使用校园模型",
 	"纸质档案扫描：1987 年": "17 号工单 · 研究组",
