@@ -344,8 +344,10 @@ def main():
             for block in iter(lambda: source.read(1024 * 1024), b""):
                 sha.update(block)
         digest = sha.hexdigest()
-        summary.update(passed=True, revision=revision, working_tree_dirty=dirty, file=apk.name,
+        summary.update(revision=revision, working_tree_dirty=dirty, file=apk.name,
                        bytes=apk.stat().st_size, sha256=digest, abi="arm64-v8a", min_sdk=24, target_sdk=36, debug=not args.release)
+        package_budget.record_size_report(apk, summary, reports)
+        summary["passed"] = True
         apk.with_suffix(".apk.sha256").write_text(f"{digest}  {apk.name}\n")
         apk.with_suffix(".build.json").write_text(json.dumps(summary, indent=2) + "\n")
         print(f"ANDROID {'RELEASE' if args.release else 'DEBUG'}: verified {apk.relative_to(ROOT)} ({apk.stat().st_size / 1024 / 1024:.1f} MiB)", flush=True)

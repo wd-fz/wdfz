@@ -95,7 +95,7 @@ def main():
         host_frame = ios_bundle.verify_packed_renderer(archive, reports, probe_mac=True)
         shutil.move(archive, ipa)
     digest = file_digest(ipa)
-    info = {"passed": True, "revision": revision, "working_tree_dirty": False, "engine": engine, "xcode": xcode,
+    info = {"revision": revision, "working_tree_dirty": False, "engine": engine, "xcode": xcode,
             "version": RELEASE_VERSION, "build_number": RELEASE_VERSION_CODE, "package": ios_bundle.BUNDLE_ID,
             "platform": "ios", "sdk": "iphoneos", "architecture": "arm64", "minimum_os": ios_bundle.MINIMUM_OS,
             "release": True, "signed": False, "runtime_verified": False,
@@ -103,6 +103,8 @@ def main():
             "packed_renderer_verified": True, "macos_metal_frame_verified": host_frame,
             "modeled_finishes_revision": ios_bundle.MODELED_FINISH_REVISION, "package_optimization": optimization,
             "file": ipa.name, "bytes": ipa.stat().st_size, "sha256": digest}
+    package_budget.record_size_report(ipa, info, reports)
+    info["passed"] = True
     (packages / (name + ".build.json")).write_text(json.dumps(info, indent=2) + "\n")
     ipa.with_suffix(".ipa.sha256").write_text(f"{digest}  {ipa.name}\n")
     print(f"Verified unsigned device IPA: {ipa.name}", flush=True)

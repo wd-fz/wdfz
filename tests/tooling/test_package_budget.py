@@ -12,16 +12,17 @@ from ci import package_budget
 
 
 class PackageBudgetTests(unittest.TestCase):
-    def test_every_platform_excludes_retired_models_and_editor_code(self):
+    def test_every_platform_excludes_retired_models_and_editor_files(self):
         root = Path(__file__).resolve().parents[2]
         presets = configparser.ConfigParser(interpolation=None)
         presets.read(root / "export_presets.cfg")
         for section in presets.sections():
             if section.endswith(".options"): continue
             with self.subTest(preset=section):
-                filters = presets[section]["exclude_filter"]
+                filters = presets[section]["exclude_filter"].strip('"').split(",")
                 self.assertIn("assets/campus_q4/*", filters)
                 self.assertIn("addons/*", filters)
+                self.assertIn("assets/campus*/scenes/index.json", filters)
 
     def test_report_requires_verified_non_growing_resources(self):
         report = {"policy": package_budget.POLICY, "scenes": 2, "lossless_verified": 2,

@@ -95,7 +95,9 @@ def main():
             with archive.open('rb') as source:
                 for block in iter(lambda: source.read(1024 * 1024), b''):
                     sha.update(block)
-            info.update(passed=True, file=archive.name, bytes=archive.stat().st_size, sha256=sha.hexdigest())
+            info.update(file=archive.name, bytes=archive.stat().st_size, sha256=sha.hexdigest())
+            package_budget.record_size_report(archive, info, reports)
+            info["passed"] = True
             archive.with_suffix('.zip.sha256').write_text(f'{sha.hexdigest()}  {archive.name}\n')
             archive.with_suffix('.build.json').write_text(json.dumps(info, indent=2) + '\n')
             summary['packages'].append(info)
