@@ -21,6 +21,7 @@ const AXES := {
 	"reach": [Vector3(.70,.43,-.58),Vector3(-.33,.49,-.81)],
 	"down": [Vector3(.88,-.18,-.44),Vector3(-.46,-.06,-.88)],
 	"pinch": [Vector3(.51,-.29,.81),Vector3(-.58,.54,-.65)],
+	"overhand": [Vector3(.34,.20,-.92),Vector3(-.55,.79,-.13)],
 	"support": [Vector3(.10,-.67,-.73),Vector3(-.73,.38,-.46)],
 	"watch": [Vector3(.15,.97,-.10),Vector3(-.98,.14,-.11)],
 	"page": [Vector3(.93,.04,.32),Vector3(-.19,.85,-.48)],
@@ -215,20 +216,33 @@ static func reaching(action: String, t: float, item: String, target: Vector3, le
 	return mix_pose(rest(false),p,reach)
 
 
-static func together(action: String, t: float, left: bool, ratio: float, character: String, support: Transform3D) -> Dictionary:
+## Rotate around the current grasp after gesture blending and arm sway.
+## A stationary object keeps its complete transform, including during approach.
+static func turn_at_grip(p: Dictionary, grip: Vector3, turn: Basis, stationary: bool) -> void:
+	var b: Basis = p.basis
+	p.position += b * (grip - turn * grip)
+	p.basis = b * turn
+	if stationary:
+		var inverse := turn.transposed()
+		p.prop = Transform3D(inverse,grip - inverse * grip) * p.prop
+
+
+static func together(action: String, t: float, left: bool, ratio: float, character: String, support: Transform3D, projected := false) -> Dictionary:
 	var s := -1. if left else 1.
 	var p: Dictionary
 	var extent := window(t,0.,.24,.78,1.)
 	match action:
 		"inspect":
 			p = pose(Vector3(.039,-.052,-.287),"palm","open","relax",.55,left)
-			p.basis = Basis(Vector3.BACK, -.62 if left else .62) * p.basis
+			p.basis = Basis(Vector3.BACK,s*(.98 if projected else .62)) * p.basis
 			return p
 		"wake":
 			p = pose(Vector3(.123,-.143,-.35),"palm","relax","open",.65*smoothstep(.04,.59,t),left)
 			p.basis = Basis(Vector3.RIGHT,.13*cos(t*PI*2)) * p.basis
 		"cover":
 			p = pose(Vector3(.145,-.101,-.342),"shield","open","spread",1.,left)
+			if projected:
+				p.basis = Basis(Vector3.BACK,s*.47) * p.basis
 			p.position.y += (.023 if not left else -.023) + .036*window(t,.11,.35,.66,.93)
 			p.position.x += s*.012*sin(PI*t)
 		"watch":
@@ -258,6 +272,10 @@ static func together(action: String, t: float, left: bool, ratio: float, charact
 					put(p,"bottle_cap",grasp,prop_basis)
 			else:
 				p = pose(Vector3(.098,-.139,-.33),"palm" if left else "pinch","open" if left else "reach","open" if left else "pinch",.96,left)
+				if left and projected:
+					# Cup the palm below the tablet and point the fingers away
+					# from the picking hand.
+					p.basis = Basis(Vector3.RIGHT,-.82) * Basis(Vector3.BACK,-.74) * p.basis
 				if not left:
 					anchored(p,Vector3(-.020,-.018,-.349),finger(ratio,false,Vector3(-.029,.113,-.056)))
 					held_small(p,"loose_pill",ratio,false,true)
@@ -299,7 +317,23 @@ static func together(action: String, t: float, left: bool, ratio: float, charact
 				put(p,"open_snack" if t>.31 else "snack",grip,(p.basis as Basis).inverse()*obj_b,offset)
 			elif t>.40:
 				put(p,"foil_tab",grip,(p.basis as Basis).inverse()*obj_b,Vector3(-.008,0,0))
-	return mix_pose(rest(left),p,extent) if not p.is_empty() else {}
+	if p.is_empty(): return {}
+	var result := mix_pose(rest(left),p,extent)
+	if projected and not left and action in ["pill","snack"]:
+		# Approach the cap and tear strip from the side. Keep the real contact
+		# through the entire reach, including the return to the resting pose.
+		var turn := frame("pinch",false).transposed() * frame("overhand",false)
+		turn_at_grip(result,Vector3(-.029,.113,-.056)*ratio,Basis.IDENTITY.slerp(turn,extent),true)
+	if projected and action == "pill" and t < .43:
+		# Oppose the two wrists while the cap is on its thread, relaxing the
+		# twist as it clears the neck. Preserve both moving centres.
+		var twist := Vector3(31,-7,23) if left else Vector3(-17,5,36)
+		var amount := extent * (1. - smoothstep(.27,.41,t))
+		var swivel := Basis(twist.normalized(),deg_to_rad(twist.length())*amount)
+		var local: Basis = result.basis
+		var contact := finger(ratio,left,Vector3(.003,.084,-.032) if left else Vector3(-.029,.113,-.056))
+		turn_at_grip(result,contact,local.transposed()*swivel*local,true)
+	return result
 
 
 static func crouch(support: Transform3D, ratio: float) -> Dictionary:

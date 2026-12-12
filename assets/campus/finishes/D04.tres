@@ -11,5 +11,5 @@ texture_filter = 3
 metadata/reference_orm = true
 metadata/reference_id = "D04"
 metadata/reference_name = "车库磨损混凝土地坪"
-metadata/reference_span_m = 1.5
+metadata/reference_span_m = 6.0
 metadata/reference_relief_mm = 2.2

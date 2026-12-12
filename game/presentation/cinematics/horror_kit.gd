@@ -51,6 +51,8 @@ uniform vec3 rim_color : source_color = vec3(.55,.66,.73);
 uniform float rim_strength = .55;
 uniform float rim_emit = .05;
 uniform float rim_power = 3.0;
+uniform sampler2D rim_stock : source_color, filter_linear_mipmap, repeat_disable;
+uniform bool rim_transfer = false;
 uniform float gloss = .2;
 uniform float shininess = 20.0;
 uniform float glow = 0.0;
@@ -93,7 +95,17 @@ void fragment() {
 	ROUGHNESS = .9 - .30*clamp(cracks,0.,1.);
 	SPECULAR = .12 + .19*clamp(cracks,0.,1.);
 	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), rim_power);
-	EMISSION = rim_color * fres * rim_emit * shade + ALBEDO * (glow + ambient_lift);
+	vec3 edge = rim_color;
+	if (rim_transfer) {
+		// Read the narrow photographed contour in view space, independent of
+		// the head and finger UVs. Its alpha fades to zero on both sides.
+		float v = .37 + .13 * NORMAL.y;
+		// Quadratic fit to the alpha-weighted centre of the registered strip.
+		float center = .437 + NORMAL.y * (-.104 + .015 * NORMAL.y);
+		vec4 red = texture(rim_stock, vec2(center + .097 * (1.0 - fres), v));
+		edge = mix(edge, red.rgb, red.a * .85);
+	}
+	EMISSION = edge * fres * rim_emit * shade + ALBEDO * (glow + ambient_lift);
 }
 void light() {
 	float ndl = dot(NORMAL, LIGHT);
@@ -148,6 +160,9 @@ static func skin(tone: Variant = "wax", glow: float = 0.0, vertex_shade: bool = 
 	else:
 		params = TONES.get(String(tone), TONES["wax"])
 	var m := _material(params)
+	if str(tone) == "shadow":
+		m.set_shader_parameter("rim_stock", ReferenceFinishes.material("O03", 0).albedo_texture)
+		m.set_shader_parameter("rim_transfer", true)
 	m.set_shader_parameter("glow", glow)
 	m.set_shader_parameter("fissure_amount", .95 if tone is Color or str(tone) in ["wax", "shadow"] else 0.)
 	m.set_shader_parameter("vertex_shade", 1.0 if vertex_shade else 0.0)
@@ -279,7 +294,11 @@ static func hand(opts: Dictionary = {}) -> Node3D:
 	var thumb := _chain(thumb_base, [THUMB_LEN[0], THUMB_LEN[1] * long, THUMB_LEN[2] * (1.0 + (long - 1.0) * .6)], .0128 * flesh, thin, q, mat, nail)
 	var controls := {"fingers": fingers, "thumb": thumb, "wrist": wrist, "side": side}
 	root.set_meta("horror_hand", controls)
-	var packed := CampusData.actor_scene(OtherworldFigure.DIRECTORY % "hand")
+	# On the lowest tier keep only the articulated procedural mesh. Loading
+	# the skinned hand as well costs more than all five low-detail chains.
+	var packed: PackedScene
+	if q > 0:
+		packed = CampusData.actor_scene(OtherworldFigure.DIRECTORY % "hand", q >= CampusData.EXTENDED_MIN_DETAIL)
 	if packed != null:
 		var anatomical := packed.instantiate() as Node3D
 		var rig := anatomical.find_child("Skeleton3D",true,false) as Skeleton3D

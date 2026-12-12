@@ -168,6 +168,8 @@ func _setup() -> void:
 
 
 func _shot(path: String, id: String) -> bool:
+	if OS.get_environment("WDFZ_NATIVE_CELLS") == "1":
+		root.size = Vector2i(512, 342 if int(id.right(2)) in [4, 5, 6] else 341)
 	var single := id in SINGLE_FACE or id == "H06"
 	var finish := Finishes.material(id, 2) if single else Finishes.world_material(id, 2)
 	if not finish: return false

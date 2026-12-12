@@ -11,5 +11,5 @@ texture_filter = 3
 metadata/reference_orm = true
 metadata/reference_id = "E07"
 metadata/reference_name = "粒径可见碎石"
-metadata/reference_span_m = 0.4
+metadata/reference_span_m = 1.6
 metadata/reference_relief_mm = 7.0
