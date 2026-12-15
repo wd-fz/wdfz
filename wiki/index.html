@@ -1,261 +1,1019 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>玩家 Wiki · 武大附中 · 里世界</title><link rel="icon" href="../index.icon.png">
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>玩家手册 · 武大附中 · 里世界</title>
+<meta name="description" content="从高二（二）班的第一张试卷到真正逃离。武大附中里世界的校园路线、异象图鉴、操作和合作攻略。">
+<link rel="icon" href="../index.icon.png">
 <style>
-*{box-sizing:border-box}[hidden]{display:none}html{scroll-padding-top:5rem}body{margin:0;background:#101415;color:#dedfd7;font:17px/1.85 system-ui,sans-serif}header{padding:.9rem max(4vw,1rem);border-bottom:1px solid #555b54;background:#101415f7;position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:1rem;flex-wrap:wrap}header strong{margin-right:auto;letter-spacing:.14em}
-a{color:#e5b994;text-underline-offset:.27em}a:hover{color:#fff}main{width:min(1190px,94vw);margin:0 auto 4rem;display:grid;grid-template-columns:232px minmax(0,1fr);gap:4vw}
-aside{position:sticky;top:6rem;align-self:start;max-height:82vh;overflow:auto}nav a{display:block;text-decoration:none;margin:.3rem 0;padding:.14rem .6rem;border-left:2px solid #584943;color:#d9d7c9;font-size:16px}nav a:hover,nav a:focus{background:#39332e;border-color:#ce785f}
-input{width:100%;background:#1a2121;color:white;border:1px solid #58605b;padding:.65em .75em;font:inherit;font-size:16px;margin:0 0 .75rem}article{min-width:0}h1{margin:0;padding:4.8rem 1.5rem 1.25rem;line-height:1.45;font-size:clamp(1.75rem,5vw,3.1rem);background:linear-gradient(#0002,#111516dd),url(../hall.jpg) center 46%/cover}
-h2{font:600 1.45rem/1.5 system-ui;margin:2.4rem 0 1rem;border-bottom:1px solid #48504b;padding-bottom:.48rem;color:#f2e8d6}strong{color:#f6dbc1}
-img{max-width:100%;height:auto}table{border-collapse:collapse;width:100%;font-size:.95em}th,td{text-align:left;padding:.57rem .67rem;vertical-align:top;border-bottom:1px solid #414941}th{background:#252d2c}td:first-child{min-width:5.4rem;color:#f2e8d6}li+li{margin-top:.7rem}
-#empty{color:#edb38e}ul,ol{padding-left:1.5rem}p,td{overflow-wrap:anywhere}
-@media(max-width:820px){main{display:block}aside{position:static;padding:1rem 0;overflow:visible}nav{display:flex;flex-wrap:wrap}nav a{margin:.12rem 0;font-size:14px}header{font-size:14px;gap:.65rem}body{font-size:16px}td,th{padding:.35rem}h1{padding-left:.65rem}}
+:root{color-scheme:dark;--ink:#101415;--paper:#ede8dc;--red:#f49979;--line:#343b3a;--serif:"Songti SC","Noto Serif CJK SC",SimSun,serif;--bar:64px}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{scroll-padding-top:calc(var(--bar) + 1rem)}
+body{margin:0;background:var(--ink);color:#d4d7d1;font:17px/1.95 system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
+a{color:var(--red);text-underline-offset:4px;text-decoration-thickness:1px}
+a:hover{color:#fff}
+:focus-visible{outline:2px solid #ecbc85;outline-offset:3px}
+header{position:sticky;top:0;z-index:5;display:flex;align-items:center;height:var(--bar);gap:clamp(1rem,3vw,3rem);padding:0 max(calc((100% - 1220px)/2),4vw);background:#101415f7;border-bottom:1px solid var(--line)}
+header a,nav a{text-decoration:none;color:#e2e2d9;font-size:.93rem}
+#brand{display:flex;align-items:center;gap:.8rem;font:700 1.25rem var(--serif);letter-spacing:.12em;margin-right:auto}
+#brand span{font:500 .87rem system-ui;border-left:1px solid #555c58;padding-left:.9rem;color:#c0c4bc}
+#play{color:#ffad8f;font-weight:600}
+main{width:min(1220px,92%);margin:0 auto;display:grid;grid-template-columns:243px minmax(0,1fr);gap:clamp(2rem,5vw,76px)}
+aside{position:sticky;top:var(--bar);align-self:start;max-height:calc(100dvh - var(--bar));overflow:auto;padding:1.75rem .85rem 2rem 0;scrollbar-width:thin;scrollbar-color:#505550 transparent}
+#find{position:sticky;top:0;background:var(--ink);box-shadow:0 -2rem var(--ink);padding-bottom:12px}
+input{width:100%;border:1px solid #46504d;border-radius:4px;background:#1a2021;color:white;padding:.75em;font:inherit;font-size:16px;line-height:1.3}
+nav h4{font:600 .82rem system-ui;margin:1.1rem 0 .45rem;color:#a9b7ab;letter-spacing:.18em}
+nav a{display:block;padding:.27rem .5rem;border-left:2px solid #36403a}
+nav a span{display:inline-block;width:2.15rem;font:12px monospace;color:#9aa59e}
+nav a:hover,nav a[aria-current]{background:#242b29}
+nav a[aria-current]{border-color:#e97356;color:#ffad8f}
+#menu{display:none}
+article{min-width:0;padding-bottom:7rem}
+#intro{border-bottom:1px solid var(--line);padding-bottom:.85rem}
+#cover{position:relative;isolation:isolate;background:url(../hall.jpg) 50% 47%/cover;min-height:clamp(208px,22vw,318px);padding:clamp(20px,3.5vw,48px);display:flex;flex-direction:column;justify-content:flex-end}
+#cover:before{content:"";position:absolute;inset:0;background:linear-gradient(0deg,#070a0bef,#080d0f10 91%),linear-gradient(90deg,#080b0b75,transparent);z-index:-1}
+#cover small{font:500 .82rem/2 system-ui;letter-spacing:.24em;color:#dddcd1}
+#cover small:before{content:"";display:inline-block;width:2.25rem;height:2px;margin:0 13px .3rem 0;background:#dc6250}
+h1,h2{font-family:var(--serif);font-weight:700;letter-spacing:.04em;color:var(--paper);line-height:1.4}
+h1{margin:.22rem 0 0;font-size:clamp(1.65rem,4.25vw,3.8rem);text-shadow:0 2px 12px #000}
+#intro>p:first-of-type{font:700 clamp(1.14rem,1.8vw,1.34rem)/1.7 var(--serif);margin-top:1.7em}
+h2{font-size:clamp(1.6rem,3.7vw,2.25rem);margin:0 0 1.2rem;display:flex;gap:.9rem;align-items:baseline}
+h2:before{content:attr(data-num);color:var(--red);font:500 .9rem monospace;letter-spacing:.1em}
+h3{font-size:1.2em;color:#f0ebde;margin:1.7rem 0 .5rem}
+.level2{padding:2.2rem 0;border-bottom:1px solid var(--line)}
+.level2:last-of-type{border:0}
+strong{color:#f6e1c8}
+p{margin:.7em 0 1em;overflow-wrap:anywhere}
+ul,ol{padding-left:1.55em}li::marker{color:var(--red)}li+li{margin-top:.8em}
+blockquote{border-left:3px solid #b46952;background:#211e1b;padding:.75em 1.1em;margin:1.5rem 0;font-size:.93em}
+blockquote p{margin:0}
+figure{margin:1.5em 0}
+figcaption{font-size:.88em;color:#acbcb7;margin:.65rem 0 0}
+img{max-width:100%;height:auto;display:block;margin:auto}
+img{cursor:zoom-in;aspect-ratio:auto 16/9}
+img[src="campus.svg"]{aspect-ratio:auto 880/1110;max-width:min(100%,670px)}
+img[src="exam.webp"],img[src="wake.webp"]{aspect-ratio:auto 844/390}
+table{border-collapse:collapse;width:100%;font-size:.96em;line-height:1.75}
+td,th{text-align:left;vertical-align:top;padding:.72em .85em;border-bottom:1px solid #38433f;overflow-wrap:anywhere}
+th{background:#26312d;color:#ebeadf}td:first-child{color:#f3dfc4;min-width:6em}
+tr:nth-child(even){background:#ffffff03}
+#results{margin:2rem 0;color:#e9b79a}
+button{background:none;color:inherit;border:1px solid #5b6a64;cursor:pointer;border-radius:4px;padding:.45rem .75rem;font:inherit;font-size:15px}
+#toplink{position:fixed;right:1rem;bottom:1rem;background:#232d29ed;color:#f0e9dc;border:1px solid #51635c;text-decoration:none;padding:.22em .75em;border-radius:4px}
+@media(max-width:850px){
+ :root{--bar:56px}
+ body{font-size:16px;line-height:1.82}
+ header{gap:1rem}header a{font-size:14px}#brand{font-size:1.05rem}
+ main{display:block}
+ #menu{display:block;padding:.32em .6em}
+ aside{display:none;position:fixed;inset:var(--bar) 0 0;z-index:4;background:var(--ink);padding:1rem 5% 3rem;overscroll-behavior:contain}
+ aside.open{display:block}
+ nav a{font-size:16px;padding:.42rem .6rem}
+ #cover{margin:0 -4.35%;min-height:205px}
+ td,th{padding:.52em .4em}td:first-child{min-width:4.8em}
+ table{font-size:.91em}
+ h2{gap:.6rem}.level2{padding:1.6rem 0}
+}
+@media(max-width:610px){#brand span,#repo{display:none}header{gap:.8rem}#cover{min-height:170px}}
+@media(max-height:490px){#cover{min-height:142px}}
 </style></head>
-<body><header><strong>里世界　/　Wiki</strong><a href="../">进入游戏</a><a href="https://github.com/wd-fz/wdfz/releases">下载</a><a href="#top">顶部 ↑</a></header>
-<main id="top"><aside><input id="search" type="search" aria-label="查找攻略" placeholder="查找纸飞机、书包…"><nav aria-label="章节"></nav><div role="status" id="empty" hidden>没有匹配的章节。</div></aside>
-<article><section id="武大附中--里世界" class="level1">
+<body id="top">
+<header><a href="#top" id="brand">里世界<span>玩家手册</span></a>
+<button id="menu" type="button" aria-expanded="false" aria-controls="chapters">目录与搜索</button>
+<a id="repo" href="https://github.com/wd-fz/wdfz/wiki">GitHub Wiki</a>
+<a href="https://github.com/wd-fz/wdfz/releases">下载</a><a id="play" href="../">进入游戏 ↗</a></header>
+<main>
+<aside id="chapters"><div id="find"><input id="search" type="search" aria-label="搜索手册全文" placeholder="搜索手册全文…" autocomplete="off"></div>
+<nav aria-label="章节"></nav><div role="status" id="empty" hidden>没找到，试试「车库」或「点名」。</div></aside>
+<article><div id="results" hidden><span role="status"></span>　<button type="button">查看全部</button></div>
+<section id="武大附中--里世界" class="level1">
 <h1>武大附中 · 里世界</h1>
-<p><strong>玩家 Wiki　/　v0.8.3 快照</strong>　<a
-href="https://github.com/wd-fz/wdfz/releases">下载与版本记录</a> · <a
-href="https://github.com/wd-fz/wdfz/issues">问题反馈</a></p>
-<p>第一次醒在教室里，先看左上角的时间和任务。听到广播要求回座，优先回到教学楼一楼自己的座位。等检查过去，再决定去哪里。以下攻略保留剧情结局和隐藏内容。</p>
-<section id="第一天怎么走" class="level2">
-<h2>第一天怎么走</h2>
+<p><strong>点名册上，你已经答过到了。那刚才在教室里举手的人是谁？</strong></p>
+<p>这是一款第一人称校园生存恐怖游戏。你是高二（二）班的新生，交卷后在课桌上打了个盹。再睁眼，椅子没动，全班却都转过身来看你。广播还在报课表。你必须一边应付上课和检查，一边查清谁在借用你的名字，找到一条能回到现实的路。</p>
+<p>第一次来，先读<a href="#第一局">第一局</a>和<a href="#新手操作">新手操作</a>。已经迷路了就看<a href="#校园路线">校园路线</a>，遇到怪事就按征兆查<a href="#异象图鉴">异象图鉴</a>。想自己解谜，可以先跳过后面的逃离攻略。</p>
+<blockquote>
+<p><strong>版本提示</strong>　本手册以 v0.8.3 为准。当前网页游戏和 17d8013 快照还沿用原来的搜物交互。<a href="#场景搜查">场景搜查</a>中标有新版的做法已合入主线，随正式版开放。</p>
+</blockquote>
+<section id="第一局" class="level2">
+<h2>第一局</h2>
+<section id="醒来后先低头" class="level3">
+<h3>醒来后，先低头</h3>
 <ol type="1">
-<li>选「新游戏」，在预知梦里选一项天赋。打开选角页可预览和试走林澈、乔禾、沈墨、许棠。选好角色、天赋后确认开局。</li>
-<li>在试卷上写姓名并作答。交卷后留意广播。起身前看自己的课桌，主动背上书包，想轻装探索也可以只带手里两件。</li>
-<li>朝教室门交互，走到北侧走廊。两端有楼梯，西侧楼梯附近有出口。按
-<strong>G</strong> 定位，按 <strong>J</strong> 查任务，按
-<strong>N</strong> 读手册。忘了当前目标可按 <strong>H</strong>。</li>
-<li>先记住自己的教室、楼梯和一处可躲藏的柜子。试着在课间完成一次往返，再去更远的楼。需要返校时，地图上先核对楼名、楼层和连廊所在层。</li>
+<li><strong>选人，写名字。</strong> 选「开始新游戏」。第一次玩推荐预知梦和顺风耳。选好角色与天赋再进考场。单人点「写下姓名，开始答题」才开始计时。不会的先跳过，可以回看。交卷后等画面回到课桌。</li>
+<li><strong>认座位。</strong> 低头把准星移到自己的名牌上，看到「读桌上的名牌」再交互。记下点名联提到的北门保安岗。第一次建议把名牌平放，亲自应到。记住座位、门和讲台的相对位置。</li>
+<li><strong>准备出门。</strong> 看向自己桌上的书包，主动背上。起身去讲台读钥匙移交单，笔记里会多出车钥匙和补给的去向。别急着跑到校门，第一轮检查快到了。</li>
+<li><strong>第一次点名。</strong> 听到集合预告，回教学楼一楼自己的位置，坐下等到检查结束。坐隔壁、站在桌边或只进教室都不算。结束后再开手册，追踪「底联核验」。</li>
+<li><strong>查底联。</strong> 从教室门进走廊，在西侧楼梯附近出楼。打开校园图，沿教学楼、实验楼、行政楼往北走。进北门旁的保安岗，对准柜台核对自己的签名，找备用手电，读停车登记。留意底联上哪一栏还空着。</li>
+<li><strong>去西小门。</strong> 从岗亭看，目标在西南。沿西侧往回走，到行政楼附近向西找闸机。递交底联，按自己这局的经历回答。遇到红章退件就重读笔记。通过后沿绿灯旁的白线走出去。</li>
 </ol>
+<p><img src="namecard.webp" alt="许棠低头看自己的点名签。准星下出现读名牌提示时再交互。" /></p>
 </section>
-<section id="操作速查" class="level2">
-<h2>操作速查</h2>
+<section id="跨过白线却又回到了校内" class="level3">
+<h3>跨过白线，却又回到了校内</h3>
+<p>这是第一次核验的结果。打开手册确认「底联核验」已有试走记录。先前查到的证据仍然有效。这张纸能证明你来过，离校还要另找办法。</p>
+<p><strong>下一步只选一件事做。</strong> 喜欢看线索解题，就去实验楼三楼调查网络中心。喜欢边搜边逃，就查停车记录，准备手电和车钥匙。想自己探索，去行政楼二楼读播音记录本。开局调查可以穿插进行，不必为了补看某一张纸重新开局。</p>
+</section>
+</section>
+<section id="故事背景" class="level2">
+<h2>故事背景</h2>
+<section id="试卷上的墨点" class="level3">
+<h3>试卷上的墨点</h3>
+<p>窗外有操场的哨声，老师让你先写姓名。你可以扮演林澈、沈墨、乔禾或许棠。试卷会记住选中的名字。睡醒后，名牌下的点名联上，连笔尖蹭花的位置都和卷面一样。</p>
+<p><img src="exam.webp" alt="交卷前的教室。点下方按钮开始答题。" /></p>
+</section>
+<section id="校规为什么还在生效" class="level3">
+<h3>校规为什么还在生效</h3>
+<p>里世界重现了武大附中的建筑、课表和人际关系。门牌、铃声和教师的口令大多还能帮你找路，可有时空座会替人答到，走廊也会把你送回同一扇门。你要判断哪些规则能利用，哪些事情正在消磨你和现实的联系。</p>
+<p><img src="wake.webp" alt="醒来的一刻。课桌位置没变，同学们同时转向你。" /></p>
+</section>
+<section id="想自己查清来历" class="level3">
+<h3>想自己查清来历</h3>
+<p>从三件事入手。自己没有说出口的回答从哪里传来？保安岗为什么把考勤和车辆登记夹在一起？实验楼一楼的两张纸，留下的痕迹会不会传到另一边？读西楼梯二楼的记录、行政楼五楼的交接材料和机房的运行记录，再回头比对自己的笔记。更多背景在手册末尾的<a href="#调查档案">调查档案</a>，含剧情信息。</p>
+</section>
+</section>
+<section id="新手操作" class="level2">
+<h2>新手操作</h2>
+<section id="键鼠和横屏触控" class="level3">
+<h3>键鼠和横屏触控</h3>
 <table>
 <thead>
 <tr class="header">
 <th>动作</th>
-<th>键鼠默认操作</th>
-<th>横屏触控</th>
+<th>默认键鼠</th>
+<th>手机和平板</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<td>移动、环视</td>
-<td>WASD 或方向键，鼠标转向</td>
+<td>行走、环视</td>
+<td>WASD 或方向键，移动鼠标</td>
 <td>左侧落指拖动，右侧空白处滑动</td>
 </tr>
 <tr class="even">
 <td>疾跑</td>
 <td>Shift</td>
-<td>右下双箭头，设置里可选长按、切换或混合</td>
+<td>右下双箭头，可选点按切换、长按或混合</td>
 </tr>
 <tr class="odd">
-<td>开门、拾取、呼梯</td>
-<td>对准目标按 E</td>
-<td>看清交互提示，点手形按钮</td>
+<td>开门、翻找、拿取、躲藏</td>
+<td>看向目标按 E</td>
+<td>准星下出现相应动词后点手形按钮</td>
 </tr>
 <tr class="even">
-<td>手电、手持物品</td>
-<td>F，数字 1 或 2</td>
+<td>手电和手持物</td>
+<td>F 开关手电，1、2 使用左右手物品</td>
 <td>点手电或对应手持格</td>
 </tr>
 <tr class="odd">
-<td>整理背包</td>
-<td>Tab，拖动时按 R 旋转</td>
-<td>拖动到空格，点「旋转」或「整理」</td>
+<td>背包</td>
+<td>Tab 打开，拖动时按 R 旋转</td>
+<td>选中物品，拖放或点「旋转」「整理」</td>
 </tr>
 <tr class="even">
-<td>上课、关电梯门</td>
-<td>R、V</td>
-<td>使用对应的情境按钮</td>
+<td>地图、手册</td>
+<td>G、N</td>
+<td>屏幕上沿的地图与书本，也可从暂停页进入</td>
 </tr>
 <tr class="odd">
-<td>地图、手册、任务</td>
-<td>G、N、J</td>
-<td>从屏幕上方的入口打开</td>
+<td>任务和下一步</td>
+<td>J 查计划，H 想一想</td>
+<td>查看追踪目标、手册与情境提示</td>
 </tr>
 <tr class="even">
+<td>课程、提前关电梯门</td>
+<td>R、V</td>
+<td>点当前场景的对应按钮</td>
+</tr>
+<tr class="odd">
 <td>暂停、静音、隐藏界面</td>
 <td>Esc、M、F8</td>
-<td>点右上角暂停</td>
+<td>右上角暂停，声音和界面在设置里调整</td>
 </tr>
 </tbody>
 </table>
-<p>坐着时移动可以起身。朝门交互前，先让准星落在门上。需要改键时进入「设置
-→ 键位」。手机建议横屏，点按区和界面文字可以分别调整。</p>
+</section>
+<section id="别只看准星读动词" class="level3">
+<h3>别只看准星，读动词</h3>
+<p>坐着时移动可以起身。对着门却看到「站起来」，先确认自己是否仍坐着。想拿桌上物品时，往后退半步，视线稍微向下，让提示从「翻找」变为「拾取」。手形按钮执行的是提示写出的动作。</p>
+<p>左上角显示楼名、楼层、当前时段和追踪目标。「时间不明」表示没有可用的手表，仍可按铃声、课表和集合广播行动。画面突然只剩校园，电脑先试 F8。手机在设置里分别调文字大小、按键大小和触控灵敏度。</p>
+</section>
 </section>
 <section id="天赋与考试" class="level2">
 <h2>天赋与考试</h2>
+<section id="选难度和天赋" class="level3">
+<h3>选难度和天赋</h3>
+<p><strong>预知梦</strong>适合认路。第一天遇到一般致命危险，最多有三次惊醒机会。第二天起别再指望从课桌醒来。<strong>梦魇</strong>没有这种重试，异象更紧凑。两种难度都要控制同化，同化满值会直接结束本局。</p>
 <table>
 <thead>
 <tr class="header">
 <th>天赋</th>
-<th>适合的玩法</th>
-<th>要留意的限制</th>
+<th>适合谁</th>
+<th>要留意什么</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<td>科技党</td>
-<td>带满电手机，考试中可逐题查询</td>
-<td>日常耗电翻倍，连续查题有风险</td>
-</tr>
-<tr class="even">
-<td>编程社</td>
-<td>到网络中心操作终端，减少对 U 盘的依赖</td>
-<td>仍需进入机房、同步数据、回答门禁题</td>
-</tr>
-<tr class="odd">
-<td>车感好</td>
-<td>在车库识别目标车，没带钥匙也有启动办法</td>
-<td>有钥匙更快，启动后还要负责驾驶</td>
-</tr>
-<tr class="even">
-<td>暗处适应</td>
-<td>夜间看清细节，适合走暗路</td>
-<td>车库仍需手电应对黑影</td>
-</tr>
-<tr class="odd">
-<td>天生免疫</td>
-<td>每局能避开一次致命危险</td>
-<td>用完即失效</td>
-</tr>
-<tr class="even">
 <td>顺风耳</td>
-<td>在 15 米内判断巡察者的相对方位和距离</td>
-<td>超出范围会失去标记，其他异象不在雷达范围内</td>
+<td>听到脚步就迷路的人。15 米内可隔墙看巡察者的轮廓和方向</td>
+<td>看不到其他异象</td>
+</tr>
+<tr class="even">
+<td>天生免疫</td>
+<td>想探索危险区域的人。每局能避开一次致命危险</td>
+<td>一次用完，无法挽回同化满值</td>
+</tr>
+<tr class="odd">
+<td>暗处适应</td>
+<td>夜行、搜车库。暗部更易看清</td>
+<td>黑影仍要用手电直照</td>
+</tr>
+<tr class="even">
+<td>科技党</td>
+<td>开场有满电手机，能主动查单题</td>
+<td>手机占格并绑定本人，日常耗电翻倍</td>
+</tr>
+<tr class="odd">
+<td>编程社</td>
+<td>不带 U 盘也能操作网络中心的门禁终端</td>
+<td>仍须进机房、同步、过闸答题</td>
+</tr>
+<tr class="even">
+<td>车感好</td>
+<td>识别正确车辆，没有钥匙也能启动</td>
+<td>无钥匙启动更慢，仍要亲自开车</td>
 </tr>
 </tbody>
 </table>
-<p><strong>手机查题</strong>　预知梦每道新题耗电 5%、增加 10
-点监考注意，梦魇耗电 8%、增加 20 点。作答期间注意每秒下降 1
-点，首次独立答一道新题还能降低 5
-点。同一道已查过的题可以再看。注意仍在时连续查新题，可能直接结束本次考试。先做会做的题，等注意清零更稳妥。</p>
 </section>
-<section id="双手书包与负重" class="level2">
-<h2>双手、书包与负重</h2>
-<ul>
-<li>双手各拿一件，不受物品形状限制。背上、放下书包都保留手持物品。每只手和包里的负重分别影响移速。</li>
-<li>普通书包 <strong>4×4</strong>。抽屉偶尔有 <strong>5×6</strong>
-的大号书包。格子里每件物品单独占位，消耗品也要逐件安排。放不下长条物品时，先旋转或整理出连续空格。</li>
-<li>在背包中选中物品再点「丢弃」。低头对准脚边可捡回。点「放下书包」时整包落地，包内物品仍放在里面。记住放包时的楼层和房间。</li>
-<li>背包会让异象略频繁、违规增长更快，也更容易引来巡察者。计划远行时带上请假条，留意有效时段。短距离取物可以先放下包。</li>
-</ul>
+<section id="十分钟怎么分" class="level3">
+<h3>十分钟怎么分</h3>
+<p>语文、数学、英语、物理、化学、生物各五题，共三十道四选一。每题一分，空题零分。第一遍做有把握的题，第二遍从题号菜单回到空题。交卷前可修改，到时按现有答案收卷。正常流程里即使没有满分，也能进入校园。</p>
 </section>
-<section id="校园路线与调查" class="level2">
-<h2>校园路线与调查</h2>
+<section id="科技党如何看监考注意" class="level3">
+<h3>科技党如何看监考注意</h3>
+<p>查题只提供提示，答案要自己选。预知梦每查一道新题扣 5% 电量、加 10 点注意，梦魇扣 8%、加 20 点。停止查题后注意每秒降 1 点，首次独立回答一道没查过的新题再降 5 点。重看已查的题不重复收费。</p>
+<p>举个例子，预知梦查一题后有 10 点注意。先独立答一道新题，再等几秒，注意就会清零。连续查新题可能触发「交出来」。等注意清零最稳。合作时每个人单独作答和扣电，全队共用答题时限。</p>
+</section>
+</section>
+<section id="课表与点名" class="level2">
+<h2>课表与点名</h2>
+<section id="平常一天去哪里" class="level3">
+<h3>平常一天去哪里</h3>
+<p>表中都是校园内的钟点。第一天从 <strong>11:40 的第四节</strong>开始。自由时段也有检查。吃饭、休息和整理笔记都会推进时间。</p>
 <table>
 <thead>
 <tr class="header">
-<th>目的地</th>
-<th>定位与建议</th>
+<th>时段</th>
+<th>去处和安排</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<td>教学楼</td>
-<td>出发点和返座点。先记住一楼教室和走廊两端的楼梯。</td>
+<td>06:30–07:20</td>
+<td>清晨，准备从宿舍回教学楼</td>
 </tr>
 <tr class="even">
-<td>实验楼</td>
-<td>从教学楼沿橙色之路通行。调查网络中心时，确认自己在实验楼三楼。</td>
+<td>07:20–09:45</td>
+<td>早读、第一和第二节。08:45–09:00 是课间</td>
 </tr>
 <tr class="odd">
-<td>行政楼</td>
-<td>可沿实验楼方向的连廊或室外入口进入。看门牌辨认办公室，按任务提示寻找终端。</td>
+<td>09:45–10:20</td>
+<td>操场课间操</td>
+</tr>
+<tr class="even">
+<td>10:20–12:15</td>
+<td>第三、四节。11:05–11:30 是课间</td>
+</tr>
+<tr class="odd">
+<td>12:15–14:00</td>
+<td>午饭、午休。<strong>12:50 回座检查</strong></td>
+</tr>
+<tr class="even">
+<td>14:00–17:20</td>
+<td>第五至第八节。14:45、15:35、16:30 各有短课间</td>
+</tr>
+<tr class="odd">
+<td>17:20–18:10</td>
+<td>课外活动和晚饭。<strong>17:50 回座检查</strong></td>
+</tr>
+<tr class="even">
+<td>18:10–22:00</td>
+<td>两段晚自习。19:40–20:00 是课间</td>
+</tr>
+<tr class="odd">
+<td>22:00–22:20</td>
+<td>洗漱，赶回宿舍</td>
+</tr>
+<tr class="even">
+<td>22:20 以后</td>
+<td>熄灯，留在宿舍。露天行走的代价更大</td>
+</tr>
+</tbody>
+</table>
+<p><strong>检查开始后等它结束。</strong> 广播会提前通知，进教室后别在过道徘徊，坐在自己的位置，减少动作，别一直盯着检查者。平常上课可以按 R 做课堂任务。完成后可整理笔记加快时间，再按 R 停止。危险和同化仍会结算。</p>
+</section>
+<section id="三种离开座位的办法" class="level3">
+<h3>三种离开座位的办法</h3>
+<ul>
+<li><strong>竖名牌。</strong> 在座位前选择让空座应到。检查时本人若在外，替答会增加 18 点同化，并暂停自然回落。本人去北门保安岗查底联才能解除。检查时亲自坐好就由自己应声。</li>
+<li><strong>请假条。</strong> 在背包里使用，按屏幕提示的剩余时间行动。能避开普通巡察，不能免去集合检查或解除持续追踪。违规记满就批不下来了。</li>
+<li><strong>外出登记。</strong> 第二天起白天去讲台办理。按登记上的期限返回，下一次约定检查仍要本人到场。傍晚登记也要按时回宿舍。考试、夜间和校长室另有风险。</li>
+</ul>
+<p>遇到体检日按广播去行政楼一楼医务室。占课时琴房和机房游戏暂停，维护终端仍能用。校庆日可以留意教学楼前的横幅。第二天起，墙上教务通知的红字可能有假，拿课表和手册交叉核对。</p>
+</section>
+</section>
+<section id="生存状态" class="level2">
+<h2>生存状态</h2>
+<section id="先判断自己缺什么" class="level3">
+<h3>先判断自己缺什么</h3>
+<table>
+<thead>
+<tr class="header">
+<th>征兆</th>
+<th>发生了什么</th>
+<th>可以立刻做什么</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>呼吸急促、视野不稳、怪事变密</td>
+<td>SAN 是理智。降低会缩短异象间隔，归零有致命危险</td>
+<td>离开车库、隧道等危险区，找安全处吃药、洗脸或休息</td>
+</tr>
+<tr class="even">
+<td>跑不动、疾跑键变暗</td>
+<td>体力不足，或受伤和低 SAN 限制了上限</td>
+<td>松开疾跑，改走路。受伤先处理，别带着重物反复冲刺</td>
+</tr>
+<tr class="odd">
+<td>违规上升、巡察更紧</td>
+<td>你可能在错误地点，或者错过了检查</td>
+<td>看当前时段，回到要求的位置，下一次检查亲自到场</td>
+</tr>
+<tr class="even">
+<td>同化不断积累</td>
+<td>久坐、长期留在宿舍、让空座应到都会付出代价</td>
+<td>结束久坐，出门调查。发生替答就亲自核对底联</td>
+</tr>
+</tbody>
+</table>
+<p><strong>同化和 SAN 要分开处理。</strong> 药片能帮你缓过来，解决不了被替答的问题。同化满值意味着这所学校已经学会替你作答，这局会结束。</p>
+</section>
+<section id="还剩几分钟就点名了" class="level3">
+<h3>还剩几分钟就点名了</h3>
+<ul>
+<li><strong>就在教学楼。</strong> 去洗手池洗脸约 4 个游戏分钟。若来不及，先回座，别在检查前开始长活动。</li>
+<li><strong>有一段空当。</strong> 投篮约 8 分钟，弹琴约 10 分钟，机房玩一会儿电脑约 15 分钟。活动有冷却，恢复量会受压力影响。</li>
+<li><strong>时间充足。</strong> 午饭 12:15–13:20，晚饭 17:40–18:10。吃饭约 20 分钟，宿舍躺一会儿约 45 分钟。把往返路程也算进去，尤其晚饭刚开始就快到检查了。</li>
+</ul>
+</section>
+</section>
+<section id="背包与负重" class="level2">
+<h2>背包与负重</h2>
+<section id="两只手和一只包" class="level3">
+<h3>两只手和一只包</h3>
+<p>不背包时有两只手，每手一件，无视物品形状。背上或放下包，两手仍在。普通书包 <strong>4×4 共 16 格</strong>，学生抽屉偶尔能翻出 <strong>5×6 共 30 格</strong>的大号书包。包里每件物品单独占位，药片和食物也不叠放。</p>
+<p>选中物品看它需要的长宽。空格够却放不下，就拖动时按 R 或点「旋转」，再试「整理」。需要经常用的物品放入手持格。<strong>两只手各自减速，书包和包内负重另外计算。</strong> 赶路前把暂时不用的东西留在知道怎么找回的地方。</p>
+<p>点「丢弃」只放下选中的一件。点「放下书包」会把包和包内物品一起放在地上。低头对准掉落物再交互。记下所在房间和楼层，尤其别把关键道具和包一起留在上一栋楼。</p>
+</section>
+<section id="带什么出门" class="level3">
+<h3>带什么出门</h3>
+<table>
+<thead>
+<tr class="header">
+<th>打算去做什么</th>
+<th>建议带上</th>
+<th>用法</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>认路、看钟</td>
+<td>手表、罗盘、平面图</td>
+<td>手表显示分钟，罗盘在室内指向通道，在室外帮你找没去过的地点</td>
+</tr>
+<tr class="even">
+<td>找车</td>
+<td>手电筒、电池、车钥匙</td>
+<td>电池给手电补电。使用钥匙查看钥匙环上的车牌</td>
+</tr>
+<tr class="odd">
+<td>去机房</td>
+<td>机房钥匙、门禁 U 盘、手机</td>
+<td>开门、写入和同步分别处理。充电宝给手机补电</td>
+</tr>
+<tr class="even">
+<td>长途搜查</td>
+<td>药片、士力架、急救包</td>
+<td>药片逐渐回稳，重复吃会重置时间。士力架短时提速且疾跑不耗体力。急救包处理伤势</td>
+</tr>
+<tr class="odd">
+<td>户外行动</td>
+<td>雨伞、校服外套</td>
+<td>在包里使用后确认已撑伞或已穿上厚外套</td>
+</tr>
+<tr class="even">
+<td>查线索</td>
+<td>笔或粉笔、笔记本、硬币</td>
+<td>应付墙上名单，保留记忆，购买补给或操作设施</td>
+</tr>
+</tbody>
+</table>
+<p>背书包会略微提高异象频率、加快违规增长，也更招巡察者注意。带着请假条或处于有效请假期可以免除这些额外影响。背包本身不会持续直接扣 SAN。</p>
+</section>
+</section>
+<section id="场景搜查" class="level2">
+<h2>场景搜查</h2>
+<section id="先看是桌面把手还是记录本" class="level3">
+<h3>先看是桌面、把手还是记录本</h3>
+<p>在起始教室要分辨自己桌上的名牌、书包、学生抽屉和讲台文件。有人坐着的座位不能随便翻。临时补给箱的去处写在讲台移交单上，有时在保安岗，有时在食堂售货机旁。可花时间拆封，或用硬币打开。</p>
+</section>
+<section id="新版的学生抽屉" class="level3">
+<h3>新版的学生抽屉</h3>
+<p>对准能翻的课桌抽屉交互，留在附近等短暂的翻找结束。走开会中断。翻完后<strong>看对应课桌的桌面，再单独拿起找到的东西</strong>。提示已翻过时先检查桌面，别一直点抽屉。同一局有空抽屉，不能靠反复翻同一格刷新。</p>
+</section>
+<section id="新版的办公室和实验室" class="level3">
+<h3>新版的办公室和实验室</h3>
+<ol type="1">
+<li>看向柜门或抽屉的把手。站在开合路径侧面，给柜门旋转、抽屉拉出留空间。队友挡住时请他也退一步。</li>
+<li>玻璃后看得见不等于拿得到。先开门，再把准星从把手移到物品上。拿完可以推回抽屉或关门。</li>
+<li>背包装不下，东西会留在现场。整理出位置再取。存档保留翻找、拿取和开合进度。联机共用同一份物资，先拿到的人可以再交给队友。</li>
+</ol>
+<p>行政楼共 35 处搜查点，实验楼 33 处。两栋楼每层随机放一到两份普通补给。行政楼一楼保底有硬币，实验楼一楼保底有电池。车钥匙、机房钥匙和门禁 U 盘有固定去处。读玻璃柜旁的标签和托盘说明，比沿着整层楼反复按交互更快。</p>
+</section>
+</section>
+<section id="校园路线" class="level2">
+<h2>校园路线</h2>
+<section id="从门牌认方向" class="level3">
+<h3>从门牌认方向</h3>
+<p><img src="campus.svg" alt="校园示意图，北门和保安岗在最上方，教学楼在中部，高台花园和宿舍在南部。" /></p>
+<p>地图朝上是北。室外看校门和楼栋，室内看左上角楼名与层数。按 G 在校园总图和走过的楼层草图间切换，大片空白可能还没探索。草图能横向移动。「梯、电、廊、藏」分别帮你找楼梯、电梯、连廊和躲藏点。标出家具只能说明你见过它。</p>
+</section>
+<section id="三条最常走的路" class="level3">
+<h3>三条最常走的路</h3>
+<ul>
+<li><strong>教学楼到实验楼。</strong> 两栋楼一楼有走廊相通。二、三、四楼走「橙色之路」。去网络中心建议在教学楼上到三楼再过桥，过桥后确认状态栏已经变成「实验楼 3F」。</li>
+<li><strong>实验楼到行政楼。</strong> 一至四楼走空中连廊。要去校长办公室，先在四楼以内过桥，再到行政楼五楼。两栋楼都有楼梯和电梯。对门按 E 呼梯，进轿厢按 E 选层，V 可提前关门。</li>
+<li><strong>教学楼到宿舍。</strong> 经教学楼南路找到高台西北侧的台阶，上高台后穿过花园，先到宿舍北翼。食堂在南北翼之间，宿舍东廊连接两翼。遇到高差别沿边缘硬挤。</li>
+</ul>
+</section>
+<section id="北门西小门栖园门" class="level3">
+<h3>北门、西小门、栖园门</h3>
+<p>北门旁是查底联、停车登记与手电的保安岗。西小门在行政楼西侧一带，负责纸面核验和电子门禁。栖园门在西南侧，靠近生活区。三个门用途不同，看到门不代表你的调查已经满足离校条件。</p>
+</section>
+</section>
+<section id="场景图鉴" class="level2">
+<h2>场景图鉴</h2>
+<table>
+<thead>
+<tr class="header">
+<th>场景</th>
+<th>可以做什么</th>
+<th>别漏掉</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>教学楼一至五楼</td>
+<td>上课、应到、搜课桌、洗脸、找柜子</td>
+<td>一楼自己的名牌和讲台，西楼梯二楼的盖板</td>
+</tr>
+<tr class="even">
+<td>教学楼天台</td>
+<td>调查广播设备，看校园方位</td>
+<td>喇叭箱和回楼梯的方向，留意另一个身影</td>
+</tr>
+<tr class="odd">
+<td>实验楼一楼</td>
+<td>物理实验室、单摆、装置基座和纸样</td>
+<td>单摆能预告危险。调查装置可能进入独立隧道</td>
+</tr>
+<tr class="even">
+<td>实验楼二楼</td>
+<td>化学实验室、离心机和实验材料</td>
+<td>教师台、护目镜，留意图纸上的材料名称</td>
+</tr>
+<tr class="odd">
+<td>实验楼三楼</td>
+<td>机房、网络中心、服务器</td>
+<td>开门与操作终端是两步。手机能接电脑，机房还有小游戏</td>
+</tr>
+<tr class="even">
+<td>实验楼四楼、五楼</td>
+<td>地理实验室、音乐教室</td>
+<td>地球仪、教师台、钢琴和琴凳</td>
+</tr>
+<tr class="odd">
+<td>行政楼一楼、二楼</td>
+<td>医务室、教导处文件柜、广播站</td>
+<td>按时间体检，查播音记录本和功放</td>
+</tr>
+<tr class="even">
+<td>行政楼三至五楼</td>
+<td>三楼同步门禁，逐层调查办公室</td>
+<td>五楼校长室的主桌与侧柜分开放着两把钥匙</td>
+</tr>
+<tr class="odd">
+<td>操场和球场</td>
+<td>课间操、跑圈、投篮、查看体育器材室</td>
+<td>北侧车棚能避雨。车库人行口在操场西侧附近</td>
 </tr>
 <tr class="even">
 <td>地下车库</td>
-<td>从室外找车库入口，进坡道前留出手电和能快速使用的手持格。启动车辆后先辨认出口。</td>
+<td>核对车牌、试车、走公路</td>
+<td>看清人行入口和车辆坡道的区别，手电留足电量</td>
 </tr>
 <tr class="odd">
-<td>宿舍与食堂</td>
-<td>在地图上核对楼栋。给吃饭、回宿舍和熄灯留足路程。</td>
+<td>钟楼、教学花坛</td>
+<td>观察校园、分辨钟声、恢复状态</td>
+<td>随意撞钟可能把当天余下的课改成考试</td>
 </tr>
 <tr class="even">
-<td>校门与高台</td>
-<td>地图上有多座门，调查进度决定能走哪条路线。遇到高差时沿边缘找台阶。</td>
+<td>高台花园、凉亭</td>
+<td>在教学楼南侧认路，休整后前往生活区</td>
+<td>记住西北台阶，返程仍要走这里</td>
+</tr>
+<tr class="odd">
+<td>食堂、后勤间</td>
+<td>打饭、投币、找临时补给</td>
+<td>非饭点带硬币。后勤间会耗 SAN，东边门缝可能传来敲击声</td>
+</tr>
+<tr class="even">
+<td>宿舍南北翼和东廊</td>
+<td>休息、过夜，在一至三楼换翼</td>
+<td>熄灯前抵达宿舍，夜间留意走廊灯和敲门声</td>
 </tr>
 </tbody>
 </table>
-<p>在终端前卡住时，先查看任务文字中是「写入」「同步」还是「前往」下一处，再确认当前楼名。电梯内交互可以选层，想提前关门用
-V。上下楼遇到视野变化时，用楼层牌确认当前位置。</p>
+<p>楼梯间、轿厢和连廊都有自己的位置提示。进入不熟悉的空间，先记下入口和显眼的标记。遇到走不完的走廊，先找侧门离开，再核对草图。</p>
 </section>
-<section id="纸飞机飞进来时" class="level2">
-<h2>纸飞机飞进来时</h2>
-<p><strong>先找金色方位提示。</strong>
-箭头指向画面外的飞机，朝下时低头。飞机落地后会停在前方，留在原地通常就能捡到。普通纸条会给出提示。</p>
-<p>危险纸飞机有倒计时。<strong>没碰之前可以直接离开当前区域</strong>。想送回去就趁倒计时拾取，读完点「折好投回」，转身对准标记的原窗再交互。投出后用方向键或
-WASD
-调整飞行方向和高度，触屏用飞行控制区。避开墙和地板。捡起之后离开已经来不及。</p>
-<p>处理危险纸飞机时，巡察者会暂时放过你。送信本身仍有时限，听见取信的脚步意味着已经错过机会。</p>
+<section id="巡察与天气" class="level2">
+<h2>巡察与天气</h2>
+<section id="听到脚步怎么办" class="level3">
+<h3>听到脚步怎么办</h3>
+<p>在看到巡察者前就能听见它。远处有脚步，先停下辨方向。脚步变清晰，找拐角和第二个出口。门外突然停步时别冲出去。被追时先切断视线，绕开死角，留一段体力给最后一段路。</p>
+<p>储物柜可以躲人，但被看见钻进去仍会招来追查。没有威胁时也别久待，留意柜内动静。追逐期间，尚未预告的异象通常会推迟，已经在进行的危险仍要处理。窗边听到呼吸别盯着玻璃，尽早移开视线。</p>
 </section>
-<section id="巡察天气与体力" class="level2">
-<h2>巡察、天气与体力</h2>
-<p>听见脚步先放慢，绕过拐角切断视线。进入柜子前注意对方是否看见你。检查和课程期间留意广播、请假状态和违规提示。体力上限会受伤势与
-SAN 影响，箭头变暗时先停下来恢复。</p>
+<section id="看地面分辨天气" class="level3">
+<h3>看地面分辨天气</h3>
 <ul>
-<li><strong>雪天</strong>　雪势会起伏，空地逐渐积雪，道路上能看见部分路面。雪天容易打滑，穿厚外套或及时进屋取暖。不要等到画面边缘结霜才开始找门。</li>
-<li><strong>霜冻</strong>　没有雪花也可能失温。雪天或霜冻时，连续露天且未穿厚外套达到
-30 秒会有致命危险。</li>
-<li><strong>浓雾</strong>　室外持续消耗
-SAN。优先选择室内路线，缩短露天路段。看不清路时打开地图核对方向。</li>
+<li><strong>雪天。</strong> 地面会随雪势逐渐积雪，道路仍能看出底色。拐弯前减速，别在台阶边冲刺。背包里的外套要主动穿上。</li>
+<li><strong>霜冻。</strong> 即使没看见雪花也可能失温。雪天或霜冻时，不穿厚外套连续露天约 30 秒会有致命危险。屏幕边缘开始结霜就找室内。</li>
+<li><strong>浓雾。</strong> 室外持续消耗 SAN。优先走楼内和连廊，露天时用地图确认下一扇门。</li>
+<li><strong>雨。</strong> 看到地砖先湿、屋檐下仍干，马上选好有顶的去处。异常暴雨和蛾群可能同时出现，进楼比只撑伞更稳妥。</li>
 </ul>
-<p>同一段校道在不同雪势下的画面。先看草地和路面的分界，再看远处的墙脚。</p>
 <table>
 <thead>
 <tr class="header">
-<th>雪刚积起来</th>
+<th>刚开始积雪</th>
 <th>持续降雪后</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<td><img src="light-snow.png" alt="路面留着薄雪" /></td>
-<td><img src="heavy-snow.png" alt="大雪逐渐覆盖校道" /></td>
+<td><img src="light-snow.png" alt="草地发白，校道路面仍然清楚" /></td>
+<td><img src="heavy-snow.png" alt="同一路段的积雪加深，路缘还能辨认" /></td>
 </tr>
 </tbody>
 </table>
 </section>
-<section id="合作存档与平台" class="level2">
-<h2>合作、存档与平台</h2>
-<p><strong>客户端合作</strong>　2–4
-人使用同一构建。局域网内由一人创建房间，其他人加入。异地可在「好友联机」使用
-Terracotta 邀请码，Android 首次连接可能要求 VPN
-权限。失联时检查版本、房间状态、网络和防火墙，重连时回到原角色。<a
-href="https://github.com/wd-fz/wdfz/blob/main/docs/联机入口与连接排查.md">联机排查</a></p>
-<p><strong>安卓包</strong>　Low 下载最小，Normal 折中，Ultra 不做额外
-APK
-压缩。同一快照三种包都包含完整内容。体积档位与画质分开选择，低性能设备建议先设「流畅」。所有画质均使用新版人物。</p>
-<p><strong>网页版</strong>　支持单人游玩。推荐电脑横屏，浏览器要能使用
-WebGL 2 和 WebAssembly。首次进入需要下载约 511 MiB
-数据，留出足够内存。点击游戏画面以控制视角。浏览器会拦截部分系统快捷键，退出全屏后可再点一次画面。</p>
-<p><strong>存档</strong>　有单人进度时主菜单会出现「继续游戏」。网页版的进度保存在当前浏览器和站点中，不能自动同步到客户端。无痕模式、清除网站数据或换浏览器都可能让原存档不可用。</p>
+</section>
+<section id="异象图鉴" class="level2">
+<h2>异象图鉴</h2>
+<p><strong>先听清谁在要求你做什么。</strong> 广播让你原地别动时要停，全班回头盯着你时反而要走。下表按发生地点整理 26 种异象。带「致命」的先离开危险范围，等安全了再核对手册。低 SAN、高违规和背包负担都会让喘息时间变短。</p>
+<section id="教室和楼内" class="level3">
+<h3>教室和楼内</h3>
+<table>
+<thead>
+<tr class="header">
+<th>名称与征兆</th>
+<th>当下怎么做</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>广播点名，喇叭要求留在原地</td>
+<td>松开移动，等它说完「谢谢配合」。这是单独的异象，别把它当成回座集合广播</td>
+</tr>
+<tr class="even">
+<td>全体回头，同学齐刷刷看你</td>
+<td>保持移动，别僵在原地。等人群转回黑板</td>
+</tr>
+<tr class="odd">
+<td>钟敲十三下，钟声一下一下响</td>
+<td>赶在最后一下前坐回一楼自己的位置。如果恰在钟楼，可以应声撞钟</td>
+</tr>
+<tr class="even">
+<td>你作业交了吗，后桌不断重复</td>
+<td>有作业本可以递过去，没有就保持沉默，别随口报名字</td>
+</tr>
+<tr class="odd">
+<td>黑板上的「下一次」，粉笔自己写字</td>
+<td>记下出现的时刻，把它当成预警，提前选好退路</td>
+</tr>
+<tr class="even">
+<td>被划掉的名字，名单上有红线</td>
+<td>靠近名单交互，手边有笔或粉笔就把名字补回去。徒手处理有代价</td>
+</tr>
+<tr class="odd">
+<td>无尽的走廊，门牌一再重复</td>
+<td>拐进教室或走出楼门，离开这条走廊。直线冲刺会浪费体力</td>
+</tr>
+<tr class="even">
+<td>楼里的灯全灭了</td>
+<td>找墙、楼层牌和出口，用手电照脚下，等恢复照明</td>
+</tr>
+<tr class="odd">
+<td>熄灯后的走廊灯，追着你亮</td>
+<td>保持移动，别等灯在头顶停住</td>
+</tr>
+<tr class="even">
+<td>天花板渗水，听见滴答声</td>
+<td>绕开地上的滴水点，别站在下面观察水迹</td>
+</tr>
+<tr class="odd">
+<td>窗外的楼在动</td>
+<td>用钟楼和当前门牌辨认位置，等楼群稳定再核对路线</td>
+</tr>
+<tr class="even">
+<td>有人在背后拍肩</td>
+<td>留意拍肩前有没有一步步靠近的脚步。普通拍肩不回头更稳，有脚步再拍肩的变体反应不同，回头反而可能减轻惊吓</td>
+</tr>
+<tr class="odd">
+<td>隔间底下伸来的手</td>
+<td>不动，等它缩回去。握住它可能丢失物品</td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="操场露天路段和楼下" class="level3">
+<h3>操场、露天路段和楼下</h3>
+<table>
+<thead>
+<tr class="header">
+<th>名称与征兆</th>
+<th>当下怎么做</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>下不完的雨，天色突然变暗</td>
+<td><strong>致命。</strong> 进楼、躲到屋檐或车棚下，来不及先撑伞。有遮挡后留意蛾群</td>
+</tr>
+<tr class="even">
+<td>蛾群，飞蛾密得像一面墙</td>
+<td><strong>致命。</strong> 立刻离开聚集点或进入室内。雨伞挡不住虫群</td>
+</tr>
+<tr class="odd">
+<td>操场做操的人，没有领操员</td>
+<td><strong>致命。</strong> 马上远离队列所在的位置，别停下来跟着做</td>
+</tr>
+<tr class="even">
+<td>围墙外的行人，和你同时停步</td>
+<td><strong>致命。</strong> 离开墙边，向校园内部走</td>
+</tr>
+<tr class="odd">
+<td>清华水杯，楼上传来叮当声</td>
+<td><strong>致命。</strong> 快速横移避开坠落点或进有硬顶的地方，普通雨伞挡不住水杯</td>
+</tr>
+<tr class="even">
+<td>天降可乐，易拉罐在高处滚</td>
+<td>离开落点，进楼或撑开伞。听到它落地再回头</td>
+</tr>
+<tr class="odd">
+<td>车棚所有铃一起响</td>
+<td>拉开和车棚的距离，别在铃声中间逗留</td>
+</tr>
+<tr class="even">
+<td>影子慢一拍，动作与自己不同步</td>
+<td>进楼、找顶棚或撑伞，别一直暴露在外</td>
+</tr>
+<tr class="odd">
+<td>雨点落成的字</td>
+<td>注意短暂出现的字，记下内容，别为读字错过避雨时机</td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="特定房间" class="level3">
+<h3>特定房间</h3>
+<table>
+<thead>
+<tr class="header">
+<th>名称与征兆</th>
+<th>当下怎么做</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>实验楼仪式现场，白蜡烛围着粉笔圈</td>
+<td><strong>致命。</strong> 绕过圆圈。火苗向你歪时马上退开</td>
+</tr>
+<tr class="even">
+<td>天台的第二个你，远处有人模仿你</td>
+<td><strong>致命。</strong> 看住他，往楼梯退，尽快下楼</td>
+</tr>
+<tr class="odd">
+<td>冷库，食堂东边的门后有敲击声</td>
+<td>可以选拉开一条缝观察，也能离开。这是一次选择，不必寻找门钥匙</td>
+</tr>
+<tr class="even">
+<td>食堂的盛宴，碗筷前写着名字</td>
+<td>马上离开食堂。久留会损失 SAN，时间也会向前跳</td>
+</tr>
+</tbody>
+</table>
+<p>另有独立发生的<a href="#纸飞机">纸飞机</a>、窗后视线、柜内异响和<a href="#车库与驾驶">地下车库黑影</a>。它们的处理方式各不相同。低头看纸条前先确认周围有退路。</p>
+</section>
+</section>
+<section id="纸飞机" class="level2">
+<h2>纸飞机</h2>
+<section id="听到两下拍窗先决定接不接" class="level3">
+<h3>听到两下拍窗，先决定接不接</h3>
+<p>普通纸飞机里是一句提醒。危险来信会出现倒计时，窗后能看到摊开的手。金色箭头指向画面外的纸飞机，朝下时低头。它落在前方约一步远，原地就能尝试拾取。</p>
+<p><strong>不接信，马上离开当前房间。</strong> 只要没捡，飞机还在空中或地上时都可以离开。走到门边却一直留在房内，倒计时仍在走。</p>
+</section>
+<section id="接了信按顺序送回去" class="level3">
+<h3>接了信，按顺序送回去</h3>
+<table>
+<thead>
+<tr class="header">
+<th>阶段</th>
+<th>常规时限</th>
+<th>操作</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>落地</td>
+<td>8 秒</td>
+<td>低头，看到「地上的纸飞机」再交互</td>
+</tr>
+<tr class="even">
+<td>阅读</td>
+<td>8 秒</td>
+<td>看清原窗特征，点「折好投回」</td>
+</tr>
+<tr class="odd">
+<td>瞄准</td>
+<td>4 秒</td>
+<td>转身对准出现标记的那扇原窗，交互投出</td>
+</tr>
+<tr class="even">
+<td>飞行</td>
+<td>看飞行倒计时</td>
+<td>WASD 或方向键微调方向和高度，触屏用飞行控制区。让机翼避开墙、顶和地面</td>
+</tr>
+</tbody>
+</table>
+<p>捡起后再出门或扔掉都会失败。纸飞机穿过原窗、窗后那只手缩回去，才算完成。危险来信处理期间，普通巡察者会暂时放过你。失败后响起的是来取信的脚步，躲巡察的办法救不了这次投递。</p>
+</section>
+</section>
+<section id="手机与调查" class="level2">
+<h2>手机与调查</h2>
+<section id="跟踪下一件事" class="level3">
+<h3>跟踪下一件事</h3>
+<p>按 N 看手册里的调查笔记，把姓名、地点、登记和验证反馈串起来。按 J 切换当前目标，按 G 对照楼层。只想找下一步时按 H。某一行写着「已写入」，就去做「同步」，别在同一台机器反复写入。</p>
+<p>找到笔记本有助于保留线索。看到空白或记不清的条目，可以回原处重读。实验楼一楼单摆可预告下一次带预警的异象，已有危险时先避险。地图和调查笔记解决的问题不同，一份告诉你在哪里，另一份告诉你为什么来这里。</p>
+</section>
+<section id="手机没电怎么办" class="level3">
+<h3>手机没电怎么办</h3>
+<p>从背包使用手机。可查看校内无线网络、门禁同步、巡察信息、相机、纸飞机小游戏和公路导航。接入校内网络时注意暴露位置的提示。手机收起后后台任务仍会继续。</p>
+<p>回原教室充电，或到实验楼三楼连接机房电脑，站在附近等充电。离开电脑连接会断开。也可以使用充电宝。电池留给手电。准备开车的人，先联网下载公路图，开车后也能离线看导航。</p>
+</section>
+</section>
+<section id="逃离路线" class="level2">
+<h2>逃离路线</h2>
+<p><strong>以下是路线攻略，包含解谜顺序。</strong> 想自己查案，读完第一列和出发地点就可以先回游戏。选一条完成即可，途中可以转向已经查到的其他线索。</p>
+<table>
+<thead>
+<tr class="header">
+<th>路线</th>
+<th>从哪里开始</th>
+<th>主要考验</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>白名单</td>
+<td>实验楼三楼网络中心</td>
+<td>门禁写入、数据同步、西小门验证</td>
+</tr>
+<tr class="even">
+<td>闸门</td>
+<td>保安岗停车登记</td>
+<td><a href="#车库与驾驶">车库找车、公路驾驶</a></td>
+</tr>
+<tr class="odd">
+<td>门</td>
+<td>实验楼一楼物理实验室</td>
+<td>隧道、三张图纸、组装材料</td>
+</tr>
+<tr class="even">
+<td>放学</td>
+<td>行政楼二楼广播站</td>
+<td>还原通知、修功放、赶在长铃结束前去北门</td>
+</tr>
+<tr class="odd">
+<td>网安仙人</td>
+<td>手机和机房维护终端</td>
+<td>游戏内的终端谜题、供电、等待任务完成</td>
+</tr>
+<tr class="even">
+<td>外国语学生</td>
+<td>留意国际交流来访广播</td>
+<td>有来访的局才能走，完成语言考核后跟队离开</td>
+</tr>
+</tbody>
+</table>
+<section id="白名单" class="level3">
+<h3>白名单</h3>
+<ol type="1">
+<li>在行政楼五楼校长室找机房钥匙，和车钥匙分开找。沿连廊回实验楼三楼。调查网络中心的门禁 U 盘、说明和终端。编程社能省去 U 盘，仍要解决机房门锁。</li>
+<li>在网络中心写入自己的学号。按本局机房资料核对八位同步码，到行政楼三楼门禁机，或用联网手机完成同步。前导零也算一位。</li>
+<li>去西小门完成三道验证题。答错会换题，有理智代价，已通过的题仍然算数。等闸机亮绿灯再走出去。第一局的纸质底联试走和这次电子验证分开计算。</li>
+</ol>
+</section>
+<section id="门" class="level3">
+<h3>门</h3>
+<p>从物理实验室基座进入隧道，读日记后回来。隧道里会损失 SAN，记好返程。分别去实验楼二、四、五楼教师台完成观察题，收齐三张图纸。服务器、显微镜、离心机分别关系到铜线圈、透镜和荧光试剂，再留一份电池。回一楼按图组装，等光圈撑开再选择进入。</p>
+</section>
+<section id="放学" class="level3">
+<h3>放学</h3>
+<p>第一天就能读记录本、搜散页和修功放。体育器材室有备用保险丝。找蓝黑墨水的四页通知，地点依次是教导处文件柜、音乐教室琴凳、保安岗登记簿、天台喇叭箱。带一枚硬币去天台，登记簿留意夜间窗口，文件柜上锁就查五楼办公室。红笔稿另有问题。</p>
+<p>第二天起，在第八节下课后、熄灯前回广播站整理并朗读。停电和学生会检查会影响播音。<strong>提前认清北门路线。</strong> 长铃只有 60 秒，响起后跟人群往北门走，铃停前离校。错过这次，保留稿子等下一天。</p>
+</section>
+<section id="网安仙人" class="level3">
+<h3>网安仙人</h3>
+<p>用游戏手机接入学校网络，等待模拟容器安装完成。去实验楼三楼机房接电脑，读维护终端的运行资料，按本局题面完成交互。提交停机请求后要保持存活，用手机查看任务状态。预知梦惊醒后，要重新核对本次设备和谜题。</p>
+</section>
+<section id="外国语学生" class="level3">
+<h3>外国语学生</h3>
+<p>并非每局都有来访。听到广播后去行政楼北侧找带队老师登记。德语或法语五题答对四题达标，留意补考机会。取得接待资格后再和老师确认出发。跟紧队伍，别冲在前面或离队搜物，随队穿过北门。</p>
+</section>
+</section>
+<section id="车库与驾驶" class="level2">
+<h2>车库与驾驶</h2>
+<section id="从保安岗到驾驶座" class="level3">
+<h3>从保安岗到驾驶座</h3>
+<ol type="1">
+<li>在保安岗查停车记录、领手电。去行政楼五楼校长办公室，检查主桌抽屉。打开背包，使用车钥匙读牌号。车感好的人能识别目标车，没带钥匙也能尝试启动。</li>
+<li>去操场西侧找<strong>地下车库人行口</strong>。下楼前确认手电能亮，换好电池，恢复 SAN，准备好导航。地下会持续损失 SAN。</li>
+<li>看见车道的扭曲笑脸，用手电光束直接照住黑影。它会换到另一条车道，稍停后再靠近。转头确认它的新位置，给自己留足启动时间。夜视只能帮你看清它。</li>
+<li>核对车牌，选「试钥匙」后站稳。普通钥匙启动约 1.6 秒，无钥匙约 4.8 秒。黑影还在身边时别急着上车。试错的车会留下记录。</li>
+</ol>
+</section>
+<section id="驶上公路" class="level3">
+<h3>驶上公路</h3>
+<p>电脑用 W 加速、S 刹车、A 和 D 转向，方向键也可以。横屏触控用左侧摇杆转向，按右侧油门或刹车。观察里程牌，认准 <strong>G42</strong>。碰到分流提前变道，隧道、桥面、环岛和路障前先收油。红灯前刹稳，能通行后尽快起步，长时间停车会让追兵靠近。</p>
+<p>公路每局有变化，别背上一局的左右顺序。第一次普通错路可能有绕回机会，里程后退时重新找路牌。驾驶会消耗 SAN，状态太差时方向响应也会变慢。</p>
+</section>
+</section>
+<section id="联机与存档" class="level2">
+<h2>联机与存档</h2>
+<section id="电脑和手机如何一起玩" class="level3">
+<h3>电脑和手机如何一起玩</h3>
+<p><strong>2–4 人合作用客户端，网页游戏支持单人。</strong> 先核对版本号和构建。安卓同一快照的 Low、Normal、Ultra 包可以一起玩。不同日期的快照即使前半段版本号相同，也要核对后面的提交编号。</p>
+<ol type="1">
+<li>同一局域网由一人创建房间，其他人加入。异地用好友联机里的 Terracotta 邀请码。Android 首次连接可能需要系统 VPN 授权。</li>
+<li>在大厅确认角色、天赋和是否启用规则怪谈。全员准备后由房主开始。考试各自答，时间共用。开局后不能临时补进新队员。</li>
+<li>可以一人查岗亭、一人查讲台，互相报告楼层和线索。在「队伍操作」交付物品、申请全队暂停或保存。队友查过登记簿，仍要本人核对自己的底联。</li>
+<li>断线尽快点「重连上次房间」。原角色保留约 60 秒，身体仍会遇险。房主退出会中断会话，重新建房时选恢复合作存档，原队员再加入。更多见<a href="https://github.com/wd-fz/wdfz/blob/main/docs/联机入口与连接排查.md">联机排查</a>。</li>
+</ol>
+</section>
+<section id="选择安装包与保留进度" class="level3">
+<h3>选择安装包与保留进度</h3>
+<ul>
+<li><strong>Android</strong> 只需一份包。Low 下载最小，Normal 折中，Ultra 的 APK 不额外压缩。三者保留同样的玩法，画质另选。低性能机器推荐先用流畅。</li>
+<li><strong>Windows 和 Linux</strong> 下载对应架构压缩包，完整解压再运行。<strong>iOS</strong> 下载未签名 IPA，需要自行签名安装。移动端游戏按横屏设计。</li>
+<li><strong>网页游戏</strong> 需要 WebGL 2 和 WebAssembly，首次载入约半个 GiB。建议桌面浏览器、稳定网络，点画面接管鼠标。进度保存在当前浏览器和站点，换设备、隐私模式或清除网站数据可能丢失，不能自动同步到客户端。</li>
+<li><strong>单人普通局</strong> 在暂停页保存和读取，主菜单可继续有效进度。合作存档由房主管理。通关记录和正在进行的一局分开保存。速通不读写普通存档。</li>
+</ul>
+</section>
+</section>
+<section id="其他玩法" class="level2">
+<h2>其他玩法</h2>
+<section id="把一件事查到底" class="level3">
+<h3>把一件事查到底</h3>
+<p>用手机拍下门牌、课表和不对劲的细节，在相册里前后比对。试试粉笔记号、机房贪吃蛇、手机纸飞机，或在另一局换个方向调查。死亡档案能回看已经遇到的危险，结局记录、成就和积分评级能帮你决定下次挑战什么。</p>
+</section>
+<section id="速通" class="level3">
+<h3>速通</h3>
+<p>熟悉一条路线后再挑战。第一次取得操作权就开始计时，真结局停表，暂停也照常计时。速通不能读普通档接着跑。先熟悉上楼、折返和补给，再考虑缩短路线。</p>
+</section>
+<section id="规则怪谈" class="level3">
+<h3>规则怪谈</h3>
+<p>在「DLC 与模块」里开启，默认关闭。开新局时生效，读档沿用当局配置。留意宿舍夜间敲门、食堂餐券和教室借名。不同纸上的规则未必相容，读手册、做批注、根据遭遇判断可信程度。合作由房主选定。该模式单独记成就和档案，不计入本体最佳成绩。</p>
+</section>
+</section>
+<section id="调查档案" class="level2">
+<h2>调查档案</h2>
+<p><strong>本章揭示背景，建议查过底联和机房后再读。</strong></p>
+<section id="为什么偏偏是一所高中" class="level3">
+<h3>为什么偏偏是一所高中</h3>
+<p>研究人员把一所边界清楚、每天重复大量规则的学校做成了模拟世界。项目叫停后，一份副本仍留在校内服务器上。它继续用点名、考试和出勤记录学习人的选择。巡察者维护校规，校园旧事则以异象的方式重新出现。</p>
+</section>
+<section id="从纸上到现实" class="level3">
+<h3>从纸上到现实</h3>
+<p>一张用于同步姓名的 K-17 样卷混进了考卷。你写下姓名后，模拟世界循着这个名字接入了你的意识。校长室的交接材料、门禁照片和机房的采样记录能够互相印证。单人时同学和老师来自模拟，合作时其他玩家也各自签过试卷。</p>
+<p>如果想验证这里发生的事能不能影响现实，去物理实验室查看「四·二」纸样。记下你选择哪一张、留下了什么痕迹。真正离校后，再看北门岗亭那份对应的实物。</p>
+</section>
+<section id="为什么不能永远遵守校规" class="level3">
+<h3>为什么不能永远遵守校规</h3>
+<p>如果每次点名都有人能替你回答，学校最后就能预测你会说什么、做什么。SAN 耗尽意味着意识被侵蚀，同化满值意味着它已经能替代你。一次完美的考勤，未必能带你回家。</p>
+</section>
 </section>
 <section id="常见问题" class="level2">
 <h2>常见问题</h2>
-<p><strong>界面突然消失了</strong>　电脑先按 F8
-检查是否隐藏了界面。若只有字体或触控区域太小，到设置里调整文字与按钮尺寸。</p>
-<p><strong>有空格却拿不了东西</strong>　确认当前背着书包，再检查物品形状需要的连续空位。两手都占用时，先把一件移入包中。</p>
-<p><strong>降画质还有卡顿</strong>　先降低渲染比例、阴影和模型细节，避免同时开启多个游戏标签。反馈时附上版本、平台、画质、起点、终点、楼层，以及第二次走相同路线是否仍卡顿。</p>
-<p><strong>读档闪退或物品消失</strong>　先保留原存档，记录最后一次保存的位置和刚执行的动作。反馈里请勿公开个人信息、邀请码或私人存档。</p>
+<p><strong>进游戏后只听见广播，不知道去哪。</strong> 先按 H，回自己桌前读名牌，再读讲台移交单。按 N 选一条线索，按 G 打开校园图。集合预告期间先处理检查。</p>
+<p><strong>走到实验楼却找不到网络中心。</strong> 看左上角是否仍写着「橙色之路」。真正到实验楼三楼后再找机房。门锁看机房钥匙，终端看 U 盘，同步看八位码。</p>
+<p><strong>隔着玻璃能看见却捡不到。</strong> 新版先对把手交互再瞄准物品。检查柜门的转动范围、队友站位和包里连续空格。翻学生抽屉后记得抬头看桌面。</p>
+<p><strong>听到拍窗，没看见飞机。</strong> 按金色箭头转身或低头。还没碰到危险来信时，可以立即出屋。已拿起就按<a href="#纸飞机">投回步骤</a>处理。</p>
+<p><strong>联机搜不到房。</strong> 确认同一构建、同一网络、房主仍在大厅。检查局域网权限和防火墙，异地改用好友联机。别在公开反馈里贴邀请码。</p>
+<p><strong>卡顿、闪退或读档失败。</strong> 先保留原存档。降低渲染比例、阴影和模型细节，关闭多余网页标签。到<a href="https://github.com/wd-fz/wdfz/issues">问题反馈</a>写明平台和型号、版本、画质、楼层、起点终点、最后一步操作和能否重复触发。请勿公开私人存档或个人信息。</p>
 </section>
 </section>
 </article></main>
+<a href="#top" id="toplink" hidden aria-label="回到页首">↑</a>
 <script>
-const search=document.querySelector("#search"), nav=document.querySelector("nav");
-const chapters=Array.from(document.querySelectorAll("article h2"),h=>{
-  const block=h.parentElement, a=document.createElement("a");
-  a.textContent=h.textContent; a.href="#"+block.id; nav.append(a);
-  return {block,a,text:block.textContent.toLowerCase()};
+const $ = s => document.querySelector(s);
+const search=$('#search'), menu=$('#menu'), panel=$('#chapters'), nav=$('nav'), topLink=$('#toplink');
+const groups={"第一局": "入校", "课表与点名": "生存", "校园路线": "探索", "手机与调查": "调查", "联机与存档": "更多"};
+const intro=document.createElement('div'), cover=document.createElement('div'), title=$('h1');
+intro.id='intro';cover.id='cover';cover.innerHTML='<small>武大附中　／　玩家手册</small>';
+title.before(intro);intro.append(cover);cover.append(title);
+while(intro.nextElementSibling && !intro.nextElementSibling.matches('section.level2')) intro.append(intro.nextElementSibling);
+let group;
+const chapters=Array.from(document.querySelectorAll('section.level2'),(block,i)=>{
+ const h=block.querySelector('h2'),name=h.textContent;
+ if(groups[name]){
+  group=document.createElement('div');
+  const label=document.createElement('h4');label.textContent=groups[name];
+  group.append(label);nav.append(group);
+ }
+ const link=document.createElement('a'),num=document.createElement('span');
+ num.textContent=h.dataset.num=String(i+1).padStart(2,'0');
+ link.append(num,name);link.href='#'+block.id;group.append(link);
+ return {link,block,text:block.textContent.toLowerCase()};
 });
-function filter(){
-  const term=search.value.trim().toLowerCase();
-  for(const {block,a,text} of chapters)block.hidden=a.hidden=!text.includes(term);
-  document.querySelector("#empty").hidden=chapters.some(c=>!c.block.hidden);
+document.querySelectorAll('article img').forEach(img=>{
+ const a=document.createElement('a');a.href=img.getAttribute('src');
+ img.loading='lazy';img.before(a);a.append(img);
+ if(a.parentElement.tagName==='P'){
+  const figure=document.createElement('figure'), caption=document.createElement('figcaption');
+  caption.textContent=img.alt;a.parentElement.replaceWith(figure);figure.append(a,caption);
+ }
+});
+function drawer(open){
+ panel.classList.toggle('open',open);
+ menu.setAttribute('aria-expanded',String(open));
+ if(open)panel.scrollTop=0;
 }
-search.oninput=filter;
-window.addEventListener("hashchange",()=>{const el=document.getElementById(decodeURIComponent(location.hash.slice(1)));if(el?.hidden){search.value="";filter();el.scrollIntoView();}});
+function filter(){
+ const q=search.value.trim().toLowerCase();
+ let count=0;
+ for(const {block,link,text} of chapters){
+  block.hidden=link.hidden=!text.includes(q);
+  if(!block.hidden)count++;
+ }
+ for(const el of nav.children) el.hidden=!el.querySelector('a:not([hidden])');
+ $('#empty').hidden=count>0;intro.hidden=!!q;$('#results').hidden=!q;
+ $('#results span').textContent='“'+q+'”　匹配 '+count+' 章';
+ panel.scrollTop=0;
+}
+function reset(){search.value='';filter()}
+function jump(){
+ let target;
+ try{target=document.getElementById(decodeURIComponent(location.hash.slice(1)))}catch{return}
+ if(!target)return;
+ if(target.id==='top'||target.closest('[hidden]'))reset();
+ target.scrollIntoView();
+}
+function update(){
+ topLink.hidden=scrollY<570;
+ let current;
+ for(const item of chapters){
+  if(!item.block.hidden && item.block.getBoundingClientRect().top<135)current=item;
+  item.link.removeAttribute('aria-current');
+ }
+ if(current)current.link.setAttribute('aria-current','location');
+}
+menu.onclick=()=>drawer(!panel.classList.contains('open'));
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'){drawer(false);menu.focus()}
+ if(e.key==='Enter' && e.target===search){nav.querySelector('a:not([hidden])')?.click()}
+});
+document.addEventListener('click',e=>{
+ const a=e.target.closest('a[href^="#"]');
+ if(!a)return;
+ drawer(false);
+ if(a.hash===location.hash)jump();
+});
+search.oninput=()=>{filter();scrollTo(0,0);update()};
+$('#results button').onclick=()=>{reset();history.replaceState(null,'',location.pathname+location.search);scrollTo(0,0)};
+window.addEventListener('hashchange',jump);
+window.addEventListener('scroll',update,{passive:true});
+jump();update();
 </script></body></html>
