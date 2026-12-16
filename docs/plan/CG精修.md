@@ -83,6 +83,19 @@
 
 实况脚本从新测试档的课间进入场内，预置这一次事件并从累计值 3.59 跨过判定点。脚本在进入、演出中和退出后核对场上原有的六名学生。它没有验证自然抽取的概率或完整一局。
 
+## 第八轮画面复核
+
+[实验楼、横屏、独立教室和实况](../../pictures/CG精修/README.md#第八轮--实验楼粉笔圈)沿用原有六秒声表。旧回放站在实验桌旁，地面图形被遮住。新回放从过道看向窗户，现场则沿用玩家所在的房间。
+
+| 镜头 | 看哪里 | 如何复核 |
+| --- | --- | --- |
+| 补线 | 粉笔自己描过圆弧，停一下，再补完最后一截。 | 第一段刮擦约半秒，1.55 秒落脚时补齐。核对粉笔尖、声源和落灰。固定镜头或停在圈内时改画视线前方的圆弧，低画质把灰屑上限从 56 降至 18。 |
+| 合拢 | 五人从地砖上迈步。火苗倒向玩家，学生绕过蜡烛。 | 从现场图形量取圈心、半径与方向。用圆柱体检查桌椅余量，用球体检查镜头前移路径。轮廓由当局角色的脚踝间距和头部高度确定。关节采样检查支撑脚、接地和火苗朝向。 |
+| 低头与俯拍 | 中间一人侧身，鞋尖让出画中人形。第一人称的鞋与俯拍的第六人来自同一件校服。四支蜡烛留在原来的位置，最后粉笔断成两截。 | 俯拍保留原场地、学生和地面。固定视野角时检查整圈入画及上下方向。档案首帧按可见地面落位，碰撞就绪后再核对画幅并允许前移。按进度倒拖，检查断笔复原、落脚位置与临时人物状态。现场过窄时只在镜头前方演出，无安全机位则收黑。 |
+| 独立布景 | 原教室的桌椅沿墙排布，白线落在对应的地板表面。 | 独立地板和实际校园的地板顶面不同。分别检查线条可见、鞋底接地和粉笔灰运动。 |
+
+实况脚本在新测试档里预置课间的本次事件。先用同一个现场检查四个站位及退出还原，再踩入游戏画出的圈，将累计值设为 1.39 秒后走一次常规判定。该流程没有测量随机抽取概率。
+
 ## 复核方式
 
 使用 Godot 4.7.2，先导入项目。横屏回放的编号取当前档案顺序，脚本默认覆盖全部死亡条目和独立敲门条目。自选取帧比例为 0 到 1 的小数，画质设置取 0 到 4。用 `--character=lin`、`qiao`、`shen` 或 `xu` 固定演出角色，省略该参数时按条目轮换。`--size=960x540` 指定输出分辨率，`--steady` 关闭晃动、镜头动态和扭曲，`--reduced` 选择减少闪光。省略自选比例时，桌面输出五帧，`--mobile` 或 `--reduced` 单取 72% 帧。图像输出在 `build/previews/death-direction/`。
@@ -111,6 +124,10 @@ godot --path . --rendering-method mobile --script res://tools/capture/capture_de
 godot --path . --rendering-method gl_compatibility --script res://tools/capture/capture_death_direction.gd -- --only=12 --quality=0 --mobile --steady --reduced --character=qiao --samples=.11,.24,.37,.48,.57,.64,.715,.79,.84,.88,.92,.965
 godot --path . --rendering-method mobile --script res://tools/capture/capture_death_direction.gd -- --only=12 --quality=0 --verify-flash
 godot --path . --rendering-method mobile --script res://tools/capture/capture_death_onsite.gd -- --site=follow
+godot --path . --rendering-method mobile --script res://tools/capture/capture_death_direction.gd -- --only=13 --quality=2 --size=960x540 --samples=.02,.11,.18,.24,.31,.37,.42,.48,.54,.59,.65,.69,.74,.78,.82,.86,.90,.94,.98
+godot --path . --rendering-method gl_compatibility --script res://tools/capture/capture_death_direction.gd -- --only=13 --quality=0 --mobile --steady --reduced --character=qiao --samples=.11,.24,.37,.48,.57,.64,.715,.79,.84,.88,.92,.965
+godot --path . --rendering-method mobile --script res://tools/capture/capture_death_direction.gd -- --only=13 --quality=0 --verify-flash
+godot --path . --rendering-method mobile --script res://tools/capture/capture_death_onsite.gd -- --site=ring
 ```
 
 驾驶实况用隔离存档将车放到判定点前，由一次驾驶输入触发。输出在 `build/previews/death-onsite/`，分别检查出事前、演出中九个进度和结算时的相机归属。这个步骤没有经过完整驾驶路线。

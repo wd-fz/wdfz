@@ -291,6 +291,9 @@ func test_archive_omen() -> void:
 		check(is_instance_valid(stage) and flow.active(),"the actual archive button opens "+id)
 		if not is_instance_valid(stage): continue
 		stage.set_process(false)
+		var first_circle := Transform3D.IDENTITY
+		if id=="an:rite":
+			first_circle = (stage.death.shots as DeathInPlace).ritual.field.global_transform
 		await _frames(2)
 		stage.death.update(0)
 		var cause := DeathCG.resolve(id,entry.fx)
@@ -302,6 +305,11 @@ func test_archive_omen() -> void:
 		var world := stage.router.world_instance() as CampusWorld
 		var pond: ShaderMaterial
 		if id=="an:rain": pond = _check_pool(stage)
+		if id=="an:rite":
+			var ring := (stage.death.shots as DeathInPlace).ritual
+			check(first_circle.is_equal_approx(ring.field.global_transform),
+				"the first visible drawing does not jump when the laboratory gains physics")
+			_check_circle(stage)
 		if id=="an:exercise":
 			var shot := stage.death.shots as DeathInPlace
 			var squad := shot.drill
@@ -352,6 +360,55 @@ func test_archive_omen() -> void:
 		check(snapshots.files(app.saves.path.get_base_dir())==bytes,"replay preserves every profile file: "+id)
 	app.queue_free()
 	await _frames(2)
+
+func _check_circle(stage: ArchiveStage) -> void:
+	var shot := stage.death.shots as DeathInPlace
+	var ring := shot.ritual
+	var eye := stage.death.cam
+	var start := eye.global_transform
+	var drawing := ring.field.global_transform
+	check(ring.physical and not shot._placement.is_empty() and _clear_archive_coda(stage),
+		"the laboratory aisle has a clear floor and an unobstructed overhead view")
+	stage.death.update(5.)
+	var middle := (eye.global_position-drawing.origin).slide(Vector3.UP)
+	var pupil := ring.sixth
+	var shoe := pupil.rig.get_bone_global_pose(pupil.left[2])
+	var at := pupil.rig.to_global(shoe.origin)
+	var local := ring.field.to_local(at)
+	var toe: Vector2 = ring.mark.get_shader_parameter("toe")
+	var scale: float = ring.mark.get_shader_parameter("stature")
+	check(ring._show_feet and not ring._outside and pupil.body.is_visible_in_tree() and middle.length()<.006
+		and absf(absf(local.x)-toe.x*scale)<.003 and absf(local.z-toe.y)<.061,
+		"the camera reaches the centre and the selected shoe is inside its own chalk contour")
+	stage.death.update(5.717)
+	check(ring._outside and pupil.body.is_visible_in_tree() and ring.field.global_transform.is_equal_approx(drawing)
+		and pupil.rig.to_global(pupil.rig.get_bone_global_pose(pupil.left[2]).origin).distance_to(at)<.001,
+		"the same six students occupy the same drawing on the overhead cut")
+	var visible := true
+	for reader in ring.pupils:
+		var head := reader.rig.to_global(reader.rig.get_bone_global_pose(reader.joints.Head).origin)
+		visible = visible and reader.body.is_visible_in_tree() and eye.is_position_in_frustum(head)
+	for candle in ring.candles:
+		visible = visible and eye.is_position_in_frustum(candle.flame.global_position)
+	check(visible,"five bowed heads and all four flames remain in frame above the participant")
+	var motion := stage.death.shk
+	var lens := stage.death.distortion
+	stage.death.shk = 0.
+	stage.death.distortion = 0
+	stage.death.update(5.717)
+	var whole := eye.global_basis.y.dot(drawing.basis.z)>.965
+	for i in 16:
+		var point := Vector3(sin(i*TAU/16.),.012,cos(i*TAU/16.))*2.1
+		whole = whole and eye.is_position_in_frustum(drawing*point)
+	check(whole and is_equal_approx(eye.fov,stage.death._camera_fov),
+		"the fixed lens keeps the whole circle upright without changing its field of view")
+	stage.death.shk = motion
+	stage.death.distortion = lens
+	stage.death.update(0.)
+	check(not ring._outside and not pupil.body.visible and eye.global_position.is_equal_approx(start.origin)
+		and stage.death.F.find_children("ChalkCircle","Node3D",true,false).size()==1,
+		"returning to the first beat leaves one incomplete chalk circle")
+
 
 func _check_pool(stage: ArchiveStage) -> ShaderMaterial:
 	var shot := stage.death.shots as DeathInPlace

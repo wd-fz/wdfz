@@ -31,7 +31,7 @@ const ROOM_SITES := {
 	"garage":Vector3(42.5,13.5,90), "car_entry":Vector3(35.9,6.55,0),
 	"san":Vector3(13.5,13.5,0), "assimilation":Vector3(15.7,13.5,0),
 	"trash":Vector3(5.5,8.4,0),
-	"an:rite":Vector3(18.5,7.5,30), "an:twin":Vector3(16.5,10.5,0),
+	"an:rite":Vector3(25.65,11.35,0), "an:twin":Vector3(16.5,10.5,0),
 	"campus_fall":Vector3(24.5,3.5,-40), "paper_sender":Vector3(15.5,4.5,0),
 	"window_gaze":Vector3(36.5,6.5,0), "mirror":Vector3(59.3,18.4,-90),
 	"laugh":Vector3(26.5,17.4,90), "x.rules.knock":Vector3(12.5,4.41,180),

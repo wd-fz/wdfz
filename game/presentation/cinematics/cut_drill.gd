@@ -93,17 +93,17 @@ class Pupil:
 	# In the stage version one student walks out. A planted shoe stays
 	# still in ground space until its own interval starts. The first
 	# and last half-strides bring both feet together at the endpoints.
-	func approach(u: float, length: float) -> float:
+	func approach(u: float, length: float, contacts := 5) -> float:
 		if rig==null or not joints.has("Hips"): return length*u
-		var step := u*5.
+		var step := u*contacts
 		var offsets := Vector2.ZERO
 		var raised := Vector2.ZERO
-		for i in 5:
+		for i in contacts:
 			var progress := clampf(step-i,0.,1.)
-			offsets[i%2] += smoothstep(0.,1.,progress)*(.5 if i in [0,4] else 1.)
+			offsets[i%2] += smoothstep(0.,1.,progress)*(.5 if i==0 or i==contacts-1 else 1.)
 			raised[i%2] += sin(progress*PI)
-		var centre := (offsets.x+offsets.y)*.25
-		var travel := (offsets*.5-Vector2.ONE*centre)*length/body.scale.y
+		var centre := (offsets.x+offsets.y)/(contacts-1.)
+		var travel := (offsets*(2./(contacts-1.))-Vector2.ONE*centre)*length/body.scale.y
 		var hip := joints.Hips
 		var hips := rig.get_bone_rest(hip).origin
 		rig.set_bone_pose_position(hip,hips-Vector3.UP*travel.x*travel.x*.81)

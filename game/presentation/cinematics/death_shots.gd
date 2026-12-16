@@ -5,6 +5,7 @@ extends RefCounted
 ## Props are authored relative to the captured eye, independent of floors or sitting.
 
 const Furniture := preload("res://game/presentation/cinematics/cut_furniture.gd")
+const CutRitual := preload("res://game/presentation/cinematics/cut_ritual.gd")
 const CutDrill := preload("res://game/presentation/cinematics/cut_drill.gd")
 const CutFlood := preload("res://game/presentation/cinematics/cut_flood.gd")
 const CutBin := preload("res://game/presentation/cinematics/cut_bin.gd")
@@ -46,6 +47,7 @@ var layout := ""
 var knock: CutKnock
 var lift_car: CutLift
 var drill: CutDrill
+var ritual: CutRitual
 var flood: CutFlood
 var waste: CutBin
 var garage: CutGarage
@@ -1797,46 +1799,18 @@ func _build_ritual() -> void:
 		for i in 3: _desk(Vector3(side*3.2,0,3+i*2.5)).rotation.y=side*PI/2
 	_box(Vector3(5,1.5,.08),Vector3(0,.45,12.8),Color("294c48"))
 	_text("值日：",Vector3(0,.6,12.7),.3)
-	# The chalk circle, and seven people standing on it, heads bowed, round the eighth place: the one at your feet.
-	var chalk:=Color("c9c5b5")
-	p["circle"]=_ring(Vector3(0,-1.54,4.4),2.0,.02,chalk)
-	p["circle"].rotation.x=PI/2
-	RenderMaterials.set_override(p["circle"], _surface(chalk,.7,true))
-	p["ring"]=[]
-	for i in 7:
-		var a:float=-PI/2+(i+1)*TAU/8
-		var opts:={"tone":Color(.45,.45,.41),"mouth":"closed" if i%2 else "none","eyes":"hollow" if i==3 else "dull"}
-		var person:=_fig(Vector3(cos(a)*2.0,-1.6,4.4+sin(a)*2.0),"person",.95,Color("1a2026"),opts,.35)
-		person.rotation.y=atan2(-cos(a),-sin(a))
-		(person.get_meta("head") as Node3D).rotation.x=-.55
-		p["ring"].append(person)
-	_rod(Vector3(-.15,-1.54,2.25),Vector3(.15,-1.54,2.55),.02,chalk)
-	_rod(Vector3(.15,-1.54,2.25),Vector3(-.15,-1.54,2.55),.02,chalk)
-	focus=(p["ring"][3] as Node3D).get_meta("head")
+	ritual = CutRitual.new()
+	ritual.build(root,c,null,true)
+	focus = ritual.focus
+
 
 func _show_ritual(t: float) -> void:
-	var ring: Array=p["ring"]
-	var look:=c.ss(t,.5,.66)
-	var slot:=_a_cut(t,.72)
-	var press:=c.ss(t,.8,1)
-	for i in 7:
-		var person: Node3D=ring[i]
-		var a:float=-PI/2+(i+1)*TAU/8
-		var at:=Vector3(cos(a)*2.0,-1.6,4.4+sin(a)*2.0)
-		# The two nearest step in beside you while the lamp is out, then close on you.
-		if i==0 or i==6:
-			var side:=1.0 if i==0 else -1.0
-			at=at.lerp(Vector3(side*.7,-1.6,1.6),slot)
-			at=at.lerp(Vector3(side*.45,-1.6,1.0),press)
-		person.position=at
-		var head: Node3D=person.get_meta("head")
-		# Heads come up one after another to look at the middle, then all turn to face you; bodies never move.
-		var up:=c.ss(t,.25+i*.03,.31+i*.03)
-		var to_eye:=atan2(at.x,at.z)-person.rotation.y
-		head.rotation=Vector3(-.55*(1-up),lerp_angle(PI,to_eye,look),0)
-	(p["tube"] as Light3D).light_energy=0.0 if _fig_blink(t,.72,.75) else 9.0
-	_fig_key().light_energy=lerpf(4.0,6.0,press)
-	_pose(t,-.05*c.ss(t,.5,.8),0,-.12*press,0,-4*c.ss(t,.5,.95))
+	_pose(t,ritual.pitch(t)*c.shk,0,0,0,-3.*c.shk)
+	ritual.sample(t,c)
+	c.cam.global_position += ritual.push
+	(p.tube as Light3D).light_energy = 2.15-1.644*ritual.glow
+	_fig_key().light_energy = 4.3-1.611*ritual.glow
+
 
 func _build_exit_gate() -> void:
 	c.cam.near = minf(c.cam.near,.003)

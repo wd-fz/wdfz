@@ -186,6 +186,58 @@ func _check_drill(cg: DeathCG, shot: DeathInPlace) -> void:
 		and visitor.rig.has_node("LeftSleeve"),"the head turn and attached armband reproduce on a seek")
 
 
+func _check_circle(cg: DeathCG, shot: DeathInPlace) -> void:
+	var ring := shot.ritual
+	check(ring.pupils.size()==5 and ring.candles.size()==4 and (ring.sixth.body as DeathDouble).character==cg.character
+		and not ring.sixth.body.visible,"the chalk outline reserves a sixth place for the chosen costume")
+	cg.update(.253)
+	var first := ring.chalk.transform
+	check(ring.stroke>.31 and ring.stroke<.43 and ring.crumbs.visible_instance_count>0
+		and ring.crumbs.visible_instance_count<ring.crumbs.instance_count
+		and shot.sound_position().is_equal_approx(ring.chalk.global_position),
+		"the moving sound and dust start at the tip of the partial stroke")
+	cg.update(.54)
+	var rest := ring.chalk.transform
+	cg.update(1.08)
+	check(ring.chalk.transform.is_equal_approx(rest) and ring.stroke<.7,
+		"the first recorded scratch leaves a short gap during the pause")
+	var supports: Array[Vector3] = []
+	for pupil in ring.pupils:
+		supports.append(pupil.rig.to_global(pupil.rig.get_bone_global_pose(pupil.right[2]).origin))
+	cg.update(1.38)
+	for i in ring.pupils.size():
+		var pupil := ring.pupils[i]
+		var left := pupil.rig.get_bone_global_pose(pupil.left[2])
+		var right := pupil.rig.get_bone_global_pose(pupil.right[2])
+		check(left.origin.y-right.origin.y>.085 and pupil.rig.to_global(right.origin).distance_to(supports[i])<.002,
+			"the standing foot stays on its own tile as each of the five students steps forward")
+	cg.update(1.55)
+	check(is_equal_approx(ring.stroke,1.) and ring.crumbs.visible_instance_count==ring.crumbs.instance_count
+		and absf(ring.chalk.position.length()-2.1)<.013,"the tip completes the arc at the recorded footstep")
+	for pupil in ring.pupils:
+		var left := pupil.rig.get_bone_global_pose(pupil.left[2])
+		var right := pupil.rig.get_bone_global_pose(pupil.right[2])
+		check(absf(left.origin.y-right.origin.y)<.002,"both soles reach the floor as the circle closes")
+	cg.update(3.43)
+	var person := ring.field.to_local(ring._eye+ring.push)
+	for candle in ring.candles:
+		var tilt := candle.flame.basis.y.slide(Vector3.UP)
+		var toward := (person-candle.holder.position).slide(Vector3.UP)
+		check(tilt.length()>.7 and tilt.normalized().dot(toward.normalized())>.999,
+			"the flame follows the participant through the candlelight")
+	cg.update(5.395)
+	var joined := ring.end.transform
+	cg.update(5.51)
+	check(ring.end.position.y>.049 and ring.end.position.x>.03,
+		"the end of the chalk jumps at the last sound")
+	cg.update(5.93)
+	check(ring.end.position.x>.09 and is_zero_approx(ring.end.position.y),
+		"both fragments have settled on the floor")
+	cg.update(.253)
+	check(first.is_equal_approx(ring.chalk.transform) and joined.is_equal_approx(ring.end.transform)
+		and not ring.sixth.body.visible,"rewinding rejoins the chalk and vacates the impression")
+
+
 func _check_inserts(cg: DeathCG, id: String) -> void:
 	var shot := cg.shots as DeathInPlace
 	if shot == null: return
@@ -193,6 +245,7 @@ func _check_inserts(cg: DeathCG, id: String) -> void:
 		"the camera fill cannot bleach a scaled near-field prop")
 	match id:
 		"follow": _check_drill(cg,shot)
+		"ring": _check_circle(cg,shot)
 		"drown":
 			var wet := shot.flood
 			cg.update(.7)

@@ -82,6 +82,7 @@ func present(t: float) -> void:
 		root.scale *= measured/clearance
 		clearance = measured
 		if drill!=null: drill.measure(c)
+		if ritual!=null: ritual.measure(c,_original)
 		if laughter!=null:
 			# Re-measure from the captured eye even if a preview was
 			# scrubbed past the first shot before physics became ready.
@@ -113,6 +114,7 @@ func _pose(_t: float, pitch: float = 0, yaw: float = 0, lift: float = 0, roll: f
 
 
 func sound_position() -> Vector3:
+	if ritual!=null: return ritual.chalk.global_position
 	if flood!=null and is_instance_valid(_coda) and _coda.visible:
 		return flood.last.global_position
 	if waste!=null and (not is_instance_valid(_coda) or not _coda.visible): return waste.sound_position()
@@ -335,6 +337,13 @@ func _light_subject(t: float) -> void:
 			energy = 2.17+1.78*rise
 	var eye := root.to_global(side)
 	var aim := root.to_global(target)
+	if ritual!=null:
+		scale = ritual.pin.global_basis.x.length()
+		var side_glow := c.ss(t,.665,.797)
+		aim = ritual.pin.to_global(Vector3(.083,.995,.886).lerp(Vector3(0.,0.,-.16),side_glow))
+		eye = ritual.pin.to_global(Vector3(-.332,.623,-1.218).lerp(Vector3(.564,.645,.237),side_glow))
+		tint = Color("ffd3a4").lerp(Color("b9eade"),side_glow)
+		energy = lerpf(8.53+2.32*ritual.glow,.978,side_glow)
 	if drill!=null:
 		scale = drill.start.global_basis.x.length()
 		aim = drill.start.to_global(Vector3(.18,.85,.69))
@@ -351,6 +360,7 @@ func _light_subject(t: float) -> void:
 	_key.light_specular = .14
 	_key.light_energy = energy*pow(scale,_key.spot_attenuation)
 	_key.spot_range = (1.95 if layout=="fence" else 4.5)*scale
+	if ritual!=null: _key.spot_range = 6.892*scale
 	if drill!=null:
 		_key.spot_range = 7.32*scale
 		var near_scale := clearance/REACH
@@ -361,6 +371,11 @@ func _light_subject(t: float) -> void:
 		_edge.light_energy = (.27+.18*rise)*pow(scale,_edge.omni_attenuation)
 		_edge.omni_range = 2.9*scale
 		if waste!=null: _edge.light_energy *= waste.exposure
+		if ritual!=null:
+			_edge.global_position = ritual.pin.to_global(Vector3(-1.113,2.441,1.317))
+			_edge.omni_range = 5.124*scale
+			_edge.light_color = Color("9ebace")
+			_edge.light_energy = 4.554*pow(scale,_edge.omni_attenuation)
 		if drill!=null:
 			_edge.global_position = drill.start.to_global(Vector3(1.687,2.52,2.282))
 			_edge.omni_range = 5.46*scale
@@ -386,6 +401,7 @@ func _light_aftermath() -> void:
 	_key.light_energy = 6.58 if _sedan!=null else 1.75
 	if _subject=="prints": _key.light_energy = 2.74
 	if drill!=null: _key.light_energy = 13.72
+	if ritual!=null: _key.light_energy = 9.841
 	_key.spot_range = 5.6
 
 
@@ -1059,28 +1075,18 @@ func _show_cup_here(t: float) -> void:
 
 
 func _build_ritual_here() -> void:
-	# A chalk circle on the floor and figures standing round its far side, facing in, heads bowed; the one
-	# gap in the ring is where you stand. They close it.
-	p["circle"] = _anchor(Vector3(0,-1.58,1.4))
-	for i in 48:
-		var a := i*TAU/48
-		var b := (i+.8)*TAU/48
-		_rod(Vector3(cos(a),0,sin(a))*.9,Vector3(cos(b),0,sin(b))*.9,.012,CHALK,p["circle"])
-	for i in 5: _silhouette("person",0,0,true,{"skew":.2+.1*i})
-	focus = _anchor(Vector3(0,-.2,1.2))
+	_bind_original("rite")
+	ritual = CutRitual.new()
+	ritual.build(root,c,_original)
+	focus = ritual.focus
 
 
 func _show_ritual_here(t: float) -> void:
-	var close := c.ss(t,.25,.83)
-	for i in actors.size():
-		var a := (i-2)*.62
-		var radius := lerpf(1.05,.75,close)
-		var actor := actors[i]
-		actor.position = Vector3(sin(a)*radius,-1.6,1.4-.45*close+cos(a)*radius)
-		actor.rotation = Vector3(0,a+PI,0)
-		var skull: Node3D = actor.get_meta("head")
-		skull.rotation = Vector3(.5*(1.0-c.ss(t,.55+i*.04,.7+i*.04)),PI,0)
-	_pose(t,-.08*c.ss(t,.2,.5)+.08*close,0,0,0,-4*close)
+	_pose(t,ritual.pitch(t),0,0,0,-4.3*c.ss(t,.35,.76))
+	if not is_zero_approx(ritual.turn):
+		c.cam.global_basis = Basis(Vector3.UP,ritual.turn)*c.cam.global_basis
+	ritual.sample(t,c)
+	c.cam.global_position += ritual.push
 
 
 func _build_corridor_here() -> void:
@@ -1286,8 +1292,6 @@ func _build_details() -> void:
 			_soft("disc",Vector2(1.22,.49),Color(.82,.76,.56,.19),Vector3(-.025,.54,1.85))
 		"paper_sender":
 			p["sender"] = _silhouette("person",.64,1.94,true,{"mouth":"none"})
-		"ring":
-			p["chalk"] = _box(Vector3(.022,.021,.13),Vector3.ZERO,CHALK,p.circle)
 		"swarm":
 			var moth := _anchor(Vector3(0,0,.55))
 			p["last_moth"] = moth
@@ -1342,11 +1346,6 @@ func _show_details(t: float) -> void:
 		"paper_sender":
 			p.sender.visible = t>.60
 			p.sender.position.y = -1.80
-		"ring":
-			var angle := -.65+1.05*c.ss(t,0,.28)
-			p.chalk.position = Vector3(cos(angle)*.92,.026,sin(angle)*.92)
-			p.chalk.rotation.y = -angle
-			for i in 6: p.circle.get_child(i).visible = t>float(i)*.035
 		"swarm":
 			var last: Node3D = p.last_moth
 			p.moth_night.visible = t>.85
@@ -1401,7 +1400,10 @@ func _build_aftermath() -> void:
 		_placement = {}
 		if is_instance_valid(_coda): _coda.hide()
 		return
-	if drill!=null and drill._world_floor:
+	if ritual!=null:
+		_placement = ritual.placement
+		ground = ritual.pin.global_position
+	elif drill!=null and drill._world_floor:
 		ground = drill.start.global_position
 		aim = ground+Vector3.UP*.871
 		var angles: Array[Vector3] = []
@@ -1476,16 +1478,6 @@ func _build_aftermath() -> void:
 			var student := _player_double(Vector3(0,0,-.75),_coda) as Double
 			student.rotation.y = PI
 			student.sample("sit",1.4)
-		"circle":
-			for i in 6:
-				var angle := i*TAU/6
-				var actor := _silhouette("person")
-				actors.erase(actor) # The subjective formation must not animate the fixed coda figures.
-				actor.reparent(_coda,false)
-				actor.position = Vector3(cos(angle)*.7,0,sin(angle)*.7)
-				actor.rotation.y = angle+PI/2
-			var circle := _ring(Vector3(0,.014,0),.77,.012,CHALK,_coda)
-			circle.rotation.x = PI/2
 		"rail":
 			var railing := _make_rail(Vector3(0,1.36,0),_coda)
 			railing.set_blend_shape_value(0,.76)
@@ -1556,6 +1548,7 @@ func present_aftermath(t: float, full: bool) -> bool:
 			_sedan.sample(inverse_lerp(start,1.,t))
 			if c.distortion>=2: c.cam.fov = minf(c._camera_fov,76.)
 		if drill!=null and c.distortion>=2: c.cam.fov = minf(c._camera_fov,41.)
+		if ritual!=null and c.distortion>=2: c.cam.fov = maxf(c._camera_fov,88.)
 		if flood!=null:
 			if c._world is CampusWorld: flood.reflect_site(c.cam)
 			flood.drip((t-flood.coda)*flood.duration)
@@ -1582,6 +1575,7 @@ func present_aftermath(t: float, full: bool) -> bool:
 			p.landed.rotation.y = PI*(1.-pow(1.-c.ss(t,start,1.),2))
 			if c.distortion >= 2: c.cam.fov = minf(c._camera_fov,31.)
 		c.shade(0)
+	if ritual!=null: ritual.outside(active,c.cam)
 	return active
 
 ## Subjective occlusion before cutting to the physical still. Expressed purely

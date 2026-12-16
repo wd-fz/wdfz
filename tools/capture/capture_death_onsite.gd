@@ -4,7 +4,7 @@ extends SceneTree
 ## Output: build/previews/death-onsite/<world>-<cause>-<phase>.png
 ## Add -- --drive=drive_crash, --drive=drive_caught or --drive=drive_return_school
 ## to enter through one simulated chase step on the dedicated capture profile.
-## -- --site=trash, --site=drown or --site=follow starts at a landmark,
+## -- --site=trash, --site=drown, --site=follow or --site=ring starts at a landmark,
 ## then takes the route action or crosses the exposure threshold.
 
 
@@ -32,7 +32,7 @@ func _run() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--site="):
 			site = arg.trim_prefix("--site=")
-			if site not in ["trash","drown","follow"]:
+			if site not in ["trash","drown","follow","ring"]:
 				push_error("Unknown campus shot "+site)
 				quit(1)
 				return
@@ -123,9 +123,41 @@ func _sites(app: GameApp) -> bool:
 	return true
 
 
+func _check_circle_approaches(app: GameApp, world: CampusWorld, cast: AnomalyProps, centre: Vector2) -> bool:
+	# Preview several approaches to the same active warning before
+	# crossing its time threshold. These samples never advance gameplay.
+	var eye := app.player.camera
+	var root_pose := app.player.capture_pose()
+	for at: Vector3 in [Vector3(1.19,1.418,.19),Vector3(-.86,.75,-.29),Vector3(0.,0.,.27),Vector3(.12,2.,PI)]:
+		app.player.restore_pose({"position":[centre.x+at.x,0.,centre.y+at.y],"yaw":at.z,"pitch":-.16})
+		var view := eye.global_transform
+		var demo := DeathCG.new()
+		app.add_child(demo)
+		demo.begin_live("ring",app.player,world,null,DeathCG.duration("ring",0.))
+		var circle := (demo.shots as DeathInPlace).ritual
+		demo.update(.22)
+		var ok := circle.physical and not cast.visible and eye.is_position_in_frustum(circle.chalk.global_position)
+		demo.update(5.)
+		ok = ok and circle._show_feet and circle.field.global_position.distance_to(
+			world.to_global(Vector3(centre.x,.004,centre.y)))<.04
+		for i in 4:
+			var offset := circle.candles[i].holder.global_position-cast.items[44+i].global_position
+			ok = ok and offset.slide(Vector3.UP).length()<.006
+		demo.finish()
+		demo.queue_free()
+		ok = ok and cast.visible and eye.global_transform.is_equal_approx(view)
+		app.player.restore_pose(root_pose)
+		if not ok:
+			push_error("Chalk, feet or candle position changed for the approach "+str(at))
+			return false
+	print("CIRCLE: four approaches restored")
+	return true
+
+
 func _campus_shot(app: GameApp, cause: String) -> bool:
-	var source: String = {"trash":"trash","drown":"an:rain","follow":"an:exercise"}[cause]
-	var room := "trash1" if cause=="trash" else "out"
+	var source: String = {"trash":"trash","drown":"an:rain","follow":"an:exercise","ring":"an:rite"}[cause]
+	var room: String = {"trash":"trash1","ring":"lab1"}.get(cause,"out")
+	var indoor: Variant = app.campus().room(room) if room!="out" else null
 	# Use a class break before the assembly warning. During that
 	# warning the normal scheduler deliberately suspends anomalies.
 	app.school().tsec = 677.
@@ -139,7 +171,7 @@ func _campus_shot(app: GameApp, cause: String) -> bool:
 			pose.position = [track.x,0.,track.y]
 	else:
 		var cell: Vector3 = ArchiveStage.ROOM_SITES[source]
-		var layout: Dictionary = app.campus().room(room)
+		var layout: Dictionary = indoor
 		var at := CampusGeometry.to_scene(layout,Vector2(layout.ox+cell.x*layout.tw,layout.oy+cell.y*layout.th))
 		pose = {"position":[at.x,0.,at.y],"yaw":deg_to_rad(cell.z),"pitch":0.}
 	var why := app.travel(room,pose,false)
@@ -154,14 +186,14 @@ func _campus_shot(app: GameApp, cause: String) -> bool:
 	var target := room+"-"+cause
 	var event := app.anomaly()
 	var planned := source.trim_prefix("an:")
-	if room=="out": event.an.merge({"pre":planned,"locked":true,"next":0.},true)
+	if cause!="trash": event.an.merge({"pre":planned,"locked":true,"next":0.},true)
 	# Physics is frozen. Run one normal game step to refresh location,
 	# period, prompt, lighting and rain in the new world before capture.
 	app._campus_step(.05)
 	var original := eye.transform
 	var angle := eye.fov
 	var cast: AnomalyProps
-	if room=="out" and event.active_id()!=planned:
+	if cause!="trash" and event.active_id()!=planned:
 		push_error("Expected "+planned+", got "+event.active_id())
 		return false
 	if cause=="follow":
@@ -170,6 +202,26 @@ func _campus_shot(app: GameApp, cause: String) -> bool:
 		if cast==null or not cast.is_visible_in_tree() or cast.items.size()!=6:
 			push_error("No six-pupil drill at the approach")
 			return false
+	var ring_centre := Vector3.ZERO
+	if cause=="ring":
+		cast = world.anomaly_fx._extra.get("original") as AnomalyProps
+		if cast==null or not cast.is_visible_in_tree() or cast.items.size()<48:
+			push_error("Missing chalk warning")
+			return false
+		# The event has drawn its own circle ahead of the approach.
+		# Step just inside its near side and preserve that source point.
+		var centre: Dictionary = event.an.data.c
+		var point := CampusGeometry.to_scene(indoor,Vector2(centre.x,centre.y))
+		if not _check_circle_approaches(app,world,cast,point): return false
+		pose.position = [point.x,0.,point.y+2.057]
+		app.player.restore_pose(pose)
+		app._anomaly_step(.05,app.school(),indoor,app.player.capture_pose())
+		if event.an.acc<=0.:
+			push_error("The player did not enter the chalk circle")
+			return false
+		ring_centre = cast.items[0].global_position-cast.global_basis.x*2.1
+		event.an.acc = 1.39
+		original = eye.transform
 	if cause=="drown":
 		if event.under_cover():
 			push_error("The garden must be exposed to the downpour")
@@ -177,13 +229,14 @@ func _campus_shot(app: GameApp, cause: String) -> bool:
 		event.an.acc = 8.99
 	if not await _shot(target+"-before"): return false
 	if cause=="trash": app._route_hint("trash")
-	else: app._anomaly_step(.1,app.school(),null,app.player.capture_pose())
+	else: app._anomaly_step(.1,app.school(),indoor,app.player.capture_pose())
 	var cut := app._death_cg
 	if not app.story().dead or app.story().death_source!=source or not is_instance_valid(cut) or cut.variant!="full":
 		push_error("The campus did not produce "+source)
 		return false
 	var samples := [12,25,43,51,59,69,78,85,87,90,94]
 	if cause=="follow": samples[5] = 73
+	if cause=="ring": samples = [5,12,22,26,37,48,57,69,83,88,94]
 	for percent: int in samples:
 		cut.update(cut.dur*percent/100.)
 		if cause=="follow" and percent==12:
@@ -192,8 +245,17 @@ func _campus_shot(app: GameApp, cause: String) -> bool:
 			if not squad._world_floor or mark.y<world.visual_ground.height(mark.x,mark.z)-.002:
 				push_error("The empty mark is below the visible court")
 				return false
+		if cause=="ring":
+			var circle := (cut.shots as DeathInPlace).ritual
+			var drift := (circle.field.global_position-ring_centre).slide(Vector3.UP)
+			if not circle.physical or drift.length()>.006:
+				push_error("The chalk circle moved by "+str(drift))
+				return false
+			if percent==94 and not circle._outside:
+				push_error("The overhead shot did not clear the desks")
+				return false
 		if is_instance_valid(cast) and cast.visible:
-			push_error("Two formations visible in "+cause)
+			push_error("Duplicate event visuals in "+cause)
 			return false
 		if cut.cam!=eye or not eye.current or world!=app._campus_world():
 			push_error("The campus camera was lost in "+cause)
@@ -201,7 +263,7 @@ func _campus_shot(app: GameApp, cause: String) -> bool:
 		if not await _shot("%s-%02d"%[target,percent]): return false
 	app._finish_death()
 	if is_instance_valid(cast) and not cast.visible:
-		push_error("The original students were not restored")
+		push_error("The original event visuals were not restored")
 		return false
 	if not eye.current or not eye.transform.is_equal_approx(original) or not is_equal_approx(eye.fov,angle):
 		push_error("The original campus projection was not restored for "+cause)
