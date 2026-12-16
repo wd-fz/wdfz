@@ -21,6 +21,7 @@ var _clock := 700.0
 var _paper_file: Dictionary = {}
 var _reading_paper := false
 var _previous_camera: Camera3D
+var _road: CarChaseView
 var _previous_mode := ""
 
 # Map cells, measured from the room's own origin. The third value is the
@@ -225,7 +226,15 @@ func begin(entry: Dictionary, worlds: Array[WorldDefinition], view: GameUI, opti
 		death.character = character
 		death.options = settings
 		duration = shot_duration*float(DeathSceneCatalog.BEATS[scene].omen[1]) if omen_only else shot_duration
-		death.begin_live(scene,player,router.world_instance(),ui,shot_duration,settings.get_int("reduce_flash") != 0)
+		var site := router.world_instance()
+		var eye: Camera3D
+		if scene=="car_chase" or scene in CarChaseRules.DEATHS:
+			site.hide()
+			_road = _parked_road(scene)
+			site = _road
+			eye = _road.camera
+			eye.make_current()
+		death.begin_live(scene,player,site,ui,shot_duration,settings.get_int("reduce_flash") != 0,"full",eye)
 	if is_instance_valid(cut):
 		cut.set_process_input(false)
 		cut.set_process_unhandled_input(false)
@@ -251,6 +260,35 @@ func begin(entry: Dictionary, worlds: Array[WorldDefinition], view: GameUI, opti
 	_stop.pressed.connect(_done)
 	_skip.add_child(_stop)
 	return ""
+
+## Saved records identify a cause, not the road seed or an exact position.
+## Stage one stationary frame of the existing road, without starting a chase.
+func _parked_road(cause: String) -> CarChaseView:
+	var view := CarChaseView.new()
+	view.name = "ArchiveRoad"
+	view.position = CarChaseView.STAGE_ORIGIN
+	add_child(view)
+	view.set_process(false)
+	view.shake_enabled = false
+	var state := CarChaseRules.new_state()
+	var fork := float(CarChaseRules.FORKS[0][0])
+	match cause:
+		"drive_caught":
+			state.merge({"distance":89.,"pursuit":CarChaseRules.PURSUIT_LIMIT-2.7},true)
+		"drive_return_school":
+			state.merge({"distance":fork+CarChaseRules.FORK_CLEAR-.3,"speed":20.,
+				"branch":-int(CarChaseRules.FORKS[0][1])},true)
+		"drive_crash":
+			state.merge({"distance":fork-.1,"speed":24.,"steering":.34},true)
+		_:
+			var obstacle: Array = CarChaseRules.OBSTACLES[0]
+			state.merge({"distance":float(obstacle[0])-7.5,"speed":22.,"x":obstacle[1],
+				"pursuit":CarChaseRules.PURSUIT_LIMIT-5.8},true)
+	view.update(state)
+	view.camera.rotation.y = CarChaseView.heading(state)
+	view._process(0.)
+	return view
+
 
 func _light() -> void:
 	var world := router.world_instance() as CampusWorld
@@ -322,9 +360,10 @@ func cancel() -> void:
 	if is_instance_valid(audio): audio.stop_all()
 	if is_instance_valid(_film): _film.hide()
 	if is_instance_valid(_skip): _skip.hide()
-	if is_instance_valid(player) and is_instance_valid(player.camera) and player.camera.current:
+	var eye := _road.camera if is_instance_valid(_road) else (player.camera if is_instance_valid(player) else null)
+	if is_instance_valid(eye) and eye.current:
 		if is_instance_valid(_previous_camera) and _previous_camera.is_inside_tree(): _previous_camera.make_current()
-		else: player.camera.clear_current(false)
+		else: eye.clear_current(false)
 	_previous_camera = null
 	if is_instance_valid(ui):
 		ui.cut_mode(false)

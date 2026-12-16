@@ -2891,7 +2891,13 @@ var _death_cg: DeathCG
 func _start_death_cg(fx: String, variant: String = "full") -> void:
 	if is_instance_valid(_snowman_figure): _snowman_figure.hide()
 	_stop_death_cg()
-	var world := _campus_world()
+	# A fatal drive has already reset its rules to the checkpoint. The
+	# visible road still owns the last eye, independently of the body below.
+	var world: Node3D = _campus_world()
+	var eye: Camera3D
+	if is_instance_valid(_drive_view) and _drive_view.camera.current:
+		world = _drive_view
+		eye = _drive_view.camera
 	if not DeathCG.has(fx) or DisplayServer.get_name() == "headless":
 		return
 	_death_cg = DeathCG.new()
@@ -2900,7 +2906,7 @@ func _start_death_cg(fx: String, variant: String = "full") -> void:
 	_death_cg.audio = audio
 	_death_cg.options = settings
 	_death_cg.character = session.character_id
-	_death_cg.begin_live(fx, player, world, ui, DeathCG.duration(fx, StoryModule.duration(fx)), settings.get_int("reduce_flash") == 1,variant)
+	_death_cg.begin_live(fx, player, world, ui, DeathCG.duration(fx, StoryModule.duration(fx)), settings.get_int("reduce_flash") == 1,variant,eye)
 	if _death_phase == "fade":
 		_death_cg.offer_skip(_finish_death)
 

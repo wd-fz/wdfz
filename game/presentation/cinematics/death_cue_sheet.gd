@@ -5,7 +5,7 @@ extends RefCounted
 const SOUNDS := {
 	"misread": ["dread.radio","death.misread","world.crackle","dread.whisper","ui.click"],
 	"patrol": ["threat.precursor","dread.steps","death.grip","threat.breath","dread.call"],
-	"garage": ["scene.hum","step.garage","step.garage","threat.breath","world.lampFlicker"],
+	"garage": ["scene.hum","step.garage","death.shadow","threat.breath","world.lampFlicker"],
 	"car_entry": ["foley.door","world.creak","death.hand","threat.breath","foley.door"],
 	"drive_caught": ["scene.engine","dread.knock","death.hand","threat.breath","foley.door"],
 	"drive_crash": ["scene.engine","step.squeak","death.shatter","distant.tinnitus","ui.click"],
@@ -51,7 +51,7 @@ const CAPTIONS := {
 	"frost_weather":["［呼吸一下比一下浅］", "最后一口白气留在眼前。", "［听不见呼吸了］"],
 	"fog_weather":["［雾里有很轻的脚步声］", "那个人停在了和我一样的位置。", "［脚步声在雾里停下］"],
 	"patrol":["［灯闪了三下，走廊里有脚步］","［有人点到你的名字］","到。"],
-	"garage":["［车库里只剩下灯管的嗡鸣］","［脚步又近了一步］","［车灯熄灭］"],
+	"garage":["［车库里只剩下灯管的嗡鸣］","［脚步停了。头顶传来低响］","［车灯亮了一下］"],
 	"car_entry":["［车顶灯亮了］","［后座响了一声］","［车门关上］"],
 	"drive_caught":["［一双手按在后窗上］","［后座的车门打开了］","［车门又轻轻关上］"],
 	"drive_crash":["［轮胎在护栏边尖叫］","［挡风玻璃碎了］","［双闪还亮着］"],

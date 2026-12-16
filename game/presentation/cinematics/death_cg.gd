@@ -21,6 +21,12 @@ var _skip_layer: CanvasLayer
 var _skip_button: Button
 var _skip_mouse_mode := Input.MOUSE_MODE_VISIBLE
 var _owns_mouse := false
+var _road: CarChaseView
+var _was_running := false
+var _was_focused := false
+var _dash: Node3D
+var _dash_pose := Transform3D.IDENTITY
+var _dash_visible := false
 
 static func has(cause: String) -> bool:
 	return DeathSceneCatalog.SCENES.has(cause)
@@ -39,8 +45,25 @@ func begin_live(cause: String, player: PlayerController, world: Node3D, ui: Game
 	var seconds := DeathSceneCatalog.SHORT_SECONDS if version == "short" else duration
 	begin(cause,player,world,ui,seconds,reduced,camera_override,true)
 
+func _hold_road(road: CarChaseView) -> void:
+	_road = road
+	_was_running = road.is_processing()
+	_was_focused = road._focus.visible
+	road.set_process(false)
+	road._focus.hide()
+	_dash = cam.get_node("Dash")
+	_dash_visible = _dash.visible
+	_dash_pose = _dash.transform
+	# The road has its own elevation and heading. Keep the frame outside
+	# its subtree so an impossible-space cut can hide the highway safely.
+	F.global_transform = Transform3D(Basis(Vector3.UP,cam.global_rotation.y+PI),
+		cam.global_position-Vector3.UP*CarChaseView.EYE)
+
+
 func _build_scene() -> void:
 	if live_scene:
+		if _world is CarChaseView and cam == (_world as CarChaseView).camera:
+			_hold_road(_world)
 		if is_instance_valid(_ui):
 			_prior_cut = _ui._cut_active
 			_ui.cut_mode(true)
@@ -113,10 +136,20 @@ func _present_scene(time: float) -> void:
 			_ui.show_death_scene(fx,close,style,reduced_flash)
 		_direct_audio(t,time)
 		if distortion == 0: cam.fov = _camera_fov
-		if shk == 0: cam.rotation.z = 0
+		if shk == 0:
+			# A fixed lens keeps the exact heading and bank it inherited.
+			# Levelling just the camera would rock the entire dashboard once.
+			if is_instance_valid(_road) and not has_still: cam.transform = _camera_transform
+			else: cam.rotation.z = 0
 		if options == null and reduced_flash and shots is DeathInPlace:
 			cam.transform = _camera_transform
 			cam.fov = _camera_fov
+
+		if is_instance_valid(_dash):
+			# The dash normally rides the camera. Hold it in the original
+			# car frame, even while the eye pitches, lunges or cuts outside.
+			_dash.transform = cam.transform.affine_inverse()*_camera_transform*_dash_pose
+			_dash.visible = _dash_visible and not has_still
 
 	if is_instance_valid(_skip_button):
 		_skip_button.visible = time >= .6
@@ -197,6 +230,8 @@ func _direct_audio(t: float, seconds: float) -> void:
 			opts["owner"] = _voice_owner
 			if shots is DeathInPlace:
 				opts["pos"] = shots.sound_position()
+				if fx=="garage" and row[1]=="step.garage":
+					opts["pos"] = cam.global_position-Vector3.UP*1.4
 				opts["world_pos"] = true
 			else: opts["pan"] = -.22 if newest < 2 else .12
 			_cued["sheet_%d" % newest] = true
@@ -246,6 +281,14 @@ func _restore() -> void:
 			if is_equal_approx(audio._duck_until,_duck_end): audio._duck_until = _saved_duck
 	if shots != null: shots.restore()
 	super._restore()
+	if is_instance_valid(_dash):
+		_dash.transform = _dash_pose
+		_dash.visible = _dash_visible
+	_dash = null
+	if is_instance_valid(_road):
+		_road.set_process(_was_running)
+		_road._focus.visible = _was_focused
+	_road = null
 	if _owns_mouse:
 		Input.mouse_mode = _skip_mouse_mode
 		_owns_mouse = false

@@ -46,6 +46,17 @@
 | 雪地里多了一个 | 近景能看到色块，独立预览误用校服。沿用原有双层雪团，在演出实例上压出眼窝和唇边，加入颗粒、煤痕、无足迹雪堆与逐渐成枝的霜纹。 | 雪粒与雾气按演出时间定位。检查固定镜头下的初始构图和单侧眼窝近景。场内模型、出现规则和存档不变。 |
 | 声音与倒拖 | 精确跳到节拍时，单精度的节拍值可能略高于播放时间。现在按同一容差选择并记住已播放区间。访客的头部与腕部在骨架内计算，避免上一帧的世界位置参与下一帧。 | 倒拖后检查变换、声音事件次数和退出还原。声音测试使用 Dummy 驱动，仍需实机监听。 |
 
+## 第五轮画面复核
+
+[车库与公路的画面](../../pictures/CG精修/README.md#第五轮--驾驶相机)以 `de9c4ba` 为基线。驾驶员在独立路面上，步行角色留在校园。原来的死亡演出跟随步行相机，实况有时只能看到字幕。现在实况沿用死亡前的驾驶视角、车速表和道路。档案只记录死因，用固定路段重建对应的车内视角。
+
+| 镜头 | 发现与处理 | 验收边界 |
+| --- | --- | --- |
+| 车道中间 | 按声音事件走三步，黑影的脚留在原地。第三步落地后，脊柱和胸骨带动头颈俯下，远处车灯亮起后熄灭。 | 检查近墙限位、三次脚步和俯身低音。倒带、跳过后检查借用角色的骨骼、面部材质、可见性和灯光层。 |
+| 后座与追上 | 小视口独立绘制后座。车库镜头里手指收紧校服，道路镜头里手掌从后窗滑下，留下印迹，侧门随后打开。 | 五指末节分别测量到肩部曲面的距离。车外收尾取现场停车位，车身和相邻车位沿用原变换。 |
+| 追车与护栏 | 雨水、扫痕和裂口贴合原挡风玻璃的三角面。追车时方向盘先消失，护栏镜头保留方向盘和警示灯。 | 在车窗曲面取样，检查雨刷、裂纹、车内手部、指针和时钟。减少闪光时让警示灯缓慢亮起，保持低亮度直到镜头淡出。 |
+| 回校 | 岔路原有的封闭校门属于公路合批，演出期间切换到单独的校门引道。路灯逐对亮起，前窗通过门楼，后视镜里闸杆落下。 | 检查前后视角只出现一座校门，教学楼始终留在前方。结束和取消时检查公路显隐、相机、仪表、驾驶手和后视镜复原。 |
+
 ## 复核方式
 
 使用 Godot 4.7.2，先导入项目。横屏回放的编号取当前档案顺序，脚本默认覆盖全部死亡条目和独立敲门条目。自选取帧比例为 0 到 1 的小数，画质设置取 0 到 4。用 `--character=lin`、`qiao`、`shen` 或 `xu` 固定演出角色，省略该参数时按条目轮换。`--size=960x540` 指定输出分辨率，`--steady` 关闭晃动、镜头动态和扭曲，`--reduced` 选择减少闪光。省略自选比例时，桌面输出五帧，`--mobile` 或 `--reduced` 单取 72% 帧。图像输出在 `build/previews/death-direction/`。
@@ -62,6 +73,17 @@ godot --path . --rendering-method mobile --script res://tools/capture/capture_de
 godot --path . --rendering-method mobile --script res://tools/capture/capture_death_direction.gd -- --only=9,35,36 --quality=2 --size=960x540 --character=xu --samples=.012,.083,.149,.219,.285,.342,.397,.464,.52,.572,.629,.686,.71,.748,.776,.812,.852,.88,.922,.97
 godot --path . --rendering-method gl_compatibility --script res://tools/capture/capture_death_direction.gd -- --only=9,35,36 --quality=0 --mobile --steady --reduced --character=qiao --samples=.149,.342,.464,.629,.776,.97
 godot --path . --rendering-method mobile --script res://tools/capture/capture_death_direction.gd -- --only=9,35,36 --quality=0 --verify-flash
+godot --path . --rendering-method mobile --script res://tools/capture/capture_death_direction.gd -- --only=3,4,5,32,33,34 --quality=2 --size=960x540 --samples=.02,.11,.18,.24,.31,.37,.42,.48,.54,.59,.65,.69,.74,.78,.82,.86,.90,.94,.98
+godot --path . --rendering-method gl_compatibility --script res://tools/capture/capture_death_direction.gd -- --only=3,4,5,32,33,34 --quality=0 --mobile --steady --reduced --character=qiao --samples=.11,.37,.54,.65,.74,.82,.9,.94
+godot --path . --rendering-method mobile --script res://tools/capture/capture_death_direction.gd -- --only=3,4,5,32,33,34 --quality=0 --verify-flash
+```
+
+驾驶实况用隔离存档将车放到判定点前，由一次驾驶输入触发。输出在 `build/previews/death-onsite/`，分别检查出事前、演出中九个进度和结算时的相机归属。这个步骤没有经过完整驾驶路线。
+
+```sh
+godot --path . --rendering-method mobile --script res://tools/capture/capture_death_onsite.gd -- --drive=drive_crash
+godot --path . --rendering-method mobile --script res://tools/capture/capture_death_onsite.gd -- --drive=drive_caught
+godot --path . --rendering-method mobile --script res://tools/capture/capture_death_onsite.gd -- --drive=drive_return_school
 ```
 
 自动检查见 [现场几何与还原](../../tests/suites/death_in_place.gd)、[回放起点和取景](../../tests/suites/death_direction.gd)和[起身、书本与切镜](../../tests/suites/presentation.gd)。软件渲染取帧用于核对遮挡、姿态和文字。自然触发、真实 GPU 帧时间、耳机听感、移动端触控与完整路线另行记录，见 [R-010 和 R-012](../../review/2026-12-07.md)。

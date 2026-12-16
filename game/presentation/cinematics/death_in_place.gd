@@ -15,6 +15,7 @@ const STEEL := Color("5d6264")
 const Aftermath := preload("res://game/presentation/cinematics/death_aftermath.gd")
 const Double := preload("res://game/presentation/cinematics/death_double.gd")
 var _coda: Node3D
+var _sedan: CutSedan
 var _placement := {}
 var _subject := ""
 var _reach_y := Vector2.ZERO
@@ -146,6 +147,7 @@ func _reset_borrowed() -> void:
 
 
 func restore() -> void:
+	if _sedan!=null: _sedan.occupy(false)
 	super.restore()
 	_reset_borrowed()
 	for mesh in _borrowed_layers:
@@ -223,10 +225,14 @@ func _light_subject(t: float) -> void:
 	var fall := c.ss(t,.69,.86)
 	match layout:
 		"garage":
-			side = Vector3(-.78,.78,1.12)
-			target = Vector3(-.06,.01,1.88)
-			tint = Color("e2d5b5")
-			energy = 2.3+3.5*rise-1.8*fall
+			tint = Color("d0ddd6")
+			energy = (2.7+5.1*rise-5.7*fall)*(1.27 if c.low_detail else 1.)
+		"crash":
+			if windshield!=null:
+				side = Vector3(.54,.33,-.12)
+				target = Vector3(-.02,-.08,.657)
+				tint = Color("afc8d3")
+				energy = .45
 		"backseat":
 			side = Vector3(.45,.55,-.34)
 			tint = Color("bbc9d4")
@@ -294,22 +300,35 @@ func _light_subject(t: float) -> void:
 		aim = _attacker.global_position+Vector3.UP*1.52
 		eye = aim+c.cam.global_basis*Vector3(-.71,.61,.85)
 		scale = 1.
+	if garage!=null:
+		aim = garage.head
+		eye = aim+c.cam.global_basis*Vector3(.481,.325,.788)*scale
 	_key.global_transform = Transform3D(Basis.IDENTITY,eye).looking_at(aim,c.cam.global_basis.y)
 	_key.light_color = tint
+	_key.light_specular = .14
 	_key.light_energy = energy*pow(scale,_key.spot_attenuation)
 	_key.spot_range = (1.95 if layout=="fence" else 4.5)*scale
 	if _edge != null:
 		_edge.light_energy = (.27+.18*rise)*pow(scale,_edge.omni_attenuation)
 		_edge.omni_range = 2.9*scale
+		if garage!=null:
+			_edge.global_position = aim+c.cam.global_basis*Vector3(-.384,.301,-.323)*scale
+			_edge.light_color = Color("a2c6cc")
+			_edge.light_energy = (1.44+.813*rise-.73*fall)*pow(scale,_edge.omni_attenuation)
 
 
 func _light_aftermath() -> void:
 	var at: Vector3 = _placement.focus
 	var camera: Transform3D = _placement.camera
 	var source := at + camera.basis * Vector3(-1.12,1.28,1.35)
+	if _sedan!=null:
+		var centre := _sedan.car.global_position
+		at = centre+Vector3.UP*.78
+		source = centre+camera.basis*Vector3(-.44,1.83,1.98)
+		_key.light_specular = .046
 	_key.global_transform = Transform3D(Basis.IDENTITY,source).looking_at(at,Vector3.UP)
 	_key.light_color = Color("d8ded9")
-	_key.light_energy = 3.4 if _subject in ["vehicle","lane"] else 1.75
+	_key.light_energy = 6.58 if _sedan!=null else 1.75
 	if _subject=="prints": _key.light_energy = 2.74
 	_key.spot_range = 5.6
 
@@ -505,76 +524,45 @@ func _show_rollcall_here(t: float) -> void:
 
 func _build_garage_here() -> void:
 	_bind_attacker(true)
-	if _attacker == null:
-		var shadow := OtherworldFigure.garage_shadow()
+	var shadow := _attacker as OtherworldFigure
+	if shadow==null:
+		shadow = OtherworldFigure.garage_shadow()
 		root.add_child(shadow)
+		# Fixed lenses need a nearer initial mark. The stand-in never
+		# changes its mark and an actual garage actor retains its own.
+		shadow.position = Vector3(-.057,-1.631,lerpf(1.319,1.923,c.shk))
 		p["shadow"] = shadow
+	garage = CutGarage.new(shadow,c)
 	focus = _anchor(Vector3(0,.05,1))
 
 
 func _show_garage_here(t: float) -> void:
-	# The figure never moves; each of the three footsteps belongs to the viewer.
-	var walk := (c.ss(t,.20,.33)+c.ss(t,.37,.50)+c.ss(t,.55,.70))/3
-	var at := _eye.origin-_eye.basis.z*walk*minf(.70,clearance*.38)
-	if _attacker != null:
-		var target := _attacker_start+Vector3.UP*1.52
-		if target.distance_squared_to(at)>.01:
-			var face := _eye.looking_at(target,Vector3.UP)
-			c.cam.global_basis = Basis(_eye.basis.get_rotation_quaternion().slerp(face.basis.get_rotation_quaternion(),c.ss(t,.13,.48)))
-	else:
-		var shadow: OtherworldFigure = p["shadow"]
-		shadow.position = Vector3(-.07,-1.55,1.9)
-		shadow.face.rotation.z = .12*c.ss(t,.55,.74)
-		shadow.face.visible = t>.28
+	# Never walk the camera through the coat or a nearby wall. The ray
+	# bundle that placed the effect also bounds the three steps forward.
+	var k := clearance/REACH if _attacker==null else 1.
+	var offset := garage.actor.global_position-_eye.origin
+	var along := -_eye.basis.z
+	var space := maxf(0.,offset.dot(along))
+	var stride := minf(minf(1.05*k,clearance*.48),maxf(0.,space-.843*k))
+	garage.sample(t,maxf(0.,offset.slide(_eye.basis.y).length()-stride)/k)
+	focus.global_position = garage.head
+	var lift := minf(.026*k,_reach_y.y)*garage.step_height
+	var at := _eye.origin+(along*stride*garage.weight+_eye.basis.y*lift)*c.shk
+	var look := c.ss(t,.144,.559)*c.shk
+	var aim := garage.head+_eye.basis.y*.024*k
+	if (aim-at).slide(_eye.basis.y).length_squared()>.00001:
+		var face := Transform3D(_eye.basis,at).looking_at(aim,_eye.basis.y)
+		c.cam.global_basis = _eye.basis.slerp(face.basis,look)
 	c.cam.global_position = at
+	if c.distortion>=2: c.cam.fov = c._camera_fov-9.*look*garage.tilt
 
 
 func _build_backseat_here() -> void:
-	# The rear-view mirror: a dark plastic housing on a stem, the glass a dull dark grey. In it, small, the
-	# passenger who should not be there; later the same face beside you, and a hand on your shoulder.
-	var mirror := _anchor(Vector3(-.16,.24,.78))
-	p["mirror"] = mirror
-	_rod(Vector3(0,.06,.02),Vector3(0,.2,.05),.014,Color("1b1d1f"),mirror)
-	_box(Vector3(.32,.105,.012),Vector3(0,0,.026),Color("17191b"),mirror)
-	for side in [-1,1]:
-		_box(Vector3(.012,.105,.04),Vector3(side*.154,0,.008),Color("1b1d1f"),mirror)
-		_box(Vector3(.32,.01,.04),Vector3(0,side*.048,.008),Color("1b1d1f"),mirror)
-	var glass := _box(Vector3(.296,.086,.002),Vector3(0,0,-.006),Color("39464a"),mirror,.42)
-	(glass.material_override as StandardMaterial3D).roughness = .12
-	p["reflection"] = HorrorKit.head({"tone":SKIN,"mouth":"closed","skew":.3,"socket":1.0,"eyes":"hollow","hair":true})
-	mirror.add_child(p["reflection"])
-	(p["reflection"] as Node3D).position = Vector3(.07,-.006,-.026)
-	(p["reflection"] as Node3D).scale = Vector3.ONE*.24
-	p["passenger"] = _face_at(.5,.9,{"mouth":"closed","skew":.35})
-	# The hand comes over your shoulder from behind: back of the hand to the eye, fingers hanging down over
-	# the collarbone, low in the corner of the view.
-	p["grip"] = _anchor(Vector3.ZERO)
-	var hand := _fig_hand({"long":1.25,"thin":.45,"arm":.3,"tone":Color(.23,.215,.2),"rim":.45},p["grip"])
-	hand.basis = Basis.looking_at(Vector3(.53,-.81,.25),Vector3(0,.25,-1))
-	hand.scale = Vector3.ONE*1.07
-	HorrorKit.pose_hand(hand,.45,.25)
-	p["hand"] = hand
-	focus = mirror
+	_build_backseat()
 
 
 func _show_backseat_here(t: float) -> void:
-	var lean := c.ss(t,.2,.55)
-	var reflection: Node3D = p["reflection"]
-	reflection.visible = t>.12
-	reflection.position = Vector3(lerpf(.07,.0,lean),-.006-.006*lean,-.026)
-	reflection.scale = Vector3.ONE*lerpf(.2,.3,lean)
-	reflection.rotation.z = .3*c.ss(t,.4,.55)
-	var passenger: Node3D = p["passenger"]
-	passenger.visible = t>.56
-	var near := c.ss(t,.56,.86)
-	passenger.position = Vector3(lerpf(.62,.34,near),-.04,lerpf(.9,.5,near))
-	passenger.scale = Vector3.ONE*(.32+near*.18)
-	passenger.rotation = Vector3(0,-.5+.3*near,.3)
-	var grip := c.ss(t,.4,.62)
-	p["grip"].visible = t>.4
-	p["grip"].position = Vector3(lerpf(-.66,-.25,grip),lerpf(-.015,-.075,grip),lerpf(.43,.50,grip))
-	HorrorKit.pose_hand(p["hand"],.45+.35*c.ss(t,.62,.8),.25)
-	_pose(t,.09*lean,-.10*lean+.025*near,0,.025*grip,-4*near)
+	_show_backseat(t)
 
 
 func _build_classroom_here() -> void:
@@ -816,25 +804,20 @@ func _show_mirror_here(t: float) -> void:
 # ---- surroundings and things ----
 
 func _build_crash_here() -> void:
-	p["cracks"] = _crack_net(Vector3(-.08,.06,.5),12,3,Color("8e9799"),.0012,.7)
-	p["car"] = _anchor(Vector3(0,-.35,2.4))
 	if c.fx!="shatter":
-		# Oncoming: a dark car front, two lamps with soft halos.
-		_box(Vector3(1.7,.42,.5),Vector3(0,-.1,.25),Color("15181a"),p["car"])
-		_box(Vector3(1.5,.3,.6),Vector3(0,.25,.55),Color("101214"),p["car"])
-		_box(Vector3(.9,.08,.02),Vector3(0,-.08,-.01),Color("2a2e30"),p["car"])
-		for x in [-.62,.62]:
-			_box(Vector3(.26,.1,.02),Vector3(x,.02,-.012),LIGHT,p["car"])
-			_soft("disc",Vector2(.9,.6),Color(1,.95,.82,.55),Vector3(x,.02,-.03),p["car"])
+		windshield = CutImpact.new(root,c)
+		focus = windshield.focus
+		return
+	p["cracks"] = _crack_net(Vector3(-.08,.06,.5),12,3,Color("8e9799"),.0012,.7)
 	focus = _anchor(Vector3(0,0,.8))
 
 
 func _show_crash_here(t: float) -> void:
+	if windshield!=null:
+		windshield.sample(t)
+		return
 	var hit := c.ss(t,.46,.63)
-	var car: Node3D = p["car"]
-	car.position = Vector3(.1*sin(t*3.0),-.35,lerpf(2.4,.9,c.ss(t,.08,.57)))
-	car.visible = t<.62
-	_show_net(p["cracks"],t,.46 if c.fx!="shatter" else .3)
+	_show_net(p["cracks"],t,.3)
 	_pose(t,.035*hit,.025*hit,0,.05*sin(t*23)*hit,4*hit)
 
 
@@ -1272,18 +1255,10 @@ func _build_details() -> void:
 	_measure_vertical_clearance()
 	var space := c._player.get_world_3d().direct_space_state
 	match c.fx:
-		"car_entry":
-			p["dome"] = _soft("disc",Vector2(1.15,.42),Color(.83,.71,.45,.25),Vector3(.02,.55,.85))
-			var dome := c.motive_light(Vector3(.05,.40,.47),Color(1,.80,.52),0,2.4,root)
-			dome.light_cull_mask = PROP_LAYER
-			p["dome_light"] = dome
 		"garage","shadow":
-			var panel := _anchor(Vector3(-.61,.29,1.77))
-			_box(Vector3(.38,.145,.037),Vector3.ZERO,Color("203f34"),panel)
-			p["exit_lamp"] = _text("←  出口",Vector3(0,0,-.021),.061,Color("709d89"),panel)
-			_box(Vector3(.64,.044,.18),Vector3(-.05,.61,1.94),Color("24282a"))
-			_box(Vector3(.57,.014,.13),Vector3(-.05,.582,1.92),LIGHT)
-			_soft("disc",Vector2(1.22,.49),Color(.82,.76,.56,.19),Vector3(-.05,.54,1.85))
+			CutGarage.ceiling(root)
+			p["exit_lamp"] = _text("←  出口",Vector3(-.625,.328,1.846),.061,Color("b5e2c8"))
+			_soft("disc",Vector2(1.22,.49),Color(.82,.76,.56,.19),Vector3(-.025,.54,1.85))
 		"follow":
 			p["arms"] = []
 			for side in [-1,1]:
@@ -1332,10 +1307,6 @@ func _build_details() -> void:
 				if not space.intersect_ray(PhysicsRayQueryParameters3D.create(_eye.origin,end,1,[c._player.get_rid()])).is_empty(): continue
 				var figure := _silhouette("person",0,0,false,{"mouth":"none","eyes":"none","skew":.12})
 				p.circle_mates.append([figure,az,i])
-		"car_chase":
-			p["wiper"] = _anchor(Vector3(.40,-.32,.70))
-			_rod(Vector3.ZERO,Vector3(-.58,.12,0),.008,INK,p.wiper)
-			p["clock"] = _ink("18:00",Vector3(.28,-.24,.57),.045,Color("89a590"))
 
 
 func _show_details(t: float) -> void:
@@ -1348,12 +1319,6 @@ func _show_details(t: float) -> void:
 			p.stamp.shaded = false
 			p.speaker.visible = t>.31
 			p.speaker.scale = Vector3.ONE*(1+.008*sin(t*130)*c.ss(t,.52,.78))
-		"car_entry":
-			var warmth := c.ss(t,0,.13)*(1-c.ss(t,.68,.79))
-			p.dome.visible = warmth>.01
-			(p.dome_light as OmniLight3D).light_energy = .88*warmth
-			p.passenger.visible = t>.32 and t<.79
-			p.grip.visible = t>=.49 and t<.81
 		"paper_sender":
 			p.sender.visible = t>.60
 			p.sender.position.y = -1.80
@@ -1409,9 +1374,6 @@ func _show_details(t: float) -> void:
 			_pose(t,0,0,-.6*c.ss(t,0,.3))
 		"drown":
 			_pose(t,.20*c.ss(t,.58,.83),0,-.30*c.ss(t,.45,.75))
-		"car_chase":
-			p.wiper.rotation.z = .90*sin(PI*c.ss(t,.41,.62))
-			p.clock.visible = t > .56
 
 
 func _build_aftermath() -> void:
@@ -1422,15 +1384,21 @@ func _build_aftermath() -> void:
 	var ground := _eye.origin - _eye.basis.z.slide(Vector3.UP).normalized() * minf(.84,clearance*.4)
 	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(ground,ground+Vector3.DOWN*3.5,1,exclude))
 	ground.y = c._player.global_position.y if hit.is_empty() else float(hit.position.y)
+	if c._world is CarChaseView: ground.y = _eye.origin.y-CarChaseView.EYE
 	var height: float = {"speaker":1.0,"bin":.52,"lift":1.157,"rail":1.36,"window":1.42,"prints":1.39,"stairs":1.0,"roof":1.0,"vehicle":.65,"seat":.76,"line":.9,"circle":.4}.get(_subject,.14)
 	var aim := ground + Vector3.UP*height
 	var reverse := _subject in ["window","lift"] or (_subject=="prints" and c.distortion<2)
-	_placement = Aftermath.place(_eye,aim,space,exclude,_subject in ["paper","cup","puddle","circle"],
-		reverse,2.084 if _subject=="lift" else 1.62)
+	var bay := CutSedan.nearby(c._world,_eye) if c.fx=="car_entry" else {}
+	if not bay.is_empty():
+		_placement = Aftermath.place(bay.site,bay.focus,space,exclude,false,true,2.27)
+	else:
+		_placement = Aftermath.place(_eye,aim,space,exclude,_subject in ["paper","cup","puddle","circle"],
+			reverse,2.084 if _subject=="lift" else 1.62)
 	if _placement.is_empty():
 		if is_instance_valid(_coda): _coda.hide()
 		return
-	var subject_pose := Transform3D(Basis(Vector3.UP,c._player.global_rotation.y),ground)
+	var heading := _eye.basis.get_euler().y if c._world is CarChaseView else c._player.global_rotation.y
+	var subject_pose := Transform3D(Basis(Vector3.UP,heading),ground)
 	if _subject in ["window","prints","lift"]:
 		var toward := (Vector3(_placement.camera.origin)-ground).slide(Vector3.UP)
 		if _subject=="lift":
@@ -1439,6 +1407,7 @@ func _build_aftermath() -> void:
 		subject_pose.basis = Basis.looking_at(toward,Vector3.UP,true)
 	if is_instance_valid(_coda):
 		_coda.global_transform = subject_pose
+		if _sedan!=null: _sedan.park(_placement.camera.origin,bay)
 		return
 	_coda = Node3D.new()
 	_coda.name = "Aftermath"
@@ -1522,9 +1491,8 @@ func _build_aftermath() -> void:
 		"prints":
 			CutClimb.aftermath(_coda,_masonry("A01",.826),_masonry("A08",.168))
 		"lane","vehicle":
-			var car := _b_car(Vector3.ZERO,0,Color("283535"))
-			car.reparent(_coda,false)
-			car.position = Vector3(0,1.60,-1.35 if _subject=="lane" else 0)
+			_sedan = CutSedan.new(_coda,c,_subject=="lane",bay)
+			_sedan.park(_placement.camera.origin,bay)
 	for mesh: GeometryInstance3D in _coda.find_children("*","GeometryInstance3D",true,false):
 		mesh.layers |= PROP_LAYER
 
@@ -1535,12 +1503,16 @@ func present_aftermath(t: float, full: bool) -> bool:
 	var active := full and t >= start and _archive_physics_frame<0 and not _placement.is_empty()
 	root.visible = not active
 	if is_instance_valid(_coda): _coda.visible = active
+	if _sedan!=null: _sedan.occupy(active)
 	if active:
 		_reset_borrowed()
 		if is_instance_valid(_attacker): _attacker.hide()
 		c.cam.global_transform = _placement.camera
 		_light_aftermath()
 		c.cam.fov = c._camera_fov
+		if _sedan!=null:
+			_sedan.sample(inverse_lerp(start,1.,t))
+			if c.distortion>=2: c.cam.fov = minf(c._camera_fov,76.)
 		if _subject=="lift":
 			lift_car.landing.empty_at(inverse_lerp(start,1.,t))
 			if c.distortion>=2:

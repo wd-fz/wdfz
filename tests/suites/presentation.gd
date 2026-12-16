@@ -232,6 +232,9 @@ func _test_chase_dash() -> void:
 	check(far > 55.0 and near < 10.0, "pursuers close the physical gap behind the mirror camera")
 	check(view._speed_needle.rotation.z < idle_needle, "speed moves the dashboard needle")
 	check(view._rear.get_cull_mask_value(CarChaseView.PURSUIT_LAYER) and not view.camera.get_cull_mask_value(CarChaseView.PURSUIT_LAYER), "the rear camera sees the pursuers and does not render the cabin recursively")
+	check((view.camera.cull_mask & CampusLighting.CUT_LAYER) != 0
+		and (view._rear.cull_mask & (CampusLighting.CUT_LAYER | CampusLighting.HAND_LAYER)) == 0,
+		"the forward camera sees the glass inserts and the external mirror excludes them and the hands")
 	check(view._highway.find_children("DirectionArrow", "MeshInstance3D", true, false).size() == 5,
 		"the signed branches use directional graphics independent of font coverage")
 	var fog_at_start := view.camera.environment.fog_density

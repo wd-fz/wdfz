@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "digest": "257700068d9ea9d694e778d14315ff5d5dbcecf75df68e89e97a8bdea927f77c",
+  "digest": "57b9602c6c139622dafd602f9e8839225edc96421aeb91fd42ef1a504a225bce",
   "files": {
     "assets/campus/architecture/courtyard_collision.tscn": "1bd06375b4157430215bc1826bb5c3f6572d5ee9b58aa00e30343c13687034a7",
     "assets/campus/archive.json": "9b7d6d84317691c4b4837c448471a21dd0d72f807e8acfa0c114ddb26d898892",
@@ -82,7 +82,7 @@
     "game/app/cooperative_validation.gd": "3bf927fa60b20c75c8f94926d29fd40f505cecc8914b5addd2a5b3bc7af67aa1",
     "game/app/debug_flow.gd": "63b0f13a9a6273a48d948da430534ba542930e4348fe0e3293def2c660e25b39",
     "game/app/entrance_exam_flow.gd": "55df7cfe3535de8deb0482a5178c1bcac86f0baeeb95b0c891b2a09e67dd9770",
-    "game/app/game_app.gd": "fecb3c7e6b5b454dba768c9262563a0483bb75ad75708c1dea57264476c35ec9",
+    "game/app/game_app.gd": "d8265159bc913ee155192d42bee01a5e697470965d7c63c92ee4922612000581",
     "game/app/inception_flow.gd": "8701b5c5eb77f0cec5ab5993057e3d4cd5bc4ff9af4d2dfb965b9556ba693a0e",
     "game/app/knife_flow.gd": "bc515661ac9ce0d0f849802f7ae0b385ded7070a0b0a7345ec2e605e758bfd2f",
     "game/app/lan_flow.gd": "3074eb31168adcf9c8d4b91f440c092b9e69b4d38a3af73329a117ca407227f6",
@@ -238,7 +238,7 @@
     "game/presentation/world/campus/canteen_view.gd": "8eb40820120122584f9b080e05554bc1ef4c08ebc1bdde6abed38da61fb60e14",
     "game/presentation/world/campus/car_chase_cabin.gd": "f1a60e0e1383762ec9e12bdeef04415ed6da6acf3403400cc60dd2052da3678b",
     "game/presentation/world/campus/car_chase_highway.gd": "957e40a070883f2b0cd88174d0378c907eff5a99da40c2e056d6066e405a3e7e",
-    "game/presentation/world/campus/car_chase_view.gd": "30daf8a544b2edd2e8e7f02cae6c930bcafef0910d192e4f2ff5439638bcd5ec",
+    "game/presentation/world/campus/car_chase_view.gd": "e741dc89e674d5f7cf5a2ef179453a6f1a6decaf303ca5e742dfc115d257ad57",
     "game/presentation/world/campus/chalk_notes.gd": "3d8e95d1b27fbf834f559fbd6e31552591d7a4f2fc1b4d89ff593999a68bd35b",
     "game/presentation/world/campus/chalk_texture.gd": "d9ccde79d3c3b5c6cec90eab59045043106c76fcbe36f229c9ae1bdf5a0591ed",
     "game/presentation/world/campus/checkup_props.gd": "4e2d3f20b0fa860e07ee0718491abbde4214899a5ab07958cf558ef8eb101fc3",

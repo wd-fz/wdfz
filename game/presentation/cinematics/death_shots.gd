@@ -5,6 +5,11 @@ extends RefCounted
 ## Props are authored relative to the captured eye, independent of floors or sitting.
 
 const Furniture := preload("res://game/presentation/cinematics/cut_furniture.gd")
+const CutGarage := preload("res://game/presentation/cinematics/cut_garage.gd")
+const CutBackseat := preload("res://game/presentation/cinematics/cut_backseat.gd")
+const CutSedan := preload("res://game/presentation/cinematics/cut_sedan.gd")
+const CutReturn := preload("res://game/presentation/cinematics/cut_return.gd")
+const CutImpact := preload("res://game/presentation/cinematics/cut_impact.gd")
 const CutFence := preload("res://game/presentation/cinematics/cut_fence.gd")
 const CutFacade := preload("res://game/presentation/cinematics/cut_facade.gd")
 const CutCup := preload("res://game/presentation/cinematics/cut_cup.gd")
@@ -37,6 +42,10 @@ var root: Node3D
 var layout := ""
 var knock: CutKnock
 var lift_car: CutLift
+var garage: CutGarage
+var backseat: CutBackseat
+var wrong_turn: CutReturn
+var windshield: CutImpact
 var climb: CutClimb
 var school_exit: CutGate
 var _glass: CutGlass
@@ -54,6 +63,10 @@ func _init(stage: DeathStage) -> void:
 
 func restore() -> void:
 	if _glass!=null: _glass.restore()
+	if windshield!=null: windshield.restore()
+	if garage!=null: garage.restore()
+	if backseat!=null: backseat.restore()
+	if wrong_turn!=null: wrong_turn.restore()
 
 func build() -> void:
 	layout = DeathSceneCatalog.layout(c.fx)
@@ -63,11 +76,17 @@ func build() -> void:
 	base_camera = c.F.to_local(c.cam.global_position)
 	root.position = base_camera
 	c.cam.near = minf(c._camera_near,.025)
-	c.hide_world(DARK)
+	# The wrong ramp is an impossible space, but it starts and ends
+	# inside the actual vehicle. Its own road and sky remain visible.
+	var highway := c.fx=="drive_return_school" and c._world is CarChaseView
+	if highway:
+		root.global_transform = c.cam.global_transform*Transform3D(Basis(Vector3.UP,PI),Vector3.ZERO)
+	else:
+		c.hide_world(DARK)
+		c.stage_dark(DARK,float(FOG.get(layout,.085)))
 	c.veil(Color("03070a"))
-	c.stage_dark(DARK,float(FOG.get(layout,.085)))
 	call("_build_"+layout)
-	_grade()
+	if not highway: _grade()
 	_light_set()
 	c.d["scene"] = root
 	c.d["focus"] = focus
@@ -90,6 +109,10 @@ func present(t: float) -> void:
 	c.cam.transform = c._camera_transform
 	_pose(t)
 	call("_show_"+layout,t)
+	if wrong_turn!=null and c.live_scene:
+		# The timed radio, bell and latch already come from the cue sheet.
+		c.shade(.04+.18*c.ss(t,.75,.92))
+		return
 	c.shade(.2+.75*knock.dim if knock!=null else .94*c.ss(t,.88,1))
 	var bed := "scene.engine" if layout in ["garage","backseat","crash"] else "scene.hum"
 	c.cue("establish",t,.04,func() -> void: c.snd(bed,{"k":.55}))
@@ -105,7 +128,8 @@ func _pose(t: float, pitch: float = 0, yaw: float = 0, lift: float = 0, roll: fl
 ## The default rig: a cold key from just above and behind the eye that lights what comes close, the
 ## distance left to the stage dark. Sets may add motivated lights (tubes, headlights) of their own.
 func _light_set() -> void:
-	if climb!=null or school_exit!=null or snowman!=null or lift_car!=null or knock!=null:
+	if windshield!=null or wrong_turn!=null: return
+	if backseat!=null or climb!=null or school_exit!=null or snowman!=null or lift_car!=null or knock!=null:
 		c.key_light(Vector3(-.56,.61,-.45),Vector3(0,-.156,.559),Color("cdd9df"),1.12,3.9,67.,root)
 		return
 	c.key_light(Vector3(.3,.45,-.7),Vector3(0,-.85,4.5),KEY,6.5,12,52,root)
@@ -451,26 +475,6 @@ func _show_rollcall(t: float) -> void:
 	p["name"].text="已到" if t>.78 else ("下一位" if c.fx=="names" else "未到")
 	_pose(t,0,0,0,0,-3*reach)
 
-## A parked car from boxes (nose along +x): body 4.5 x 1.8 x .7 m, roof 2.4 x 1.6 x .5 m, four wheels, dark lamp blocks.
-func _b_car(at: Vector3, yaw: float, paint: Color) -> Node3D:
-	var car := _anchor(at)
-	car.rotation.y = yaw
-	var body := _env_lit(paint,.4,.35)
-	_env_box(Vector3(4.5,.7,1.8),Vector3(0,-.97,0),body,car)
-	_env_box(Vector3(2.4,.5,1.6),Vector3(-.2,-.37,0),body,car)
-	_env_box(Vector3(2.2,.26,1.64),Vector3(-.2,-.38,0),_env_lit(Color("171c1f"),.15,0,.8),car)
-	var tyre := _env_lit(Color("151515"),.9)
-	for x in [-1.45,1.45]:
-		for z in [-.8,.8]:
-			var wheel := c.mesh(CylinderMesh.new(),tyre,x,-1.27,z,car)
-			(wheel.mesh as CylinderMesh).top_radius = .33
-			(wheel.mesh as CylinderMesh).bottom_radius = .33
-			(wheel.mesh as CylinderMesh).height = .22
-			wheel.rotation.x = PI*.5
-	_env_box(Vector3(.06,.14,1.4),Vector3(2.25,-.85,0),_env_lit(Color("2a2a28"),.3),car)
-	_env_box(Vector3(.06,.14,1.4),Vector3(-2.25,-.85,0),_env_lit(Color("4a1e1a"),.3),car)
-	return car
-
 func _build_garage() -> void:
 	c.stage_dark(DARK,.035,Color(.28,.265,.24),1.35)
 	# A basement garage, B1: a concrete shell, painted bays, numbered columns, six parked cars.
@@ -483,7 +487,10 @@ func _build_garage() -> void:
 	var cars := [[3.6,4.05,"4a4f55"],[-3.6,6.75,"6b3b33"],[3.6,9.45,"8a8a84"],[-3.6,12.15,"4a4f55"],[3.6,14.85,"6b3b33"],[-3.6,17.55,"8a8a84"]]
 	var line := _env_lit(Color("b9b6aa"),.7)
 	for entry in cars:
-		_b_car(Vector3(entry[0],0,entry[1]),0.0,Color(entry[2]))
+		var body := CutSedan.parked(c.low_detail,Color(entry[2]))
+		root.add_child(body)
+		body.position = Vector3(entry[0],-1.6,entry[1])
+		if body.position.x>0.: body.rotation.y = PI
 		for dz in [-1.35,1.35]: _env_box(Vector3(5.0,.012,.1),Vector3(entry[0],-1.594,entry[1]+dz),line)
 	var number := 7
 	for z in [2.7,8.1,13.5,18.9]:
@@ -505,6 +512,11 @@ func _build_garage() -> void:
 	var attacker := OtherworldFigure.garage_shadow()
 	root.add_child(attacker)
 	p["man"] = attacker
+	if c.fx=="garage":
+		attacker.position = Vector3(-.09,-1.6,2.06)
+		garage = CutGarage.new(attacker,c)
+		CutGarage.ceiling(root)
+		_text("←  出口",Vector3(-.625,.328,1.846),.061,Color("b5e2c8"))
 	# For the shadow identity his shadow arrives first: a long, pale-black slant on the floor, .1 of the shot ahead of him.
 	p["shadow"]=_box(Vector3(.7,.012,1),Vector3(0,-1.594,8),Color("000000"),null,.42)
 	p["shadow"].visible=false
@@ -518,6 +530,20 @@ func _b_garage_at(t: float) -> Vector2:
 
 func _show_garage(t: float) -> void:
 	var man: OtherworldFigure = p["man"]
+	if garage!=null:
+		garage.sample(t,2.)
+		focus.global_position = garage.head
+		_pose(t,0.,0.,.024*garage.step_height*c.shk,0.,-8.*garage.tilt)
+		c.cam.global_position += root.global_basis.z*1.05*garage.weight*c.shk
+		var base := c.cam.global_basis
+		var aim := c.cam.global_transform.looking_at(garage.head,Vector3.UP)
+		c.cam.global_basis = base.slerp(aim.basis,c.ss(t,.18,.59)*c.shk)
+		for i in 3:
+			var row: Dictionary = p.rows[i]
+			var lit := 1.-c.ss(t,.167+i*.152,.256+i*.152)
+			(row.light as Light3D).light_energy = 2.98*lit
+			for tube: Node3D in row.tubes: tube.visible = lit>.29
+		return
 	var at:=_b_garage_at(t)
 	var rush:=c.ss(t,.83,.88)
 	man.position=Vector3(at.x,-1.6,at.y)
@@ -543,77 +569,14 @@ func _show_garage(t: float) -> void:
 	_pose(t,.25*rush,.025*sin(t*12)*rush*c.shk,0,0,-6*rush)
 
 func _build_backseat() -> void:
-	# The driver's seat at night: dashboard, wheel, pillars and roof lit by the instruments and the street lamps.
-	c.stage_dark(DARK,.03,Color(.27,.26,.24),.6)
-	_box(Vector3(2.8,.4,.9),Vector3(0,-.78,1.3),Color("4a4843"))
-	_box(Vector3(2.8,.08,.5),Vector3(0,.66,.75),Color("55534c"))
-	for x in [-1,1]:
-		_rod(Vector3(x*1.05,-.58,1.55),Vector3(x*.95,.64,.95),.13,Color("4a4843"))
-		_box(Vector3(.3,.45,1.4),Vector3(x*1.3,-.6,.3),Color("45443f"))
-	_ring(Vector3(.36,-.5,.62),.19,.03,Color("66645d")).rotation.x=.45
-	# Two dials, each with a small needle.
-	for x in [.26,.48]:
-		RenderMaterials.set_override(_ring(Vector3(x,-.5,1.0),.055,.006,Color("d9a066")), c._mat(Color("a8794a")))
-		var tip:=Vector3(.028,.028,0) if x<.4 else Vector3(-.03,.026,0)
-		_rod(Vector3(x,-.5,.99),Vector3(x,-.5,.99)+tip,.006,Color("c96a4a"))
-	_box(Vector3(30,.05,60),Vector3(0,-1.45,30),Color("5a5c58"))
-	# The night beyond the windscreen: a dull orange-grey glow of the town over the road.
-	c.mesh(BoxMesh.new(),c._mat(Color("4a4744"),-1,false,false,false),0,6,32,root).scale=Vector3(110,40,.1)
-	for i in 9: _box(Vector3(.12,.01,1.6),Vector3(-.4,-1.42,4+i*4.5),Color("9a9a88"))
-	_sphere(Vector3(-2.6,2.6,9),.16,LIGHT)
-	_rod(Vector3(-2.6,2.6,9),Vector3(-2.6,-1.45,9),.08,Color("3a3a36"))
-	c.motive_light(Vector3(-2.4,2.2,8.6),Color("d9b98a"),3.0,8,root)
-	# A street lamp sweeps down the roof of the car from front to back every .12 of the time.
-	p["pass"]=c.motive_light(Vector3(-1.6,1.6,10),Color("d9a066"),2.5,7,root)
-	# Light on the road ahead, a faint cabin light behind the shoulder, and the instrument glow.
-	c.motive_light(Vector3(0,2.5,4),Color("b8b6ae"),4.0,9,root)
-	c.motive_light(Vector3(.4,.5,-.6),Color("d8d2c0"),.8,3.0,root)
-	c.motive_light(Vector3(.1,1.3,1.0),Color("d8d2c0"),3.4,3.8,root)
-	p["dash"]=c.motive_light(Vector3(.3,-.5,.85),Color("d9a066"),.8,1.2,root)
-	var mirror := _anchor(Vector3(0,.4,.95))
-	_box(Vector3(.4,.14,.035),Vector3.ZERO,Color("22211f"),mirror)
-	# The glass takes the light of the road behind the car, so the frame reads in the dark.
-	_box(Vector3(.36,.105,.008),Vector3(0,0,-.02),Color("3e403f"),mirror)
-	_rod(Vector3(0,.07,0),Vector3(0,.26,.08),.02,Color("22211f"),mirror)
-	p["mirror"]=mirror
-	# The reflection: a passenger who was not there, sitting back, then leaning between the seats.
-	p["reflection"]=_fig_head({"tone":SKIN,"mouth":"closed","skew":.25,"hair":true,"socket":.8},Vector3(0,0,-.03),.3,mirror)
-	focus=p["mirror"]
-	# The weight on the shoulder: a long, cold hand from the back seat, over the right shoulder (set -x is screen right).
-	p["hand"]=_fig_hand({"long":1.25,"thin":.4,"arm":.22,"tone":SKIN,"quality":maxi(CampusData.tier,3)})
-	# At the very end the passenger itself, at your right ear: head and shoulders between the front seats.
-	p["pax"]=_fig(Vector3(-.36,-1.28,.51),"sit",1.0,Color("262d3a"),{"mouth":"closed","skew":.25,"size":1.05,"hair":true,"socket":.8},.2)
-	p["face"]=p["pax"].get_meta("head")
-	p["pax"].rotation.y=PI
+	backseat = CutBackseat.new(root,c)
+	focus = backseat.mirror.silver
+	if backseat.grip!=null: p["hand"] = backseat.grip
+
 
 func _show_backseat(t: float) -> void:
-	var lean := c.ss(t,.3,.62)
-	var near := c.ss(t,.78,.88)
-	var ghost: Node3D=p["reflection"]
-	ghost.visible=t>.25 and t<.8
-	ghost.position=Vector3(lerpf(-.1,0,lean),lerpf(-.01,-.005,lean),-.03)
-	ghost.scale=Vector3.ONE*lerpf(.45,.62,lean)
-	ghost.rotation=Vector3(-.1,PI-PI*0.0,.12*(1-lean))
-	ghost.rotation=Vector3(-.1,0,.12*(1-lean))
-	HorrorKit.pose_head(ghost,.0)
-	(p["dash"] as Light3D).light_energy=0.0 if _fig_blink(t,.23,.27) else .8
-	# The hand climbs up from the edge of the seat's shoulder: first only the fingertips show.
-	var reach:=c.ss(t,.62,.8)
-	var hand: Node3D=p["hand"]
-	hand.visible=t>.62
-	hand.position=Vector3(-.36,-.24,.12).lerp(Vector3(-.3,-.11,.27),reach)
-	(p["pass"] as Light3D).position.z=12.0-fposmod(t/.12,1.0)*24.0
-	hand.rotation=Vector3(-.05-.2*reach,PI+.75,.35)
-	HorrorKit.pose_hand(hand,lerpf(.05,.45,c.ss(t,.7,.8)),.35,[.1],Vector2(.35*reach,0))
-	var pax: Node3D=p["pax"]
-	pax.visible=t>=.8
-	pax.position=Vector3(lerpf(-.52,-.36,near),lerpf(-1.3,-1.28,near),lerpf(.3,.51,near))
-	pax.rotation=Vector3(0,PI-.25*near,0)
-	var face: Node3D=p["face"]
-	face.rotation=Vector3(-.05,PI-.3-.1*near,.12)
-	HorrorKit.pose_head(face,0.0)
-	_fig_key().light_energy=1.6
-	_pose(t,0,.34*c.ss(t,.76,.88),0,0,-3*near)
+	backseat.sample(t)
+
 
 const ENV_WINDSHIELD := """
 shader_type spatial;
@@ -683,6 +646,10 @@ void fragment() {
 """
 
 func _build_crash() -> void:
+	if c.fx!="shatter":
+		windshield = CutImpact.new(root,c)
+		focus = windshield.focus
+		return
 	c.stage_dark(DARK,.02,Color(.28,.265,.24),1.4)
 	# Wet asphalt that takes the beams, a centre line rushing in, reflector posts, a guard rail and trees into the dark.
 	_env_box(Vector3(16,.1,97),Vector3(0,-1.35,46),_env_lit(Color("575653"),.5,0,.4))
@@ -786,6 +753,9 @@ func _build_crash() -> void:
 	focus=_anchor(Vector3(0,-.15,6))
 
 func _show_crash(t: float) -> void:
+	if windshield!=null:
+		windshield.sample(t)
+		return
 	var hit := .58
 	var after := maxf(t-hit,0)
 	# Distance driven: steady until the hit, then a hard stop.
@@ -1947,6 +1917,10 @@ func _outer_fence(distance := 3.84) -> void:
 
 
 func _build_corridor() -> void:
+	if c.fx=="drive_return_school":
+		wrong_turn = CutReturn.new(root,c)
+		focus = wrong_turn.focus
+		return
 	if c.fx=="trap_wall":
 		_outer_fence()
 		_build_climb()
@@ -2019,6 +1993,9 @@ func _build_corridor() -> void:
 	focus=p["exit"]
 
 func _show_corridor(t: float) -> void:
+	if wrong_turn!=null:
+		wrong_turn.sample(t)
+		return
 	if climb!=null:
 		_show_climb(t)
 		return

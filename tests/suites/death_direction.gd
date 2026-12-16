@@ -49,6 +49,7 @@ func test_camera_and_restoration() -> void:
 	player.set_physics_process(false)
 	var options := GameSettings.new()
 	options.set_value("shake",0)
+	options.set_value("amb",1)
 	options.set_value("distortion",0)
 	options.set_value("reduce_flash",1)
 	var before := player.camera.transform
@@ -65,6 +66,9 @@ func test_camera_and_restoration() -> void:
 			seen.clear()
 			var duration := DeathCG.duration(cause,1)
 			cg.begin_live(cause,player,world,null,duration,true,"full")
+			if cause=="garage":
+				# A seek deliberately skips old sounds. Walk the initial segment.
+				for frame in 33: cg.update(float(frame)*.1)
 			cg.update(duration*.57)
 			var camera := player.camera.transform
 			var heard := seen.size()
@@ -72,12 +76,16 @@ func test_camera_and_restoration() -> void:
 			cg.update(duration*.57)
 			check(player.camera.transform.is_equal_approx(camera) and heard==seen.size(),"scrubbing is silent and repeatable "+cause)
 			check(is_zero_approx(player.camera.rotation.z) and is_equal_approx(player.camera.fov,fov),"accessible camera "+cause)
+			if cause=="garage":
+				check(seen.count("step.garage")==3 and seen.count("death.shadow")==1,
+					"exactly three footsteps and a single bow survive scrubbing")
 			if cause=="mirror":
 				var body := cg.shots.p.get("reflection") as DeathDouble
 				check(body!=null and body.character=="qiao" and body.find_children("*","CollisionObject3D",true,false).is_empty(),"local collision-free selected double")
 			cg.update(duration*stop)
 			cg.finish()
 			check(cg.F==null and before.is_equal_approx(player.camera.transform) and same_json(pose,player.capture_pose()) and world.visible,"complete cancellation "+cause)
+	await _check_drive_camera(site,player,cg)
 	var space := player.get_world_3d().direct_space_state
 	var exclude: Array[RID] = [player.get_rid()]
 	for feet: Vector3 in [Vector3.ZERO,Vector3(0,4,0),Vector3(7,-2,0),Vector3(-3,7,4),Vector3(4,0,9)]:
@@ -97,6 +105,160 @@ func test_camera_and_restoration() -> void:
 	check(DeathAftermath.place(Transform3D.IDENTITY,Vector3.UP,space,exclude).is_empty(),"unusable physical site falls back to black")
 	site.queue_free()
 	await _frames(2)
+
+func _check_drive_camera(site: Node3D, player: PlayerController, cg: DeathCG) -> void:
+	var walk := player.camera.transform
+	var before := player.capture_pose()
+	var road := CarChaseView.new()
+	road.position = CarChaseView.STAGE_ORIGIN
+	site.add_child(road)
+	var d := CarChaseRules.new_state()
+	d.merge({"distance":189.99,"speed":20.,"lateralSpeed":2.1},true)
+	road.update(d)
+	road._process(.1)
+	var eye := road.camera
+	var dash := eye.get_node("Dash") as Node3D
+	eye.make_current()
+	var start := eye.transform
+	var lens := Vector2(eye.near,eye.fov)
+	var env := eye.environment
+	var saved := dash.global_transform
+	var model := dash.get_node("CabinShell/DashboardShell") as MeshInstance3D
+	var leather := model.material_override
+	var asphalt := road._highway.transform
+	var dials := Vector2(road._speed_needle.rotation.z,road._tach_needle.rotation.z)
+	var effects := cg.options
+	cg.options = null
+	for id: String in ["car_chase","drive_crash","drive_caught","drive_return_school"]:
+		for variant: String in ["full","short"]:
+			var running := variant=="full"
+			road.set_process(running)
+			road._focus.visible = running
+			cg.begin_live(id,player,road,null,DeathCG.duration(id,0),false,variant,eye)
+			check(cg.cam==eye and eye.current and not road.is_processing() and not road._focus.visible,
+				"only the driver lens controls the cut "+id)
+			check(cg.F.global_position.distance_to(eye.global_position)<1.4
+				and cg.shots.root.global_position.distance_to(eye.global_position)<.2,
+				"the frame stays on the road four hundred metres above the body "+id)
+			if id in ["car_chase","drive_crash"] and running:
+				_check_laminate(cg,road)
+			if id=="drive_return_school" and running:
+				_check_return(cg,road)
+			cg.update(cg.dur*.57)
+			var contact := eye.transform
+			if cg.shots is DeathInPlace:
+				check(dash.visible and dash.global_transform.origin.distance_to(saved.origin)<.001
+					and dash.global_basis.is_equal_approx(saved.basis),"the dashboard stays on the vehicle "+id)
+				check((cg.shots._key.light_cull_mask & eye.cull_mask)!=0,
+					"the driver lens sees the lit insert "+id)
+			cg.update(cg.dur*.93)
+			if id=="drive_caught" and running:
+				check(not dash.visible and eye.global_position.distance_to(cg.F.global_position)<4.5,
+					"an external view leaves the dash behind without dropping to the campus")
+			cg.update(cg.dur*.57)
+			check(eye.transform.is_equal_approx(contact) and same_json(road._state,d),
+				"seeking across the exterior pose leaves the road snapshot intact "+id)
+			cg.finish()
+			check(eye.current and eye.transform.is_equal_approx(start) and eye.environment==env
+				and Vector2(eye.near,eye.fov).is_equal_approx(lens) and road.visible
+				and road.is_processing()==running and road._focus.visible==running and road._highway.visible
+				and dash.visible and dash.transform.is_equal_approx(Transform3D.IDENTITY),
+				"skip and short playback restore the actual road "+id)
+			check(model.material_override==leather and road._highway.transform.is_equal_approx(asphalt)
+				and Vector2(road._speed_needle.rotation.z,road._tach_needle.rotation.z).is_equal_approx(dials)
+				and road._wheel.visible and is_zero_approx(road._wheel.transparency),
+				"the dash material, wheel, needles and highway are returned unchanged "+id)
+			check(walk.is_equal_approx(player.camera.transform) and same_json(before,player.capture_pose()),
+				"the detached walking camera and player are never moved "+id)
+	# With the lens fixed the wiper and amber telltales must carry the
+	# impact. Reduced flashes hold one dim rise right through the fade.
+	cg.options = GameSettings.new(_test_path.get_base_dir()+"/drive-quiet.json")
+	cg.options.set_value("shake",0)
+	cg.options.set_value("camera_motion",0)
+	cg.options.set_value("distortion",0)
+	cg.options.set_value("reduce_flash",1)
+	cg.begin_live("drive_crash",player,road,null,DeathCG.duration("drive_crash",0),false,"full",eye)
+	var previous := 0.
+	var steady := true
+	var pulse := true
+	for frame in 61:
+		cg.update(cg.dur*frame/60.)
+		var energy := cg.shots.windshield.beacon.light_energy
+		steady = steady and eye.transform.is_equal_approx(start) and is_equal_approx(eye.fov,lens.y)
+		pulse = pulse and energy>=previous and energy<.14
+		previous = energy
+	check(steady,"a fixed dashboard does not lunge, pitch or zoom even during the strike")
+	check(pulse and previous>.12,"reduced flashes use one subdued rise without a second pulse")
+	cg.finish()
+	cg.options = effects
+	player.camera.make_current()
+	road.queue_free()
+	await _frames(1)
+
+
+func _check_return(cg: DeathCG, road: CarChaseView) -> void:
+	var run := cg.shots.wrong_turn
+	cg.update(.45*cg.dur)
+	var start := run.gate.global_transform
+	check(run.gate.visible and not run.reflected.visible and run.distance>2.
+		and run.front_bar.rotation.z>1.4 and absf(run.leaves[0].rotation.y)>1.4,
+		"the barrier is lifted and both leaves open before entering the school")
+	cg.update(.9*cg.dur)
+	check(not run.gate.visible and run.reflected.visible and run.reflected.position.z>3.
+		and is_zero_approx(run.back_bar.rotation.z) and is_zero_approx(run.leaves[2].rotation.y)
+		and run.mirror.rear.current and road.visible and not road._highway.visible
+		and run.school.is_visible_in_tree() and run.school.position==run.gate.position,
+		"only the mirror sees the closed gate behind the vehicle")
+	cg.update(.45*cg.dur)
+	check(run.gate.global_transform.is_equal_approx(start) and not run.reflected.visible,
+		"seeking across the gate returns to the same spot on the highway")
+
+
+func _check_laminate(cg: DeathCG, road: CarChaseView) -> void:
+	var shot := cg.shots.windshield
+	var glass := shot.pane
+	check(DeathSceneCatalog.BEATS[cg.fx].veil==0,"the windscreen fades without a grid over the hands")
+	var panel := shot.cab.glass
+	var data := panel.mesh.surface_get_arrays(0)
+	var vertices: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
+	var coords: PackedVector2Array = data[Mesh.ARRAY_TEX_UV]
+	check(glass.drops.mesh==panel.mesh and panel.get_parent()==road.camera.get_node("Dash/CabinShell"),
+		"the live windscreen supplies the exact laminated surface")
+	for i in coords.size():
+		check(glass.at(coords[i]).distance_to(vertices[i])<.00001,
+			"the contact grid follows every node of the curved A-pillars and cowl")
+	cg.update(.1*cg.dur)
+	var start := road._highway.position
+	var rest := glass.blade.back() as MeshInstance3D
+	var at_rest := rest.transform
+	cg.update(cg.dur*(shot.contact-.01))
+	check(not glass.paths.visible and start.distance_to(road._highway.position)>2.5,
+		"the road advances before the intact glass cracks")
+	cg.update(cg.dur*(shot.contact+.17))
+	var swept := rest.transform
+	check(glass.paths.visible and glass.split.get_shader_parameter("spread")>.99
+		and at_rest.origin.distance_to(swept.origin)>.45,
+		"the wiper follows the crack, sweeping outward from under the cowl")
+	var column := road._highway.position
+	cg.update(cg.dur*.828)
+	check(road._highway.position.is_equal_approx(column) and rest.transform.is_equal_approx(at_rest)
+		and glass.film.get_shader_parameter("rewet")>0.,
+		"the blade parks and rain returns after the car has stopped")
+	if shot.chase:
+		check(shot.palm.visible and shot.cab.clock.visible and not road._wheel.visible and shot.cab.hands.visible,
+			"the wheel leaves the character's hands while the clock and outside palm remain")
+	else:
+		var warm := shot.beacon.light_energy
+		cg.update(cg.dur*.74)
+		check(warm>.13 and shot.beacon.light_energy<.01 and road._wheel.visible and shot.palm==null,
+			"the guardrail has two distinct amber beats and no hand beyond the pane")
+	cg.update(cg.dur*(shot.contact+.17))
+	check(swept.is_equal_approx(rest.transform),"the wiper returns to exactly the sampled point on rewind")
+	cg.update(0.)
+	check(not glass.paths.visible and is_zero_approx(glass.split.get_shader_parameter("spread"))
+		and is_zero_approx(glass.film.get_shader_parameter("rewet")) and road._wheel.visible
+		and rest.transform.is_equal_approx(at_rest),"rewinding clears the split, droplets and wheel fade")
+
 
 func test_archive_omen() -> void:
 	var app: GameApp = APP.instantiate()
@@ -133,7 +295,12 @@ func test_archive_omen() -> void:
 		stage.death.update(0)
 		var cause := DeathCG.resolve(id,entry.fx)
 		var onsite := DeathSceneCatalog.uses_live_world(cause)
+		if cause=="car_chase" or cause in CarChaseRules.DEATHS:
+			check(stage._road!=null and stage.death.cam==stage._road.camera and stage.death.cam.current
+				and not stage._road.is_processing() and stage.death.cam.global_position.y>390.,
+				"the archived drive uses a stationary highway with its driver lens "+cause)
 		var world := stage.router.world_instance() as CampusWorld
+		if id=="car_entry": _check_parked_car(stage,world)
 		if id in ["window_gaze","paper_sender"]:
 			var shot := stage.death.shots as DeathInPlace
 			check(shot.clearance>1.45,"archive looks at an unobstructed exterior window: "+id)
@@ -155,6 +322,30 @@ func test_archive_omen() -> void:
 		check(snapshots.files(app.saves.path.get_base_dir())==bytes,"replay preserves every profile file: "+id)
 	app.queue_free()
 	await _frames(2)
+
+func _check_parked_car(stage: ArchiveStage, world: CampusWorld) -> void:
+	var shot := stage.death.shots as DeathInPlace
+	var bay := DeathShots.CutSedan.nearby(world,shot._eye)
+	check(not bay.is_empty() and shot._sedan!=null,"the garage still finds an occupied bay")
+	if bay.is_empty() or shot._sedan==null: return
+	var batch: MultiMeshInstance3D = bay.batch
+	var stock := batch.multimesh
+	var sedan := shot._sedan
+	stage.death.update(stage.death.dur*.93)
+	var rest := sedan._vacant
+	check(sedan.car.global_transform.is_equal_approx(bay.frame) and not batch.visible
+		and rest.is_visible_in_tree() and rest.multimesh.instance_count==stock.instance_count-1,
+		"one parked car changes finish in its existing bay")
+	var aligned := true
+	for i in rest.multimesh.instance_count:
+		var original := i if i<bay.slot else i+1
+		var expected := batch.global_transform*CampusPreview.instance_transform(batch,original)
+		aligned = aligned and expected.is_equal_approx(rest.global_transform*CampusPreview.instance_transform(rest,i))
+	check(aligned,"each neighbouring car keeps its complete transform")
+	stage.death.update(0.)
+	check(batch.is_visible_in_tree() and batch.multimesh==stock and not rest.is_visible_in_tree(),
+		"rewind returns the untouched parked vehicle batch")
+
 
 func _clear_archive_coda(stage: ArchiveStage) -> bool:
 	var shot := stage.death.shots as DeathInPlace

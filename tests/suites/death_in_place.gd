@@ -103,12 +103,90 @@ func _holds_leaf(hand: Node3D, width: float) -> bool:
 	return true
 
 
+func _check_shoulder(digits: Array, cloth: MeshInstance3D, grasped: bool) -> void:
+	var inv := cloth.global_transform.affine_inverse()
+	check(digits.size()==5,"the entire hand reaches the uniform")
+	for digit: Array in digits:
+		var distance := INF
+		for child in digit.back().get_children():
+			if not child is MeshInstance3D: continue
+			var local: Transform3D = inv*child.global_transform
+			var points: PackedVector3Array = child.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+			for pt in points: distance = minf(distance,(local*pt).length())
+		check((distance>.975 and distance<1.015) if grasped else distance>1.02,
+			"each fingertip clears the shoulder before closing against the uniform")
+
+
 func _check_inserts(cg: DeathCG, id: String) -> void:
 	var shot := cg.shots as DeathInPlace
 	if shot == null: return
 	check(CampusLighting.WORLD_LIGHT_MASK & DeathInPlace.PROP_LAYER == 0,
 		"the camera fill cannot bleach a scaled near-field prop")
 	match id:
+		"garage":
+			var set_up := shot.garage
+			cg.update(.71)
+			var fixed := set_up.actor.global_transform
+			var straight := set_up.head
+			var start := cg.cam.global_position
+			var walked := 0.
+			for at: float in [1.47,2.12,2.76]:
+				cg.update(at)
+				var distance := start.distance_to(cg.cam.global_position)
+				check(fixed.is_equal_approx(set_up.actor.global_transform)
+					and (distance>walked or cg.shk==0.) and distance<=1.051,
+					"every footfall brings the viewer closer to the stationary shadow")
+				walked = distance
+			cg.update(4.23)
+			check(fixed.is_equal_approx(set_up.actor.global_transform)
+				and straight.distance_to(set_up.head)>.27*shot.clearance/shot.REACH
+				and cg.cam.global_position.distance_to(set_up.head)>.217*shot.clearance/shot.REACH,
+				"the chest and head bend together without moving the feet or passing the lens")
+			if shot._sedan!=null:
+				cg.update(5.26)
+				var sedan := shot._sedan
+				var lamp := sedan.lamps[0]
+				var power := float(sedan.lens.get_shader_parameter("power"))
+				check(shot._coda.visible and power>.4 and lamp.emission_energy_multiplier>.7
+					and is_equal_approx(power,sedan.spill.get_shader_parameter("power")),
+					"the glass, bulbs and both pools of light brighten together")
+				cg.update(5.78)
+				check(lamp.emission_energy_multiplier<.17 and shot._coda.visible
+					and float(sedan.lens.get_shader_parameter("power"))<.06
+					and float(sedan.spill.get_shader_parameter("power"))<.06,
+					"a single pair of headlights fades behind the empty lane")
+			cg.update(.71)
+			check(set_up.head.is_equal_approx(straight),"rewinding releases the bow")
+		"car_entry","drive_caught":
+			var cabin := shot.backseat
+			var mirror := cabin.mirror
+			check(mirror.feed.own_world_3d and mirror.rear.current
+				and mirror.room.get_world_3d()!=cg.cam.get_world_3d(),
+				"the interior reflection cannot draw over the driver camera")
+			if id=="car_entry":
+				cg.update(cg.dur*.538)
+				var digits := HorrorKit.hand_joints(cabin.grip)
+				check(cabin.cab._needles.size()==2 and is_equal_approx(cabin.cab._needles[0].rotation.z,2.17)
+					and is_equal_approx(cabin.cab._needles[1].rotation.z,2.17),
+					"the parked car has two stationary gauges")
+				_check_shoulder(digits,cabin.cloth,false)
+				cg.update(cg.dur*.73)
+				_check_shoulder(digits,cabin.cloth,true)
+				check(cabin.visitor.visible and cabin.grip.visible,"the reflection persists during contact")
+				cg.update(cg.dur*.31)
+				check(not cabin.grip.visible and not cabin.shoulder.visible,"seeking before the reach removes the insert")
+			else:
+				cg.update(cg.dur*.314)
+				check(cabin.fingers.size()==2 and cabin.fingers[0].visible and cabin.fingers[1].visible
+					and is_zero_approx(cabin.opening),"both hands arrive before the door swings")
+				cg.update(cg.dur*.635)
+				check(not cabin.fingers[1].visible and cabin.visitor.visible and cabin.door.rotation.y < -1.
+					and float(cabin.marks[0].get_shader_parameter("print_amount"))>.59,
+					"the prints outlast the hands as the passenger door opens")
+				cg.update(0.)
+				check(is_zero_approx(cabin.opening) and not cabin.fingers[0].visible and not cabin.fingers[1].visible
+					and is_zero_approx(float(cabin.marks[0].get_shader_parameter("print_amount"))),
+					"rewinding resets the door, hands and prints")
 		"liftdoor":
 			var lift := shot.lift_car
 			cg.update(.25)
@@ -532,6 +610,15 @@ func test_borrowed_visuals() -> void:
 	for id: String in ["patrol","garage"]:
 		var actor := world._patrol_figure if id=="patrol" else world._garage_shadow
 		var initial := actor.transform
+		var face: MeshInstance3D = actor.face
+		var before := face.transform
+		var shown := face.visible
+		var finishes: Array[Material] = []
+		for i in face.get_surface_override_material_count(): finishes.append(face.get_surface_override_material(i))
+		var rig := actor.find_child("Skeleton3D",true,false) as Skeleton3D
+		var bones: Array[Quaternion] = []
+		if id=="garage":
+			for i in rig.get_bone_count(): bones.append(rig.get_bone_pose_rotation(i))
 		var layers := {}
 		for mesh: GeometryInstance3D in actor.find_children("*","GeometryInstance3D",true,false):
 			layers[mesh] = mesh.layers
@@ -548,6 +635,11 @@ func test_borrowed_visuals() -> void:
 		cg.finish()
 		for mesh: GeometryInstance3D in layers:
 			check(mesh.layers==layers[mesh], "the borrowed actor's original light layers are restored: "+id)
+		if id=="garage":
+			var intact := face.transform.is_equal_approx(before) and face.visible==shown
+			for i in finishes.size(): intact = intact and face.get_surface_override_material(i)==finishes[i]
+			for i in bones.size(): intact = intact and rig.get_bone_pose_rotation(i).is_equal_approx(bones[i])
+			check(intact,"skipping restores every borrowed joint, eye material and expression")
 		check(actor.transform.is_equal_approx(initial) and actor.visible and same_json(pose,player.capture_pose()) and player.camera.transform.is_equal_approx(transform), "borrowed actor, camera and gameplay pose are restored: "+id)
 		cg.begin_live(id,player,world,app.ui,4.8,true)
 		cg.update(3)
