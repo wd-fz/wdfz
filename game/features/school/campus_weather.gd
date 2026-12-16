@@ -5,6 +5,7 @@ const PROBABILITY := {"snow": 0.10, "frost": 0.15, "fog": 0.02}
 const COLD_SECONDS := 30.0
 const FOG_START := 900.0
 const FOG_END := 1020.0
+var snowman := SnowmanEvent.new()
 var schedule: Dictionary = {}
 var finished: Array = []
 var active := ""
@@ -17,6 +18,7 @@ func module_id() -> StringName:
 
 
 func reset() -> void:
+	snowman = SnowmanEvent.new()
 	schedule.clear()
 	finished.clear()
 	active = ""
@@ -28,6 +30,7 @@ func set_seed(seed_value: int) -> void:
 	reset()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value ^ 0x57454154
+	snowman.state.seed = seed_value & 0x7fffffff
 	var days := [1, 2, 3]
 	for kind: String in PROBABILITY:
 		if rng.randf() < float(PROBABILITY[kind]):
@@ -91,10 +94,11 @@ static func death_line(source: String) -> String:
 
 
 func capture() -> Dictionary:
-	return {"schedule": schedule.duplicate(), "finished": finished.duplicate(), "active": active, "exposed": exposed, "exposure": exposure}
+	return {"snowman": snowman.state.duplicate(), "schedule": schedule.duplicate(), "finished": finished.duplicate(), "active": active, "exposed": exposed, "exposure": exposure}
 
 
 func validate(data: Dictionary) -> String:
+	if data.has("snowman") and not SnowmanEvent.valid(data.snowman): return "雪人状态无效"
 	var saved: Variant = data.get("schedule")
 	if not saved is Dictionary or not data.get("finished") is Array or not data.get("exposed") is bool or not SaveSchema.number_in(data.get("exposure"), 0, COLD_SECONDS):
 		return "天气状态无效"
@@ -113,6 +117,8 @@ func validate(data: Dictionary) -> String:
 
 
 func restore(data: Dictionary) -> void:
+	snowman = SnowmanEvent.new()
+	if data.has("snowman"): snowman.state = data.snowman.duplicate()
 	schedule = data["schedule"].duplicate()
 	finished = data["finished"].duplicate()
 	active = data["active"]

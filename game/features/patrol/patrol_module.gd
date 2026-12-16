@@ -372,8 +372,8 @@ func sprint_report() -> Dictionary:
 
 ## A SAN report identifies the affected floor or outdoor sector. The direction
 ## of travel, exact position and current hiding spot are never included.
-func sanity_report(scene: String, feet: Vector2, now: float) -> Dictionary:
-	if scene == _last_san_scene and now < _next_san_report: return {}
+func sanity_report(scene: String, feet: Vector2, now: float, threshold_crossed: bool = false) -> Dictionary:
+	if not threshold_crossed and scene == _last_san_scene and now < _next_san_report: return {}
 	var point: Dictionary
 	if scene == "out":
 		var centre := feet.snappedf(SAN_SECTOR)
@@ -1335,8 +1335,10 @@ func _step(dt: float) -> void:
 		pat["memoryVisit"] = null
 		pat["rejoin"] = true
 		_frame_path = {}
-	if pat["doorRush"] == null and pat["locked"] and hostile and float(pat["afterBlink"]) <= 0.0 and distance() < CATCH \
+	if pat["doorRush"] == null and hostile and float(pat["afterBlink"]) <= 0.0 and distance() < CATCH \
 			and (sees() or (not cabinet.is_empty() and nav.los(position(), cabinet))) and float(pat["warning"]) <= 0.0:
+		# Contact must still consume a protective seal before committing the capture.
+		if not pat["locked"] and not _try_lock(): return
 		_grip("柜门被拉开了。它一直知道你在这里。" if hide["on"] else "一只手按住了你的头顶。它在点名。")
 
 

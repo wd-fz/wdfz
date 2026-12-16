@@ -846,6 +846,8 @@ func _event(e: Dictionary) -> void:
 			if not _spectating: app._show_protection(String(e.get("by","")),String(e.get("source","")))
 		"wake":
 			if not _spectating: app._present_dream_wake(int(e.get("left",0)),String(e.get("text","")))
+		"snowman_break":
+			if not _spectating: app.fact({"kind": "snowman", "what": "destroy"})
 		"notice":
 			app.ui.show_notice(String(e.get("text", "")))
 			if panel.visible: panel.feedback(String(e.get("text", "")))

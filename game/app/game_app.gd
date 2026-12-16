@@ -175,7 +175,7 @@ func _ready() -> void:
 		_hint_cooldown = 0.0
 		if not player.network_driven: _refresh_interaction_prompt())
 	player.interaction_requested.connect(_interact)
-	player.priority_interaction = _plane_interactable
+	player.priority_interaction = func() -> bool: return _plane_interactable() or _snowman_near()
 	player.free_interaction_requested.connect(_campus_interact)
 	ui.choice_selected.connect(_choice_made)
 	ui.lift_close_requested.connect(_lift_close)
@@ -873,7 +873,7 @@ func _unwire(old: GameSession) -> void:
 		var day_old := old.modules.get_module(&"school.day") as SchoolModule
 		if day_old != null:
 			day_old.danger_mul = Callable()
-			if day_old.sanity_lost.is_connected(_report_sanity): day_old.sanity_lost.disconnect(_report_sanity)
+			if day_old.sanity_report_due.is_connected(_report_sanity): day_old.sanity_report_due.disconnect(_report_sanity)
 		var route_old := old.modules.get_module(&"story.routes") as RoutesModule
 		if route_old != null:
 			route_old.face_remedy = Callable()
@@ -931,7 +931,7 @@ func _install_session(candidate: GameSession, pose: Dictionary) -> void:
 	_ach_started = ""
 	session.notice_requested.connect(ui.show_notice)
 	var day_rules := school()
-	if day_rules != null and not player.network_driven: day_rules.sanity_lost.connect(_report_sanity)
+	if day_rules != null and not player.network_driven: day_rules.sanity_report_due.connect(_report_sanity)
 	player.seated = day_rules != null and day_rules.reconcile_seat(session.world_id, pose)
 	var lift_rules := elevator()
 	if lift_rules != null:
@@ -1228,6 +1228,8 @@ func return_to_menu() -> void:
 	if session != null:
 		_unwire(session)
 		session.stop()
+	if is_instance_valid(_snowman_figure): _snowman_figure.queue_free()
+	_snowman_figure = null
 	session = null
 	player.enabled = false
 	player.clear_input()
@@ -1439,7 +1441,35 @@ func _campus_step(delta: float) -> void:
 
 ## One owner for the action label while a campus region is active.
 ## These priorities match _campus_interact; expensive tile hints remain throttled.
+var _snowman_figure: SnowmanFigure
+
+
+func _snowman_near() -> bool:
+	if session == null or player.seated or player.hiding: return false
+	var climate := session.modules.feature(&"school.weather") as CampusWeather
+	var room: Variant = campus().room(session.world_id)
+	return climate.snowman.near(session.world_id, CampusGeometry.to_world(room, player.position.x, player.position.z))
+
+
+func _snowman_display() -> void:
+	if is_instance_valid(_snowman_figure): _snowman_figure.hide()
+	if session == null or not player.enabled or story().over(): return
+	var climate := session.modules.feature(&"school.weather") as CampusWeather
+	var state := climate.snowman.state
+	if state.scene != session.world_id: return
+	if not is_instance_valid(_snowman_figure):
+		_snowman_figure = SnowmanFigure.new()
+		player.get_parent().add_child(_snowman_figure)
+	_snowman_figure.show()
+	var room: Variant = campus().room(session.world_id)
+	var at := CampusGeometry.to_scene(room, Vector2(state.x, state.y))
+	_snowman_figure.position = Vector3(at.x, player.position.y, at.y)
+	if _snowman_figure.global_position.distance_squared_to(player.global_position) > .0001:
+		_snowman_figure.look_at(player.global_position, Vector3.UP)
+
+
 func _refresh_interaction_prompt(delta: float = 0.0) -> void:
+	_snowman_display()
 	_hint_cooldown -= delta
 	if session == null or not player.enabled or _dead():
 		_show_immediate_prompt("")
@@ -1453,6 +1483,9 @@ func _refresh_interaction_prompt(delta: float = 0.0) -> void:
 		return
 	if maze_flow.here():
 		_show_immediate_prompt(maze_flow.hint())
+		return
+	if _snowman_near():
+		_show_immediate_prompt("打碎雪人")
 		return
 	if player.hiding:
 		_show_immediate_prompt("出来")
@@ -1554,6 +1587,15 @@ func _plane_interactable() -> bool:
 
 
 func _campus_interact() -> void:
+	if session != null and not get_tree().paused and _snowman_near():
+		if is_instance_valid(lan) and lan.playing(): lan.send("interact")
+		else:
+			var climate := session.modules.feature(&"school.weather") as CampusWeather
+			var room: Variant = campus().room(session.world_id)
+			if climate.snowman.destroy(session.world_id, CampusGeometry.to_world(room, player.position.x, player.position.z)):
+				ui.show_notice("雪团碎开了，黑斑渗进雪里。")
+				fact({"kind": "snowman", "what": "destroy"})
+		return
 	if session != null and not get_tree().paused and _plane_interactable():
 		if is_instance_valid(lan) and lan.playing(): lan.send("interact")
 		elif paper().use_here(): _apply_paper_events()
@@ -1918,6 +1960,12 @@ func _school_step(delta: float, rules: CampusModule, advance_calendar: bool = tr
 	var climate := session.modules.feature(&"school.weather") as CampusWeather
 	if weird_now != null: weird_now.set_context(_anomaly_context(room, pose))
 	var weather_death := climate.step(day_rules, delta, session.world_id == "out" and (weird_now == null or not weird_now.under_roof()), bag != null and bag.coat_on)
+	var snow_event := climate.snowman.step(delta, climate.active == "snow", session.world_id, world_at, CampusGeometry.ang_from_yaw(float(pose.yaw)), day_rules.san, _can_stand.bind(room, float(p[1])), _line_clear.bind(room))
+	if snow_event in ["spawn", "noticed"]: ui.show_notice(SnowmanEvent.WARNING)
+	elif snow_event == "follow": ui.show_notice("［身后传来雪团落地的闷响］它又跟过来了。打碎它。")
+	elif snow_event == "kill":
+		kill(SnowmanEvent.DEATH, "snowman", "snowman")
+		if story().over(): return
 	player.speed_multiplier *= climate.speed()
 	player.traction = climate.traction()
 	if not weather_death.is_empty():
@@ -2841,6 +2889,7 @@ var _death_cg: DeathCG
 
 ## The cause's own scene (death_cg.gd), when it has one and there is a picture to draw on; else the fade effect only.
 func _start_death_cg(fx: String, variant: String = "full") -> void:
+	if is_instance_valid(_snowman_figure): _snowman_figure.hide()
 	_stop_death_cg()
 	var world := _campus_world()
 	if not DeathCG.has(fx) or DisplayServer.get_name() == "headless":
@@ -3062,7 +3111,7 @@ func _report_sanity() -> void:
 	if watcher == null or story().over(): return
 	var room: Variant = campus().room(session.world_id)
 	var feet := CampusGeometry.to_world(room, player.position.x, player.position.z)
-	watcher.use_sense(watcher.sanity_report(session.world_id, feet, school().active_seconds))
+	watcher.use_sense(watcher.sanity_report(session.world_id, feet, school().active_seconds, true))
 
 
 func _patrol_step(delta: float, watcher: PatrolModule, day_rules: SchoolModule, room: Variant, pose: Dictionary) -> void:

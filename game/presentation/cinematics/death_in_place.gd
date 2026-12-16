@@ -864,6 +864,11 @@ void fragment() {
 """
 
 func _build_frost_here() -> void:
+	if c.fx == "snowman":
+		var figure := SnowmanFigure.new()
+		root.add_child(figure)
+		figure.position = Vector3(0, -1.45, 1.8)
+		p["snowman"] = figure
 	if c.fx == "snow_weather":
 		p["snow_sleeve"] = _player_double(Vector3(-.53, -1.5, 1.42))
 	# Frost closes in from the edges of the view; in front, an empty school jacket hangs, turning slowly.
@@ -895,6 +900,12 @@ func _build_frost_here() -> void:
 
 func _show_frost_here(t: float) -> void:
 	(p["frost"].material_override as ShaderMaterial).set_shader_parameter("grow",c.ss(t,.12,.86))
+	if p.has("snowman"):
+		var figure: Node3D = p["snowman"]
+		figure.position = Vector3(0, lerpf(-1.45,-.91,c.ss(t,.36,.8)), lerpf(1.8,.28,c.ss(t,.18,.76)))
+		p["jacket"].hide()
+		_pose(t, -.18 * c.ss(t,.35,.85))
+		return
 	if p.has("snow_sleeve"):
 		var figure: StudentAvatar = p["snow_sleeve"]
 		figure.position.y = lerpf(-1.52, -1.79, c.ss(t, .46, .89))

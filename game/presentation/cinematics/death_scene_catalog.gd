@@ -3,6 +3,7 @@ extends RefCounted
 ## Presentation identities are separate from gameplay FX and persistent death sources.
 ## [title, set / action family, seconds]. Replays resolve the same source as live deaths.
 const SCENES := {
+	"snowman": ["雪地里多了一个", "frost", 5.2],
 	"patrol":["巡察者 · 最后一次点名","rollcall",5.4],
 	"garage":["车库 · 灯下的长影","garage",5.8],
 	"car_entry":["后座 · 多出的乘客","backseat",5.6],
@@ -68,6 +69,7 @@ const SOURCE_SCENES := {
 
 ## Authored beat boundaries in seconds, impact budget, closing mask and physical coda subject.
 const DIRECTION := {
+	"snowman": [Vector4(.8, 2.0, 3.5, 4.5), "quiet", 0, ""],
 	"misread": [Vector4(1.0, 2.5, 4.1, 5.0), "soft", 0, "speaker"],
 	"patrol": [Vector4(0.9, 2.4, 4.0, 4.9), "strong", 0, ""],
 	"garage": [Vector4(1.0, 2.8, 4.4, 5.2), "soft", 0, "lane"],
@@ -127,6 +129,7 @@ const PREVIEW_FAMILIES := {
 	"face": "laugh",
 }
 const PRECUE := {
+	"snowman": "黑眼窝的雪人出现在路边。经过时，应该把它打碎。",
 	"snow_weather": "雪落在袖口一直没化。手指发麻时，该进屋了。",
 	"frost_weather": "没下雪，呼出的白气却越来越浓。穿上外套，或者先回屋。",
 	"fog_weather": "雾越浓，越难认清自己。先进屋，等雾散开。",

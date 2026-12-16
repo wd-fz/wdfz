@@ -220,6 +220,12 @@ func personal(a: CooperativeActor, dt: float, game_minutes: float = 0.0) -> void
 	if not weather_death.is_empty():
 		kill(a, CampusWeather.death_line(weather_death), weather_death, weather_death)
 		if a.fate().over(): return
+	var snow_event := climate.snowman.step(dt, climate.active == "snow", a.location(), ctx.w, float(ctx.ang), a.school().san, ctx.can_stand, ctx.los)
+	if snow_event in ["spawn", "noticed"]: a.event("notice", {"text": SnowmanEvent.WARNING})
+	elif snow_event == "follow": a.event("notice", {"text": "［身后传来雪团落地的闷响］它又跟过来了。打碎它。"})
+	elif snow_event == "kill":
+		kill(a, SnowmanEvent.DEATH, "snowman", "snowman")
+		if a.fate().over(): return
 	var paper := a.school().seat_card
 	if paper.clearance == 1:
 		var route := a.feature(&"story.routes") as RoutesModule
@@ -563,6 +569,11 @@ func command(a: CooperativeActor, data: Dictionary) -> Dictionary:
 
 
 func interact(a: CooperativeActor) -> void:
+	var climate := a.feature(&"school.weather") as CampusWeather
+	if not a.school().seated and not a.watcher().hide.on and climate.snowman.destroy(a.location(), a.point(CampusData.rooms())):
+		a.event("notice", {"text": "雪团碎开了，黑斑渗进雪里。"})
+		a.event("snowman_break")
+		return
 	if not a.school().seated and stories.interact(a): return
 	var weird := a.feature(&"anomaly.world") as AnomalyModule
 	if weird.near_roster():
