@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "digest": "d82f9639a9aa062e2a04de2fbd99ed84a5eda3b38e8cc66a2dcc4827f00f8528",
+  "digest": "1ea5ae9239e1b54671076b2b543b4260d7922278aad94c894c0027ab861feea6",
   "files": {
     "assets/campus/architecture/courtyard_collision.tscn": "1bd06375b4157430215bc1826bb5c3f6572d5ee9b58aa00e30343c13687034a7",
     "assets/campus/archive.json": "9b7d6d84317691c4b4837c448471a21dd0d72f807e8acfa0c114ddb26d898892",
@@ -82,7 +82,7 @@
     "game/app/cooperative_validation.gd": "3bf927fa60b20c75c8f94926d29fd40f505cecc8914b5addd2a5b3bc7af67aa1",
     "game/app/debug_flow.gd": "63b0f13a9a6273a48d948da430534ba542930e4348fe0e3293def2c660e25b39",
     "game/app/entrance_exam_flow.gd": "55df7cfe3535de8deb0482a5178c1bcac86f0baeeb95b0c891b2a09e67dd9770",
-    "game/app/game_app.gd": "7c93d5a62e9b910db9f9fe6ebaac039db651d526263e7ae217e7cc7093d5d442",
+    "game/app/game_app.gd": "fecb3c7e6b5b454dba768c9262563a0483bb75ad75708c1dea57264476c35ec9",
     "game/app/inception_flow.gd": "8701b5c5eb77f0cec5ab5993057e3d4cd5bc4ff9af4d2dfb965b9556ba693a0e",
     "game/app/knife_flow.gd": "bc515661ac9ce0d0f849802f7ae0b385ded7070a0b0a7345ec2e605e758bfd2f",
     "game/app/lan_flow.gd": "3074eb31168adcf9c8d4b91f440c092b9e69b4d38a3af73329a117ca407227f6",
@@ -166,7 +166,7 @@
     "game/features/school/school_clock.gd": "ec6265e9d47352fbe0d5d0ba0097249806e889909bfe17f39313e9d60761a5ba",
     "game/features/school/school_module.gd": "6daa2d927bcedb22e81a95daca51aa15d5dc1ee0a174df4727cdc1bb747da68d",
     "game/features/school/sensory_rules.gd": "a630849e35e6043eaa8a64692dd943b6ec8a13ac3817be171edd0321abd54300",
-    "game/features/school/snowman_event.gd": "63a7f554d24317ff08110ee1f5cae551774695e0b6545ebc25d70dca2c066fa3",
+    "game/features/school/snowman_event.gd": "ef9a9027779468dd0d6f3c13f275c35b596bab6562b634ff925df5ec38d3b03a",
     "game/features/story/archive_rules.gd": "e3de13139b43df1b3dccb46ed791e6c0bf71a97a066842309d5f2a7727b1a803",
     "game/features/story/atmos_director.gd": "bde5fbf8c70b4c62c9fc7b820a78d20ea8c97b992b2d3bbb440e7455a2f05e7b",
     "game/features/story/atmos_module.gd": "3afd7bf77cd6f6c82051de1d5b4fad57ec03470d5a2e624a8d0889761b005f3d",

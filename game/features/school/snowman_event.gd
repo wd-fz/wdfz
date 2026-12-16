@@ -7,7 +7,7 @@ var state: Dictionary = {"scene": "", "x": 0.0, "y": 0.0, "following": false, "t
 
 
 func near(scene: String, feet: Vector2) -> bool:
-	return state.scene == scene and feet.distance_to(Vector2(state.x, state.y)) <= 27.0
+	return not state.scene.is_empty() and state.scene == scene and feet.distance_to(Vector2(state.x, state.y)) <= 27.0
 
 
 func destroy(scene: String, feet: Vector2) -> bool:

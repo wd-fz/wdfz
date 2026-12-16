@@ -1464,7 +1464,8 @@ func _snowman_display() -> void:
 	var room: Variant = campus().room(session.world_id)
 	var at := CampusGeometry.to_scene(room, Vector2(state.x, state.y))
 	_snowman_figure.position = Vector3(at.x, player.position.y, at.y)
-	_snowman_figure.look_at(player.global_position, Vector3.UP)
+	if _snowman_figure.global_position.distance_squared_to(player.global_position) > .0001:
+		_snowman_figure.look_at(player.global_position, Vector3.UP)
 
 
 func _refresh_interaction_prompt(delta: float = 0.0) -> void:
