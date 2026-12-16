@@ -109,7 +109,7 @@ func test_solo_capture() -> void:
 			if has_knife: app.items().add("small_knife")
 			app.player.restore_pose(_campus_pose(room, at, 0.0))
 			if gift:
-				for count in [1, 2]:
+				for count in [1, 2, 3]:
 					_near(app.patrol(), at)
 					var before := app.school().san
 					for tick in 28:
@@ -180,7 +180,7 @@ func test_coop_capture() -> void:
 			sim.actor("host").wuda_kid().on = gift
 			if has_knife: guest.bag().add("small_knife")
 			if gift:
-				for count in [1, 2]:
+				for count in [1, 2, 3]:
 					_near(sim.patrol.main, _at())
 					var before := guest.school().san
 					for tick in 180:
