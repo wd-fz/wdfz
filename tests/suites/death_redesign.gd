@@ -70,6 +70,22 @@ func test_scenes() -> void:
 				var screen:=view.unproject_position(point)
 				var rectangle:=view.get_viewport().get_visible_rect()
 				check(not view.is_position_behind(point) and rectangle.has_point(screen),"key subject stays in frame at contact: "+id+" "+str(screen))
+				if id=="follow":
+					var drill := cg.shots.drill
+					var student := drill.team[2]
+					var rig := student.rig
+					var foot := student.right[2]
+					cg.update(4.127)
+					var planted := rig.to_global(rig.get_bone_global_pose(foot).origin)
+					cg.update(4.31)
+					check(planted.distance_to(rig.to_global(rig.get_bone_global_pose(foot).origin))<.002,
+						"the student leaving the square pivots over a planted shoe")
+					var knee := rig.get_bone_global_pose(student.left[1])
+					cg.update(5.66)
+					cg.update(4.31)
+					check(knee.is_equal_approx(rig.get_bone_global_pose(student.left[1])),
+						"the walking knee returns to the same bend on a seek")
+					cg.update(cg.dur*.58)
 				if id in ["drown","water"]:
 					var set_up := cg.shots.p
 					var items: Array = set_up.floats

@@ -31,6 +31,7 @@ var _attacker: Node3D
 var _attacker_start := Vector3.ZERO
 var _attacker_goal := Vector3.ZERO
 var _gaze: WindowGazeView
+var _original: AnomalyProps
 
 
 func build() -> void:
@@ -80,6 +81,7 @@ func present(t: float) -> void:
 		var measured := _clearance()
 		root.scale *= measured/clearance
 		clearance = measured
+		if drill!=null: drill.measure(c)
 		if laughter!=null:
 			# Re-measure from the captured eye even if a preview was
 			# scrubbed past the first shot before physics became ready.
@@ -90,7 +92,7 @@ func present(t: float) -> void:
 			c.d["focus"] = focus
 		_measure_vertical_clearance()
 		if not _subject.is_empty(): _build_aftermath()
-	_reset_borrowed()
+	_stage_people()
 	_pose(t)
 	call("_show_"+layout+"_here",t)
 	_show_details(t)
@@ -150,6 +152,23 @@ func _reset_borrowed() -> void:
 			node.visible = state["visible"]
 
 
+## A live event may still be displaying its original formation. Leave
+## that node intact and return it to its previous state after the shot.
+func _bind_original(kind: String) -> void:
+	var world := c._world as CampusWorld
+	if world==null or not is_instance_valid(world.anomaly_fx): return
+	var original := world.anomaly_fx._extra.get("original") as AnomalyProps
+	if original==null or original.kind!=kind or not original.visible: return
+	_original = original
+	_remember(original)
+	original.hide()
+
+
+func _stage_people() -> void:
+	_reset_borrowed()
+	if is_instance_valid(_original): _original.hide()
+
+
 func restore() -> void:
 	if _sedan!=null: _sedan.occupy(false)
 	super.restore()
@@ -161,6 +180,7 @@ func restore() -> void:
 	_classmates.clear()
 	_attacker = null
 	_gaze = null
+	_original = null
 
 
 func _bind_attacker(garage: bool) -> void:
@@ -213,6 +233,13 @@ func _presence_light() -> void:
 		_edge.light_specular = .12
 	for node: GeometryInstance3D in root.find_children("*","GeometryInstance3D",true,false):
 		if node.get_viewport()==root.get_viewport(): node.layers = PROP_LAYER
+	if drill!=null:
+		# The track lights are in front of us, facing the rows. Use a
+		# short reach for the bounce off the cuffs at the camera.
+		var bounce := c.motive_light(Vector3(.198,.269,-.233),Color("cbcfcf"),.32,1.26,root)
+		bounce.light_cull_mask = PROP_LAYER
+		bounce.light_specular = .05
+		drill.bounce = bounce
 	if is_instance_valid(_attacker):
 		for mesh: GeometryInstance3D in _attacker.find_children("*","GeometryInstance3D",true,false):
 			_borrowed_layers[mesh] = mesh.layers
@@ -246,7 +273,10 @@ func _light_subject(t: float) -> void:
 			side = Vector3(.45,.55,-.34)
 			tint = Color("bbc9d4")
 			energy = .62+.32*rise
-		"door","corridor","assembly","rollcall","classroom","double":
+		"assembly":
+			energy = 14.04+1.93*rise
+			tint = Color("ced5ce")
+		"door","corridor","rollcall","classroom","double":
 			energy = 1.65+.68*rise-.61*fall
 			if layout=="rollcall": target.y = .12
 			if knock!=null:
@@ -305,6 +335,10 @@ func _light_subject(t: float) -> void:
 			energy = 2.17+1.78*rise
 	var eye := root.to_global(side)
 	var aim := root.to_global(target)
+	if drill!=null:
+		scale = drill.start.global_basis.x.length()
+		aim = drill.start.to_global(Vector3(.18,.85,.69))
+		eye = drill.start.to_global(Vector3(-1.32,2.827,-1.785))
 	if is_instance_valid(_attacker):
 		aim = _attacker.global_position+Vector3.UP*1.52
 		eye = aim+c.cam.global_basis*Vector3(-.71,.61,.85)
@@ -317,10 +351,21 @@ func _light_subject(t: float) -> void:
 	_key.light_specular = .14
 	_key.light_energy = energy*pow(scale,_key.spot_attenuation)
 	_key.spot_range = (1.95 if layout=="fence" else 4.5)*scale
+	if drill!=null:
+		_key.spot_range = 7.32*scale
+		var near_scale := clearance/REACH
+		drill.bounce.global_position = root.to_global(Vector3(.198,.269,-.233))+drill.push
+		drill.bounce.omni_range = 1.26*near_scale
+		drill.bounce.light_energy = (.343-.245*rise*rise)*pow(near_scale,drill.bounce.omni_attenuation)
 	if _edge != null:
 		_edge.light_energy = (.27+.18*rise)*pow(scale,_edge.omni_attenuation)
 		_edge.omni_range = 2.9*scale
 		if waste!=null: _edge.light_energy *= waste.exposure
+		if drill!=null:
+			_edge.global_position = drill.start.to_global(Vector3(1.687,2.52,2.282))
+			_edge.omni_range = 5.46*scale
+			_edge.light_color = Color("b2cadc")
+			_edge.light_energy = (6.16+3.61*rise)*pow(scale,_edge.omni_attenuation)
 		if garage!=null:
 			_edge.global_position = aim+c.cam.global_basis*Vector3(-.384,.301,-.323)*scale
 			_edge.light_color = Color("a2c6cc")
@@ -340,6 +385,7 @@ func _light_aftermath() -> void:
 	_key.light_color = Color("d8ded9")
 	_key.light_energy = 6.58 if _sedan!=null else 1.75
 	if _subject=="prints": _key.light_energy = 2.74
+	if drill!=null: _key.light_energy = 13.72
 	_key.spot_range = 5.6
 
 
@@ -687,23 +733,16 @@ func _show_exam_caught_here(t: float) -> void:
 
 
 func _build_assembly_here() -> void:
-	# A queue of students, backs to you, with a gap at the end where you are. The line closes up.
-	for i in 7: _silhouette("person",(i-3)*.38,2.2,true,{"skew":.10+.035*i})
-	focus = _anchor(Vector3(0,0,1.2))
+	drill = CutDrill.new()
+	drill.build(root,c)
+	focus = drill.focus
+	_bind_original("exercise")
 
 
 func _show_assembly_here(t: float) -> void:
-	var step := c.ss(t,.3,.42)*.4+c.ss(t,.6,.8)*.6
-	for i in actors.size():
-		var actor := actors[i]
-		actor.position = Vector3((i-3)*.38,-1.6,2.25-step*.24)
-		actor.visible = i < 6 or t > .61
-		actor.rotation.x = .35*sin(t*16-i*.55)*c.ss(t,.07,.25)
-		actor.rotation.z = .02*sin(t*6+i)
-		# The nearest turns its head all the way round; the next one only halfway.
-		if i==0: _turn_head(actor,c.ss(t,.45,.72),.2*c.ss(t,.72,.85))
-		elif i==1: _turn_head(actor,.5*c.ss(t,.62,.8))
-	_pose(t,0,0,0,0,-5*c.ss(t,.23,.83))
+	drill.sample(t)
+	_pose(t,drill.pitch(t),0,0,0,-3.4*c.ss(t,.45,.68))
+	c.cam.global_position += drill.push
 
 
 func _build_fence_here() -> void:
@@ -1245,11 +1284,6 @@ func _build_details() -> void:
 			CutGarage.ceiling(root)
 			p["exit_lamp"] = _text("←  出口",Vector3(-.625,.328,1.846),.061,Color("b5e2c8"))
 			_soft("disc",Vector2(1.22,.49),Color(.82,.76,.56,.19),Vector3(-.025,.54,1.85))
-		"follow":
-			p["arms"] = []
-			for side in [-1,1]:
-				var hand := _fig_hand({"side":side,"tone":SKIN,"arm":.29,"long":1.15},root)
-				p.arms.append(hand)
 		"paper_sender":
 			p["sender"] = _silhouette("person",.64,1.94,true,{"mouth":"none"})
 		"ring":
@@ -1308,16 +1342,6 @@ func _show_details(t: float) -> void:
 		"paper_sender":
 			p.sender.visible = t>.60
 			p.sender.position.y = -1.80
-		"follow":
-			for i in 2:
-				var side := i*2-1
-				var hand: Node3D = p.arms[i]
-				hand.visible = t>.18 and t<.85
-				var reach := c.ss(t,.18,.5)
-				var swing := .07*sin(t*31)*reach
-				hand.position = Vector3(side*(.33-.08*reach),-.58+.44*reach+swing,.63)
-				hand.rotation = Vector3(-.70,.23*side,.14*side)
-				HorrorKit.pose_hand(hand,.27+.14*sin(t*15),.65)
 		"ring":
 			var angle := -.65+1.05*c.ss(t,0,.28)
 			p.chalk.position = Vector3(cos(angle)*.92,.026,sin(angle)*.92)
@@ -1373,7 +1397,19 @@ func _build_aftermath() -> void:
 	var bay := CutSedan.nearby(c._world,_eye) if c.fx=="car_entry" else {}
 	var station := CutBin.station(c._world) if waste!=null else Transform3D.IDENTITY
 	var service := station!=Transform3D.IDENTITY
-	if service:
+	if drill!=null and not drill._world_floor and c._world is CampusWorld:
+		_placement = {}
+		if is_instance_valid(_coda): _coda.hide()
+		return
+	if drill!=null and drill._world_floor:
+		ground = drill.start.global_position
+		aim = ground+Vector3.UP*.871
+		var angles: Array[Vector3] = []
+		for y: float in [1.15,1.873]:
+			for side: float in [-1.,1.]:
+				angles.append(drill.start.global_basis*Vector3(side*.85,y,-4.17))
+		_placement = Aftermath.choose(_eye.origin,aim,angles,space,exclude)
+	elif service:
 		var angles: Array[Vector3] = []
 		for back: float in [2.46,2.97,1.83]:
 			for side: float in [-1.,1.]:
@@ -1402,6 +1438,9 @@ func _build_aftermath() -> void:
 		return
 	var heading := _eye.basis.get_euler().y if c._world is CarChaseView else c._player.global_rotation.y
 	var subject_pose := station if service else Transform3D(Basis(Vector3.UP,heading),ground)
+	if drill!=null:
+		if drill._world_floor: subject_pose = drill.start.global_transform
+		else: subject_pose.basis = Basis(Vector3.UP,heading+PI)
 	if _subject in ["window","prints","lift"]:
 		var toward := (Vector3(_placement.camera.origin)-ground).slide(Vector3.UP)
 		if _subject=="lift":
@@ -1437,17 +1476,16 @@ func _build_aftermath() -> void:
 			var student := _player_double(Vector3(0,0,-.75),_coda) as Double
 			student.rotation.y = PI
 			student.sample("sit",1.4)
-		"line","circle":
-			for i in (7 if _subject=="line" else 6):
+		"circle":
+			for i in 6:
 				var angle := i*TAU/6
 				var actor := _silhouette("person")
 				actors.erase(actor) # The subjective formation must not animate the fixed coda figures.
 				actor.reparent(_coda,false)
-				actor.position = Vector3((i-3)*.37,0,0) if _subject=="line" else Vector3(cos(angle)*.7,0,sin(angle)*.7)
-				actor.rotation.y = angle+PI/2 if _subject=="circle" else PI
-			if _subject=="circle":
-				var circle := _ring(Vector3(0,.014,0),.77,.012,CHALK,_coda)
-				circle.rotation.x = PI/2
+				actor.position = Vector3(cos(angle)*.7,0,sin(angle)*.7)
+				actor.rotation.y = angle+PI/2
+			var circle := _ring(Vector3(0,.014,0),.77,.012,CHALK,_coda)
+			circle.rotation.x = PI/2
 		"rail":
 			var railing := _make_rail(Vector3(0,1.36,0),_coda)
 			railing.set_blend_shape_value(0,.76)
@@ -1507,8 +1545,9 @@ func present_aftermath(t: float, full: bool) -> bool:
 	root.visible = not active
 	if is_instance_valid(_coda): _coda.visible = active
 	if _sedan!=null: _sedan.occupy(active)
+	if drill!=null: drill.lineup(active,_coda)
 	if active:
-		_reset_borrowed()
+		_stage_people()
 		if is_instance_valid(_attacker): _attacker.hide()
 		c.cam.global_transform = _placement.camera
 		_light_aftermath()
@@ -1516,6 +1555,7 @@ func present_aftermath(t: float, full: bool) -> bool:
 		if _sedan!=null:
 			_sedan.sample(inverse_lerp(start,1.,t))
 			if c.distortion>=2: c.cam.fov = minf(c._camera_fov,76.)
+		if drill!=null and c.distortion>=2: c.cam.fov = minf(c._camera_fov,41.)
 		if flood!=null:
 			if c._world is CampusWorld: flood.reflect_site(c.cam)
 			flood.drip((t-flood.coda)*flood.duration)

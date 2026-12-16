@@ -4,8 +4,8 @@ extends SceneTree
 ## Output: build/previews/death-onsite/<world>-<cause>-<phase>.png
 ## Add -- --drive=drive_crash, --drive=drive_caught or --drive=drive_return_school
 ## to enter through one simulated chase step on the dedicated capture profile.
-## -- --site=trash or --site=drown starts at a campus landmark, then
-## takes the route action or crosses the rain exposure threshold.
+## -- --site=trash, --site=drown or --site=follow starts at a landmark,
+## then takes the route action or crosses the exposure threshold.
 
 
 func _initialize() -> void:
@@ -32,7 +32,7 @@ func _run() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--site="):
 			site = arg.trim_prefix("--site=")
-			if site not in ["trash","drown"]:
+			if site not in ["trash","drown","follow"]:
 				push_error("Unknown campus shot "+site)
 				quit(1)
 				return
@@ -124,7 +124,7 @@ func _sites(app: GameApp) -> bool:
 
 
 func _campus_shot(app: GameApp, cause: String) -> bool:
-	var source := "trash" if cause=="trash" else "an:rain"
+	var source: String = {"trash":"trash","drown":"an:rain","follow":"an:exercise"}[cause]
 	var room := "trash1" if cause=="trash" else "out"
 	# Use a class break before the assembly warning. During that
 	# warning the normal scheduler deliberately suspends anomalies.
@@ -132,6 +132,11 @@ func _campus_shot(app: GameApp, cause: String) -> bool:
 	var pose: Dictionary
 	if room=="out":
 		pose = ArchiveStage._outside_pose(source)
+		if cause=="follow":
+			# The archive looks in from the edge of the track. Enter
+			# the marked field, where the event can actually begin.
+			var track := CampusLandmarks.on_plot(CampusData.layout("out"),"field",Vector2(.82,.52))
+			pose.position = [track.x,0.,track.y]
 	else:
 		var cell: Vector3 = ArchiveStage.ROOM_SITES[source]
 		var layout: Dictionary = app.campus().room(room)
@@ -148,16 +153,24 @@ func _campus_shot(app: GameApp, cause: String) -> bool:
 	var eye := app.player.camera
 	var target := room+"-"+cause
 	var event := app.anomaly()
-	if cause=="drown": event.an.merge({"pre":"rain","locked":true,"next":0.},true)
+	var planned := source.trim_prefix("an:")
+	if room=="out": event.an.merge({"pre":planned,"locked":true,"next":0.},true)
 	# Physics is frozen. Run one normal game step to refresh location,
 	# period, prompt, lighting and rain in the new world before capture.
 	app._campus_step(.05)
 	var original := eye.transform
 	var angle := eye.fov
-	if cause=="drown":
-		if event.active_id()!="rain":
-			push_error("Expected the garden rain forecast, got "+event.active_id())
+	var cast: AnomalyProps
+	if room=="out" and event.active_id()!=planned:
+		push_error("Expected "+planned+", got "+event.active_id())
+		return false
+	if cause=="follow":
+		event.an.acc = 3.59
+		cast = world.anomaly_fx._extra.get("original") as AnomalyProps
+		if cast==null or not cast.is_visible_in_tree() or cast.items.size()!=6:
+			push_error("No six-pupil drill at the approach")
 			return false
+	if cause=="drown":
 		if event.under_cover():
 			push_error("The garden must be exposed to the downpour")
 			return false
@@ -169,13 +182,27 @@ func _campus_shot(app: GameApp, cause: String) -> bool:
 	if not app.story().dead or app.story().death_source!=source or not is_instance_valid(cut) or cut.variant!="full":
 		push_error("The campus did not produce "+source)
 		return false
-	for percent in [12,25,43,51,59,69,78,85,87,90,94]:
+	var samples := [12,25,43,51,59,69,78,85,87,90,94]
+	if cause=="follow": samples[5] = 73
+	for percent: int in samples:
 		cut.update(cut.dur*percent/100.)
+		if cause=="follow" and percent==12:
+			var squad := (cut.shots as DeathInPlace).drill
+			var mark := world.to_local(squad.field.global_position)
+			if not squad._world_floor or mark.y<world.visual_ground.height(mark.x,mark.z)-.002:
+				push_error("The empty mark is below the visible court")
+				return false
+		if is_instance_valid(cast) and cast.visible:
+			push_error("Two formations visible in "+cause)
+			return false
 		if cut.cam!=eye or not eye.current or world!=app._campus_world():
 			push_error("The campus camera was lost in "+cause)
 			return false
 		if not await _shot("%s-%02d"%[target,percent]): return false
 	app._finish_death()
+	if is_instance_valid(cast) and not cast.visible:
+		push_error("The original students were not restored")
+		return false
 	if not eye.current or not eye.transform.is_equal_approx(original) or not is_equal_approx(eye.fov,angle):
 		push_error("The original campus projection was not restored for "+cause)
 		return false

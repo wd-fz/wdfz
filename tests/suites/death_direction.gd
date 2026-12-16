@@ -302,6 +302,24 @@ func test_archive_omen() -> void:
 		var world := stage.router.world_instance() as CampusWorld
 		var pond: ShaderMaterial
 		if id=="an:rain": pond = _check_pool(stage)
+		if id=="an:exercise":
+			var shot := stage.death.shots as DeathInPlace
+			var squad := shot.drill
+			var first := squad.field.global_transform
+			var eye := stage.death.cam.global_position
+			stage.death.update(4.71)
+			check(squad.push.length()<=1.076 and (stage.death.cam.global_position-eye).is_equal_approx(squad.push)
+				and squad.wrists.global_position.distance_to(stage.death.cam.global_position)<.001
+				and squad.field.global_transform.is_equal_approx(first),
+				"the limited camera push keeps the wrists at the eye and the marks fixed to the ground")
+			stage.death.update(5.89)
+			check(squad._world_floor and not shot._placement.is_empty() and squad.seventh.body.is_visible_in_tree()
+				and squad.field.global_transform.is_equal_approx(first),
+				"the outdoor coda adds the seventh student on the same track mark")
+			stage.death.update(0.)
+			check(not squad.seventh.body.visible and squad.field.is_visible_in_tree()
+				and stage.death.F.find_children("DrillSquad","Node3D",true,false).size()==1,
+				"the cut reuses one squad in both directions")
 		if id=="trash":
 			var sight := stage.death.shots as DeathInPlace
 			stage.death.update(4.99)

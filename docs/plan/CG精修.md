@@ -70,6 +70,19 @@
 
 实况取帧会在专用目录新建测试档。第一天课间到达后勤间或花园后，先让游戏刷新地点、提示和光照。后勤间走原路线操作，花园从淋雨累计值 8.99 开始跨过判定点。脚本检查了演出中的视口归属和结束时的镜头还原。它只覆盖指定片段，未完整游玩这一日。
 
+## 第七轮画面复核
+
+[操场队列与独立方阵](../../pictures/CG精修/README.md#第七轮--操场队列)沿用 6.4 秒的声表。回放与实况共用现场镜头。独立预览保留原先的四排方阵。
+
+| 镜头 | 看哪里 | 如何复核 |
+| --- | --- | --- |
+| 操场 | 两排学生错开站位，前排有一个粉笔叉。六人从画面左侧依次俯身。前排右边一人稍慢，袖章随上臂移动。 | 在场内和场边各取一组。球场面层高于碰撞面，在六人脚下和空位分别量取可见表面高度。布环截面取自校服上臂，近景看上下两条包边。 |
+| 口令 | 最初三声踏步在 1.1、1.66、2.06 秒。两条齐步录音从开头起约每半秒一次落脚。 | 以原有的 `death.follow` 为起点，检查支撑脚、另一侧膝盖、两只脚归位和后续半秒落脚。六人在 4.216 秒落脚后停住，转头看向镜头，只有前景的手还在举起。双手使用当局角色的袖口、臂长与手势。 |
+| 空位 | 影子的手臂先伸向粉笔线。向前取景时用球体检测相机可走的距离，最多前进 1.075 米。反拍复用同一组六人，所选角色出现在粉笔叉上。 | 反拍在原视线附近检查路径、视线和相机净空。若现场容不下整排，则保留近景并按原规则收黑。演出前后的临时隐藏状态、视角和视野角要一致。 |
+| 出列 | 独立预览用校园跑道、标线和教学楼窗格。前排学生旋身走近。 | 检查每次迈步时两段腿骨的长度、支撑脚世界坐标以及倒拖后的膝盖。减少镜头运动时按设置缩短前移距离。 |
+
+实况脚本从新测试档的课间进入场内，预置这一次事件并从累计值 3.59 跨过判定点。脚本在进入、演出中和退出后核对场上原有的六名学生。它没有验证自然抽取的概率或完整一局。
+
 ## 复核方式
 
 使用 Godot 4.7.2，先导入项目。横屏回放的编号取当前档案顺序，脚本默认覆盖全部死亡条目和独立敲门条目。自选取帧比例为 0 到 1 的小数，画质设置取 0 到 4。用 `--character=lin`、`qiao`、`shen` 或 `xu` 固定演出角色，省略该参数时按条目轮换。`--size=960x540` 指定输出分辨率，`--steady` 关闭晃动、镜头动态和扭曲，`--reduced` 选择减少闪光。省略自选比例时，桌面输出五帧，`--mobile` 或 `--reduced` 单取 72% 帧。图像输出在 `build/previews/death-direction/`。
@@ -94,6 +107,10 @@ godot --path . --rendering-method gl_compatibility --script res://tools/capture/
 godot --path . --rendering-method mobile --script res://tools/capture/capture_death_direction.gd -- --only=8,10 --quality=0 --verify-flash
 godot --path . --rendering-method mobile --script res://tools/capture/capture_death_onsite.gd -- --site=trash
 godot --path . --rendering-method mobile --script res://tools/capture/capture_death_onsite.gd -- --site=drown
+godot --path . --rendering-method mobile --script res://tools/capture/capture_death_direction.gd -- --only=12 --quality=2 --size=960x540 --samples=.02,.11,.18,.24,.31,.37,.42,.48,.54,.59,.65,.69,.74,.78,.82,.86,.90,.94,.98
+godot --path . --rendering-method gl_compatibility --script res://tools/capture/capture_death_direction.gd -- --only=12 --quality=0 --mobile --steady --reduced --character=qiao --samples=.11,.24,.37,.48,.57,.64,.715,.79,.84,.88,.92,.965
+godot --path . --rendering-method mobile --script res://tools/capture/capture_death_direction.gd -- --only=12 --quality=0 --verify-flash
+godot --path . --rendering-method mobile --script res://tools/capture/capture_death_onsite.gd -- --site=follow
 ```
 
 驾驶实况用隔离存档将车放到判定点前，由一次驾驶输入触发。输出在 `build/previews/death-onsite/`，分别检查出事前、演出中九个进度和结算时的相机归属。这个步骤没有经过完整驾驶路线。

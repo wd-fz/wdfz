@@ -5,6 +5,7 @@ extends RefCounted
 ## Props are authored relative to the captured eye, independent of floors or sitting.
 
 const Furniture := preload("res://game/presentation/cinematics/cut_furniture.gd")
+const CutDrill := preload("res://game/presentation/cinematics/cut_drill.gd")
 const CutFlood := preload("res://game/presentation/cinematics/cut_flood.gd")
 const CutBin := preload("res://game/presentation/cinematics/cut_bin.gd")
 const CutGarage := preload("res://game/presentation/cinematics/cut_garage.gd")
@@ -44,6 +45,7 @@ var root: Node3D
 var layout := ""
 var knock: CutKnock
 var lift_car: CutLift
+var drill: CutDrill
 var flood: CutFlood
 var waste: CutBin
 var garage: CutGarage
@@ -944,72 +946,46 @@ func _show_classroom(t: float) -> void:
 		c.cam.global_basis = lens.slerp(Basis.looking_at(aim),push)
 
 func _build_assembly() -> void:
-	# An overcast morning on the playground: concrete, a rostrum, a flagpole on the left, the teaching block behind.
-	c.stage_dark(Color("55585a"),.02,Color(.3,.29,.27),.7)
-	p["sky"]=c.key_light(Vector3(4,6,-2),Vector3(0,-1.6,8),Color("d8d6cc"),8.0,30,60,root)
-	_env_box(Vector3(24,.1,35),Vector3(0,-1.6,15),_env_textured(Color("9a9a92"),"grime",.15))
-	for i in 8:
-		_box(Vector3(.035,.01,28),Vector3((i-3.5)*1.8,-1.54,12),Color("c8c8bc"))
+	c.stage_dark(Color("6d7b7d"),.036,Color("748188"),.77)
+	c._sky.hide()
+	p["sky"] = c.key_light(Vector3(4,6,-2),Vector3(0,-1.6,8),Color("d8d6cc"),8.,30,60,root)
+	_env_box(Vector3(69,.1,37),Vector3(0,-1.6,15),_finish_stock("D05",Color("d5c6c1")))
+	_env_box(Vector3(44,.032,16),Vector3(0,-1.557,19.45),_finish_stock("D06",Color("d1dbcc")))
+	var lines := Furniture.new()
+	for i in 9:
+		lines.part(Vector3(0,-1.549,1.63+i*1.22),Vector3(42,.003,.043),Color("bdbbae"))
+	for i in [-1,1]:
+		lines.part(Vector3(i*3.298,-1.549,6.53),Vector3(.043,.003,9.78),Color("bdbbae"))
+		for j in 8:
+			lines.part(Vector3(i*3.127,-1.549,2.184+1.22*j),Vector3(.33,.003,.05),Color("bdbbae"))
+	c.mesh(lines.finish(),_finish_stock("D08",Color("a7afb1")),0,0,0,root)
 	_box(Vector3(8,.8,2),Vector3(0,-1.2,19),Color("6a6e68"))
 	_text("保持队形",Vector3(0,-1.2,17.95),.4)
-	# The flagpole, 8 m high, 12 m away on your left (+x is screen left); the red flag hangs still.
-	_rod(Vector3(7,-1.6,12),Vector3(7,6.4,12),.1,Color("8a8a84"))
-	_box(Vector3(1.4,.9,.03),Vector3(6.3,5.8,12),Color("a8322a"))
-	c.mesh(BoxMesh.new(),c._mat(Color("85837d"),-1,false,false,false),0,8,36,root).scale=Vector3(140,50,.1)
-	_box(Vector3(30,10,.5),Vector3(0,3,26),Color("a6a298"))
-	for row in 3:
-		for col in 10:
-			var lit:=(row*10+col) in [3,12,17,26]
-			var at:=Vector3((col-4.5)*2.6,.8+row*2.4,25.7)
-			if lit: c.mesh(BoxMesh.new(),c._mat(Color("d9c79a"),-1,false,false,false),at.x,at.y,at.z,root).scale=Vector3(1.2,1,.05)
-			else: _box(Vector3(1.2,1,.05),at,Color("3a3c3a"))
-	# Sixteen places in the square; the one at the front, second from the right, is empty: yours, marked with a chalk X.
-	for sign in [-1,1]:
-		_rod(Vector3(-.65-.4,-1.53,4-.4*sign),Vector3(-.65+.4,-1.53,4+.4*sign),.05,Color("d8d8cc"))
-	p["kids"]=[]
-	for row in 4:
-		for col in 4:
-			if row==0 and col==1:
-				p["kids"].append(null)
-				continue
-			var opts:={"tone":SKIN,"mouth":"none" if (row+col)%3==0 else "closed","skew":.3 if (row*4+col)%5==0 else 0.0,"hair":true,"socket":.8,"size":1.2 if (row==0 and col==2) else 1.12}
-			var student:=_fig(Vector3((col-1.5)*1.3,-1.6,4+row*2.0),"person",.95,Color("262d3a"),opts,.2)
-			# A red armband on the left upper arm.
-			_box(Vector3(.07,.1,.1),Vector3(.2,1.35,0),Color("8a2f2a"),student)
-			p["kids"].append(student)
-	focus=_anchor(Vector3(0,0,4))
+	_rod(Vector3(7,-1.6,12),Vector3(7,5.416,12),.079,Color("8a8a84"))
+	_sphere(Vector3(7,5.443,12),.078,Color("bfab83"))
+	_box(Vector3(1.4,.9,.03),Vector3(6.3,4.82,12),Color("a8322a"))
+	if not _fig_cache.has("facade"): _fig_cache.facade = CutFacade.models()
+	var wall := Furniture.material()
+	var glass := Furniture.material()
+	glass.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glass.albedo_color = Color("6b7374")
+	for wing in [-1,0,1]:
+		for part: String in ["wall","glass"]:
+			var block := c.mesh(_fig_cache.facade[part],wall if part=="wall" else glass,
+				wing*15.878,7.115,24.48-abs(wing)*3.44,root)
+			block.rotation.y = wing*.407
+			block.scale = Vector3(3.19,2.67,2.67)
+	drill = CutDrill.new()
+	drill.build_square(root)
+	focus = drill.focus
+
 
 func _show_assembly(t: float) -> void:
-	# The square closes up in three steps with a stop between each; then the heads turn, back rows first, and the one
-	# on your left turns round, steps out of line and comes to you.
-	var step:=c.ss(t,.2,.26)+c.ss(t,.29,.35)+c.ss(t,.38,.44)
-	var come:=c.ss(t,.62,.8)
-	var close:=c.ss(t,.8,.88)
-	for i in 16:
-		var student: Node3D=p["kids"][i]
-		if student==null: continue
-		var row:=floori(i/4.0)
-		var col:=i%4
-		var at:=Vector3((col-1.5)*1.3,-1.6,4+row*2.0-.6*step)
-		var turn:=c.ss(t,.45+(3-row)*.05,.53+(3-row)*.05)
-		var yaw:=0.0
-		if row==0 and col==2:
-			at.x=lerpf(at.x,.7,come)
-			at.x=lerpf(at.x,.5,close)
-			at.z=lerpf(at.z,1.2,come)
-			at.z=lerpf(at.z,.62,close)
-			yaw=PI*c.ss(t,.7,.84)
-			turn=c.ss(t,.45,.53)
-		elif row==0 and col==0:
-			at.x=lerpf(at.x,-1.0,come)
-			at.z=lerpf(at.z,2.2,come)
-		student.position=at
-		student.rotation=Vector3(0,yaw,0)
-		# After the body has turned too, the head is already facing you: it has to be counted against the body's turn.
-		(student.get_meta("head") as Node3D).rotation=Vector3(-.1*turn,PI-PI*turn-yaw,.15*turn*sin(i*2.1))
-	(p["sky"] as Light3D).light_energy=lerpf(8.0,9.0,close)
-	_fig_key().light_energy=lerpf(2.6,3.4,close)
-	_pose(t,-.04*c.ss(t,.2,.45),0,-.1*close,0,-4*c.ss(t,.45,.88))
+	var advance := drill.square(t)
+	var close := c.ss(t,.73,.883)
+	_fig_key().light_energy = lerpf(4.2,2.61,close)
+	_pose(t,(-.143+.124*close)*c.shk,0,-.062*close*c.shk,0,-5*c.ss(t,.51,.88))
+	c.cam.global_position += root.global_basis.z*advance*c.shk
 
 
 func _make_rail(at: Vector3, parent: Node3D) -> MeshInstance3D:

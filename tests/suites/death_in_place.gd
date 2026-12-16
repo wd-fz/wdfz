@@ -117,12 +117,82 @@ func _check_shoulder(digits: Array, cloth: MeshInstance3D, grasped: bool) -> voi
 			"each fingertip clears the shoulder before closing against the uniform")
 
 
+func _check_drill(cg: DeathCG, shot: DeathInPlace) -> void:
+	var team := shot.drill
+	check(team.team.size()==6 and (team.seventh.body as DeathDouble).character==cg.character
+		and not team.seventh.body.visible,"the first six students leave the selected costume off the mark")
+	var first := team.team[3]
+	var last := team.team[0]
+	cg.update(.296)
+	var low := first.rig.get_bone_global_pose(first.joints.Head).origin.y
+	var tall := last.rig.get_bone_global_pose(last.joints.Head).origin.y
+	cg.update(.803)
+	check(tall-low>.09 and first.rig.get_bone_global_pose(first.joints.Head).origin.y>low+.09
+		and last.rig.get_bone_global_pose(last.joints.Head).origin.y<tall-.09,
+		"the bow crosses the formation in screen order during the first count")
+	cg.update(1.94)
+	for i in team.hands.size():
+		var hand := team.hands[i]
+		var arm := hand._upper_arm
+		var span := absf(hand.skeleton.get_bone_rest(arm).origin.y)
+		var shoulder := hand.transform*(hand.skeleton.get_bone_global_pose(arm)*(Vector3.DOWN*span*1.17))
+		var expected := Vector3((2*i-1)*.178,-.218,.04)*float(HandsView.SIZE[cg.character])
+		check(hand.model_id==cg.character and hand.visible and hand._joints.size()==15
+			and shoulder.distance_to(expected)<.001,"the raised cuff stays connected to this student's shoulder")
+	var leader := team.team[2]
+	for i in 3:
+		var time := team.together+i*.5
+		cg.update(time-.19)
+		var free := leader.right[2] if i%2==0 else leader.left[2]
+		var fixed := leader.left[2] if i%2==0 else leader.right[2]
+		var rig := leader.rig
+		var start := rig.get_bone_global_rest(free)
+		var support := rig.get_bone_global_rest(fixed)
+		check((rig.get_bone_global_pose(free).origin-start.origin).y>.12
+			and support.is_equal_approx(rig.get_bone_global_pose(fixed)),
+			"one knee rises while the other foot stays planted before each recorded track beat")
+		cg.update(time)
+		check(team.lift.is_zero_approx() and start.is_equal_approx(rig.get_bone_global_pose(free))
+			and support.is_equal_approx(rig.get_bone_global_pose(fixed)),
+			"both feet return to the ground at the impact and half-second repeats")
+	cg.update(4.066)
+	var backs: Array[Transform3D] = []
+	for actor in team.team: backs.append(actor.rig.get_bone_global_pose(actor.joints.Head))
+	cg.update(4.716)
+	var gaze: Array[Transform3D] = []
+	for i in team.team.size():
+		var actor := team.team[i]
+		var pose := actor.rig.get_bone_global_pose(actor.joints.Head)
+		gaze.append(pose)
+		check(pose.basis.z.dot(backs[i].basis.z)<.1,
+			"each student looks back at the camera at the end of the count")
+	var arm := team.hands[0].transform
+	cg.update(5.227)
+	for i in team.team.size():
+		var actor := team.team[i]
+		check(gaze[i].is_equal_approx(actor.rig.get_bone_global_pose(actor.joints.Head)),
+			"the six heads hold still until the exterior cut")
+	check(not arm.is_equal_approx(team.hands[0].transform),"the viewer's arms alone keep moving")
+	var visitor := team.team[4]
+	var head := visitor.joints.Head
+	cg.update(4.52)
+	var look := visitor.rig.get_bone_global_pose(head)
+	cg.update(5.99)
+	cg.update(1.68)
+	check(not look.is_equal_approx(visitor.rig.get_bone_global_pose(head))
+		and not team.seventh.body.visible,"seeking back restores the empty place and unturned head")
+	cg.update(4.52)
+	check(look.is_equal_approx(visitor.rig.get_bone_global_pose(head))
+		and visitor.rig.has_node("LeftSleeve"),"the head turn and attached armband reproduce on a seek")
+
+
 func _check_inserts(cg: DeathCG, id: String) -> void:
 	var shot := cg.shots as DeathInPlace
 	if shot == null: return
 	check(CampusLighting.WORLD_LIGHT_MASK & DeathInPlace.PROP_LAYER == 0,
 		"the camera fill cannot bleach a scaled near-field prop")
 	match id:
+		"follow": _check_drill(cg,shot)
 		"drown":
 			var wet := shot.flood
 			cg.update(.7)
