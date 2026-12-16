@@ -742,7 +742,7 @@ func advance(dt: float, d: Dictionary, room: Variant, feet: Vector3, acc: float 
 			var pupil := items[0] as OtherworldFigure
 			var away := pupil.position-feet
 			var yaw := wrapf(atan2(away.x,away.z)-pupil.rotation.y,-PI,PI)
-			pupil.face.rotation=Vector3(-.17*sin(time*1.7),clampf(yaw,-.95,.95)*smoothstep(.5,1.4,time),.16)
+			pupil.set_face_pose(Vector3(-.17*sin(time*1.7),clampf(yaw,-.95,.95)*smoothstep(.5,1.4,time),.16))
 		"hand": _pose_hand()
 		"twin":
 			if d.has("x"):

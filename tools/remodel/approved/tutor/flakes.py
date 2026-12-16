@@ -53,7 +53,7 @@ def bevels():
     )
 
 
-def scatter(v, t):
+def scatter(v, t, tiles=TILES):
     from mathutils import Vector
     from pupils.shape import bvh
 
@@ -62,7 +62,7 @@ def scatter(v, t):
     rng = np.random.default_rng(77049)
     verts = []
     charts = []
-    for k, (x, y, w, h, s) in enumerate(TILES):
+    for k, (x, y, w, h, s) in enumerate(tiles):
         p, n, _, _ = skin.ray_cast(Vector((x, y, -180.0)), Vector((0.0, 0.0, 1.0)), 135.0)
         if p is None:
             raise ValueError(f"missing cheek {k}")

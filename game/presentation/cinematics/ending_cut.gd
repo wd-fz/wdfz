@@ -538,7 +538,7 @@ func _apply_face(t: float) -> void:
 		var f: OtherworldFigure = _figs[i]
 		f.visible = t > 4.65+i*.17 and t < 10.82-i*.046
 		f.rotation.y = atan2(f.position.x-from.x,f.position.z-from.z)
-		f.face.rotation.z = .075*sin(i*1.71+.4)
+		f.set_face_pose(Vector3(f.face.rotation.x, f.face.rotation.y, .075*sin(i*1.71+.4)))
 	for fig in _window_figures: fig.visible = t >= 5 and t < 10.65
 	if t >= 2: _cue("street","campus.car",.47)
 	if t > 9.5:
@@ -1209,7 +1209,7 @@ func _apply_portal(kk: float) -> void:
 		_root.add_child(_portal_figures)
 		for i in 9:
 			var pupil := _other(_portal_figures,"sit",_device_at+Vector3(-4.6+i%3*.95,0,3.4+floori(i/3.)*.84),PI/2,i)
-			pupil.face.rotation.x = -.28
+			pupil.set_face_pose(Vector3(-.28, pupil.face.rotation.y, pupil.face.rotation.z))
 	var yaw := PI*.83*turn
 	var look := (target-eye).rotated(Vector3.UP,yaw)
 	_look(eye,eye+look)

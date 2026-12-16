@@ -52,14 +52,14 @@ def paint(a, fields, occlusion):
 
 
 
-def paired(a,fields,occlusion,surfaces):
+def paired(a, fields, occlusion, surfaces, hand_index=4):
     """Share the small hand and shoe sheets across both sides of the rig."""
     for idx,image,brush,gain,rough in surfaces:
         p = a.parts[idx]
         n = len(p["POSITION"]) // 2
         side = dict(TEXCOORD_0=p["TEXCOORD_0"][:n], indices=p["indices"][: len(p["indices"]) // 2])
         ao = occlusion[idx].reshape(2, n).mean(0)
-        label = [fields, ao] if idx == 4 else [ao, np.arange(n) >= 783]
+        label = [fields, ao] if idx == hand_index else [ao, np.arange(n) >= 783]
         attr = np.column_stack([p["POSITION"][:n].astype(float) * 1000.0, p["NORMAL"][:n], *label])
         rgb = ink.raster(side, attr, 192, 192, brush)
         ink.encode(a, image, rgb)

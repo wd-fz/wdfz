@@ -12,6 +12,7 @@ var face: MeshInstance3D
 var animation: AnimationPlayer
 var _face_cycle: GarageFaceCycle
 var _patrol_time := 0.0
+var _ponytail: Node3D
 
 
 static func make(kind: String, packed: PackedScene = null, variant: int = 0, apparent: bool = true) -> OtherworldFigure:
@@ -51,6 +52,8 @@ static func make(kind: String, packed: PackedScene = null, variant: int = 0, app
 					cloudy.albedo_color = Color("98a29a")
 					pupil_face.surface_set_material(index, cloudy)
 		actor.face.mesh = pupil_face
+	if kind in ["person", "sit"]:
+		actor._ponytail = actor.face.get_node_or_null("Ponytail") as Node3D
 	actor.animation = model.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if actor.animation != null:
 		var rig := model.find_child("Skeleton3D", true, false) as Skeleton3D
@@ -64,7 +67,7 @@ static func make(kind: String, packed: PackedScene = null, variant: int = 0, app
 		actor.face.reparent(mount, false)
 		actor.face.transform = Transform3D.IDENTITY
 		FigureGait.attach(actor)
-		if kind in ["patroller", "corridor", "roam", "teacher"]:
+		if kind in ["patroller", "corridor", "roam", "teacher", "person"]:
 			FigureGait.fit_shoes(actor.animation, model, rig)
 	return actor
 
@@ -178,7 +181,24 @@ func raise_palm(amount: float) -> void:
 
 func turn_face(yaw: float, pitch: float, cant: float, dt: float) -> void:
 	var target := Vector3(pitch, clampf(yaw, -1.42, 1.42), cant)
-	face.rotation = face.rotation.move_toward(target, 3.8 * dt)
+	set_face_pose(face.rotation.move_toward(target, 3.8 * dt))
+
+
+func set_face_pose(pose: Vector3) -> void:
+	if face.rotation.is_equal_approx(pose): return
+	face.rotation = pose
+	drape_hair(pose)
+
+
+func drape_hair(pose: Vector3) -> void:
+	if _ponytail == null: return
+	# Cancel roll at the elastic and let the tail pass over the shoulder
+	# on either side. In the death shots the head can turn all the way
+	# round. sin² returns to zero over the chest as well as the back.
+	var side := sin(pose.y)
+	var arc := .25 * side * side + .28 * absf(pose.z) + .76 * pose.x
+	arc += .075 * smoothstep(.16, .54, pose.x)
+	_ponytail.basis = Basis(Vector3.BACK, -pose.z - .27 * side * side * side) * Basis(Vector3.RIGHT, -arc)
 
 
 func patrol_pose(dt: float, distance: float, behavior: String) -> void:
@@ -198,4 +218,4 @@ func exercise_pose(elapsed: float, index: int, to_player: Vector2) -> void:
 	if animation.current_animation != "drill": animation.play("drill", 0)
 	animation.seek(t, true)
 	var hold := smoothstep(1.48,1.84,t) * (1.0-smoothstep(2.61,3.1,t))
-	face.rotation = Vector3(-.13*hold,clampf(atan2(-to_player.x,-to_player.y),-1.42,1.42)*hold,.13*hold)
+	set_face_pose(Vector3(-.13*hold,clampf(atan2(-to_player.x,-to_player.y),-1.42,1.42)*hold,.13*hold))

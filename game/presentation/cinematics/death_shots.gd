@@ -297,6 +297,13 @@ func _fig_head(opts: Dictionary, at: Vector3, size: float = 1.0, parent: Node3D 
 	head.position=at
 	return head
 
+func _pupil_look(student: Node3D, angle: Vector3) -> void:
+	var skull: Node3D = student.get_meta("head")
+	skull.rotation = angle
+	var body := student.get_node("Body") as OtherworldFigure
+	body.drape_hair((skull.basis * body.face.basis).get_euler())
+
+
 ## Cinematic actors face +Z. Keep the animated head pivot in that convention while using the
 ## classroom's actual clothing, expressions and body proportions in every camera cut.
 func _fig(at: Vector3, kind: String, scale: float, _tone: Variant, head: Dictionary = {}, _rim: float = .3, parent: Node3D = null) -> Node3D:
@@ -1022,7 +1029,7 @@ func _show_assembly(t: float) -> void:
 		student.position=at
 		student.rotation=Vector3(0,yaw,0)
 		# After the body has turned too, the head is already facing you: it has to be counted against the body's turn.
-		(student.get_meta("head") as Node3D).rotation=Vector3(-.1*turn,PI-PI*turn-yaw,.15*turn*sin(i*2.1))
+		_pupil_look(student,Vector3(-.1*turn,PI-PI*turn-yaw,.15*turn*sin(i*2.1)))
 	(p["sky"] as Light3D).light_energy=lerpf(8.0,9.0,close)
 	_fig_key().light_energy=lerpf(2.6,3.4,close)
 	_pose(t,-.04*c.ss(t,.2,.45),0,-.1*close,0,-4*c.ss(t,.45,.88))
@@ -1790,7 +1797,7 @@ func _build_ritual() -> void:
 		var opts:={"tone":Color(.45,.45,.41),"mouth":"closed" if i%2 else "none","eyes":"hollow" if i==3 else "dull"}
 		var person:=_fig(Vector3(cos(a)*2.0,-1.6,4.4+sin(a)*2.0),"person",.95,Color("1a2026"),opts,.35)
 		person.rotation.y=atan2(-cos(a),-sin(a))
-		(person.get_meta("head") as Node3D).rotation.x=-.55
+		_pupil_look(person,Vector3(-.55,PI,0))
 		p["ring"].append(person)
 	_rod(Vector3(-.15,-1.54,2.25),Vector3(.15,-1.54,2.55),.02,chalk)
 	_rod(Vector3(.15,-1.54,2.25),Vector3(-.15,-1.54,2.55),.02,chalk)
@@ -1811,11 +1818,10 @@ func _show_ritual(t: float) -> void:
 			at=at.lerp(Vector3(side*.7,-1.6,1.6),slot)
 			at=at.lerp(Vector3(side*.45,-1.6,1.0),press)
 		person.position=at
-		var head: Node3D=person.get_meta("head")
 		# Heads come up one after another to look at the middle, then all turn to face you; bodies never move.
 		var up:=c.ss(t,.25+i*.03,.31+i*.03)
 		var to_eye:=atan2(at.x,at.z)-person.rotation.y
-		head.rotation=Vector3(-.55*(1-up),lerp_angle(PI,to_eye,look),0)
+		_pupil_look(person,Vector3(-.55*(1-up),lerp_angle(PI,to_eye,look),0))
 	(p["tube"] as Light3D).light_energy=0.0 if _fig_blink(t,.72,.75) else 9.0
 	_fig_key().light_energy=lerpf(4.0,6.0,press)
 	_pose(t,-.05*c.ss(t,.5,.8),0,-.12*press,0,-4*c.ss(t,.5,.95))

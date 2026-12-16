@@ -215,7 +215,7 @@ func set_normal(on: bool) -> void:
 	_listening = false
 	_sound_wait = 3.0
 	for data: Dictionary in figures:
-		(data.actor as OtherworldFigure).face.rotation = Vector3.ZERO
+		(data.actor as OtherworldFigure).set_face_pose(Vector3.ZERO)
 		_show_mode(data)
 
 

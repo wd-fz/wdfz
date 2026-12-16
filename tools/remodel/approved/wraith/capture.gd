@@ -1,5 +1,5 @@
 extends SceneTree
-## Read the live X01–X04 figures after importer quantization and animation mixing.
+## Read the live X01–X05 figures after importer quantization and animation mixing.
 ## Temporary arrays only, used by the offline builds --check --godot.
 
 var actor: OtherworldFigure
@@ -70,16 +70,39 @@ func _crossfades(patrol: bool) -> void:
 
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
-	if args.size() != 3 or args[2] not in ["patroller", "roam", "corridor", "teacher"]:
+	if args.size() != 3 or args[2] not in ["patroller", "roam", "corridor", "teacher", "person", "sit"]:
 		quit(2)
 		return
 	output = args[0]
+	if not DirAccess.dir_exists_absolute(output):
+		quit(2)
+		return
 	var samples := int(args[1])
 	actor = OtherworldFigure.make(args[2])
 	root.add_child(actor)
 	model = actor.get_child(0)
 	rig = model.find_child("Skeleton3D", true, false)
 	var uniform := model.find_child("Uniform", true, false) as MeshInstance3D
+	if args[2] in ["person", "sit"]:
+		var tail := actor.face.get_node_or_null("Ponytail") as MeshInstance3D
+		if not tail or not uniform or not tail.transform.basis.is_equal_approx(Basis.IDENTITY):
+			quit(1)
+			return
+		_mesh(tail, 10)
+		var drape := FileAccess.open(output.path_join("drape.bin"), FileAccess.WRITE)
+		_write(drape, actor.face.transform)
+		_write(drape, tail.transform)
+		for look in [Vector3(.055, 1.38, .19), Vector3(-.13, -1.42, -.16), Vector3(-.28,0.,0.), Vector3(.55,0.,0.)]:
+			actor.set_face_pose(look)
+			_write(drape, tail.transform)
+		drape.close()
+		actor.set_face_pose(Vector3.ZERO)
+		if args[2] == "sit":
+			_mesh(uniform, 0)
+			_mesh(actor.face, 4)
+			actor.free()
+			quit()
+			return
 	if not rig or not uniform or not actor.animation or not (actor.face.get_parent() is BoneAttachment3D):
 		push_error("Import the approved figure first")
 		quit(1)
@@ -98,7 +121,9 @@ func _run() -> void:
 			_frame(pursuit)
 		pursuit.close()
 		actor.set_limb("Spine", Vector3.ZERO)
-	for key: String in ["idle", "walk"]:
+	# Sample floor exercise before walk. It only keys the four arm tracks.
+	var takes := ["drill", "idle", "walk"] if args[2] == "person" else ["idle", "walk"]
+	for key: String in takes:
 		var file := FileAccess.open(output.path_join(key+".bin"), FileAccess.WRITE)
 		var seconds := actor.animation.get_animation(key).length
 		for phase in samples:

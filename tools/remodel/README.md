@@ -583,3 +583,24 @@ python3 tools/remodel/approved/sculpt_other_teacher.py "$src" . --check --frames
 - `--godot` 再读取实际导入的三角面、法线、蒙皮和头部挂点。X04 也使用前述落脚修正。检查两个动作循环，以及 4,752 个走停混合样本的鞋底高度。姿势抽样无法覆盖连续时间的每一瞬间。
 
 [头部 16 个角度](../../review/evidence/portrait-1216/tutor.jpg) · [全身](../../review/evidence/portrait-1216/tutor-body.jpg) · [近景与转头](../../review/evidence/portrait-1216/tutor-look.jpg) · [衣物与手脚](../../review/evidence/portrait-1216/tutor-close.jpg) · [行走](../../review/evidence/portrait-1216/tutor-walk.jpg)
+
+### 里世界同学
+
+X05 有站姿和坐姿两份文件，共用面部、校服和鞋子的设计。教室里的坐姿要配合实际课桌、两种椅子和桌面小物。复建环境同上，检查时还需要目标目录内五档教学楼场景、楼层布局和家具。只核对文件时跳过不带 `--check` 的生成命令。
+
+```bash
+src=$(mktemp -d)
+git archive c91f44e30269bebfa2bf694db50df43236997eee \
+  assets/campus/figures/otherworld/approved/person.glb \
+  assets/campus/figures/otherworld/approved/sit.glb | tar -x -C "$src"
+python3 tools/remodel/approved/sculpt_other_pupil.py "$src" .
+godot --headless --editor --path . --import
+python3 tools/remodel/approved/sculpt_other_pupil.py "$src" . --check --frames 65 --godot
+```
+
+- `echo/` 将视线压向一侧，保留左右眼睑、口角和咬合的不对称。额头的裂纹延伸到面颊，翘起的薄片与裂纹位置相接。发缝、湿发、发圈和低马尾各自成形。把第 11 个表面移到脸部下面的 `Ponytail` 子节点，转头时绕发圈调整方向，沿用原有材质。两份模型各有 11 个表面和 10 张内嵌图像。
+- 校服在平展状态烘焙一次。站姿沿用 23 个关节及待机、行走和做操三段动作。坐姿没有骨架，按椅面、桌沿和地面的位置弯折同一套衣片。两边袖口分别贴合手腕，袖底绕开桌面的笔。两份姿势都在肩部和前胸破口处保留散线。
+- `--check` 逐字节比较两份复建文件，分别检查各表面、图像、时间轴与投影宽度。Blender 检查服装、颈部与马尾在回头、抬臂、点名和演出时的间隙。静坐时按座位坐标检查书桌、两种座椅及各档教学楼内实际存在的书本、纸笔等三角面。桌面检查针对静态家具与杂物，不包含动态掉落物。
+- `--godot` 再读取引擎导入的网格与骨骼变换，对照发圈位置和四种头部姿势下马尾的旋转。对三个动作各检查至少 257 个鞋底位置，另取 4,752 个走停混合样本检查脚底，再按 `--frames` 抽样检查全身。抽样无法覆盖所有连续姿势或实机画面。
+
+[头部 16 个角度](../../review/evidence/portrait-1216/echo.jpg) · [站姿](../../review/evidence/portrait-1216/echo-body.jpg) · [近景与转头](../../review/evidence/portrait-1216/echo-look.jpg) · [坐姿](../../review/evidence/portrait-1216/echo-sit.jpg) · [桌椅](../../review/evidence/portrait-1216/echo-desk.jpg) · [做操](../../review/evidence/portrait-1216/echo-drill.jpg) · [行走](../../review/evidence/portrait-1216/echo-walk.jpg) · [侧身回望与手腕](../../review/evidence/portrait-1216/echo-arms.jpg)

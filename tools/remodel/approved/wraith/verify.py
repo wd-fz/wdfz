@@ -1,4 +1,4 @@
-"""Verify X01–X04 budgets, seams, both animation cycles and swept head clearance."""
+"""Verify X01–X05 budgets, seams, both animation cycles and swept head clearance."""
 
 import subprocess
 from dataclasses import dataclass
@@ -32,14 +32,25 @@ class Layout:
 X01 = Layout(MODEL, SOURCE, 8, 6)
 
 
-def layout(before, after, spec=X01):
+def layout(before, after, spec=X01, pendant=None):
     for key in ("skins", "animations", "scenes", "textures", "images"):
-        if before.doc[key] != after.doc[key]:
+        if before.doc.get(key) != after.doc.get(key):
             raise ValueError(f"{spec.actor}: changed {key} layout")
-    for i, (a, b) in enumerate(zip(before.doc["nodes"], after.doc["nodes"], strict=True)):
-        if a != b and i not in (0, 5, 25):
+    nodes = after.doc["nodes"]
+    moving = (0, 5, 25)
+    if pendant is not None:
+        # X05 moves its last primitive to a single child below Visage.
+        parent = 2 if spec.actor == "sit" else 25
+        moving = (0, 2) if spec.actor == "sit" else moving
+        if nodes[parent]["children"] != [len(nodes)-1] or nodes[-1] != pendant:
+            raise ValueError("wrong attachment point for the ponytail")
+        if [len(m["primitives"]) for m in after.doc["meshes"]] != [4,6,1]:
+            raise ValueError("unexpected X05 surface split")
+        nodes = nodes[:-1]
+    for i, (a, b) in enumerate(zip(before.doc["nodes"], nodes, strict=True)):
+        if a != b and i not in moving:
             raise ValueError(f"changed joint or attachment {i}")
-    for clip in before.doc["animations"]:
+    for clip in before.doc.get("animations", []):
         for sampler in clip["samplers"]:
             n = sampler["input"]
             if not np.array_equal(before.g.accessor(n), after.g.accessor(n)):
@@ -61,13 +72,16 @@ def layout(before, after, spec=X01):
         if np.linalg.norm(area(q), axis=1).min() <= 1.0e-12:
             raise ValueError(f"collapsed triangle in surface {j}")
     body = np.min(widths(after.parts[: spec.head]) / widths(before.parts[: spec.head]))
-    face = np.min(widths(after.parts[spec.head :]) / widths(before.parts[spec.head :]))
+    head = after.parts[spec.head :]
+    if pendant is not None:
+        head[-1] = dict(head[-1], POSITION=head[-1]["POSITION"] + pendant["translation"])
+    face = np.min(widths(head) / widths(before.parts[spec.head :]))
     if min(body, face) < 0.95:
         raise ValueError(f"projected width regression: {body}, {face}")
     print(f"{spec.actor}: projected minimum body {body:.4f}, head {face:.4f}")
 
 
-def geometry(parts, spec=X01):
+def geometry(parts, spec=X01, *, seated=False):
     data = {}
     joints = []
     weights = []
@@ -83,7 +97,7 @@ def geometry(parts, spec=X01):
             q, f, b = weld(pos, indices, tol=0.0002)
             t.append(f + sum(map(len, v)))
             v.append(q)
-            if label != "body":
+            if label != "body" or seated:
                 continue
             j = p["JOINTS_0"].astype(int)
             w = p["WEIGHTS_0"].astype(float)
@@ -102,6 +116,8 @@ def geometry(parts, spec=X01):
             weights.append(w[unique])
         data[label] = np.vstack(v)
         data[label + "_t"] = np.vstack(t)
+    if seated:
+        return data
     data["j"] = np.vstack(joints)
     data["w"] = np.vstack(weights)
     return data
