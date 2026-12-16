@@ -1,0 +1,97 @@
+extends SceneTree
+## Read the live X01 after importer quantization and animation mixing.
+## Temporary arrays only, used by sculpt_patroller.py --check --godot.
+
+var actor: OtherworldFigure
+var model: Node3D
+var rig: Skeleton3D
+var skin: Skin
+var output: String
+
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+
+func _mesh(part: MeshInstance3D, offset: int) -> void:
+	var names := PackedStringArray()
+	for i in part.mesh.get_surface_count():
+		var arrays := part.mesh.surface_get_arrays(i)
+		names.append(part.mesh.surface_get_material(i).resource_name)
+		var fields := [Mesh.ARRAY_VERTEX, Mesh.ARRAY_INDEX, Mesh.ARRAY_NORMAL]
+		if part.skin: fields.append_array([Mesh.ARRAY_BONES, Mesh.ARRAY_WEIGHTS])
+		for field: int in fields:
+			var file := FileAccess.open(output.path_join("%d-%d.bin" % [offset+i, field]), FileAccess.WRITE)
+			file.store_buffer(arrays[field].to_byte_array())
+			file.close()
+	var header := FileAccess.open(output.path_join(str(offset)+".json"), FileAccess.WRITE)
+	header.store_string(JSON.stringify(names))
+	header.close()
+
+
+func _write(file: FileAccess, pose: Transform3D) -> void:
+	for v: Vector3 in [pose.basis.x, pose.basis.y, pose.basis.z, pose.origin]:
+		file.store_float(v.x)
+		file.store_float(v.y)
+		file.store_float(v.z)
+
+
+func _frame(file: FileAccess) -> void:
+	rig.force_update_all_bone_transforms()
+	var shift := Transform3D.IDENTITY
+	shift.origin.y = model.position.y / model.scale.y
+	for i in skin.get_bind_count():
+		var index := rig.find_bone(skin.get_bind_name(i))
+		_write(file, shift * rig.get_bone_global_pose(index) * skin.get_bind_pose(i))
+	_write(file, shift * rig.get_bone_global_pose(rig.find_bone("Head")) * actor.face.transform)
+
+
+func _crossfades() -> void:
+	var file := FileAccess.open(output.path_join("blends.bin"), FileAccess.WRITE)
+	for hz: int in [12, 15, 24, 30, 45, 60, 90, 120]:
+		for speed: float in [.24, 1.25, 2.6, 5.2]:
+			actor.animation.stop()
+			FigureGait.sample_clip(actor.animation, "walk", .153)
+			actor.animation.advance(0.)
+			for i in hz * 3:
+				var dt := 1. / hz
+				var t := i * dt
+				var moving := (int(t * 8.) % 2) == 1
+				if t >= 1.:
+					moving = (t >= 1.18 and t < 1.28) or (t >= 1.33 and t < 2.25) or t >= 2.61
+				var distance := dt * speed if moving else 0.
+				actor.patrol_pose(dt, distance, ["search", "chase", "patrol"][int(t * 3.) % 3])
+				_frame(file)
+	file.close()
+
+
+func _run() -> void:
+	var args := OS.get_cmdline_user_args()
+	if args.size() != 2:
+		quit(2)
+		return
+	output = args[0]
+	var samples := int(args[1])
+	actor = OtherworldFigure.make("patroller")
+	root.add_child(actor)
+	model = actor.get_child(0)
+	rig = model.find_child("Skeleton3D", true, false)
+	var uniform := model.find_child("Uniform", true, false) as MeshInstance3D
+	if not rig or not uniform or not actor.animation or not (actor.face.get_parent() is BoneAttachment3D):
+		push_error("Import the approved patrol model first")
+		quit(1)
+		return
+	skin = uniform.skin
+	_mesh(uniform, 0)
+	_mesh(actor.face, uniform.mesh.get_surface_count())
+	for key: String in ["idle", "walk"]:
+		var file := FileAccess.open(output.path_join(key+".bin"), FileAccess.WRITE)
+		var seconds := actor.animation.get_animation(key).length
+		for phase in samples:
+			FigureGait.sample_clip(actor.animation, key, seconds * phase / (samples-1.))
+			actor.animation.advance(0.)
+			_frame(file)
+		file.close()
+	_crossfades()
+	actor.free()
+	quit()

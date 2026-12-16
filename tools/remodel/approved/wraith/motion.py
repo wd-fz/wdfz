@@ -1,0 +1,93 @@
+"""Blender BVH audit of the shipped or imported X01 vertex, index and weight arrays."""
+
+import sys
+from pathlib import Path
+
+import numpy as np
+from scipy.spatial.transform import Rotation
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from meshutil import vertex_normals
+from pupils.shape import bvh, normal, self_hits, unit
+
+
+def turns(scenes):
+    # Godot applies the face rotation in local YXZ order under the Head attachment.
+    yield (0.0, 0.0, 0.0)
+    chase = np.array([0.0, -0.29, -0.09])
+    yield chase
+    for wave in np.linspace(-1.0, 1.0, 27):
+        search = np.array([np.clip(1.55 * wave, -1.1, 1.1), -0.13, 0.16 * wave])
+        yield (0.19 * wave, -0.09, -0.03)
+        yield search
+        for factor in [0.31, 0.68]:
+            yield chase + factor * (search - chase)
+    if not scenes:
+        return
+    for angle in [0.125, 0.25]:
+        yield (0.0, 0.0, angle)
+    # Both variants of the close-up in death_shots.gd, including the final nod.
+    for h in np.linspace(0.0, 1.0, 15):
+        w = np.clip((h - 0.04 / 0.14) / (0.08 / 0.14), 0.0, 1.0)
+        lean = h * h * (3.0 - 2.0 * h)
+        close = w * w * (3.0 - 2.0 * w)
+        for sign in (-1.0, 1.0):
+            yield (
+                0.3 * lean * sign * (1.0 - close),
+                -0.18 + 0.2 * lean + 0.6 * close,
+                0.18 * lean * (1.0 - close),
+            )
+
+
+def check_mesh(v, t, label):
+    found = self_hits(v, t)
+    if len(found):
+        raise ValueError(f"{label}: {len(found)} crossed pairs, first {found[0]}")
+    align = (unit(vertex_normals(v, t)[t].mean(1)) * normal(v, t)).sum(1)
+    if align.min() <= 0.0:
+        raise ValueError(f"{label}: triangle {align.argmin()} folded back")
+
+
+def matrices(m, v, j, w):
+    return np.einsum("vij,vj->vi", np.einsum("vk,vkij->vij", w, m[j]), v)[:, :3]
+
+
+def test(data):
+    head, head_t = data["head"], data["head_t"]
+    check_mesh(head, head_t, "portrait")
+    body, body_t = data["body"], data["body_t"]
+    j, w = data["j"], data["w"]
+    bind = np.c_[body, np.full(len(body), 1000.0)]
+    rotations = 0
+    poses = 0
+    for name in ("idle", "walk", "blends"):
+        if name not in data:
+            continue
+        frames = data[name]
+        for i, m in enumerate(frames):
+            q = matrices(m, bind, j, w)
+            check_mesh(q, body_t, f"{name} pose {i}")
+            poses += 1
+            if name != "blends" and i in (
+                {0} if name == "idle" else {0, len(frames) // 4, 3 * len(frames) // 4}
+            ):
+                angles = turns(name == "idle")
+            else:
+                angles = [(0.0, 0.0, 0.0)]
+            # Discard triangles outside the reach of even a fully rotated head.
+            origin = 1000.0 * m[-1, :3, 3]
+            reach = np.linalg.norm(head, axis=1).max() + 1.0
+            near = q[body_t, 1].max(1) > origin[1] - reach
+            outfit = bvh(q, body_t[near])
+            for abc in angles:
+                rot = m[-1, :3, :3] @ Rotation.from_euler("YXZ", abc).as_matrix()
+                face = bvh(head @ rot.T + origin, head_t)
+                if outfit.overlap(face):
+                    raise ValueError(f"{name} pose {i} at {abc}: head into uniform")
+                rotations += 1
+    print(f"patroller: {poses} body samples and {rotations} head placements clear", flush=True)
+
+
+if __name__ == "__main__":
+    with np.load(sys.argv[-1]) as data:
+        test(dict(data))

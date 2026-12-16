@@ -3,6 +3,7 @@ extends Node3D
 ## The campus actors face -Z. Their feet and routes belong to the simulation;
 ## their necks, expressions and uniforms belong to this presentation.
 const DIRECTORY := "figure/%s"
+const PatrolFooting := preload("res://game/presentation/actors/patrol_footing.gd")
 const GarageFaceCycle := preload("res://game/presentation/actors/garage_face_cycle.gd")
 const GRIN_SHADER := preload("res://game/presentation/world/campus/garage_grin.gdshader")
 const APPARITION_SCALE := {"patroller":1.12, "roam":1.15}
@@ -11,6 +12,7 @@ static var _pupil_faces: Dictionary[String, Mesh] = {}
 var face: MeshInstance3D
 var animation: AnimationPlayer
 var _face_cycle: GarageFaceCycle
+var _footing: PatrolFooting
 var _patrol_time := 0.0
 
 
@@ -64,6 +66,8 @@ static func make(kind: String, packed: PackedScene = null, variant: int = 0, app
 		actor.face.reparent(mount, false)
 		actor.face.transform = Transform3D.IDENTITY
 		FigureGait.attach(actor)
+		if kind == "patroller":
+			actor._footing = PatrolFooting.new(model, rig)
 	return actor
 
 
@@ -177,6 +181,7 @@ func turn_face(yaw: float, pitch: float, cant: float, dt: float) -> void:
 
 func patrol_pose(dt: float, distance: float, behavior: String) -> void:
 	FigureGait.step(self, distance, dt)
+	if _footing: _footing.place(animation)
 	_patrol_time += dt
 	var scan := sin(_patrol_time * .68)
 	match behavior:

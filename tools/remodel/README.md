@@ -505,3 +505,25 @@ godot --path . --script res://tools/remodel/approved/inspect_angles.gd -- "$src/
 - 游戏从动画开始信号同步读本和视线。眼睛材质在每位教师上单独设置偏移，共享原有图集。开场直接定位、入树前的课堂姿态和讲话后的恢复均由 `check_delivery.gd` 检查。书页文字使用现有中文字库离线排版，《雨过长廊》是为该道具撰写的短文。
 
 [正侧与背面](../../review/evidence/portrait-1216/teacher.jpg) · [站姿](../../review/evidence/portrait-1216/teacher-suit.jpg) · [课堂动作](../../review/evidence/portrait-1216/teacher-reader.jpg)
+
+### 巡察者
+
+本轮 X01 使用 v0.8.3 已发布的独立实体。用 Blender 4.3.2、Godot 4.7.2 和上方近景精修的 Python 依赖。要核查工作树已有文件，可略过第二段的第一条命令。
+
+```bash
+src=$(mktemp -d)
+git archive c91f44e30269bebfa2bf694db50df43236997eee assets/campus/figures/otherworld/approved/patroller.glb | tar -x -C "$src"
+```
+
+```bash
+python3 tools/remodel/approved/sculpt_patroller.py "$src" .
+godot --headless --editor --path . --import
+python3 tools/remodel/approved/sculpt_patroller.py "$src" . --check --frames 65 --godot
+```
+
+- `wraith/` 按原画中的正面、侧面、背面和斜侧近景重塑了眉弓、眼睑、颧骨、耳廓和口腔。四层纱布和两条撕开的布带避让皮肤，破口可以看到唇缘和十二颗牙。发束末端及脸颊裂纹留出导入压缩余量。
+- 衣摆内外分层，翻领、后摆、袖口和破边按各自的骨骼权重摆动。双手分出五指与指甲。每只皮鞋使用 27 个横截面、七段鞋带。保留原来的 23 个关节和动画时序，调整头部挂点及其逆绑定矩阵、站姿和步幅。每个表面的顶点、面数和每张内嵌图片均受原版上限约束。
+- 急停时膝盖沿圆弧伸直，髋部高度按直线插值，原本会压低脚底。建模时从鞋底选出 26 个支撑点，存到 `Figure` 节点。巡察动作切换时，`patrol_footing.gd` 用双脚骨骼变换求最低点，只补偿模型子节点高度。脚部落稳后停止计算。位置同步、碰撞、巡察判断和层级选择保持原状。
+- `--check` 逐字节复建文件，检查网格预算、蒙皮权重、拼缝、投影宽度和步态。Blender 检查三角形是否相交或翻折，转头覆盖巡逻、追逐、搜索、点名贴近和侧倾。`--godot` 另取引擎实际导入的 16 个表面与骨骼变换重做检查。每段动画至少取 257 次脚底高度，另按 12、15、24、30、45、60、90、120 Hz 和四种速度模拟反复起停，取 4,752 个姿态核对最低点。采样数不能代表运行帧率。上述检查不覆盖全部剧情、设备与插值组合。
+
+[头部 16 个角度](../../review/evidence/portrait-1216/patroller.jpg) · [全身](../../review/evidence/portrait-1216/patroller-coat.jpg) · [近景](../../review/evidence/portrait-1216/patroller-close.jpg) · [步态](../../review/evidence/portrait-1216/patroller-walk.jpg)

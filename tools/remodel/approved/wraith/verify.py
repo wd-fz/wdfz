@@ -1,0 +1,139 @@
+"""Verify X01 budgets, seams, both animation cycles and swept head clearance."""
+
+import subprocess
+from io import BytesIO
+from pathlib import Path
+
+import numpy as np
+from check_rotations import area, widths
+from clearance import Rig
+from finish_mesh import Finish
+from meshutil import weld
+from PIL import Image
+from pupils.shape import normal, unit
+from sculpt_cast import checked
+
+from .build import SOURCE
+
+
+def layout(before, after):
+    for key in ("skins", "animations", "scenes", "textures", "images"):
+        if before.doc[key] != after.doc[key]:
+            raise ValueError(f"patroller: changed {key} layout")
+    for i, (a, b) in enumerate(zip(before.doc["nodes"], after.doc["nodes"], strict=True)):
+        if a != b and i not in (0, 5, 25):
+            raise ValueError(f"changed joint or attachment {i}")
+    for clip in before.doc["animations"]:
+        for sampler in clip["samplers"]:
+            n = sampler["input"]
+            if not np.array_equal(before.g.accessor(n), after.g.accessor(n)):
+                raise ValueError(f"animation times changed in {clip['name']}")
+    for i in range(len(before.doc["images"])):
+        a, b = before.g.image_bytes(i), after.g.image_bytes(i)
+        with Image.open(BytesIO(a)) as src, Image.open(BytesIO(b)) as dest:
+            if (src.size, src.mode, src.format) != (dest.size, dest.mode, dest.format) or len(
+                b
+            ) > len(a):
+                raise ValueError(f"patroller image {i}")
+    for j, (p, q) in enumerate(zip(before.parts, after.parts, strict=True)):
+        if p["material"] != q["material"] or set(p) != set(q):
+            raise ValueError(f"patroller surface {j}")
+        if any(len(q[k]) > len(p[k]) for k in ("POSITION", "indices")):
+            raise ValueError(f"surface {j} exceeds geometry budget")
+        if any(not np.isfinite(a).all() for k, a in q.items() if k != "material"):
+            raise ValueError(f"non-finite values in surface {j}")
+        if np.linalg.norm(area(q), axis=1).min() <= 1.0e-12:
+            raise ValueError(f"collapsed triangle in surface {j}")
+    body = np.min(widths(after.parts[:8]) / widths(before.parts[:8]))
+    face = np.min(widths(after.parts[8:]) / widths(before.parts[8:]))
+    if min(body, face) < 0.95:
+        raise ValueError(f"projected width regression: {body}, {face}")
+    print(f"patroller: projected minimum body {body:.4f}, head {face:.4f}")
+
+
+def geometry(parts):
+    data = {}
+    joints = []
+    weights = []
+    for label, items in [("body", parts[:8]), ("head", parts[8:])]:
+        v = []
+        t = []
+        for p in items:
+            pos = p["POSITION"].astype(float) * 1000.0
+            indices = p["indices"].astype(int)
+            orient = normal(pos, indices) * unit(p["NORMAL"][indices].mean(1))
+            if orient.sum(1).min() <= 0:
+                raise ValueError(f"backwards normals in {p['material']}")
+            q, f, b = weld(pos, indices, tol=0.0002)
+            t.append(f + sum(map(len, v)))
+            v.append(q)
+            if label != "body":
+                continue
+            j = p["JOINTS_0"].astype(int)
+            w = p["WEIGHTS_0"].astype(float)
+            if j.min() < 0 or j.max() >= 23 or w.min() < 0 or abs(w.sum(1) - 1.0).max() > 0.0001:
+                raise ValueError(f"weights in {p['material']}")
+            w /= w.sum(1, keepdims=True)
+            # UV cuts must not open under animation. Influence order can differ.
+            unique = np.unique(b, return_index=True)[1]
+            packed = np.zeros((len(pos), 23))
+            np.add.at(packed, (np.arange(len(pos))[:, None], j), w)
+            if not np.allclose(packed, packed[unique][b], rtol=0.0, atol=0.0001):
+                raise ValueError(f"split weights in {p['material']}")
+            if packed[:, 4].any():
+                raise ValueError("Head must only drive the rigid face")
+            joints.append(j[unique])
+            weights.append(w[unique])
+        data[label] = np.vstack(v)
+        data[label + "_t"] = np.vstack(t)
+    data["j"] = np.vstack(joints)
+    data["w"] = np.vstack(weights)
+    return data
+
+
+def test(parts, poses, work, frames):
+    data = geometry(parts)
+    for name, sequence in poses.items():
+        # More frequent sampling for clearance than for the full BVH pass.
+        sole = np.array([Rig.skin(parts[6], m)[:, 1].min() * 1000.0 for m in sequence])
+        if sole.min() < 0 or sole.max() > 1.4:
+            raise ValueError(f"{name} sole out of range, {sole.min()}, {sole.max()}")
+        print(f"patroller: {name} sole {sole.min():.3f}–{sole.max():.3f} mm, {len(sole)} samples")
+        data[name] = sequence[np.rint(np.linspace(0, len(sequence) - 1, frames)).astype(int)]
+    path = work / "motion.npz"
+    np.savez(path, **data)
+    subprocess.run(
+        [
+            "blender",
+            "-b",
+            "--factory-startup",
+            "-t",
+            "3",
+            "--python-exit-code",
+            "1",
+            "-P",
+            str(Path(__file__).with_name("motion.py")),
+            "--",
+            str(path),
+        ],
+        check=True,
+    )
+
+
+def inspect_model(source, target, work, frames):
+    before = checked(source, SOURCE)
+    after = Finish(target)
+    layout(before, after)
+    rig = Rig(after.g)
+    poses = {}
+    for clip in after.doc["animations"]:
+        key = clip["name"].removesuffix("_loop")
+        m = np.stack([rig.pose(clip, t) for t in np.linspace(0.0, 1.0, max(257, frames))])
+        anchor = m[:, 4] @ np.linalg.inv(rig.ibm[4].astype(float))
+        poses[key] = np.concatenate((m, anchor[:, None]), axis=1)
+    test(after.parts, poses, work, frames)
+    print(
+        f"patroller: {sum(len(p['POSITION']) for p in after.parts)} vertices, "
+        f"{sum(len(p['indices']) for p in after.parts)} triangles, "
+        f"{source.stat().st_size} → {target.stat().st_size} bytes"
+    )
