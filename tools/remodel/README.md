@@ -327,3 +327,26 @@ godot --path . --script res://tools/remodel/approved/inspect_imports.gd -- "$src
 - 站姿依每人测量的眼高、鼻梁、耳根和颧弓位置调整。Blender 在颞部、颊部与下颌限制平滑位移，保留眼睑、发际、耳轮及 UV 边界。坐姿同学从原坐姿骨架传递位移。手部固定腕口和抓握点。实体保留原有的非人比例。
 - 以实际选取的资源为准。低、标准、精细和高共用新版人物。普通道具和拓展道具分别修整，不将高档资源拷到低档。平面按键板保留原形。建筑构件只处理曲面法线，保留场景、碰撞与接口。
 - 对每个文件分别比较体积、顶点和索引、材质表、内嵌纹理尺寸、动画、骨架、UV 与各三角面方向。投影宽度只用来发现大范围塌缩。检查局部凹陷时再看双侧 15°、30°、45°、60°、75° 和正侧面。脸部正交图还包括背面。转面条自 −90° 起，每 15° 一格，共 24 格。
+
+## v0.8.3 之后的角色近景精修
+
+用上面的 Python 建模环境、C 编译器、Blender 4.3（含 NumPy、SciPy）和 Godot 4.7.2。命令在完整仓库根目录运行。输出会覆盖工作树中的对应 GLB，请保留源目录。每次从相同的发行版生成，脚本校验输入哈希，防止反复叠加形变。历史文件只用于离线查找耳轮等部位的拓扑对应点，不进入游戏。
+
+```bash
+src=$(mktemp -d)
+mkdir -p "$src/guides"
+git archive c91f44e30269bebfa2bf694db50df43236997eee assets/characters/approved \
+    assets/campus/{figures,hands,props,architecture,anomalies/falling,fx} | tar -x -C "$src"
+for id in lin; do
+    git show "beea4205258baaf1241b3acf7c4378975cea4b80:assets/characters/$id.glb" > "$src/guides/$id.glb"
+done
+python3 tools/remodel/approved/sculpt_cast.py "$src" "$src/guides" .
+python3 tools/remodel/approved/check_sculpt.py "$src" . --frames 41
+godot --headless --editor --path . --import
+godot --headless --path . --script res://tools/remodel/approved/check_delivery.gd
+godot --path . --script res://tools/remodel/approved/inspect_angles.gd -- "$src/portraits"
+```
+
+- `portrait/` 在毫米坐标中处理侧脸，Blender 在焊接后的表面做局部约束平滑与遮蔽采样，随后恢复原 UV 接缝。皮肤与衣料的明暗沿模型表面重算。游戏不加载离线工具。
+- 林澈的白衬衣两片领子和相机带需要随动作改变受力。检查程序以原骨架独立重算并限定这两处允许变化的权重，再用原有 `check_rotations.compare` 逐文件检查拓扑、文件体积及其余数据。旧版 `check_rotations.py` 单独运行只适用于原转面阶段。
+- 每段动作按归一化时间均匀采样，计算相机局部坐标中两端的最近距离及外露带子到校服表面的有向距离。末端 9 排收入翻领，不计入外露部分。测距和边长变化用于发现可疑帧，仍须在 Godot 中看斜侧、低头、坐姿和转身的效果。
