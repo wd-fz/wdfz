@@ -1,0 +1,7 @@
+# Claude 每日代码审查
+
+每天北京时间 10:00 审查前一次审查以来合入 main 的改动，与 [GPT 日报](../daily/README.md) 互为补充。`C-` 编号为建议项，经人工确认后再按 [review/README.md](../README.md) 登记为正式 R 编号。对应计划见 [be-plan](../be-plan/README.md)。
+
+| 日期 | 报告 | 范围 |
+| --- | --- | --- |
+| 2026-12-15 | [第 001 期](2026-12-15.md) | [fad0c97](https://github.com/wd-fz/wdfz/commit/fad0c97a96a0c4da22e8b46bd8994a9ada04a41c) → [6883519](https://github.com/wd-fz/wdfz/commit/6883519b102d2076e29114b400af6c47daca5c6f) |
