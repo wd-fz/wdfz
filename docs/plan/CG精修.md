@@ -128,6 +128,20 @@
 
 [四个座位的测试](../../tests/suites/classroom_motion.gd)还覆盖了带偏移的场景、原本隐藏的老师、正常结束和提前快进。[档案测试](../../tests/suites/archive.gd)保留旧标记与已选人物两种回放。演出不生成考题，不改答卷。测量镜头时按每秒 25 帧和 60 帧分别排除硬切点，趴桌段最大转速均低于每秒 70°。
 
+## 第十一轮画面复核
+
+[三种天气的分镜](../../pictures/CG精修/README.md#第十一轮--三种天气)分别从教学楼前、东侧路面和平台边开始。保留每次演出的原时长、短版选段和现场判定。
+
+| 回放 | 画面与声音 | 复核重点 |
+| --- | --- | --- |
+| 雪停在袖口，5 秒 | 抬起右手，两次握紧又松开。飞雪落在当事人的袖口和衣袖，接触后随前臂骨一起移动。 | 检查四套衣袖。教学楼前保留地上的积雪，暂时隐藏空气中原有的飞雪。退场、跳过都要恢复原来的显隐与位置。 |
+| 白气，4.9 秒 | 双手一前一后托起，短暂分开，再次捂住。三口气的声音逐次减弱，每次呼气的峰值比声音起点晚约 0.55 秒。最后一口白气在手落下后仍往上飘。 | 区分干冷路面和雪地。检查指尖间距、第三口气停留的时间和回拖后的姿势。 |
+| 雾里的另一个人，5.6 秒 | 视线从脚下回到来人的脸。五次落脚声来自鞋子所在的位置。每一步都由着地脚支撑，抬眼后人影再隐入雾里。 | 检查脚底与铺地、实际可退距离、角色外观和镜头归位。镜头移动设为 100% 且场地开阔时，来者停在玩家原来的位置。固定机位时，来者停在前方。 |
+
+[天气专项检查](../../tests/suites/death_weather.gd)在真实室外碰撞地图上复用四名角色，覆盖 100%、0%、40% 和 70% 的镜头移动设置、1.8 秒短版、来回拖动、提前结束、背后或面前有墙及大幅低头。地面不平或退路受阻时保留原视点，隐藏脚下的印迹。独立布景另铺地面，避免视角高度改变时鞋子悬空。
+
+现场测试只在[采样脚本](../../tools/capture/capture_death_onsite.gd)设置当天的天气。冷天让暴露时长接近判定线，雾天让理智接近耗尽，再由正常校园逻辑推进。每段取判定前、演出中和镜头复位共 13 帧。减闪模式另按 0.1 秒间隔检查全屏线性亮度，三段最大平均绝对差依次为 0.0084、0.0124、0.0177，雪人复测为 0.0245。上述结果来自软件渲染，仍需验证自然游玩、真机性能和耳机听感。
+
 ## 复核方式
 
 使用 Godot 4.7.2，先导入项目。横屏回放的编号取当前档案顺序，脚本默认覆盖全部死亡条目和独立敲门条目。自选取帧比例为 0 到 1 的小数，画质设置取 0 到 4。用 `--character=lin`、`qiao`、`shen` 或 `xu` 固定演出角色，省略该参数时按条目轮换。`--size=960x540` 指定输出分辨率，`--steady` 关闭晃动、镜头动态和扭曲，`--reduced` 选择减少闪光。省略自选比例时，桌面输出五帧，`--mobile` 或 `--reduced` 单取 72% 帧。图像输出在 `build/previews/death-direction/`。
@@ -164,6 +178,12 @@ godot --path . --rendering-method mobile --script res://tools/capture/capture_de
 godot --path . --rendering-method gl_compatibility --script res://tools/capture/capture_death_direction.gd -- --only=15 --quality=0 --mobile --steady --reduced --character=qiao --samples=.11,.24,.37,.48,.57,.64,.715,.79,.84,.88,.92,.965
 godot --path . --rendering-method mobile --script res://tools/capture/capture_death_direction.gd -- --only=13,15 --quality=0 --verify-flash
 godot --path . --rendering-method mobile --script res://tools/capture/capture_death_onsite.gd -- --site=twin
+godot --path . --rendering-method gl_compatibility --script res://tools/capture/capture_death_direction.gd -- --only=29,30,31 --quality=2 --size=960x540 --character=shen --samples=.04,.09,.133,.195,.254,.314,.38,.469,.506,.555,.61,.673,.74,.791,.858,.92,.982
+godot --path . --rendering-method gl_compatibility --script res://tools/capture/capture_death_direction.gd -- --only=29,30,31 --quality=0 --mobile --steady --reduced --character=xu --samples=.168,.327,.485,.566,.686,.77,.875
+godot --path . --rendering-method gl_compatibility --script res://tools/capture/capture_death_direction.gd -- --only=29,30,31,35 --quality=0 --verify-flash
+godot --path . --rendering-method gl_compatibility --script res://tools/capture/capture_death_onsite.gd -- --site=snow_weather
+godot --path . --rendering-method gl_compatibility --script res://tools/capture/capture_death_onsite.gd -- --site=frost_weather
+godot --path . --rendering-method gl_compatibility --script res://tools/capture/capture_death_onsite.gd -- --site=fog_weather
 godot --path . --rendering-method mobile --script res://tools/capture/capture_death_double.gd
 ```
 

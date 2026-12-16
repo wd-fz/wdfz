@@ -1,5 +1,7 @@
 extends "res://tests/support/test_suite.gd"
 
+const Weather := preload("res://tests/suites/death_weather.gd")
+
 
 func _box(parent: Node3D, position: Vector3, size: Vector3, color: Color) -> MeshInstance3D:
 	var mesh := MeshInstance3D.new()
@@ -251,6 +253,7 @@ func _check_inserts(cg: DeathCG, id: String) -> void:
 	check(CampusLighting.WORLD_LIGHT_MASK & DeathInPlace.PROP_LAYER == 0,
 		"the camera fill cannot bleach a scaled near-field prop")
 	match id:
+		"snow_weather","frost_weather","fog_weather": Weather.new(_runner).check_insert(cg,shot)
 		"follow": _check_drill(cg,shot)
 		"ring": _check_circle(cg,shot)
 		"twin":

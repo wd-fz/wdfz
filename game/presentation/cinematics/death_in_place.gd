@@ -32,6 +32,7 @@ var _attacker_start := Vector3.ZERO
 var _attacker_goal := Vector3.ZERO
 var _gaze: WindowGazeView
 var _original: AnomalyProps
+var _airborne: MultiMeshInstance3D
 
 
 func build() -> void:
@@ -84,6 +85,7 @@ func present(t: float) -> void:
 		if drill!=null: drill.measure(c)
 		if ritual!=null: ritual.measure(c,_original)
 		if twin!=null: twin.measure(c,_original)
+		if mist!=null: mist.measure(c)
 		if laughter!=null:
 			# Re-measure from the captured eye even if a preview was
 			# scrubbed past the first shot before physics became ready.
@@ -115,6 +117,7 @@ func _pose(_t: float, pitch: float = 0, yaw: float = 0, lift: float = 0, roll: f
 
 
 func sound_position(cue := "") -> Vector3:
+	if mist!=null: return mist.sound_position(cue)
 	if twin!=null: return twin.sound_position(cue)
 	if ritual!=null: return ritual.chalk.global_position
 	if flood!=null and is_instance_valid(_coda) and _coda.visible:
@@ -171,6 +174,7 @@ func _bind_original(kind: String) -> void:
 func _stage_people() -> void:
 	_reset_borrowed()
 	if is_instance_valid(_original): _original.hide()
+	if is_instance_valid(_airborne): _airborne.hide()
 
 
 func restore() -> void:
@@ -185,6 +189,7 @@ func restore() -> void:
 	_attacker = null
 	_gaze = null
 	_original = null
+	_airborne = null
 
 
 func _bind_attacker(garage: bool) -> void:
@@ -251,6 +256,9 @@ func _presence_light() -> void:
 
 
 func _light_subject(t: float) -> void:
+	if mist!=null:
+		mist.light(_key,_edge)
+		return
 	if twin!=null:
 		twin.light(_key,_edge)
 		return
@@ -309,6 +317,16 @@ func _light_subject(t: float) -> void:
 		"flood","frost","cup","mirror":
 			tint = Color("a9d2df")
 			energy = .92+.35*rise
+			if cold_air!=null:
+				target = cold_air.focus.position
+				side = target+Vector3(.221,.487,-.318)
+				tint = Color("c7ddeb")
+				energy = 1.385-.384*cold_air.still
+			if powder!=null:
+				target = powder.focus.position
+				side = target+Vector3(.271,.47,-.379)
+				tint = Color("c4ddeb")
+				energy = 1.574
 			if snowman!=null:
 				target = snowman.target()
 				side = target+Vector3(-.67,.692,-.662)
@@ -918,11 +936,23 @@ void fragment() {
 """
 
 func _build_frost_here() -> void:
+	# Keep the settled snow. Only one flurry may be in the air while
+	# the scene clock controls the nearby flakes and the cuff.
+	var yard := c._world as CampusWorld
+	if c.fx in ["snow_weather","snowman"] and yard!=null and is_instance_valid(yard._snow):
+		_airborne = yard._snow.air
+		if is_instance_valid(_airborne):
+			_remember(_airborne)
+			_airborne.hide()
+	if c.fx=="frost_weather":
+		_build_breath()
+		return
 	if c.fx == "snowman":
 		_build_snowman()
 		return
-	if c.fx == "snow_weather":
-		p["snow_sleeve"] = _player_double(Vector3(-.53, -1.5, 1.42))
+	if c.fx=="snow_weather":
+		_build_powder()
+		return
 	# Frost closes in from the edges of the view; in front, an empty school jacket hangs, turning slowly.
 	var pane := MeshInstance3D.new()
 	var quad := QuadMesh.new()
@@ -951,17 +981,16 @@ func _build_frost_here() -> void:
 
 
 func _show_frost_here(t: float) -> void:
+	if cold_air!=null:
+		_show_breath(t)
+		return
+	if powder!=null:
+		_show_powder(t)
+		return
 	if snowman!=null:
 		_show_snowman(t)
 		return
 	(p["frost"].material_override as ShaderMaterial).set_shader_parameter("grow",c.ss(t,.12,.86))
-	if p.has("snow_sleeve"):
-		var figure: StudentAvatar = p["snow_sleeve"]
-		figure.position.y = lerpf(-1.52, -1.79, c.ss(t, .46, .89))
-		figure.advance("idle", 0.0)
-		p["jacket"].hide()
-		_pose(t, -.22 * c.ss(t, .35, .89))
-		return
 	var jacket: Node3D = p["jacket"]
 	jacket.visible = t>.15
 	jacket.rotation = Vector3(0,.5*sin(t*2.5)+PI*c.ss(t,.55,.8),.03*sin(t*3.1))
@@ -1087,6 +1116,7 @@ func _show_ritual_here(t: float) -> void:
 
 func _build_corridor_here() -> void:
 	match c.fx:
+		"fog_weather": _build_mist()
 		"trap_wall":
 			_build_climb()
 		"trap_out":
@@ -1135,6 +1165,9 @@ func _build_corridor_here() -> void:
 
 
 func _show_corridor_here(t: float) -> void:
+	if mist!=null:
+		_show_mist(t)
+		return
 	if climb!=null:
 		_show_climb(t)
 		return

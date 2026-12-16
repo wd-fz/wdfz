@@ -23,6 +23,9 @@ const CutGate := preload("res://game/presentation/cinematics/cut_gate.gd")
 const CutGlass := preload("res://game/presentation/cinematics/cut_glass.gd")
 const CutLaughter := preload("res://game/presentation/cinematics/cut_laughter.gd")
 const CutStranger := preload("res://game/presentation/cinematics/cut_stranger.gd")
+const CutMist := preload("res://game/presentation/cinematics/cut_mist.gd")
+const CutBreath := preload("res://game/presentation/cinematics/cut_breath.gd")
+const CutPowder := preload("res://game/presentation/cinematics/cut_powder.gd")
 const CutSnowman := preload("res://game/presentation/cinematics/cut_snowman.gd")
 const CutKnock := preload("res://game/presentation/cinematics/cut_knock.gd")
 const CutLift := preload("res://game/presentation/cinematics/cut_lift.gd")
@@ -60,6 +63,9 @@ var climb: CutClimb
 var school_exit: CutGate
 var _glass: CutGlass
 var snowman: CutSnowman
+var powder: CutPowder
+var cold_air: CutBreath
+var mist: CutMist
 var stranger: CutStranger
 var laughter: CutLaughter
 var focus: Node3D
@@ -127,6 +133,7 @@ func present(t: float) -> void:
 		c.shade(.04+.18*c.ss(t,.75,.92))
 		return
 	c.shade(.2+.75*knock.dim if knock!=null else .94*c.ss(t,.88,1))
+	if c.fx in DeathCueSheet.WEATHER: return
 	var bed := "scene.engine" if layout in ["garage","backseat","crash"] else "scene.hum"
 	c.cue("establish",t,.04,func() -> void: c.snd(bed,{"k":.55}))
 	var impact := "event.bigBell" if layout=="bell" else ("world.crackle" if layout in ["crash","mirror","frost"] else "threat.sting")
@@ -142,7 +149,11 @@ func _pose(t: float, pitch: float = 0, yaw: float = 0, lift: float = 0, roll: fl
 ## distance left to the stage dark. Sets may add motivated lights (tubes, headlights) of their own.
 func _light_set() -> void:
 	if twin!=null or windshield!=null or wrong_turn!=null or waste!=null: return
-	if backseat!=null or climb!=null or school_exit!=null or snowman!=null or lift_car!=null or knock!=null:
+	if mist!=null:
+		p.mist_key = c.key_light(Vector3(.7,.4,-.7),Vector3.ZERO,Color("c5d1cf"),1.2,3.3,64.,root)
+		if not c.low_detail: p.mist_edge = c.motive_light(Vector3(-.57,.22,.438),Color("b8daec"),.75,2.47,root)
+		return
+	if backseat!=null or climb!=null or school_exit!=null or cold_air!=null or powder!=null or snowman!=null or lift_car!=null or knock!=null:
 		c.key_light(Vector3(-.56,.61,-.45),Vector3(0,-.156,.559),Color("cdd9df"),1.12,3.9,67.,root)
 		return
 	c.key_light(Vector3(.3,.45,-.7),Vector3(0,-.85,4.5),KEY,6.5,12,52,root)
@@ -1484,7 +1495,37 @@ func _show_snowman(t: float) -> void:
 	if not c.live_scene: _fig_key().light_energy = 1.02-.56*snowman.near
 
 
+func _build_breath() -> void:
+	c.cam.near = minf(c.cam.near,.002)
+	cold_air = CutBreath.new(root,c)
+	focus = cold_air.focus
+
+
+func _show_breath(t: float) -> void:
+	cold_air.sample(t*float(DeathSceneCatalog.SCENES[c.fx][2]))
+	_pose(t,cold_air.pitch)
+
+
+func _build_powder() -> void:
+	c.cam.near = minf(c.cam.near,.002)
+	powder = CutPowder.new(root,c)
+	focus = powder.focus
+
+
+func _show_powder(t: float) -> void:
+	powder.sample(t*float(DeathSceneCatalog.SCENES[c.fx][2]))
+	_pose(t,powder.pitch)
+
+
 func _build_frost() -> void:
+	if c.fx=="frost_weather":
+		_winter_road(false)
+		_build_breath()
+		return
+	if c.fx=="snow_weather":
+		_snow_field()
+		_build_powder()
+		return
 	if c.fx=="snowman":
 		_snow_field()
 		_build_snowman()
@@ -1550,6 +1591,12 @@ void fragment() {
 	focus=p["coat"]
 
 func _show_frost(t: float) -> void:
+	if cold_air!=null:
+		_show_breath(t)
+		return
+	if powder!=null:
+		_show_powder(t)
+		return
 	if snowman!=null:
 		_show_snowman(t)
 		return
@@ -1905,7 +1952,39 @@ func _outer_fence(distance := 3.84) -> void:
 		c.mesh(rail,steel,i*6.6,.061,distance,root)
 
 
+## In the standalone set the paving must sit under the ankles even
+## when the previous shot used a seated camera or a different storey.
+## Live and archive playbacks already have the actual campus underfoot.
+func _winter_road(terrace: bool) -> void:
+	_outer_fence(8.5 if terrace else 10.63)
+	(c._sky.material_override as StandardMaterial3D).albedo_color = Color("53646c")
+	var h := CampusGeometry.STANDING_EYE
+	var path := _masonry("D02" if terrace else "D01",.868)
+	var width := 16. if terrace else 5.83
+	_env_box(Vector3(width,.074,20.),Vector3(0.,-h-.037,5.),path).name = "WinterPaving"
+	var stone := _masonry("A03",.588)
+	var bank := _finish_stock("E01",Color("53635c"))
+	for side in [-1.,1.]:
+		_env_box(Vector3(.17,.124,20.),Vector3((width*.5+.085)*side,.017-h,5.),stone)
+		_env_box(Vector3(8.,.079,20.),Vector3((width*.5+4.17)*side,-.081-h,5.),bank)
+	c.motive_light(Vector3(2.28,1.5,2.194),Color("91c2da"),1.176,6.63,root)
+
+
+func _build_mist() -> void:
+	mist = CutMist.new(root,c)
+	focus = mist.focus
+
+
+func _show_mist(t: float) -> void:
+	mist.sample(t*float(DeathSceneCatalog.SCENES[c.fx][2]),c)
+	if not c.live_scene: mist.light(p.mist_key,p.get("mist_edge"))
+
+
 func _build_corridor() -> void:
+	if c.fx=="fog_weather":
+		_winter_road(true)
+		_build_mist()
+		return
 	if c.fx=="drive_return_school":
 		wrong_turn = CutReturn.new(root,c)
 		focus = wrong_turn.focus
@@ -1982,6 +2061,9 @@ func _build_corridor() -> void:
 	focus=p["exit"]
 
 func _show_corridor(t: float) -> void:
+	if mist!=null:
+		_show_mist(t)
+		return
 	if wrong_turn!=null:
 		wrong_turn.sample(t)
 		return

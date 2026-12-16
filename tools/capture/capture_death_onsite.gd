@@ -6,6 +6,9 @@ extends SceneTree
 ## to enter through one simulated chase step on the dedicated capture profile.
 ## -- --site=trash, --site=drown, --site=follow, --site=ring or --site=twin starts at a landmark,
 ## then takes the route action or crosses the exposure threshold.
+## For --site=snow_weather, frost_weather and fog_weather the fixture
+## seeds the weather. The school and weather modules handle the final step.
+const WEATHER := ["snow_weather","frost_weather","fog_weather"]
 
 
 func _initialize() -> void:
@@ -32,7 +35,7 @@ func _run() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--site="):
 			site = arg.trim_prefix("--site=")
-			if site not in ["trash","drown","follow","ring","twin"]:
+			if site not in ["trash","drown","follow","ring","twin"] and site not in WEATHER:
 				push_error("Unknown campus shot "+site)
 				quit(1)
 				return
@@ -199,12 +202,19 @@ func _check_twin_approaches(app: GameApp, world: CampusWorld, cast: AnomalyProps
 
 
 func _campus_shot(app: GameApp, cause: String) -> bool:
-	var source: String = {"trash":"trash","drown":"an:rain","follow":"an:exercise","ring":"an:rite","twin":"an:twin"}[cause]
+	var weather := cause in WEATHER
+	var source: String = {"drown":"an:rain","follow":"an:exercise","ring":"an:rite","twin":"an:twin"}.get(cause,cause)
 	var room: String = {"trash":"trash1","ring":"lab1","twin":"teach6"}.get(cause,"out")
 	var indoor: Variant = app.campus().room(room) if room!="out" else null
 	# Use a class break before the assembly warning. During that
 	# warning the normal scheduler deliberately suspends anomalies.
 	app.school().tsec = 677.
+	var climate := app.session.modules.feature(&"school.weather") as CampusWeather
+	var kind := cause.trim_suffix("_weather")
+	if weather:
+		app.school().tsec = 919.
+		climate.schedule.clear()
+		climate.schedule[kind] = app.school().day
 	var pose: Dictionary
 	if room=="out":
 		pose = ArchiveStage._outside_pose(source)
@@ -233,14 +243,21 @@ func _campus_shot(app: GameApp, cause: String) -> bool:
 	var target := room+"-"+cause
 	var event := app.anomaly()
 	var planned := source.trim_prefix("an:")
-	if cause!="trash": event.an.merge({"pre":planned,"locked":true,"next":0.},true)
+	if cause!="trash" and not weather: event.an.merge({"pre":planned,"locked":true,"next":0.},true)
 	# Physics is frozen. Run one normal game step to refresh location,
 	# period, prompt, lighting and rain in the new world before capture.
 	app._campus_step(.05)
 	var original := eye.transform
 	var angle := eye.fov
 	var cast: AnomalyProps
-	if cause!="trash" and event.active_id()!=planned:
+	if weather:
+		if climate.active!=kind or not climate.exposed:
+			push_error("The outdoor mark must be exposed to "+kind)
+			return false
+		if kind=="fog": app.school().san = .01
+		else: climate.exposure = CampusWeather.COLD_SECONDS-.05
+		app._update_campus_lighting(world,0.)
+	if not weather and cause!="trash" and event.active_id()!=planned:
 		push_error("Expected "+planned+", got "+event.active_id())
 		return false
 	if cause=="follow":
@@ -286,8 +303,13 @@ func _campus_shot(app: GameApp, cause: String) -> bool:
 			push_error("The garden must be exposed to the downpour")
 			return false
 		event.an.acc = 8.99
+	var flurry: MultiMeshInstance3D
+	if cause=="snow_weather":
+		if not is_instance_valid(world._snow) or not world._snow.air.is_visible_in_tree(): return false
+		flurry = world._snow.air
 	if not await _shot(target+"-before"): return false
-	if cause=="trash": app._route_hint("trash")
+	if weather: app._campus_step(.1)
+	elif cause=="trash": app._route_hint("trash")
 	else: app._anomaly_step(.1,app.school(),indoor,app.player.capture_pose())
 	var cut := app._death_cg
 	if not app.story().dead or app.story().death_source!=source or not is_instance_valid(cut) or cut.variant!="full":
@@ -295,10 +317,21 @@ func _campus_shot(app: GameApp, cause: String) -> bool:
 		return false
 	var samples := [12,25,43,51,59,69,78,85,87,90,94]
 	if cause=="follow": samples[5] = 73
+	if weather: samples = [3,11,19,28,34,42,51,58,68,77,86,94]
 	if cause=="twin": samples = [6,24,41,48,52,56,59,62,68,73,78,83,85,90,94,98]
 	if cause=="ring": samples = [5,12,22,26,37,48,57,69,83,88,94]
 	for percent: int in samples:
 		cut.update(cut.dur*percent/100.)
+		if weather:
+			var air := cut.shots as DeathInPlace
+			if is_instance_valid(flurry) and (flurry.visible or not world._snow.ground.visible): return false
+			if kind=="snow" and percent==77 and air.powder.fixed!=air.powder.sites.size(): return false
+			if kind=="frost" and percent==77 and air.cold_air.cloud.multimesh.visible_instance_count<=0: return false
+			if kind=="fog" and percent==58:
+				var fog := air.mist
+				if not fog.physical or not fog.stopped or (fog.student.global_position-app.player.global_position).slide(Vector3.UP).length()>.01:
+					push_error("The walk must end at the original position")
+					return false
 		if cause=="follow" and percent==12:
 			var squad := (cut.shots as DeathInPlace).drill
 			var mark := world.to_local(squad.field.global_position)
@@ -327,6 +360,7 @@ func _campus_shot(app: GameApp, cause: String) -> bool:
 			return false
 		if not await _shot("%s-%02d"%[target,percent]): return false
 	app._finish_death()
+	if is_instance_valid(flurry) and not flurry.visible: return false
 	if is_instance_valid(cast) and not cast.visible:
 		push_error("The original event visuals were not restored")
 		return false

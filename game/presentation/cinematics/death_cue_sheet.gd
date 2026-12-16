@@ -4,6 +4,12 @@ extends RefCounted
 ## their actual scene-specific timecodes. Captions belong to the sound, not a HUD notice.
 const TWIN_DEPART := 4.453
 const TWIN_STEP := .211
+const WEATHER := ["fog_weather","snow_weather","frost_weather"]
+const FOG_STEPS := [0.,.457,.93,1.423,1.941,2.553]
+# Cue onset and duration of each visible puff in seconds. The breath
+# recordings swell for 550 ms before the peak of the exhale.
+const BREATH_PEAK := .55
+const BREATHS := [Vector2(.0,.577),Vector2(.76,.421),Vector2(1.91,.284)]
 const SOUNDS := {
 	"misread": ["dread.radio","death.misread","world.crackle","dread.whisper","ui.click"],
 	"patrol": ["threat.precursor","dread.steps","death.grip","threat.breath","dread.call"],
@@ -39,8 +45,8 @@ const SOUNDS := {
 	"exam_caught": ["scene.hum", "dread.steps", "dread.whisper", "dread.chair", "ui.click"],
 	"snowman": ["void.gust", "world.chalkScratch", "threat.breath", "void.gust", "distant.tinnitus"],
 	"snow_weather": ["void.gust", "threat.breath", "distant.tinnitus", "void.gust", "world.chalkScratch"],
-	"frost_weather": ["scene.hum", "threat.breath", "dread.whisper", "distant.tinnitus", "scene.hum"],
-	"fog_weather": ["void.gust", "dread.steps", "dread.whisper", "distant.tinnitus", "void.gust"],
+	"frost_weather": ["threat.breath", "threat.breath", "dread.whisper", "distant.tinnitus", "scene.hum"],
+	"fog_weather": ["void.gust", "step.road", "dread.whisper", "distant.tinnitus", "void.gust"],
 	"freeze": ["world.creak","anomaly.cold","death.freeze","threat.breath","world.creak"],
 	"deep": ["dread.chair","anomaly.feast","death.deep","dread.hum","foley.cupHit"],
 	"bell": ["distant.ball","event.bigBell","death.bell","distant.tinnitus","event.bell"],
@@ -116,6 +122,9 @@ const ACTIONS := {
 	"laugh":[[1.61,"distant.giggle",.33],[2.68,"distant.giggle",.32]],
 	"trap_out":[[1.90,"foley.door",.35],[3.52,"foley.door",.31]],
 	"trap_wall":[[1.50,"step.road",.36],[2.42,"step.road",.35]],
+	"fog_weather":[[FOG_STEPS[1],"step.road",.31],[FOG_STEPS[3],"step.road",.43],
+		[FOG_STEPS[4],"step.road",.48],[FOG_STEPS[5],"step.road",.51]],
+	"frost_weather":[[BREATHS[2].x,"threat.breath",.247]],
 	"trap_beg":[[2.11,"dread.whisper",.36]],
 	"void":[[2.83,"void.ping",.3]],
 	"crowd":[[.42,"event.liftOverload",.34],[2.23,"threat.breath",.41]],
@@ -138,6 +147,9 @@ static func script_for(id: String) -> Array:
 		[b.coda[0],sounds[4],{"k":.43,"subtitle":captions[2]}],
 	]
 
+	if family=="frost_weather":
+		rows[0][2].k = .414
+		rows[1][2].k = .319
 	for extra: Array in ACTIONS.get(family,[]):
 		var time := float(extra[0])/float(DeathSceneCatalog.SCENES[family][2])
 		var opts := {"k":extra[2],"ambient":extra[1] != "death2.patrol.strike"}

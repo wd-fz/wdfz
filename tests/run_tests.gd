@@ -206,6 +206,8 @@ func _run_features() -> void:
 	await onsite_death.test_modes_and_geometry()
 	print("CASE: death_in_place.test_borrowed_visuals")
 	await onsite_death.test_borrowed_visuals()
+	print("CASE: death_weather.test_yard")
+	await preload("res://tests/suites/death_weather.gd").new(self).test_yard()
 	var death_timelines := preload("res://tests/suites/death_timelines.gd").new(self)
 	print("CASE: death_timelines.test_shapes")
 	death_timelines.test_shapes()

@@ -1,5 +1,7 @@
 extends "res://tests/support/test_suite.gd"
 
+const Weather := preload("res://tests/suites/death_weather.gd")
+
 func test_sheets() -> void:
 	var identities := {}
 	var budget := {"strong":0,"soft":0,"quiet":0}
@@ -341,6 +343,7 @@ func test_archive_omen() -> void:
 				"the service room returns to its own numbered bin with no duplicate")
 			stage.death.update(0.)
 		if id=="car_entry": _check_parked_car(stage,world)
+		if id in Weather.CAUSES: Weather.new(_runner).check_archive(stage,world)
 		if id in ["window_gaze","paper_sender"]:
 			var shot := stage.death.shots as DeathInPlace
 			check(shot.clearance>1.45,"archive looks at an unobstructed exterior window: "+id)

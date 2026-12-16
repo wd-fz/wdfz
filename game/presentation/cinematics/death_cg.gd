@@ -61,16 +61,19 @@ func _hold_road(road: CarChaseView) -> void:
 
 
 func _build_scene() -> void:
+	# Standalone previews also tie the sounds of the weather to the
+	# foot plants and breaths. The caller still owns the rest of the mix.
+	if live_scene or fx in CueSheet.WEATHER:
+		_cue_rows = CueSheet.script_for(fx)
+		_furthest = -1.0
+		_quiet = false
+		_voice_owner = "death_%d" % get_instance_id()
 	if live_scene:
 		if _world is CarChaseView and cam == (_world as CarChaseView).camera:
 			_hold_road(_world)
 		if is_instance_valid(_ui):
 			_prior_cut = _ui._cut_active
 			_ui.cut_mode(true)
-		_cue_rows = CueSheet.script_for(fx)
-		_furthest = -1.0
-		_quiet = false
-		_voice_owner = "death_%d" % get_instance_id()
 		if is_instance_valid(audio):
 			_saved_duck = audio._duck_until
 			audio.duck(dur)
@@ -113,6 +116,7 @@ func _present_scene(time: float) -> void:
 				if _ui != null: _ui.cut_flash(0 if reduced_flash else .14*ss(t,.79,.83)*(1-ss(t,.84,.90)))
 		_:
 			if shots != null: shots.present(t)
+	if not live_scene and fx in CueSheet.WEATHER: _direct_audio(t,time)
 	if live_scene:
 		var sheet: Dictionary = DeathSceneCatalog.BEATS[fx]
 		var coda: bool = t >= sheet.coda[0]
@@ -224,6 +228,8 @@ func _direct_audio(t: float, seconds: float) -> void:
 	for i in _cue_rows.size():
 		var at := float(_cue_rows[i][0])
 		if at > _furthest and at <= through: newest = i
+	var contact := float(DeathSceneCatalog.BEATS[fx].contact[0])
+	var crossed := _furthest<contact and through>=contact
 	_furthest = maxf(through,_furthest)
 	if newest >= 0 and seconds < dur-.3:
 		var row: Array = _cue_rows[newest]
@@ -235,8 +241,11 @@ func _direct_audio(t: float, seconds: float) -> void:
 				if fx=="garage" and row[1]=="step.garage":
 					opts["pos"] = cam.global_position-Vector3.UP*1.4
 				opts["world_pos"] = true
+			elif not live_scene and shots!=null:
+				opts["pos"] = shots.mist.sound_position(row[1]) if shots.mist!=null else shots.focus.global_position
+				opts["world_pos"] = true
 			else: opts["pan"] = -.22 if newest < 2 else .12
-			_cued["sheet_%d" % newest] = true
+			_cued["contact" if not live_scene and crossed else "sheet_%d" % newest] = true
 			snd(String(row[1]),opts)
 	var caption := ""
 	for row: Array in _cue_rows:
@@ -247,7 +256,7 @@ func _direct_audio(t: float, seconds: float) -> void:
 		if not _quiet:
 			_quiet = true
 			if is_instance_valid(audio): audio.stop_owned(_voice_owner)
-	if _ui != null and subtitles and caption != _caption:
+	if live_scene and _ui != null and subtitles and caption != _caption:
 		_ui.cut_caption(caption)
 		_caption = caption
 
@@ -272,15 +281,15 @@ func offer_skip(callback: Callable) -> void:
 	_skip_layer.add_child(_skip_button)
 
 func _restore() -> void:
-	if not _restored and live_scene:
-		if is_instance_valid(_ui):
+	if not _restored and (live_scene or fx in CueSheet.WEATHER):
+		if live_scene and is_instance_valid(_ui):
 			_ui.show_death_scene(fx,0)
 			_ui.cut_mode(_prior_cut)
 			if _caption != "": _ui.cut_caption("")
 		_caption = ""
 		if is_instance_valid(audio):
 			audio.stop_owned(_voice_owner)
-			if is_equal_approx(audio._duck_until,_duck_end): audio._duck_until = _saved_duck
+			if live_scene and is_equal_approx(audio._duck_until,_duck_end): audio._duck_until = _saved_duck
 	if shots != null: shots.restore()
 	super._restore()
 	if is_instance_valid(_dash):
