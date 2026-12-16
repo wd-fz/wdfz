@@ -60,6 +60,17 @@ static func ss(kk: float, a: float, b: float) -> float:
 	return x * x * (3.0 - 2.0 * x)
 
 
+## Integrate a smooth acceleration, cruise, then brake in the last fifth.
+## The maximum slope is 1.25 / duration. This keeps a long tilt below
+## the angular speed limit while preserving its middle frame.
+static func pan(kk: float, a: float, b: float) -> float:
+	var x := seg(kk,a,b)
+	var u := minf(x,1.-x)*5.
+	if u>=1.: return (x-.1)*1.25
+	var eased := u*u*u*(1.-.5*u)*.25
+	return eased if x<.5 else 1.-eased
+
+
 func begin(cause: String, player: PlayerController, world: Node3D, ui: GameUI, duration: float, reduce_shake: bool = false, camera_override: Camera3D = null, live: bool = false) -> void:
 	_restore()
 	_restored = false

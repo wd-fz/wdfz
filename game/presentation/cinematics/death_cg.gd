@@ -142,7 +142,9 @@ func _present_scene(time: float) -> void:
 			if is_instance_valid(_road) and not has_still: cam.transform = _camera_transform
 			else: cam.rotation.z = 0
 		if options == null and reduced_flash and shots is DeathInPlace:
-			cam.transform = _camera_transform
+			# The roof has two locked viewpoints on opposite sides of a
+			# cut. Reapplying the first one here leaves the actor behind us.
+			if fx!="twin" or not shots.twin.reverse: cam.transform = _camera_transform
 			cam.fov = _camera_fov
 
 		if is_instance_valid(_dash):
@@ -229,7 +231,7 @@ func _direct_audio(t: float, seconds: float) -> void:
 		if ambience_enabled or not opts.get("ambient",false):
 			opts["owner"] = _voice_owner
 			if shots is DeathInPlace:
-				opts["pos"] = shots.sound_position()
+				opts["pos"] = shots.sound_position(String(row[1]))
 				if fx=="garage" and row[1]=="step.garage":
 					opts["pos"] = cam.global_position-Vector3.UP*1.4
 				opts["world_pos"] = true

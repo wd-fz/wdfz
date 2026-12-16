@@ -4,7 +4,7 @@ extends SceneTree
 ## Output: build/previews/death-onsite/<world>-<cause>-<phase>.png
 ## Add -- --drive=drive_crash, --drive=drive_caught or --drive=drive_return_school
 ## to enter through one simulated chase step on the dedicated capture profile.
-## -- --site=trash, --site=drown, --site=follow or --site=ring starts at a landmark,
+## -- --site=trash, --site=drown, --site=follow, --site=ring or --site=twin starts at a landmark,
 ## then takes the route action or crosses the exposure threshold.
 
 
@@ -32,7 +32,7 @@ func _run() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--site="):
 			site = arg.trim_prefix("--site=")
-			if site not in ["trash","drown","follow","ring"]:
+			if site not in ["trash","drown","follow","ring","twin"]:
 				push_error("Unknown campus shot "+site)
 				quit(1)
 				return
@@ -154,9 +154,53 @@ func _check_circle_approaches(app: GameApp, world: CampusWorld, cast: AnomalyPro
 	return true
 
 
+func _check_twin_approaches(app: GameApp, world: CampusWorld, cast: AnomalyProps) -> bool:
+	# Look along the roof, across the threshold and back at the stairs.
+	# Include the locked view and the open stretch where the walk cannot
+	# reach the portal in time. Leave the active event clock untouched.
+	var pose := app.player.capture_pose()
+	var eye := app.player.camera
+	var opening := AABB(Vector3(-.93,.01,-.084),Vector3(1.86,2.24,.146))
+	var closest := INF
+	var sites := [Vector3(-1.73,6.18,0.),Vector3(-1.73,6.18,PI),Vector3(-1.7,6.73,PI),
+		Vector3(-2.4,3.92,.8*PI),Vector3(.8,6.4,.5*PI),Vector3(-1.21,-2.61,PI)]
+	for at: Vector3 in sites:
+		for locked in [false,true]:
+			app.player.restore_pose({"position":[at.x,0.,at.y],"yaw":at.z,"pitch":-.057})
+			var first := eye.global_transform
+			var demo := DeathCG.new()
+			app.add_child(demo)
+			demo.begin_live("twin",app.player,world,null,DeathCG.duration("twin",0.),locked)
+			var scene := (demo.shots as DeathInPlace).twin
+			var door := scene.door.sill
+			var ok := not cast.visible
+			for t in [.04,.83,1.32,2.56,3.53]:
+				demo.update(t)
+				var head := scene.cast.global_position+scene.field.global_basis.y*1.46
+				if door.visible:
+					ok = ok and opening.intersects_segment(door.to_local(eye.global_position),door.to_local(head))==null
+				ok = ok and eye.is_position_in_frustum(head)
+			for i in 30:
+				demo.update(4.+i*.04)
+				var gap := (scene.cast.global_position-eye.global_position).slide(Vector3.UP)
+				closest = minf(closest,gap.length()/scene.field.global_basis.x.length())
+			demo.update(5.65)
+			if not scene.placement.is_empty():
+				ok = ok and scene._outside and door.visible and not scene.field.visible
+			demo.finish()
+			demo.queue_free()
+			ok = ok and cast.visible and first.is_equal_approx(eye.global_transform)
+			app.player.restore_pose(pose)
+			if not ok or closest<.408:
+				push_error("Roof approach lost the actor, sight line or camera at %s (%.3f m)"%[at,closest])
+				return false
+	print("ROOF: 12 approaches restored, closest passing distance %.3f m"%closest)
+	return true
+
+
 func _campus_shot(app: GameApp, cause: String) -> bool:
-	var source: String = {"trash":"trash","drown":"an:rain","follow":"an:exercise","ring":"an:rite"}[cause]
-	var room: String = {"trash":"trash1","ring":"lab1"}.get(cause,"out")
+	var source: String = {"trash":"trash","drown":"an:rain","follow":"an:exercise","ring":"an:rite","twin":"an:twin"}[cause]
+	var room: String = {"trash":"trash1","ring":"lab1","twin":"teach6"}.get(cause,"out")
 	var indoor: Variant = app.campus().room(room) if room!="out" else null
 	# Use a class break before the assembly warning. During that
 	# warning the normal scheduler deliberately suspends anomalies.
@@ -174,7 +218,10 @@ func _campus_shot(app: GameApp, cause: String) -> bool:
 		var layout: Dictionary = indoor
 		var at := CampusGeometry.to_scene(layout,Vector2(layout.ox+cell.x*layout.tw,layout.oy+cell.y*layout.th))
 		pose = {"position":[at.x,0.,at.y],"yaw":deg_to_rad(cell.z),"pitch":0.}
-	var why := app.travel(room,pose,false)
+	# The second student starts across the roof at a position
+	# determined by the event. Enter from the opposite end first.
+	var entry := {"position":[2.16,0.,-5.72],"yaw":PI,"pitch":0.} if cause=="twin" else pose
+	var why := app.travel(room,entry,false)
 	if not why.is_empty():
 		push_error(why)
 		return false
@@ -201,6 +248,18 @@ func _campus_shot(app: GameApp, cause: String) -> bool:
 		cast = world.anomaly_fx._extra.get("original") as AnomalyProps
 		if cast==null or not cast.is_visible_in_tree() or cast.items.size()!=6:
 			push_error("No six-pupil drill at the approach")
+			return false
+	if cause=="twin":
+		cast = world.anomaly_fx._extra.get("original") as AnomalyProps
+		if cast==null or not cast.is_visible_in_tree() or cast.items.is_empty():
+			push_error("Missing second student at the far end")
+			return false
+		if not _check_twin_approaches(app,world,cast): return false
+		var at := cast.items[0].global_position
+		app.player.restore_pose(pose)
+		original = eye.transform
+		if (at-app.player.global_position).slide(Vector3.UP).length()>1.77:
+			push_error("The approach did not meet the student at "+str(at))
 			return false
 	var ring_centre := Vector3.ZERO
 	if cause=="ring":
@@ -236,6 +295,7 @@ func _campus_shot(app: GameApp, cause: String) -> bool:
 		return false
 	var samples := [12,25,43,51,59,69,78,85,87,90,94]
 	if cause=="follow": samples[5] = 73
+	if cause=="twin": samples = [6,24,41,48,52,56,59,62,68,73,78,83,85,90,94,98]
 	if cause=="ring": samples = [5,12,22,26,37,48,57,69,83,88,94]
 	for percent: int in samples:
 		cut.update(cut.dur*percent/100.)
@@ -253,6 +313,11 @@ func _campus_shot(app: GameApp, cause: String) -> bool:
 				return false
 			if percent==94 and not circle._outside:
 				push_error("The overhead shot did not clear the desks")
+				return false
+		if cause=="twin":
+			var view := (cut.shots as DeathInPlace).twin
+			if not view.physical or view._outside!=(percent>=85) or not view.door.sill.global_transform.is_equal_approx(DeathShots.CutTwin.Door.station(world)):
+				push_error("Lost the physical roof, viewpoint or doorway at "+str(percent))
 				return false
 		if is_instance_valid(cast) and cast.visible:
 			push_error("Duplicate event visuals in "+cause)

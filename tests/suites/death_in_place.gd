@@ -188,6 +188,13 @@ func _check_drill(cg: DeathCG, shot: DeathInPlace) -> void:
 
 func _check_circle(cg: DeathCG, shot: DeathInPlace) -> void:
 	var ring := shot.ritual
+	var speed := 0.
+	var pitch := ring.pitch(0.)
+	for i in range(1,601):
+		var next := ring.pitch(i/600.)
+		speed = maxf(speed,absf(next-pitch)*600./ring.duration)
+		pitch = next
+	check(speed<=PI*.5,"the look up from the chalk and the look down to the shoes stay below 90 degrees a second")
 	check(ring.pupils.size()==5 and ring.candles.size()==4 and (ring.sixth.body as DeathDouble).character==cg.character
 		and not ring.sixth.body.visible,"the chalk outline reserves a sixth place for the chosen costume")
 	cg.update(.253)
@@ -246,6 +253,26 @@ func _check_inserts(cg: DeathCG, id: String) -> void:
 	match id:
 		"follow": _check_drill(cg,shot)
 		"ring": _check_circle(cg,shot)
+		"twin":
+			var roof := shot.twin
+			var body := roof.actor
+			cg.update(3.56)
+			var forward := cg.cam.global_basis
+			var neck := body.rig.get_bone_global_pose(body.joints.Neck)
+			var wrist := body.rig.get_bone_global_pose(body.joints.HandR)
+			check(roof.hands.palms[1].model.global_position.distance_to(body.rig.to_global(wrist.origin))<.001
+				and shot.sound_position().distance_to(roof.field.to_global(roof.hands.joining.origin))<.001,
+				"the hot hand meets its cuff and the heartbeat comes from the contact")
+			cg.update(4.112)
+			check(cg.cam.global_basis.z.dot(forward.z)<-.9 and cg.cam.is_position_in_frustum(roof.focus.global_position),
+				"the second locked angle keeps the same hands and face in front of the lens")
+			cg.update(4.81)
+			check(roof.cast.animation.current_animation=="walk" and not roof.door.sill.visible
+				and roof.placement.is_empty(),"a room without a real roof entrance never invents a floating door")
+			cg.update(3.56)
+			check(neck.is_equal_approx(body.rig.get_bone_global_pose(body.joints.Neck))
+				and wrist.is_equal_approx(body.rig.get_bone_global_pose(body.joints.HandR)),
+				"rewinding restores the measured wrist and the bow of the neck")
 		"drown":
 			var wet := shot.flood
 			cg.update(.7)

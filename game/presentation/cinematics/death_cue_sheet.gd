@@ -2,6 +2,8 @@ class_name DeathCueSheet
 extends RefCounted
 ## Omen, contact, loss, last subjective sound, clean tail. The catalogue supplies
 ## their actual scene-specific timecodes. Captions belong to the sound, not a HUD notice.
+const TWIN_DEPART := 4.453
+const TWIN_STEP := .211
 const SOUNDS := {
 	"misread": ["dread.radio","death.misread","world.crackle","dread.whisper","ui.click"],
 	"patrol": ["threat.precursor","dread.steps","death.grip","threat.breath","dread.call"],
@@ -102,7 +104,10 @@ const ACTIONS := {
 	"follow":[[1.66,"step.track",.42],[2.06,"step.track",.42],[3.74,"world.chant",.37]],
 	"ring":[[1.55,"step.tile",.36],[2.32,"foley.chalk",.4]],
 	"neck":[[1.82,"world.creak",.38],[3.30,"world.creak",.32]],
-	"twin":[[.42,"step.roof",.35],[1.77,"step.roof",.37],[3.62,"foley.door",.26]],
+	"twin":[[.42,"step.roof",.35],[1.77,"step.roof",.37],[3.62,"foley.door",.26],
+		[TWIN_DEPART+TWIN_STEP,"step.roof",.38],
+		[TWIN_DEPART+2.*TWIN_STEP,"step.roof",.296],
+		[TWIN_DEPART+3.*TWIN_STEP,"step.roof",.207]],
 	"floor":[[2.54,"foley.cupHit",.35],[4.15,"world.drip",.24]],
 	"campus_fall":[[1.72,"void.gust",.3],[2.95,"distant.aah",.25]],
 	"paper_sender":[[.40,"dread.knock",.46],[2.69,"foley.door",.34],[3.34,"world.crackle",.26]],

@@ -375,9 +375,9 @@ func sample(t: float, stage: DeathStage) -> void:
 
 func pitch(t: float) -> float:
 	var seconds := t*duration
-	var look := lerpf(_opening,-.261,smoothstep(.703,1.442,seconds))
+	var look := lerpf(_opening,-.261,DeathStage.pan(seconds,.6,1.545))
 	look += .132*smoothstep(1.557,2.296,seconds)
-	look -= 1.179*smoothstep(4.128,4.919,seconds)
+	look -= 1.179*DeathStage.pan(seconds,4.026,5.021)
 	return look-_pitch if physical else look
 
 

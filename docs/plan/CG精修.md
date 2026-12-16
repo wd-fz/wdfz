@@ -96,6 +96,24 @@
 
 实况脚本在新测试档里预置课间的本次事件。先用同一个现场检查四个站位及退出还原，再踩入游戏画出的圈，将累计值设为 1.39 秒后走一次常规判定。该流程没有测量随机抽取概率。
 
+## 第九轮画面复核
+
+[天台、横屏、独立预览和实况](../../pictures/CG精修/README.md#第九轮--天台的另一头)按同一个 6.2 秒时间轴取样。回放把人物放在教学楼六楼的楼梯口前，实况沿用触发时的楼层、相机和视角。原事件人物暂时隐藏，退出时还原。
+
+| 镜头 | 看哪里 | 如何复核 |
+| --- | --- | --- |
+| 走近 | 起步错半拍，随后鞋底与脚步声对齐。玩家跟上一步，对方停在 0.6 米外。 | 在档案首帧和物理空间就绪后分别记录站位。支撑脚保持不动，普通镜头向前 0.343 米，关闭镜头运动时保持原位。 |
+| 掌心 | 两只手同时举起，拇指之间透出一阵暖光。减闪时放缓到约半秒。 | 四套服装分别检查每只手的五组指节和指腹。按骨骼权重还原指尖表面，再量它与接触平面的距离。戴表的手、袖口和指甲在反拍后仍能对应。 |
+| 互换 | 闭眼前从自己的位置看对方，睁眼时改从对方的位置看自己。 | 分镜要求在一秒内掉转 180°，同时镜头运动上限为每秒 90°。这里在第 4 秒闭眼遮满画面时切到反方向。打开固定镜头时也保留两个机位，无滚转。 |
+| 离去 | 人物先转头和肩，再绕落脚点转身，第三声脚步落在门合上之前。门锁和脚步各自定位。 | 开始时若面对楼梯，人物绕开反拍机位。门会挡住来人时，保留现场通道，等固定镜头再拍门扇。空间不足时把近景收进原视野的净空范围。 |
+| 关门 | 门把先压下，宽门扇开向楼梯内。闭门器、铰链和门底光带随门转动，门锁合上后有一次小回弹。 | 最后一秒沿用固定的楼梯口。检查到机位和焦点的通路、镜头外缘与墙面间隙。无可用机位时沿用原收黑，不在楼顶另立一扇门。 |
+
+[慢眨眼近景](../../pictures/CG精修/README.md#第九轮--慢眨眼)复用本局角色。模型已有眨眼表情时优先使用。当前四套模型只在替身上生成局部闭眼姿态，保留眼镜、衣物、骨骼权重及远近各档网格。第二个相同角色共用网格，眨眼进度分别采样。原角色资源不变。[取帧脚本](../../tools/capture/capture_death_double.gd)在独立预览中把脸部姿态和镜头时间分开，前五张按睁眼、半闭、闭眼、侧面闭眼、侧面半闭排列，另外两张记录掌心相触和分开。
+
+现场脚本在新测试档里预置课间和天台事件。先在同一层尝试六个站位和两种镜头设置，再把玩家移近已出现的分身，由日常判定进入演出。检查结束时原人物、相机和视野角是否复原。该流程未覆盖自然随机抽取。
+
+同时回看了第八轮的实验楼。原低头和抬头在中段超过每秒 90°。修订后从 0.600 至 1.545 秒向上看，从 4.026 至 5.021 秒低头，保留动作中点和声音时间。两次转动都先加速，再匀速，最后减速。回归测试每 0.01 秒检查一次俯仰角。
+
 ## 复核方式
 
 使用 Godot 4.7.2，先导入项目。横屏回放的编号取当前档案顺序，脚本默认覆盖全部死亡条目和独立敲门条目。自选取帧比例为 0 到 1 的小数，画质设置取 0 到 4。用 `--character=lin`、`qiao`、`shen` 或 `xu` 固定演出角色，省略该参数时按条目轮换。`--size=960x540` 指定输出分辨率，`--steady` 关闭晃动、镜头动态和扭曲，`--reduced` 选择减少闪光。省略自选比例时，桌面输出五帧，`--mobile` 或 `--reduced` 单取 72% 帧。图像输出在 `build/previews/death-direction/`。
@@ -128,6 +146,11 @@ godot --path . --rendering-method mobile --script res://tools/capture/capture_de
 godot --path . --rendering-method gl_compatibility --script res://tools/capture/capture_death_direction.gd -- --only=13 --quality=0 --mobile --steady --reduced --character=qiao --samples=.11,.24,.37,.48,.57,.64,.715,.79,.84,.88,.92,.965
 godot --path . --rendering-method mobile --script res://tools/capture/capture_death_direction.gd -- --only=13 --quality=0 --verify-flash
 godot --path . --rendering-method mobile --script res://tools/capture/capture_death_onsite.gd -- --site=ring
+godot --path . --rendering-method mobile --script res://tools/capture/capture_death_direction.gd -- --only=15 --quality=2 --size=960x540 --character=shen --samples=.02,.11,.18,.24,.31,.37,.42,.48,.54,.59,.65,.69,.74,.78,.82,.86,.90,.94,.98
+godot --path . --rendering-method gl_compatibility --script res://tools/capture/capture_death_direction.gd -- --only=15 --quality=0 --mobile --steady --reduced --character=qiao --samples=.11,.24,.37,.48,.57,.64,.715,.79,.84,.88,.92,.965
+godot --path . --rendering-method mobile --script res://tools/capture/capture_death_direction.gd -- --only=13,15 --quality=0 --verify-flash
+godot --path . --rendering-method mobile --script res://tools/capture/capture_death_onsite.gd -- --site=twin
+godot --path . --rendering-method mobile --script res://tools/capture/capture_death_double.gd
 ```
 
 驾驶实况用隔离存档将车放到判定点前，由一次驾驶输入触发。输出在 `build/previews/death-onsite/`，分别检查出事前、演出中九个进度和结算时的相机归属。这个步骤没有经过完整驾驶路线。

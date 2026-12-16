@@ -5,6 +5,7 @@ extends RefCounted
 ## Props are authored relative to the captured eye, independent of floors or sitting.
 
 const Furniture := preload("res://game/presentation/cinematics/cut_furniture.gd")
+const CutTwin := preload("res://game/presentation/cinematics/cut_twin.gd")
 const CutRitual := preload("res://game/presentation/cinematics/cut_ritual.gd")
 const CutDrill := preload("res://game/presentation/cinematics/cut_drill.gd")
 const CutFlood := preload("res://game/presentation/cinematics/cut_flood.gd")
@@ -48,6 +49,7 @@ var knock: CutKnock
 var lift_car: CutLift
 var drill: CutDrill
 var ritual: CutRitual
+var twin: CutTwin
 var flood: CutFlood
 var waste: CutBin
 var garage: CutGarage
@@ -119,6 +121,7 @@ func present(t: float) -> void:
 	c.cam.transform = c._camera_transform
 	_pose(t)
 	call("_show_"+layout,t)
+	if twin!=null: return
 	if wrong_turn!=null and c.live_scene:
 		# The timed radio, bell and latch already come from the cue sheet.
 		c.shade(.04+.18*c.ss(t,.75,.92))
@@ -138,7 +141,7 @@ func _pose(t: float, pitch: float = 0, yaw: float = 0, lift: float = 0, roll: fl
 ## The default rig: a cold key from just above and behind the eye that lights what comes close, the
 ## distance left to the stage dark. Sets may add motivated lights (tubes, headlights) of their own.
 func _light_set() -> void:
-	if windshield!=null or wrong_turn!=null or waste!=null: return
+	if twin!=null or windshield!=null or wrong_turn!=null or waste!=null: return
 	if backseat!=null or climb!=null or school_exit!=null or snowman!=null or lift_car!=null or knock!=null:
 		c.key_light(Vector3(-.56,.61,-.45),Vector3(0,-.156,.559),Color("cdd9df"),1.12,3.9,67.,root)
 		return
@@ -261,6 +264,7 @@ static var _fig_cache := {}
 
 ## Drop the cached figure bodies, shaders and textures (the app and the test runner call it on exit).
 static func clear_cache() -> void:
+	DeathDouble.Blink.clear_cache()
 	_fig_cache.clear()
 	_env_shaders.clear()
 	_env_textures.clear()
@@ -1119,48 +1123,53 @@ func _show_fence(t: float) -> void:
 
 
 func _build_double() -> void:
-	c.stage_dark(DARK,.04,Color(.27,.26,.24),.6)
-	_room(5,13)
-	p["tube"]=c.stage_lights.back()
-	p["tube"].position=Vector3(0,1.3,7.2)
-	p["tube"].omni_range=5.0
-	p["tube"].light_color=Color("ddd8c6")
-	p["near"]=c.motive_light(Vector3(0,1.3,3.0),Color("ddd8c6"),3.0,5.0,root)
-	for z in [3,7,11]:
-		var w:=_window(Vector3(2.45,.2,z))
-		w.rotation.y=PI/2
-		RenderMaterials.set_override((w.get_node("GlassPane") as MeshInstance3D), _surface(Color("3b4046"),.55))
-	# Sodium light from the street outside the windows.
-	c.motive_light(Vector3(2.2,1.2,6.5),Color("d9a066"),2.6,4.5,root)
-	# The left-hand wall: two classroom doors with their plates and a notice board.
-	for z in [4.5,9.2]:
-		_box(Vector3(.06,2.1,.95),Vector3(-2.43,-.55,z),Color("5a4a36"))
-		_text("高二(3)",Vector3(-2.4,.7,z),.14).rotation.y=PI/2
-	_box(Vector3(.05,.9,1.4),Vector3(-2.44,.1,6.8),Color("5a4632"))
-	for i in 3: _box(Vector3(.02,.35,.26),Vector3(-2.41,.1+(i-1)*.08,6.25+i*.55),Color("b9b19a"))
-	# The double wears the player's uniform and repeats their look half a beat late.
-	var figure := _player_double(Vector3(0,-1.6,8))
-	p["two"] = figure
-	focus = _anchor(Vector3(0,0,8))
-	focus.reparent(figure, false)
-	focus.position = Vector3.UP * 1.55
+	c.stage_dark(Color("1e303c"),.035,Color("72868c"),.73)
+	twin = CutTwin.new()
+	twin.build(root,c,null,true)
+	p["two"] = twin.cast
+	focus = twin.focus
+	# The isolated stage uses the same hinge, approach and passing
+	# lane as the real roof. Keep the opening clear into the flight.
+	var landing := twin.door.sill
+	var plaster := _env_textured(Color("696e6a"),"grime",.71)
+	var floor_mat := _env_textured(Color("696d69"),"tile",.423)
+	_env_box(Vector3(19,.15,16),Vector3(0,-.075,3.3),floor_mat,twin.pin)
+	for sign_x: float in [-1.,1.]:
+		_env_box(Vector3(.516,3.1,3.54),Vector3(sign_x*1.108,1.55,1.864),plaster,landing)
+		_env_box(Vector3(.569,.197,3.74),Vector3(sign_x*1.12,3.046,1.82),plaster,landing)
+		_box(Vector3(.079,1.,.063),Vector3(sign_x*.763,.51,1.76),Color("596467"),landing)
+		_rod(Vector3(sign_x*.763,1.,1.28),Vector3(sign_x*.763,1.,3.29),.044,Color("596467"),landing)
+	_env_box(Vector3(1.704,.8,3.57),Vector3(0,2.7,1.864),plaster,landing)
+	_env_box(Vector3(2.744,.143,3.829),Vector3(0,3.17,1.844),plaster,landing)
+	_env_box(Vector3(2.396,3.15,.134),Vector3(0,1.533,3.556),plaster,landing)
+	_box(Vector3(.74,.061,.16),Vector3(0,2.225,1.236),LIGHT,landing)
+	c.motive_light(Vector3(.042,1.813,1.38),Color("ffc588"),3.31,3.14,landing)
+	for i in range(-1,2):
+		var rail := _make_rail(Vector3(i*6.63,.923,8.654),twin.pin)
+		rail.scale.y = .919
+	var blocks := Furniture.new()
+	for i in range(-17,18):
+		var x := i*1.776
+		var y := 1.35+3.467*sin(i*2.76)+1.846*sin(i*7.796)
+		var z := 15.36+sin(i*6.91)*1.41
+		blocks.part(Vector3(x,y-5.,z),Vector3(1.911,10,2.2),Color("23313b"))
+		for k in 5:
+			var pane := Vector3(x+cos(k*4.21)*.47,y-.331-.622*k,z-1.102)
+			blocks.part(pane,Vector3(.358,.27,.049),Color("c9b08c") if (i+2*k)%4==0 else INK)
+	c.mesh(blocks.finish(),Furniture.material(),0,0,0,twin.pin)
+	c.motive_light(Vector3(-2.,2.82,6.17),Color("b7c9dc"),6.8,8.1,twin.pin)
+	c.motive_light(Vector3(4.7,2.7,5.78),Color("e5b681"),3.8,6.64,twin.pin)
+	p["audio"] = DeathCueSheet.script_for("twin")
 
-## What you do with your head: a slow look around, so the one who copies it is late by .06 of the time.
-func _a_look(t: float) -> float:
-	return .17*sin(TAU*t*1.4)*(1.0-c.ss(t,.6,.8))
 
 func _show_double(t: float) -> void:
-	var two: StudentAvatar = p["two"]
-	var d:=_a_walk(t,.835,3.2,.5)
-	var x:=lerpf(lerpf(lerpf(.2,-.15,_a_cut(t,.42)),.08,_a_cut(t,.62)),0.0,_a_cut(t,.835))
-	two.position=Vector3(x,-1.6,d)
-	_pose_double(two, "walk" if t > .25 and t < .8 else "idle", t * c.dur,
-		Vector3(0, -_a_look(t-.06)*3.0, .12*c.ss(t,.62,.8)))
-	var out:=_fig_blink(t,.40,.43) or _fig_blink(t,.60,.63) or _fig_blink(t,.815,.845)
-	(p["tube"] as Light3D).light_energy=0.0 if out else 3.0
-	(p["near"] as Light3D).light_energy=0.0 if out else 3.0
-	_fig_key().light_energy=0.0 if out else lerpf(2.8,3.4,c.ss(t,.6,.85))
-	_pose(t,0,_a_look(t),0,0,-3*c.ss(t,.6,.84))
+	twin.sample(t,c)
+	c.shade(maxf(.94*twin.blink(),.94*c.ss(t,.942,1.)))
+	for i in p.audio.size():
+		var row: Array = p.audio[i]
+		var label := "contact" if row[1]=="death.twin" else "twin_%d"%i
+		c.cue(label,t,row[0],func() -> void: c.snd(row[1],row[2]))
+
 
 const ENV_WATER := """
 shader_type spatial;

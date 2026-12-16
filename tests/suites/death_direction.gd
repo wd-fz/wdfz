@@ -85,6 +85,7 @@ func test_camera_and_restoration() -> void:
 			cg.update(duration*stop)
 			cg.finish()
 			check(cg.F==null and before.is_equal_approx(player.camera.transform) and same_json(pose,player.capture_pose()) and world.visible,"complete cancellation "+cause)
+	_check_matching_hands(player,world,cg)
 	await _check_drive_camera(site,player,cg)
 	var space := player.get_world_3d().direct_space_state
 	var exclude: Array[RID] = [player.get_rid()]
@@ -292,6 +293,8 @@ func test_archive_omen() -> void:
 		if not is_instance_valid(stage): continue
 		stage.set_process(false)
 		var first_circle := Transform3D.IDENTITY
+		var first_actor := Transform3D.IDENTITY
+		if id=="an:twin": first_actor = (stage.death.shots as DeathInPlace).twin.cast.global_transform
 		if id=="an:rite":
 			first_circle = (stage.death.shots as DeathInPlace).ritual.field.global_transform
 		await _frames(2)
@@ -305,6 +308,7 @@ func test_archive_omen() -> void:
 		var world := stage.router.world_instance() as CampusWorld
 		var pond: ShaderMaterial
 		if id=="an:rain": pond = _check_pool(stage)
+		if id=="an:twin": _check_roof(stage,first_actor)
 		if id=="an:rite":
 			var ring := (stage.death.shots as DeathInPlace).ritual
 			check(first_circle.is_equal_approx(ring.field.global_transform),
@@ -473,3 +477,193 @@ func _clear_archive_coda(stage: ArchiveStage) -> bool:
 	occupancy.exclude = exclude
 	var space := stage.player.get_world_3d().direct_space_state
 	return eye.distance_to(target)>=1.6 and space.intersect_shape(occupancy,1).is_empty() and space.intersect_ray(ray).is_empty()
+
+
+func _check_blink(actor: DeathDouble) -> void:
+	var id := actor.character
+	check(not actor._eyelids.is_empty(),"the selected close-up can blink "+id)
+	if actor._eyelids.is_empty(): return
+	var part := actor._eyelids.keys()[0] as MeshInstance3D
+	var slot := int(actor._eyelids[part][0])
+	var model := part.mesh as ArrayMesh
+	var source := CampusData.actor_scene("cast/"+id).instantiate()
+	var other := source.get_node(actor._model.get_path_to(part)) as MeshInstance3D
+	var original := other.mesh as ArrayMesh
+	if original.get_blend_shape_count()==0:
+		check(model!=original and model.get_surface_count()==original.get_surface_count(),
+			"only the close-up gets a new eyelid pose "+id)
+		var fitted: Array = model.get("_surfaces")
+		var raw: Array = original.get("_surfaces")
+		var modified := 0
+		var preserved := true
+		for i in model.get_surface_count():
+			var rest := model.surface_get_arrays(i)
+			var old := original.surface_get_arrays(i)
+			var mat := model.surface_get_material(i)
+			var points: PackedVector3Array = rest[Mesh.ARRAY_VERTEX]
+			var closed: PackedVector3Array = model.surface_get_blend_shape_arrays(i)[slot][Mesh.ARRAY_VERTEX]
+			preserved = (preserved and mat==original.surface_get_material(i) and points==old[Mesh.ARRAY_VERTEX]
+				and rest[Mesh.ARRAY_BONES]==old[Mesh.ARRAY_BONES] and rest[Mesh.ARRAY_WEIGHTS]==old[Mesh.ARRAY_WEIGHTS]
+				and rest[Mesh.ARRAY_TEX_UV]==old[Mesh.ARRAY_TEX_UV] and fitted[i].get("lods",[])==raw[i].get("lods",[]))
+			if closed!=points:
+				modified += 1
+				preserved = preserved and mat.resource_name.to_lower() in ["skin","high-poly","r04_locks"]
+		check(modified==(3 if id=="xu" else 2) and preserved,"blink keeps the open mesh, weights, clothing, glasses and every LOD "+id)
+	source.free()
+	var second := DeathDouble.make(id)
+	actor.get_parent().add_child(second)
+	var peer := second.get_node(actor.get_path_to(part)) as MeshInstance3D
+	check(peer.mesh==model,"concurrent doubles reuse a single fitted mesh "+id)
+	var independent := true
+	for at: Vector2 in [Vector2(2.9,0),Vector2(3.16,.5),Vector2(3.25,1),Vector2(3.44,0),Vector2(3.16,.5)]:
+		actor.sample("idle",at.x)
+		independent = (independent and absf(part.get_blend_shape_value(slot)-at.y)<.0001
+			and is_zero_approx(peer.get_blend_shape_value(slot)))
+	check(independent,"reverse playback samples each blink independently on a shared mesh "+id)
+	second.free()
+
+
+func _check_matching_hands(player: PlayerController, world: Node3D, cg: DeathCG) -> void:
+	var eye := player.camera.global_transform
+	var previous := cg.character
+	for id: String in StudentCast.IDS:
+		cg.character = id
+		cg.begin_live("twin",player,world,null,DeathCG.duration("twin",0),true)
+		var scene := (cg.shots as DeathInPlace).twin
+		_check_blink(scene.cast)
+		cg.update(3.533)
+		var hands := scene.hands
+		check(scene.cast.character==id and hands.palms.size()==2 and scene.glow.light_energy>0.,
+			"both hands share the selected costume and the warm light "+id)
+		var forward := player.camera.global_transform
+		var joints: Array[Transform3D] = []
+		for i in 2:
+			var palm := hands.palms[i]
+			var model := palm.model
+			var edge := hands.joining.basis.z*hands.depth*(1. if i==1 else -1.)
+			check(model.model_id==id and model.visible and model.position.distance_to(hands.joining.origin+edge)<.0004
+				and palm.joints.size()==15 and palm.cloth>=0,"all five chains and the cuff meet at the measured wrist "+id+model.side)
+			joints.append(model.transform)
+			check(_all_pads(model,hands.joining),"five fingertips touch the plane without crossing it "+id+model.side)
+		cg.update(3.98)
+		check(scene.blink()>.99 and not scene.reverse,"the eyelids cover the outgoing shot "+id)
+		cg.update(4.013)
+		var across := player.camera.global_transform
+		check(scene.reverse and scene.blink()>.99 and forward.basis.z.dot(across.basis.z)<-.97
+			and (across.origin-forward.origin).dot(-forward.basis.z)>.05 and is_zero_approx(player.camera.rotation.z),
+			"the locked lens changes ends under the blink without rolling "+id)
+		for i in 2:
+			var hand := hands.palms[i].model
+			var detached := hands.palms[i].sleeve.get_surface_override_material(hands.palms[i].cloth)==null
+			check(detached==(i==1) and hand.basis.is_equal_approx(joints[i].basis),
+				"the other cuff inherits the body sleeve without reversing the fingers "+id+hand.side)
+		cg.update(4.835)
+		check(not hands.palms[0].model.visible and not hands.palms[1].model.visible,
+			"the walking animation takes over after release "+id)
+		cg.update(3.533)
+		check(hands.palms[0].model.transform.is_equal_approx(joints[0])
+			and hands.palms[1].model.transform.is_equal_approx(joints[1])
+			and player.camera.global_transform.is_equal_approx(forward),"reversing the cut restores both hands "+id)
+		cg.finish()
+		check(player.camera.global_transform.is_equal_approx(eye),"leaving the matched shot restores the eye "+id)
+	cg.character = previous
+
+
+# Sample the weighted skin, including the taper near each nail.
+# Wrist origins and joint centres do not tell us where the pads end.
+func _all_pads(hand: DeathShots.CutTwin.Palms.Rig, plane: Transform3D) -> bool:
+	var rig: Skeleton3D = hand.skeleton
+	var surface: MeshInstance3D = hand._skin_mesh
+	if surface==null or surface.skin==null or hand._skin_surface<0: return false
+	var bind := surface.skin
+	var part := surface.mesh.surface_get_arrays(hand._skin_surface)
+	var positions: PackedVector3Array = part[Mesh.ARRAY_VERTEX]
+	var weights: PackedFloat32Array = part[Mesh.ARRAY_WEIGHTS]
+	var bones: PackedInt32Array = part[Mesh.ARRAY_BONES]
+	var maps: Array[Transform3D] = []
+	var digit := PackedInt32Array()
+	var root_pose := plane.affine_inverse()*hand.transform*hand.global_transform.affine_inverse()*rig.global_transform
+	var best := PackedFloat32Array([1.,1.,1.,1.,1.])
+	var side := 1. if hand.side=="L" else -1.
+	for slot in bind.get_bind_count():
+		var name := String(bind.get_bind_name(slot))
+		var index := rig.find_bone(name)
+		if index<0: return false
+		maps.append(root_pose*rig.get_bone_global_pose(index)*bind.get_bind_pose(slot))
+		digit.append(int(name[1])-1 if name.begins_with("F") and name.ends_with("_3") else -1)
+	if weights.size()!=positions.size()*4: return false
+	for i in positions.size():
+		if positions[i].y<.018: continue
+		var depth := 0.
+		var finger := -1
+		for k in range(4*i,4*i+4):
+			var bone := bones[k]
+			depth += (maps[bone]*positions[i]).z*weights[k]*side
+			if weights[k]>.5: finger = digit[bone]
+		if depth<-.00025: return false
+		if finger>=0: best[finger] = minf(best[finger],depth)
+	for v in best:
+		if v>.00041: return false
+	return true
+
+
+func _check_roof(stage: ArchiveStage, first: Transform3D) -> void:
+	var shot := stage.death.shots as DeathInPlace
+	var scene := shot.twin
+	var door := scene.door
+	var eye := stage.death.cam
+	check(scene.physical and first.is_equal_approx(scene.cast.global_transform)
+		and not shot._placement.is_empty() and _clear_archive_coda(stage),
+		"the rooftop actor holds its opening mark as the floor enters physics")
+	var hinge := door.swing.global_position
+	var original := eye.global_transform
+	var floor := scene.field.global_transform
+	var rig := scene.actor.rig
+	var right := scene.actor.right[2]
+	stage.death.update(.093)
+	var shoe := rig.to_global(rig.get_bone_global_pose(right).origin)
+	stage.death.update(.304)
+	check(shoe.distance_to(rig.to_global(rig.get_bone_global_pose(right).origin))<.003,
+		"the right shoe holds its place while the left foot advances")
+	stage.death.update(2.61)
+	var near := (scene.cast.global_position-eye.global_position).slide(Vector3.UP)
+	check(absf(near.length()-.6)<.002 and absf((eye.global_position-original.origin).length()-.343)<.002,
+		"one step of the eye leaves the other pair of shoes sixty centimetres away")
+	stage.death.update(3.678)
+	check(door.latch.rotation.z<0. and is_zero_approx(door.opening),"the handle moves before the leaf")
+	stage.death.update(4.677)
+	var reverse := eye.global_transform
+	check(door.opening>1.41 and scene.reverse and scene.field.visible and scene.cast.animation.current_animation=="walk"
+		and eye.is_position_in_frustum(door.latch.global_position),"one moving student passes the open stair door")
+	var distance := 0.
+	var taps := 0
+	for cue: Array in DeathCueSheet.script_for("twin"):
+		var time := float(cue[0])*stage.death.dur
+		if cue[1]!="step.roof" or time<4.: continue
+		stage.death.update(time)
+		var leg := scene.actor.left if taps%2==0 else scene.actor.right
+		var sole := rig.to_global(rig.get_bone_global_pose(leg[2]).origin)
+		var at := shot.sound_position(cue[1])
+		check(at.distance_to(sole)<.001 and at.distance_to(eye.global_position)>distance,
+			"the sound recedes from the planted shoe as the student leaves")
+		distance = at.distance_to(eye.global_position)
+		taps += 1
+	check(taps==3,"three outgoing steps before the door closes")
+	stage.death.update(5.023)
+	var approach := door.sill.to_local(scene.cast.global_position)
+	check(absf(approach.x-DeathShots.CutTwin.Door.LANE)<.15 and approach.z>-.124,
+		"the turning student takes the free side of the doorway")
+	stage.death.update(5.235)
+	var outside := eye.global_transform
+	check(scene._outside and not scene.field.visible and door.sill.is_visible_in_tree()
+		and door.opening>1.41 and scene.field.global_transform.is_equal_approx(floor),
+		"only the existing landing and its moving leaf remain")
+	stage.death.update(5.87)
+	check(door.opening<.002 and door.swing.global_position.is_equal_approx(hinge)
+		and eye.global_transform.is_equal_approx(outside),"the hinge stays still and the door meets its stop on the sound")
+	stage.death.update(4.677)
+	check(eye.global_transform.is_equal_approx(reverse) and scene.field.visible and not scene._outside,
+		"rewind from the landing restores the reverse viewpoint")
+	stage.death.update(0.)
+	check(original.is_equal_approx(eye.global_transform) and first.is_equal_approx(scene.cast.global_transform)
+		and is_zero_approx(door.opening),"return to the original student, eye and closed door")

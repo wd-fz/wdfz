@@ -83,6 +83,7 @@ func present(t: float) -> void:
 		clearance = measured
 		if drill!=null: drill.measure(c)
 		if ritual!=null: ritual.measure(c,_original)
+		if twin!=null: twin.measure(c,_original)
 		if laughter!=null:
 			# Re-measure from the captured eye even if a preview was
 			# scrubbed past the first shot before physics became ready.
@@ -113,7 +114,8 @@ func _pose(_t: float, pitch: float = 0, yaw: float = 0, lift: float = 0, roll: f
 		c.cam.global_position += Vector3.UP*clampf(lift*clearance/REACH,-_reach_y.x,_reach_y.y)
 
 
-func sound_position() -> Vector3:
+func sound_position(cue := "") -> Vector3:
+	if twin!=null: return twin.sound_position(cue)
 	if ritual!=null: return ritual.chalk.global_position
 	if flood!=null and is_instance_valid(_coda) and _coda.visible:
 		return flood.last.global_position
@@ -249,6 +251,9 @@ func _presence_light() -> void:
 
 
 func _light_subject(t: float) -> void:
+	if twin!=null:
+		twin.light(_key,_edge)
+		return
 	var scale := clearance/REACH
 	var side := Vector3(-.64,.46,-.28)
 	var target := Vector3(0,-.15,1.15)
@@ -278,7 +283,7 @@ func _light_subject(t: float) -> void:
 		"assembly":
 			energy = 14.04+1.93*rise
 			tint = Color("ced5ce")
-		"door","corridor","rollcall","classroom","double":
+		"door","corridor","rollcall","classroom":
 			energy = 1.65+.68*rise-.61*fall
 			if layout=="rollcall": target.y = .12
 			if knock!=null:
@@ -402,6 +407,7 @@ func _light_aftermath() -> void:
 	if _subject=="prints": _key.light_energy = 2.74
 	if drill!=null: _key.light_energy = 13.72
 	if ritual!=null: _key.light_energy = 9.841
+	if twin!=null: _key.light_energy = 3.438
 	_key.spot_range = 5.6
 
 
@@ -770,25 +776,15 @@ func _show_fence_here(t: float) -> void:
 
 
 func _build_double_here() -> void:
-	# Two of the same person walking in step; one is half a beat late, and when they meet only one is left.
-	p["two"] = _player_double(Vector3(.1,-1.6,2.1))
-	p["palm"] = _fig_hand({"side":1,"tone":SKIN,"arm":.15},root)
-	focus = _anchor(Vector3(0,0,1))
+	_bind_original("twin")
+	twin = CutTwin.new()
+	twin.build(root,c,_original)
+	p["two"] = twin.cast
+	focus = twin.focus
 
 
 func _show_double_here(t: float) -> void:
-	var body: StudentAvatar = p.two
-	var meet := c.ss(t,.2,.55)
-	var leave := c.ss(t,.65,.86)
-	body.position = Vector3(.1-.14*meet+.35*leave,-1.6,2.1-1.28*meet+1.17*leave)
-	body.rotation.y = PI*leave
-	_pose_double(body,"walk" if t<.46 or t>.69 else "interact",t*6.2,Vector3(0,-.14*c.ss(t,.22,.42),0))
-	var palm: Node3D = p.palm
-	palm.visible = t>.30 and t<.69
-	palm.position = Vector3(-.23,-.38+.36*meet,.60)
-	palm.rotation = Vector3(-.80,0,-.15)
-	HorrorKit.pose_hand(palm,.08,.86)
-
+	twin.sample(t,c)
 
 
 func _build_door_here() -> void:
@@ -1400,7 +1396,10 @@ func _build_aftermath() -> void:
 		_placement = {}
 		if is_instance_valid(_coda): _coda.hide()
 		return
-	if ritual!=null:
+	if twin!=null:
+		_placement = twin.placement
+		ground = twin.door.sill.global_position
+	elif ritual!=null:
 		_placement = ritual.placement
 		ground = ritual.pin.global_position
 	elif drill!=null and drill._world_floor:
@@ -1466,9 +1465,6 @@ func _build_aftermath() -> void:
 			waste.outside(_coda,service)
 		"lift":
 			lift_car.outside(_coda)
-		"stairs":
-			for i in 2: _box(Vector3(.51,1.94,.05),Vector3((i-.5)*.52,.97,0),STEEL,_coda)
-			_ink("一",Vector3(0,1.74,-.04),.09,Color("b09b6e"),_coda)
 		"puddle":
 			flood.outside(_coda,c)
 		"seat":
@@ -1538,6 +1534,7 @@ func present_aftermath(t: float, full: bool) -> bool:
 	if is_instance_valid(_coda): _coda.visible = active
 	if _sedan!=null: _sedan.occupy(active)
 	if drill!=null: drill.lineup(active,_coda)
+	if twin!=null: twin.outside(active)
 	if active:
 		_stage_people()
 		if is_instance_valid(_attacker): _attacker.hide()
@@ -1548,6 +1545,7 @@ func present_aftermath(t: float, full: bool) -> bool:
 			_sedan.sample(inverse_lerp(start,1.,t))
 			if c.distortion>=2: c.cam.fov = minf(c._camera_fov,76.)
 		if drill!=null and c.distortion>=2: c.cam.fov = minf(c._camera_fov,41.)
+		if twin!=null: c.cam.fov = twin.landing_fov(c)
 		if ritual!=null and c.distortion>=2: c.cam.fov = maxf(c._camera_fov,88.)
 		if flood!=null:
 			if c._world is CampusWorld: flood.reflect_site(c.cam)
@@ -1582,6 +1580,7 @@ func present_aftermath(t: float, full: bool) -> bool:
 ## as scene progress so the last blink survives pausing and backwards seeking.
 func subjective_mask(t: float) -> Vector2:
 	match c.fx:
+		"twin": return Vector2(5,twin.blink())
 		"san","assimilation": return Vector2(6,.77*c.ss(t,.62,.87))
 		"trash": return Vector2(0,.83*c.ss(t,.737,.858))
 		"drown": return Vector2(0,.174*c.ss(t,.61,.84))
