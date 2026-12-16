@@ -6,11 +6,10 @@ folds across UV seams, including the normal map.
 from io import BytesIO
 
 import numpy as np
-from PIL import Image
-from scipy import ndimage as ndi
-
 from finish_mesh import bell, ease
 from meshutil import vertex_normals
+from PIL import Image
+from scipy import ndimage as ndi
 
 
 def fastening(actor):
@@ -74,6 +73,9 @@ def leather(actor):
     assert np.isfinite(raw).all()
     znew = raw - 3.2 + 6.0 * ease((y - 1397.0) / 10.0)
     z += ease((y - 1344.0) / 38.0) * (znew - z)
+    # Make room for the shoulder rolling forward during a two-handed reach.
+    height = v[0, :, :, 1]
+    v[0, :, :, 2] -= 1.95 * ease((height - 1328.0) / 49.0) * ease((1410.0 - height) / 16.0)
     p["POSITION"][:] = v.reshape(-1, 3) / 1000
     p["NORMAL"][:] = vertex_normals(p["POSITION"].astype(float), p["indices"])
     # Aniline leather, a darker edge, two shallow longitudinal stitches.
@@ -86,10 +88,52 @@ def leather(actor):
     grain += np.random.default_rng(1441).normal(0, 1.25, (h, w))
     stitch = bell(edge, 2.0, 0.65) * ease((np.cos(v * np.pi / 3.7) + 0.49) / 0.8)
     tone = grain + 16 * stitch - 16 * bell(edge, 0.0, 0.94) + 3 * bell(edge, 1.5, 0.9)
-    field = np.rint(np.clip(np.array([64.0, 45.0, 35.0]) + tone[:, :, None], 0, 255)).astype(np.uint8)
+    field = np.rint(np.clip(np.array([64.0, 45.0, 35.0]) + tone[:, :, None], 0, 255)).astype(
+        np.uint8
+    )
     out = BytesIO()
     Image.fromarray(field).save(out, "PNG", optimize=True)
     actor.changes[actor.doc["images"][slot]["bufferView"]] = out.getvalue()
+
+
+def seam(actor):
+    """Land each strip below the white piping, over the final moving jacket."""
+    from boy.raster import zbuffer
+
+    strap = actor.by_name("R01Strap")
+    cloth = actor.by_name("R01_casualsuit")
+    v = strap["POSITION"].reshape(4, 60, 3).astype(float) * 1000.0
+    faces = cloth["indices"]
+    screen = cloth["POSITION"][:, [0, 1]].astype(float) * [8000.0, -8000.0] + [800.0, 11520.0]
+    depth, winner, bary = zbuffer(
+        screen, cloth["POSITION"][:, 2].astype(float) * 1e3, faces, (1040, 1600)
+    )
+    # The two hems are not level. Each rail has its own measured endpoint.
+    bound = np.array([1399.0, 1397.1, 1398.9, 1401.0])[:, None]
+    s = np.arange(60)[None, :]
+    v[:, :, 1] -= ease((s - 37.0) / 22.0) * (v[:, 59:, 1] - bound)
+    sy = (11520.0 - v[:, :, 1] * 8.0).astype(int)
+    sx = (800.0 + v[:, :, 0] * 8.0).astype(int)
+    use = np.broadcast_to(s >= 38, sx.shape)
+    pixels = sy[use], sx[use]
+    if not np.isfinite(depth[pixels]).all() or np.min(winner[pixels]) < 0:
+        raise ValueError("R01 missing cloth under a camera strap")
+    # Transfer the underlying fabric motion. Retain the four existing
+    # joint slots and the rigid camera attachment at the opposite ends.
+    joints = len(actor.doc["skins"][0]["joints"])
+    weights = (np.eye(joints)[cloth["JOINTS_0"]] * cloth["WEIGHTS_0"][:, :, None]).sum(1)
+    target = np.einsum("ij,ijk->ik", bary[pixels], weights[faces[winner[pixels]]])
+    ids = strap["JOINTS_0"].reshape(4, 60, 4)[use]
+    read = np.take_along_axis(target, ids, axis=1)
+    read /= read.sum(1, keepdims=True)
+    w = strap["WEIGHTS_0"].reshape(4, 60, 4)
+    follow = np.broadcast_to(ease((s - 39.0) / 17.0), sx.shape)[use]
+    w[use] = w[use] + follow[:, None] * (read - w[use])
+    drape = np.broadcast_to(ease((s - 38.0) / 9.0), sx.shape)[use]
+    off = np.broadcast_to(1.64 + 2.15 * ease((59.0 - s) / 9.0), sx.shape)[use]
+    v[use, 2] += drape * (depth[pixels] - off - v[use, 2])
+    strap["POSITION"][:] = v.reshape(-1, 3) * 0.001
+    strap["NORMAL"][:] = vertex_normals(strap["POSITION"].astype(float), strap["indices"])
 
 
 def weave(c, src):
@@ -178,12 +222,18 @@ def tailor(actor, normal=False):
     valid = idx >= 0
     coord = np.einsum("ij,ijk->ik", bar[valid], q[t[idx[valid]]])
     inside = (
-        (coord[:, 1] > 1040) & ((coord[:, 1] < 1210) | (coord[:, 1] > 1404)) & (abs(coord[:, 0]) < 120)
+        (coord[:, 1] > 1040)
+        & ((coord[:, 1] < 1210) | (coord[:, 1] > 1404))
+        & (abs(coord[:, 0]) < 120)
     )
     row, col = np.where(valid)
     r, c = row[inside], col[inside]
     src = s[r, c].astype(float)
-    field = ridges(coord[inside], src) if normal else twill(coord[inside], weave(coord[inside, :3], src))
+    field = (
+        ridges(coord[inside], src)
+        if normal
+        else twill(coord[inside], weave(coord[inside, :3], src))
+    )
     s[r, c] = np.rint(np.clip(field, 0, 255)).astype(np.uint8)
     pad, ref = ndi.distance_transform_edt(~valid, return_indices=True)
     j, i = np.where((pad > 0) & (pad < 8))

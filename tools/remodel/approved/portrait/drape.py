@@ -91,7 +91,9 @@ def aligned(v, t, q, goal, contacts, cos=0.035):
             across = dist[tri[:, [1, 2, 0]]] - dist[tri[:, [2, 0, 1]]]
             direction = (
                 ref[i, j]
-                - unit(n[j]) * margin[j, None] * (np.linalg.norm(n[j], axis=1) > den[j] ** 2)[:, None]
+                - unit(n[j])
+                * margin[j, None]
+                * (np.linalg.norm(n[j], axis=1) > den[j] ** 2)[:, None]
             )
             grad = np.cross(across, direction[:, None]) * (err[i, j] / den[j])[:, None, None]
             np.add.at(df, tri, grad)
@@ -145,7 +147,9 @@ def pattern(name, v, t, w, param):
             * ease((a - 57.0) / 45.0)
             * ease((218.0 - a) / 66.0)
         )
-        dx = (sleeves - 0.55) * np.sign(x) * (a1 + a2 * bell(y, 1228.0, 27.0) * bell(z, -31.0, 46.0))
+        dx = (
+            (sleeves - 0.55) * np.sign(x) * (a1 + a2 * bell(y, 1228.0, 27.0) * bell(z, -31.0, 46.0))
+        )
         goal[:, 1] += tissue * a3 * (sleeves - 0.5)
         goal[:, 2] += tissue * a4 * (sleeves - 0.5)
     else:
@@ -177,8 +181,8 @@ def fit(job, name):
             break
         contacts.update(map(tuple, hits))
     if len(hits):
-        raise ValueError(f"R03 {name} retains {len(hits)} crossed triangles")
-    print(f"R03 {name}: untangled in {i + 1} passes")
+        raise ValueError(f"Uniform {name} retains {len(hits)} crossed triangles")
+    print(f"Uniform {name}: untangled in {i + 1} passes")
     return q
 
 
@@ -186,4 +190,6 @@ if __name__ == "__main__":
     # Replay the garment solve alone for the independent rig check.
     source, target = sys.argv[sys.argv.index("--") + 1 :]
     with np.load(source) as data:
-        np.savez(target, **{name: fit(data, name) for name in ("shirt", "pants")})
+        np.savez(
+            target, **{name: fit(data, name) for name in ("shirt", "pants") if name + "_v" in data}
+        )

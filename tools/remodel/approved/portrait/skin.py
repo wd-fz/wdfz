@@ -74,7 +74,10 @@ def shader(P, src):
     tissue[:, 0] += 4.0 * bell(y, 1568.0, 24.0) + 2.0 * bell(z, -67.0, 22.0)
     tissue[:, 2] += 3.3 * bell(y, 1573.0, 28.0)
     value = (
-        1.0 - 0.15 * ease((z + 103) / 76) - 0.155 * ease((1550 - y) / 35) - 0.044 * bell(y, 1592, 20)
+        1.0
+        - 0.15 * ease((z + 103) / 76)
+        - 0.155 * ease((1550 - y) / 35)
+        - 0.044 * bell(y, 1592, 20)
     )
     value -= 0.086 * bell(d, -5, 11) + 0.063 * bell(z, -80, 17) * bell(y, 1600, 20)
     tissue = tissue * value[:, None] + grain[:, None] * 1.20
@@ -212,13 +215,33 @@ def material(actor, b, ear, res):
         xu.irides(actor, surface)
         xcomb.apply(actor, surface, "rgb")
         xcomb.encode(actor, 5, "normal")
+    else:
+        from . import handtone
+
+        portrait, protected = handtone.shade(actor, surface)
+    # Keep this pass within the first portrait bake as well as the source GLB.
+    ceiling = {"lin": 435750, "shen": 413272, "qiao": 454387}.get(actor.role, len(original))
     output = Image.fromarray(surface)
     output.format, output.layer, output.quantization = img.format, img.layer, img.quantization
-    for q in ["keep", 89, 88, 87, 86, 84, 82, 80]:
+    # Preserve the exact DCT tables of the portrait pass when rebaking hands.
+    quality = {"lin": [89], "shen": [88], "qiao": [89]}
+    for q in quality.get(actor.role, ["keep", 89, 88, 87, 86, 84, 82, 80]):
         bio = BytesIO()
         output.save(bio, "JPEG", quality=q, optimize=True, progressive=True, subsampling="keep")
-        if bio.tell() < len(original) - 32:
-            print("baked", index, q, bio.tell(), len(original))
+        if bio.tell() <= min(len(original) - 33, ceiling):
+            if actor.role in quality:
+                check = Image.fromarray(portrait)
+                check.format, check.layer = img.format, img.layer
+                first = BytesIO()
+                check.save(
+                    first, "JPEG", quality=q, optimize=True, progressive=True, subsampling="keep"
+                )
+                if not np.array_equal(
+                    np.asarray(Image.open(first))[protected],
+                    np.asarray(Image.open(bio))[protected],
+                ):
+                    raise ValueError("hand bake changed the portrait or another chart")
+            print("baked", index, q, len(bio.getbuffer()), len(original))
             actor.changes[actor.doc["images"][index]["bufferView"]] = bio.getvalue()
             break
     else:

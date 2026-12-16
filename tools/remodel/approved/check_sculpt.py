@@ -5,22 +5,22 @@ import tempfile
 from pathlib import Path
 
 import numpy as np
-from scipy.sparse.csgraph import connected_components
-from scipy.spatial import cKDTree
-from trimesh.triangles import closest_point
-
 from check_rotations import ROOTS, compare
 from clearance import Rig
 from finish_mesh import Finish, unit
 from meshutil import adjacency, weld
 from portrait import camera, collar
+from scipy.sparse.csgraph import connected_components
+from scipy.spatial import cKDTree
 from sculpt_cast import CAST, ROLES, checked
+from trimesh.triangles import closest_point
 
 
 def check_binding(source, result, work):
-    # Independently derive the only two allowed changes to skinning. Only
-    # vertex *weights* inside the strap and the two collar leaves can differ.
-    # Compare everything else with the unchanged rotation pass validator.
+    # Recompute the strap and two collar leaves, then independently
+    # derive the motion and clothing from the signed original.
+    from portrait import check_posture
+
     ref = checked(source, ROLES["lin"][1])
     camera.fastening(ref)
     old = ref.by_name("Skin")
@@ -37,6 +37,21 @@ def check_binding(source, result, work):
     for weights in (w[leaves], ref.by_name("R01Strap")["WEIGHTS_0"]):
         if np.min(weights) < 0.0 or not np.allclose(weights.sum(axis=1), 1.0, atol=1e-6, rtol=0):
             raise ValueError("Invalid influence on strap or collar")
+    model = Finish(source)
+    collar.raise_collar(model)
+    camera.fastening(model)
+    camera.leather(model)
+    model.by_name("Skin")["WEIGHTS_0"][leaves] = w[leaves]
+    check_posture.replay(ref, model, Finish(result), "lin")
+    camera.seam(model)
+    strap = model.by_name("R01Strap")
+    actual = expected.by_name("R01Strap")
+    for key in ("POSITION", "NORMAL", "WEIGHTS_0"):
+        if not np.array_equal(strap[key], actual[key]):
+            raise ValueError(f"R01 strap replay failed on {key}")
+    if not np.isfinite(strap["WEIGHTS_0"]).all() or np.min(strap["WEIGHTS_0"]) < 0:
+        raise ValueError("R01 invalid strap weights")
+    ref.by_name("R01Strap")["WEIGHTS_0"][:] = strap["WEIGHTS_0"]
     template = work / "lin.glb"
     ref.save(template)
     if result.stat().st_size > source.stat().st_size:
@@ -62,7 +77,9 @@ def clearance(strip, cloth):
     # tucked beneath the lapel. Keep the nearest triangle's normal at seams.
     points = strip.reshape(2, 2, 60, 3)[:, :, :51]
     points = np.concatenate([points, points.mean(axis=1, keepdims=True)], axis=1)
-    samples = np.concatenate([points, (points[:, :, :-1] + points[:, :, 1:]) / 2], axis=2).reshape(-1, 3)
+    samples = np.concatenate([points, (points[:, :, :-1] + points[:, :, 1:]) / 2], axis=2).reshape(
+        -1, 3
+    )
     norm = unit(np.cross(cloth[:, 1] - cloth[:, 0], cloth[:, 2] - cloth[:, 0]))
     _, index = cKDTree(cloth.mean(axis=1)).query(samples, k=12)
     near = closest_point(cloth[index.ravel()], np.repeat(samples, 12, axis=0)).reshape(-1, 12, 3)

@@ -14,7 +14,7 @@ from tempfile import TemporaryDirectory
 
 import numpy as np
 
-COUNTS = {"transitions": 7345, "fine": 4706}
+COUNTS = {"transitions": 7345, "fine": 4706, "starts": 5401}
 
 
 def sample(root, actor, out, take):
@@ -55,6 +55,51 @@ def sample(root, actor, out, take):
     if not np.isfinite(matrices).all() or np.max(abs(rig.pose(idle, 0.5) - matrices[0])) > 0.001:
         raise ValueError("wrong bind transforms or outdated import")
     return matrices, rows[1:]
+
+
+def uniforms(actor, take):
+    from portrait.motion import component
+
+    lin = actor.role == "lin"
+    prefix = "R01" if lin else "R02"
+    suit = prefix + "_casualsuit"
+    regions = {
+        "hands": component(actor, "Skin", 1689),
+        "jacket": component(actor, suit, 4910),
+        "pants": component(actor, suit, 3485),
+        "load": component(actor, "R01Camera" if lin else "R02Bag"),
+        "strap": component(actor, prefix + "Strap"),
+    }
+    pairs = [
+        ("hands", "hands"),
+        ("hands", "jacket"),
+        ("hands", "pants"),
+        ("hands", "load"),
+        ("hands", "strap"),
+        ("load", "jacket"),
+        ("load", "pants"),
+        ("strap", "jacket"),
+        ("jacket", "pants"),
+        ("pants", "pants"),
+        ("jacket", "jacket"),
+    ]
+    if take != "fine":
+        regions.update(
+            {
+                "shoes": component(actor, suit, 653 if lin else 717),
+                "socks": component(actor, suit, 144),
+            }
+        )
+        pairs.extend(
+            [
+                ("shoes", "shoes"),
+                ("socks", "socks"),
+                ("pants", "shoes"),
+                ("socks", "shoes"),
+                ("socks", "pants"),
+            ]
+        )
+    return regions, pairs
 
 
 def qiao(actor, take):
@@ -163,7 +208,12 @@ def run(root, role, take):
     from portrait.folds import prepare
 
     actor = Finish(root / "assets" / "characters" / "approved" / (role + ".glb"))
-    regions, pairs = {"qiao": qiao, "xu": xu}[role](actor, take)
+    regions, pairs = {"lin": uniforms, "shen": uniforms, "qiao": qiao, "xu": xu}[role](actor, take)
+    if take == "starts":
+        # Focus this sweep on the arm during the first step. The broader
+        # transitions pass also checks footwear, hair, seams and accessories.
+        pairs = [pair for pair in pairs if {"hands", "arms", "sleeves"}.intersection(pair)]
+        regions = {name: regions[name] for name in {key for p in pairs for key in p}}
     with TemporaryDirectory() as temp:
         out = Path(temp)
         matrices, labels = sample(root, actor, out, take)
@@ -215,8 +265,8 @@ if __name__ == "__main__":
     else:
         parser = argparse.ArgumentParser(description=__doc__)
         parser.add_argument("root", type=Path)
-        parser.add_argument("role", choices=["qiao", "xu"])
-        parser.add_argument("--take", choices=["transitions", "fine", "clips"])
+        parser.add_argument("role", choices=["lin", "shen", "qiao", "xu"])
+        parser.add_argument("--take", choices=[*COUNTS, "clips"])
         args = parser.parse_args()
         for phase in [args.take] if args.take else ["transitions", "fine", "clips"]:
             run(args.root.resolve(), args.role, phase)

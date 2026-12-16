@@ -8,7 +8,6 @@ import subprocess
 from pathlib import Path
 
 import numpy as np
-
 from check_rotations import compare
 from finish_mesh import Finish
 
@@ -40,7 +39,11 @@ def binding(ref, source, result, work):
     with np.load(output) as replay:
         qiao.dress(model, replay)
     plumes.binding(model)
-    for name in ("Skin", "R03_casualsuit", "CombedLocks", "R03Ponytail"):
+    from . import check_posture
+
+    qiao_motion.retarget(model)
+    check_posture.replay(ref, model, Finish(result), "qiao")
+    for name in ("CombedLocks", "R03Ponytail"):
         part = model.by_name(name)
         n = len(model.doc["skins"][0]["joints"])
         w = part["WEIGHTS_0"]
@@ -52,7 +55,6 @@ def binding(ref, source, result, work):
             raise ValueError("invalid R03 skinning")
         for key in ("JOINTS_0", "WEIGHTS_0"):
             ref.by_name(name)[key][:] = part[key]
-    qiao_motion.retarget(ref)
     watch.fit(ref)
     out = Finish(result)
     old = ref.by_name("CampusCloth")
@@ -116,7 +118,9 @@ def test(actor, frames):
     sweep(actor, layers, pairs, frames, extra)
     if not np.isfinite(depths).all() or min(depths) < 0.4:
         raise ValueError("R03 detached wisp")
-    print(f"R03 {len(plumes.STRIPS)} hair ribbons, shallowest root {min(depths):.3f} mm below surface")
+    print(
+        f"R03 {len(plumes.STRIPS)} hair ribbons, shallowest root {min(depths):.3f} mm below surface"
+    )
 
     from . import crew, folds
 

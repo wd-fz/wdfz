@@ -1,5 +1,5 @@
 extends SceneTree
-## Imported R04. Exercise item swaps on one avatar, including a tier switch
+## Imported R01–04. Exercise item swaps on one avatar, including a tier switch
 ## while the phone is visible. All checks use the actual joint transforms.
 var actor := StudentAvatar.new()
 var failures := 0
@@ -65,17 +65,30 @@ func _compact() -> void:
 func _run() -> void:
 	_compact()
 	root.add_child(actor)
-	actor.dress("xu")
-	if not actor.skeleton:
-		quit(1)
-		return
-	for tier: int in [2, 0, 3, 1]:
-		CampusData.selected_model_detail = tier
-		CampusData.tier = tier
-		for action: String in ["idle", "walk", "run", "sit", "type", "sit", "idle"]:
-			for mask: int in [4, 6, 4, 5, 1, 3, 2, 0, 4]:
-				for tick in 6:
-					actor.advance(action, 1.0 / 24.0, 1, mask)
-					_held(mask, action)
-	print("R04 held items, %d poses, %d checks, %d failures" % [poses, checks, failures])
+	for id: String in ["lin", "shen", "qiao", "xu"]:
+		actor.dress(id)
+		if not actor.skeleton or actor.character != id:
+			quit(1)
+			return
+		for tier: int in [2, 0, 3, 1]:
+			CampusData.selected_model_detail = tier
+			CampusData.tier = tier
+			for action: String in ["idle", "walk", "run", "sit", "type", "sit", "idle"]:
+				for mask: int in [4, 6, 4, 5, 1, 3, 2, 0, 4]:
+					for tick in 6:
+						actor.advance(action, 1.0 / 24.0, 1, mask)
+						_held(mask, action)
+		# Remote peers may still transmit a prop, pitch and arm action
+		# together with the first snapshot of a fallen avatar.
+		actor.advance("idle", .8, 1.0, 1)
+		actor.advance("down", .02, 1.0, 5, .7, "interact", -.95)
+		_held(0, "collapse")
+		actor.advance("down", 1.0, 1.0, 5)
+		_expect(actor.clip == "down", "incomplete collapse " + id)
+		_held(0, "down")
+		actor.advance("sit", .8, 1.0, 4)
+		actor.advance("down", .7, 1.0, 4, .7, "read", -.95, true)
+		_expect(actor.clip == "sit", "left desk during slump " + id)
+		_held(0, "desk")
+	print("R01–04 held items, %d poses, %d checks, %d failures" % [poses, checks, failures])
 	quit(1 if failures else 0)

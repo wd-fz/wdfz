@@ -102,7 +102,24 @@ func _swap() -> void:
 		for bit in [1, 2, 4]:
 			var prop := StudentAvatar._prop(bit)
 			var part := prop.get_child(0) as MeshInstance3D
-			_check(part != null and part.mesh != null and (part.mesh is ArrayMesh) == (level >= 2), "held prop")
+			# The compact and detailed resources are both ArrayMesh. Check the
+			# actual instance and geometry after a tier change in either direction.
+			var mesh := part.mesh as ArrayMesh if part != null else null
+			var label := "held prop %d / model level %d" % [bit, level]
+			_check(mesh != null, label)
+			if mesh != null:
+				var expected := StudentAvatar.LIGHT[bit] as Mesh
+				var faces: int = {1: 140, 2: 238, 4: 12}[bit]
+				if level >= CampusData.EXTENDED_MIN_DETAIL:
+					var id: String = {1: "torch", 2: "open_umbrella", 4: "phone"}[bit]
+					var detailed := SchoolObjectModels.make(id, "res://assets/campus/hands/gesture_objects.glb")
+					expected = detailed.mesh
+					detailed.free()
+					faces = {1: 17840, 2: 10432, 4: 3416}[bit]
+				var indices := 0
+				for i in mesh.get_surface_count():
+					indices += mesh.surface_get_array_index_len(i)
+				_check(mesh == expected and indices == faces * 3, label)
 			prop.free()
 		var desk := SchoolObjectModels.raw_mesh("torch")
 		_check(desk != null, "world object")

@@ -35,7 +35,7 @@ func _sample(key: String, seconds: float) -> void:
 
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
-	if args.size() != 3 or args[2] not in ["transitions", "fine"]:
+	if args.size() != 3 or args[2] not in ["transitions", "fine", "starts"]:
 		quit(2)
 		return
 	root.add_child(target)
@@ -59,6 +59,8 @@ func _run() -> void:
 	_sample("idle", .5)
 	if args[2] == "transitions":
 		_transitions()
+	elif args[2] == "starts":
+		_starts()
 	else:
 		_fine()
 	stream.close()
@@ -118,3 +120,18 @@ func _fine() -> void:
 			for k in 65:
 				target.advance(a, .008, 1.35, 0, 0, "interact")
 				_sample(a + "+interact_" + str(f), (k + 1) * .008)
+
+
+func _starts() -> void:
+	# The left hand and the lead knee can meet between the usual samples.
+	for pace: float in [.52, .76, 1.0, 1.20, 1.45, 1.80]:
+		for i in 30:
+			var phase := float(i) / 30.0
+			for before: String in ["run", "crouch"]:
+				var after := "run" if before == "crouch" else "crouch"
+				_fresh(before, phase)
+				if before == "run": target.animation.speed_scale = pace
+				var tag := "%s->%s@%.2f#%d" % [before, after, pace, i]
+				for k in 15:
+					target.advance(after, .009, pace)
+					_sample(tag, (k + 1) * .009)

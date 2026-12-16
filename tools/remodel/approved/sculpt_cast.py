@@ -14,7 +14,7 @@ from pathlib import Path
 
 import numpy as np
 from finish_mesh import Finish, ease, unit
-from portrait import lin, qiao, shen, xu
+from portrait import lin, posture, qiao, shen, xu
 from portrait.landmarks import landmarks
 from rotation_fit import budget_save
 
@@ -101,6 +101,8 @@ def build(role, source, guides, target, work):
         if role in ("qiao", "xu"):
             module.style(actor, back, t, result)
         mask = module.ear_mask(p, paired, result["v"], t)
+        if role != "xu":
+            posture.hands(actor, role)
         skin.material(actor, back, mask, result)
     if role == "shen":
         from portrait import frame
@@ -127,6 +129,10 @@ def build(role, source, guides, target, work):
         qiao.costume(actor)
     if role == "xu":
         xu.costume(actor)
+    else:
+        posture.fit(actor, role)
+    if role == "lin":
+        camera.seam(actor)
     path = work / name
     budget_save(actor, path)
     if path.stat().st_size > (source / CAST / name).stat().st_size:

@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from condition import constrain, unit
 
 
-def occlusion(v, t, n):
+def occlusion(v, t, n, face_only=True):
     # Cosine-weighted near-field occlusion. The bake lives in the skin atlas,
     # including in compatibility mode, independent of runtime SSAO.
     from mathutils import Vector
@@ -23,7 +23,7 @@ def occlusion(v, t, n):
     rays = [Vector(p) for p in np.c_[r * np.cos(a), r * np.sin(a), np.sqrt(1 - r * r)]]
     result = np.zeros(len(v))
     for i, pt in enumerate(v):
-        if pt[1] < 1480 or pt[1] > 1660:
+        if face_only and (pt[1] < 1480 or pt[1] > 1660):
             continue
         normal = Vector(n[i])
         origin = Vector(pt) + normal * 0.24
@@ -139,5 +139,12 @@ def sculpt(source):
 
 
 if __name__ == "__main__":
-    for path in sys.argv[sys.argv.index("--") + 1 :]:
-        sculpt(Path(path))
+    jobs = sys.argv[sys.argv.index("--") + 1 :]
+    if jobs[0] == "palms":
+        path = Path(jobs[1])
+        with np.load(path) as job:
+            ao = occlusion(job["v"], job["t"], job["n"], face_only=False)
+            np.save(path.with_suffix(".npy"), ao)
+    else:
+        for path in jobs:
+            sculpt(Path(path))

@@ -411,3 +411,24 @@ for item in phone torch umbrella; do
 done
 godot --headless --path . --script res://tools/remodel/approved/check_grips.gd
 ```
+
+### 三人坐姿与持物
+
+林澈、沈墨、乔禾共用上面的角色生成入口。只重做这三人时，可在
+`sculpt_cast.py` 命令末尾加 `--only lin shen qiao`。生成后重新导入再取样。
+
+```bash
+godot --headless --editor --path . --import
+godot --headless --path . --script res://tools/remodel/approved/check_grips.gd
+for who in lin shen qiao; do
+    for sweep in transitions starts; do
+        python3 tools/remodel/approved/check_blends.py . "$who" --take "$sweep"
+    done
+done
+```
+
+- `grasp.py` 与 `cuffs.py` 共同调整拇指、掌根、指节与屈肘处的受力。乔禾的短袖露出前臂，左右臂单独校准，避开腕表和衣摆。`handtone.py` 在成形后用 Blender 对每个手部顶点作 96 次近距离遮蔽采样。使用原有皮肤图集，编码后检查其他有效区域的像素与本次手部修改前一致。
+- `seat.py`、`stride.py` 与 `posture.py` 直接调整原有关键帧。相机带两端跟随各自下面的布料，挎包放入椅背与身体之间。四名角色的握点随持物和左右手切换。联机人物在课桌前失去行动能力时保留坐姿，收起道具。已在座位上倒下的角色进入其他人视野时也用该姿态。
+- `check_posture.py` 从原件重建手臂、关节、动作和衣物折缝。两件校服的袖窿、两条裤子的裆缝原本有反折，限定原区域和面数，逐点复算折缝，并检查修整后的朝向与面积。其余表面继续用原始朝向检查。
+- `transitions` 每人从导入模型记录 7,345 个姿态，检查手、衣裤、鞋袜及个人配件等。单独运行 `starts` 可在起跑和下蹲之间取 30 个起始相位、6 种速度和双向各 15 帧，另有 1 帧静止校验。低速动作在两次普通采样之间也可能发生手膝接触。
+- 坐姿对照图位于 [审查证据](../../review/evidence/portrait-1216/)。每张图上排为本轮修改前，下排为导入成品。文件名以 `-sit` 结尾的图从侧面看手脚和桌椅，以 `-both` 结尾的图从斜前方看双手和持物。复拍使用校园课桌与蓝椅网格和中性照明。有限采样不覆盖每种装备、视角与联机时序。

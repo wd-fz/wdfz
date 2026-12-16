@@ -1,7 +1,6 @@
 """Exact data budget, pose clearances and attachment checks for R02."""
 
 import numpy as np
-
 from check_rotations import area, compare
 from finish_mesh import Finish
 from portrait import satchel, uniform
@@ -11,14 +10,17 @@ from portrait.landmarks import head
 def binding(ref, source, result, work):
     out = Finish(result)
     model = Finish(source)
-    # Recompute only shirt and jacket rim weights against the finished
-    # neck surface. All other attributes are compared with the source.
+    from . import check_posture
+
+    # Derive the collar weights on the finished neck. Below the collar
+    # use the original clothing, the original rig and the original clips.
     old = model.by_name("Skin")
     _, _, guide = head(model)
     old["POSITION"][guide >= 0] = out.by_name("Skin")["POSITION"][guide >= 0]
     uniform.panels(model)
-    for name in ("Skin", "R02_casualsuit"):
-        ref.by_name(name)["WEIGHTS_0"][:] = model.by_name(name)["WEIGHTS_0"]
+    uniform.lay_lapel(model)
+    satchel.taper(model)
+    check_posture.replay(ref, model, out, "shen")
     ref.by_name("R02Bag")["WEIGHTS_0"][:] = [0.41, 0.0, 0.59, 0.0]
     strap = ref.by_name("R02Strap")
     satchel.bind(strap, len(ref.doc["skins"][0]["joints"]))
@@ -88,7 +90,10 @@ def test(actor, frames):
     strap = actor.by_name("R02Strap")
     layers = {
         "head": component(
-            actor, "Skin", [7176, 2429], lambda v: (v[:, 1] > 1525) & (v[:, 1] < 1665) & (v[:, 2] < 48)
+            actor,
+            "Skin",
+            [7176, 2429],
+            lambda v: (v[:, 1] > 1525) & (v[:, 1] < 1665) & (v[:, 2] < 48),
         ),
         "hair": component(actor, "CombedLocks", region=lambda v: v[:, 1] < 1650),
         "frame": component(actor, "R02Glasses"),
