@@ -6,6 +6,8 @@ render_mode unshaded, cull_disabled, fog_disabled, depth_draw_never;
 uniform sampler2D reflection : filter_linear, repeat_disable;
 uniform bool mirror = false;
 uniform bool trace_only = false;
+uniform bool charcoal = false;
+uniform bool flip_hand = false;
 uniform bool reduced = false;
 uniform float breath : hint_range(0.0, 1.0) = 0.0;
 uniform float progress : hint_range(0.0, 1.0) = 0.0;
@@ -101,6 +103,7 @@ void fragment() {
 		vec2 drop = (fract(tile)-centre)*vec2(1.1,.76);
 		float beads = step(.59,hash21(seed+6.23))*(1.-smoothstep(.09,.20,length(drop)));
 		vec2 spot = (UV-palm_uv)/palm_size;
+		if (flip_hand) spot.x = -spot.x;
 		spot = mat2(vec2(.988,.152),vec2(-.152,.988))*spot;
 		float waves = grain(spot*vec2(107.,7.));
 		float imprint = palm(spot)+(.5-grit)*.016+.011*(.48-waves);
@@ -120,6 +123,11 @@ void fragment() {
 		stock += vec3(.073,.095,.109)*edge*print_amount;
 		stock += .09*smoothstep(.04,.13,length(drop))*beads*damp;
 		opacity = trace_only ? min(.88, .15*rim+.37*fog+.74*mark+.22*edge*print_amount) : .91;
+		if (charcoal) {
+			float dry = smoothstep(.1,.48,vapor*.67+.33*grit);
+			stock = vec3(.008,.006,.005)*(.67+.53*grit);
+			opacity = min(.96,mark*(.64+.53*dry)+.16*edge*grit*print_amount);
+		}
 	}
 	// Compatibility outputs display colour directly. The RD renderers
 	// apply the transfer curve when they resolve the parent viewport.

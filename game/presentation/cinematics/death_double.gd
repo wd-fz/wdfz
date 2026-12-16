@@ -10,9 +10,37 @@ static func make(id: String) -> DeathDouble:
 
 func sample(action: String, seconds: float, head_yaw: float = 0.0, head_roll := 0., head_pitch := 0.) -> void:
 	if animation == null or not animation.has_animation(action): return
+	_clip(action,seconds)
+	_expression(seconds,head_yaw,head_roll,head_pitch)
+
+
+## Cross-fade in pose space, never by carrying an AnimationPlayer blend
+## from the previous frame. A backwards stride and a forwards stride can
+## both stop at a particular collar pose when the timeline is scrubbed.
+func step(seconds: float, phase: float, weight: float, look: Vector3) -> void:
+	if weight<=0. or skeleton==null or animation==null or not animation.has_animation("walk"):
+		sample("idle",seconds,look.y,look.z,look.x)
+		return
+	var idle: Array[Transform3D] = []
+	if weight<1. and animation.has_animation("idle"):
+		_clip("idle",seconds)
+		for i in skeleton.get_bone_count(): idle.append(skeleton.get_bone_pose(i))
+	_clip("walk",phase)
+	for i in idle.size():
+		var stride := skeleton.get_bone_pose(i)
+		var pose := idle[i].interpolate_with(stride,weight)
+		skeleton.set_bone_pose_position(i,pose.origin)
+		skeleton.set_bone_pose_rotation(i,pose.basis.get_rotation_quaternion())
+	_expression(seconds,look.y,look.z,look.x)
+
+
+func _clip(action: String, seconds: float) -> void:
 	if animation.current_animation != action: animation.play(action,0.0)
 	var length := animation.get_animation(action).length
 	animation.seek(fposmod(maxf(0,seconds),maxf(length,.001)),true)
+
+
+func _expression(seconds: float, head_yaw: float, head_roll: float, head_pitch: float) -> void:
 	if skeleton != null:
 		var head := skeleton.find_bone(&"Head")
 		if head >= 0:

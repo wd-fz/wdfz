@@ -305,7 +305,10 @@ func mirror_frame(t: float, seconds: float, still: bool) -> void:
 	cast.position = Vector3(.045*approach-.48*leave,1.544-1.545*_height,
 		.22-.499*approach+.57*cross+.838*leave)
 	cast.rotation.y = -.071*approach+2.62*turn
-	cast.sample("walk" if leave>0. else "idle",seconds,-.081*tilt,-.24*tilt,.05*tilt-.094*adjust)
+	var retreat := smoothstep(.70,.728,t)*(1.-smoothstep(.769,.80,t))
+	var stride := maxf(retreat,smoothstep(.88,.906,t))
+	var phase := .72*leave if leave>0. else .62*(1.-cross)
+	cast.step(seconds,phase,stride,Vector3(.05*tilt-.094*adjust,-.081*tilt,-.24*tilt))
 	_contact(contact)
 	cast.reach("R",Vector3(-.129,1.347+.018*adjust,-.129),Basis.from_euler(Vector3(.052,-.226,1.912)),adjust)
 	key.light_energy = (3.3-1.25*approach+2.72*cross)*light

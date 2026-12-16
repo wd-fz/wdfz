@@ -53,9 +53,11 @@ static func _outside_pose(id: String) -> Dictionary:
 		"an:necker":
 			at = CampusLandmarks.point(outside,campus,"eastwall")+Vector2(-6.9,2.0)
 			heading = 0.
-		"trap_out","trap_wall":
-			at = CampusLandmarks.point(outside,campus,"northgate")
-			if id=="trap_wall": at.x += 6
+		"trap_out":
+			at = CampusLandmarks.point(outside,campus,"northgate")+Vector2(0,12.4)
+		"trap_wall":
+			at = CampusLandmarks.on_plot(outside,"shed",Vector2(.375,0.),Vector2(0,-2.))
+			heading = 0.
 		"trap_beg":
 			at = CampusLandmarks.point(outside,campus,"westgate")
 			heading = PI

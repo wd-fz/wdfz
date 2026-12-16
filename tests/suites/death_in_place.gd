@@ -41,12 +41,167 @@ func _same_frame(a: Array, b: Array) -> bool:
 	return true
 
 
+func _smile_intact(mesh: Mesh) -> bool:
+	var data := mesh.surface_get_arrays(0)
+	var points: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
+	var shades: PackedColorArray = data[Mesh.ARRAY_COLOR]
+	var indices: PackedInt32Array = data[Mesh.ARRAY_INDEX]
+	var lids := 0
+	var grin := 0
+	for i in range(0,indices.size(),3):
+		for k in 3:
+			var a := indices[i+k]
+			var b := indices[i+(k+1)%3]
+			if a>=points.size() or b>=points.size(): return false
+			# A displaced index stretches a triangle across the expression.
+			if points[a].distance_squared_to(points[b])>.20*.20: return false
+			if shades[a].r>.05: continue
+			if points[a].y>.2: lids += 1
+			if points[a].y<-.2: grin += 1
+	return lids>50 and grin>50
+
+
+func _palm_clear(hand: Node3D, top: Vector3) -> bool:
+	var chains := HorrorKit.hand_joints(hand)
+	var thumb_tip: Node3D = chains[0][-1]
+	var room := hand.get_parent_node_3d()
+	var braced := room.to_local(thumb_tip.to_global(Vector3(0,0,-.027)))-top
+	if braced.z>-.006 or braced.z<-.033 or braced.y>=0.: return false
+	for f in range(1,chains.size()):
+		var tip: Node3D = chains[f][-1]
+		var end := room.to_local(tip.to_global(Vector3(0,0,-.022)))
+		if end.x*signf(hand.position.x)<.018: return false
+		for joint: Node3D in chains[f]:
+			var at := room.to_local(joint.global_position)-top
+			if at.z<.16 and at.y<.008: return false
+	return true
+
+
 func _check_inserts(cg: DeathCG, id: String) -> void:
 	var shot := cg.shots as DeathInPlace
 	if shot == null: return
 	check(CampusLighting.WORLD_LIGHT_MASK & DeathInPlace.PROP_LAYER == 0,
 		"the camera fill cannot bleach a scaled near-field prop")
 	match id:
+		"trap_out":
+			var exit := shot.school_exit
+			cg.update(cg.dur*.015)
+			check(exit.leaves[0].visible and exit.leaves[1].visible and
+				exit.leaves[0].rotation.y<exit.leaves[1].rotation.y,
+				"the first opening has two opposing hinges")
+			cg.update(cg.dur*.217)
+			check(not exit.leaves[0].visible and not exit.leaves[1].visible and exit.gates[0].visible
+				and not exit.gates[1].visible,"there is one gate before passing the booth")
+			cg.update(cg.dur*.529)
+			var before := exit.guard.face.rotation.y
+			var distance := exit.gates[0].position.z
+			cg.update(cg.dur*.605)
+			check(absf(exit.guard.face.rotation.y-before)>.4 and exit.guard.animation!=null,
+				"the guard shakes their head behind the booth window")
+			if cg.shk>0. and cg.distortion>=2:
+				check(exit.gates[0].position.z>distance,"the gate retreats at the dolly zoom")
+			else:
+				check(exit.gates[0].position.z<=distance,"without distortion travel is directly forward")
+			cg.update(cg.dur*.892)
+			check(exit.gates.filter(func(item: Node3D) -> bool: return item.visible).size()==3
+				and absf(exit.barrier.rotation.z)<.03,
+				"exactly three portals remain when the arm closes")
+			check(exit.gates[0].get_child(0).mesh==exit.gates[3].get_child(0).mesh,
+				"repeated gate hardware uses one shared surface")
+		"trap_wall":
+			var climb := shot.climb
+			cg.update(cg.dur*.048)
+			var front := climb.ledges[0].position
+			var first_gap := climb.ledges[1].position.z-front.z
+			var hand := climb.hands[0]
+			var fold: Node3D = HorrorKit.hand_joints(hand)[2][3]
+			var initial := fold.position.z
+			check(hand.visible and climb.shadows[0].visible and hand.position.z<front.z
+				and is_equal_approx(hand.position.y-front.y,.019),
+				"the weighted palm rests just over the lip, wrist and sleeve on the near side")
+			check(not hand.get_meta("horror_hand").has("surface_rig"),
+				"a fixed-length skinned hand cannot mask the extending fingers")
+			var bridge := hand.get_node("WristSkin") as Skeleton3D
+			var continuous := hand.get_node("WristSkin/Palm") as MeshInstance3D
+			check(continuous.skin!=null and continuous.skin.get_bind_count()==2
+				and not hand.has_node("Forearm") and continuous.mesh.get_aabb().size.z>.43
+				and bridge.get_bone_pose_rotation(1).is_equal_approx((hand.get_node("Wrist") as Node3D).quaternion),
+				"one continuous sleeve-to-palm surface follows the wrist without an exposed cap")
+			for press in [.057,.234,.389,.518,.632]:
+				cg.update(cg.dur*press)
+				var top := climb.ledges[climb.pass_index].position
+				for palm: Node3D in climb.hands:
+					check(_palm_clear(palm,top),"fingertips clear one another and the capstone, thumbs brace the front at "+str(press))
+			cg.update(cg.dur*.508)
+			var gap := climb.ledges[4].position.z-climb.ledges[3].position.z
+			check(gap>0. and gap<first_gap*.5 and fold.position.z<initial-.019,
+				"the next parapet arrives closer and the extra joint extends")
+			cg.update(cg.dur*.635)
+			var last := fold.position.z
+			cg.update(cg.dur*.048)
+			check(is_equal_approx(fold.position.z,initial),"scrubbing back folds the extra joint away")
+			cg.update(cg.dur*.635)
+			check(is_equal_approx(fold.position.z,last),"re-seeking does not stretch the nail a second time")
+			cg.update(cg.dur*.854)
+			var slit := climb.sides[1].position.x-climb.sides[0].position.x
+			check(not hand.visible and slit>.065 and slit<.125,"the closing brick returns retain a palm-width opening")
+			if is_instance_valid(shot._coda):
+				var prints := 0
+				var longest := 0.
+				for part: MeshInstance3D in shot._coda.find_children("*","MeshInstance3D",true,false):
+					var ink := part.material_override as ShaderMaterial
+					if ink==null or not ink.get_shader_parameter("charcoal"): continue
+					prints += 1
+					longest = maxf(longest,ink.get_shader_parameter("stretch"))
+				check(prints==5 and longest>2.8,"the coda has alternating prints with progressively dragged fingertips")
+		"laugh":
+			var chorus := shot.laughter
+			cg.update(cg.dur*.14)
+			check(chorus.faces.all(func(face: MeshInstance3D) -> bool: return not face.visible),
+				"the initial giggle leaves an unobstructed corridor")
+			cg.update(cg.dur*.26)
+			check(chorus.faces[0].visible and not chorus.faces[1].visible,
+				"the masks emerge in sequence")
+			cg.update(cg.dur*.345)
+			check(shot.sound_position().is_equal_approx(chorus.faces[1].global_position),
+				"the next voice comes from its own side of the corridor")
+			cg.update(cg.dur*.581)
+			var nearest := chorus.faces[chorus.nearest]
+			check(nearest.mesh!=null and chorus.faces.all(func(face: MeshInstance3D) -> bool:
+				return face.visible and face.mesh==nearest.mesh),
+				"all performers share one campus smile mesh before the cut")
+			check(_smile_intact(nearest.mesh),
+				"the lid and grin triangles remain local after generating normals on the shell")
+			var approach := nearest.position.length()
+			cg.update(cg.dur*.765)
+			var front := nearest.global_basis.z.normalized()
+			var sight := nearest.global_position.direction_to(cg.cam.global_position)
+			check(front.dot(sight)>.94 and nearest.position.length()<approach,
+				"the nearest mask faces the camera throughout the final close-up")
+			check(chorus.faces.filter(func(face: MeshInstance3D) -> bool: return face.visible).size()==1
+				and shot.sound_position().is_equal_approx(nearest.global_position),
+				"the extra voices and faces stop together")
+			var contact := nearest.global_transform
+			cg.update(cg.dur*.01)
+			cg.update(cg.dur*.765)
+			check(contact.is_equal_approx(nearest.global_transform),
+				"direct seeking cannot turn the mask inside out")
+		"trap_beg":
+			var stranger := shot.stranger
+			cg.update(cg.dur*.108)
+			var shoulder := stranger.actor.transform
+			var gaze := -stranger.head.global_basis.z.normalized()
+			check(gaze.dot(cg.cam.global_position.direction_to(stranger.head.global_position))>.95,
+				"the stranger faces away when asked for directions")
+			cg.update(cg.dur*.49)
+			check(shoulder.is_equal_approx(stranger.actor.transform)
+				and gaze.dot(stranger.head.global_basis.z.normalized())>.86,
+				"only the head turns while the jacket remains still")
+			check(not stranger.actor.face.visible and stranger.hollow.mesh.get_aabb().size.z>.19,
+				"the hollow has depth and the original face cannot show through")
+			cg.update(cg.dur*.877)
+			check(stranger.target().z<.26 and stranger.target().z>.14,
+				"the smooth rim fills the image without reaching the lens")
 		"neck":
 			var rail := shot.p.rail as MeshInstance3D
 			var skull := shot.p.head as Node3D

@@ -13,7 +13,6 @@ const INK_DARK := Color("1e2023")
 const CHALK := Color("bdbbb1")
 const STEEL := Color("5d6264")
 const Aftermath := preload("res://game/presentation/cinematics/death_aftermath.gd")
-const CutGlass := preload("res://game/presentation/cinematics/cut_glass.gd")
 const Double := preload("res://game/presentation/cinematics/death_double.gd")
 var _coda: Node3D
 var _placement := {}
@@ -31,7 +30,6 @@ var _attacker: Node3D
 var _attacker_start := Vector3.ZERO
 var _attacker_goal := Vector3.ZERO
 var _gaze: WindowGazeView
-var _glass: CutGlass
 
 
 func build() -> void:
@@ -80,6 +78,14 @@ func present(t: float) -> void:
 		var measured := _clearance()
 		root.scale *= measured/clearance
 		clearance = measured
+		if laughter!=null:
+			# Re-measure from the captured eye even if a preview was
+			# scrubbed past the first shot before physics became ready.
+			c.cam.transform = c._camera_transform
+			c.cam.fov = c._camera_fov
+			laughter.place(root,c)
+			focus = laughter.faces[laughter.nearest]
+			c.d["focus"] = focus
 		_measure_vertical_clearance()
 		if not _subject.is_empty(): _build_aftermath()
 	_reset_borrowed()
@@ -103,6 +109,9 @@ func _pose(_t: float, pitch: float = 0, yaw: float = 0, lift: float = 0, roll: f
 
 
 func sound_position() -> Vector3:
+	if laughter!=null:
+		if laughter.speaker<0: return root.to_global(Vector3(0,0,.21))
+		return laughter.faces[laughter.speaker].global_position
 	if is_instance_valid(_attacker): return _attacker.global_position+Vector3.UP*1.4
 	if is_instance_valid(_gaze) and _gaze.is_visible_in_tree(): return _gaze.global_position
 	return focus.global_position if is_instance_valid(focus) else root.to_global(Vector3(0,0,1))
@@ -135,7 +144,7 @@ func _reset_borrowed() -> void:
 
 
 func restore() -> void:
-	if _glass!=null: _glass.restore()
+	super.restore()
 	_reset_borrowed()
 	for mesh in _borrowed_layers:
 		if is_instance_valid(mesh): mesh.layers = _borrowed_layers[mesh]
@@ -223,6 +232,16 @@ func _light_subject(t: float) -> void:
 		"door","corridor","assembly","rollcall","classroom","double":
 			energy = 1.65+.68*rise-.61*fall
 			if layout=="rollcall": target.y = .12
+			if climb!=null:
+				target = climb.ledges[0].get_parent_node_3d().transform*climb.target()
+				side = Vector3(-.44,.47,-.193)
+				tint = Color("d8dedb")
+				energy = 1.49-.41*climb.closing
+			if school_exit!=null:
+				target = school_exit.target()
+				side = target+Vector3(-.58,.64,-.87)
+				tint = Color("becfda")
+				energy = 1.36
 		"flood","frost","cup","mirror":
 			tint = Color("a9d2df")
 			energy = .92+.35*rise
@@ -240,6 +259,16 @@ func _light_subject(t: float) -> void:
 			energy = 6.8+11.1*c.ss(t,.38,.57)-2.1*fall
 		"face":
 			energy = 2.3+1.33*rise
+			if stranger!=null:
+				target = stranger.target()
+				side = target+Vector3(-.48,.46,-.87)
+				tint = Color("d2d2c4")
+				energy = 3.1+1.3*rise
+			elif laughter!=null:
+				target = laughter.target()
+				side = target+Vector3(-.53,.44,-.81)
+				tint = Color("ddd6c6")
+				energy = 1.24+.19*laughter.laugh-.27*laughter.looming
 		"fall":
 			energy = 2.17+1.78*rise
 	var eye := root.to_global(side)
@@ -264,6 +293,7 @@ func _light_aftermath() -> void:
 	_key.global_transform = Transform3D(Basis.IDENTITY,source).looking_at(at,Vector3.UP)
 	_key.light_color = Color("d8ded9")
 	_key.light_energy = 3.4 if _subject in ["vehicle","lane"] else 1.75
+	if _subject=="prints": _key.light_energy = 2.74
 	_key.spot_range = 5.6
 
 
@@ -712,22 +742,22 @@ func _show_door_here(t: float) -> void:
 
 
 func _build_face_here() -> void:
+	if c.fx=="laugh":
+		_build_laughter()
+		return
+	if c.fx=="trap_beg":
+		stranger = CutStranger.new(root,c.low_detail)
+		focus = stranger.head
+		return
 	if c.fx=="window_gaze":
 		for child in c._world.get_children():
 			if child is WindowGazeView and child.is_visible_in_tree(): _gaze = child
-		_glass = CutGlass.new(c,root,true,_gaze)
-		p["window_double"] = _glass.cast
-		focus = _glass.pane
+		_build_glass(true,_gaze)
 		return
 	match c.fx:
 		"gaze":
 			# Someone stands with their back to you, close; the head comes round before the body does.
 			p["back"] = _silhouette("person",.12,1.35,true,{"skew":.3,"mouth":"wide"})
-		"trap_beg":
-			# The stranger who asked the way: no face at all, the head tilting as if listening.
-			p["head"] = _face_at(0,1.8,{"mouth":"none","eyes":"none","socket":.3,"skew":.1})
-		"laugh":
-			p["head"] = _face_at(0,1.8,{"mouth":"wide","skew":.25})
 		"face":
 			p["head"] = _face_at(0,1.8,{"mouth":"wide","skew":.2})
 			# The extra smile: a second face looking over its shoulder.
@@ -738,19 +768,23 @@ func _build_face_here() -> void:
 
 
 func _show_face_here(t: float) -> void:
+	if laughter!=null:
+		_show_laughter(t)
+		return
+	if stranger!=null:
+		stranger.sample(t)
+		return
 	if c.fx=="window_gaze":
-		_glass.window_frame(t,t*6.2)
-		_pose(t,0,0,0,0,-6*c.ss(t,.177,.45))
+		_show_window_glass(t)
 		return
 	var close := c.ss(t,.2,.82)
 	if p.has("head"):
 		var head: Node3D = p["head"]
 		head.position.z = lerpf(1.8,.4,close)
-		head.rotation.z = .18*close if c.fx!="trap_beg" else .35*sin(t*2.2)*(1.0-close)+.3*close
+		head.rotation.z = .18*close
 		var bust: Node3D = head.get_meta("bust")
 		var skull: Node3D = bust.get_meta("horror_bust")["head"]
-		# The laugh opens; the others stay shut until the very end.
-		HorrorKit.pose_head(skull,(c.ss(t,.35,.7)*.9 if c.fx=="laugh" else .3*c.ss(t,.8,.88)))
+		HorrorKit.pose_head(skull,.3*c.ss(t,.8,.88))
 	if p.has("second"):
 		var second: Node3D = p["second"]
 		second.visible = t>.45
@@ -767,15 +801,11 @@ func _show_face_here(t: float) -> void:
 
 
 func _build_mirror_here() -> void:
-	_glass = CutGlass.new(c,root,false,null)
-	p["reflection"] = _glass.cast
-	focus = _glass.pane
+	_build_glass(false)
 
 
 func _show_mirror_here(t: float) -> void:
-	_glass.mirror_frame(t,t*6.,c.distortion<2 or c.shk==0.)
-	var lag := c.ss(t,.478,.646)*(1.-c.ss(t,.706,.811))
-	_pose(t,0,0,0,-.086*lag,-3*lag)
+	_show_mirror(t)
 
 
 # ---- surroundings and things ----
@@ -1031,6 +1061,10 @@ func _show_ritual_here(t: float) -> void:
 
 func _build_corridor_here() -> void:
 	match c.fx:
+		"trap_wall":
+			_build_climb()
+		"trap_out":
+			_build_exit_gate()
 		"lamps":
 			# A row of ceiling tubes ahead going out one by one, from the far end towards you.
 			p["tubes"] = []
@@ -1041,7 +1075,7 @@ func _build_corridor_here() -> void:
 				_soft("disc",Vector2(.9,.35),Color(.9,.95,.9,.35),Vector3(0,-.01,0),tube).rotation.x = PI*.5
 				p["tubes"].append(tube)
 			focus = _anchor(Vector3(0,0,1))
-		"squeeze","trap_wall":
+		"squeeze":
 			# Plaster walls with the green dado sliding in from both sides; for "wall" a door in front fades.
 			p["walls"] = []
 			for side in [-1,1]:
@@ -1065,19 +1099,24 @@ func _build_corridor_here() -> void:
 		_:
 			# The green exit sign: lit, and every time you look it is a little further, or there are more.
 			p["signs"] = []
-			for i in (3 if c.fx=="trap_out" else 1):
-				var sign := _anchor(Vector3([0.0,.45,-.4][i],.5-i*.06,1.4+i*.55))
-				RenderMaterials.set_override(_box(Vector3(.34,.13,.04),Vector3.ZERO,Color("1f6b45"),sign), c._mat(Color("2f8f5c")))
-				_ink("安全出口",Vector3(.03,0,-.022),.045,Color("e6f2ea"),sign).shaded = false
-				RenderMaterials.set_override(_box(Vector3(.05,.06,.002),Vector3(.12,0,-.022),Color("e6f2ea"),sign), c._mat(Color("e6f2ea")))
-				_soft("disc",Vector2(.7,.35),Color(.3,.9,.55,.25),Vector3(0,0,-.03),sign)
-				p["signs"].append(sign)
+			var sign := _anchor(Vector3(0,.5,1.4))
+			RenderMaterials.set_override(_box(Vector3(.34,.13,.04),Vector3.ZERO,Color("1f6b45"),sign), c._mat(Color("2f8f5c")))
+			_ink("安全出口",Vector3(.03,0,-.022),.045,Color("e6f2ea"),sign).shaded = false
+			RenderMaterials.set_override(_box(Vector3(.05,.06,.002),Vector3(.12,0,-.022),Color("e6f2ea"),sign), c._mat(Color("e6f2ea")))
+			_soft("disc",Vector2(.7,.35),Color(.3,.9,.55,.25),Vector3(0,0,-.03),sign)
+			p["signs"].append(sign)
 			focus = p["signs"][0]
 
 
 func _show_corridor_here(t: float) -> void:
+	if climb!=null:
+		_show_climb(t)
+		return
+	if school_exit!=null:
+		_show_exit_gate(t)
+		return
 	var close := c.ss(t,.15,.84)
-	var narrow := c.fx in ["wall","squeeze","trap_wall"]
+	var narrow := c.fx in ["wall","squeeze"]
 	if p.has("tubes"):
 		for i in p["tubes"].size():
 			p["tubes"][i].visible = t<.75-i*.13
@@ -1095,8 +1134,6 @@ func _show_corridor_here(t: float) -> void:
 		for i in p["signs"].size():
 			var sign: Node3D = p["signs"][i]
 			sign.position.z = 1.4+i*.55+(1.2 if c.fx=="loop" else .4)*close
-			sign.rotation.y = [0.0,.5,-.5][i] if c.fx=="trap_out" else 0.0
-			sign.visible = c.fx!="trap_out" or t>.2+i*.15
 	_pose(t,0,0,0,.012*sin(t*9)*close,(-4 if narrow else 7)*close)
 
 
@@ -1247,25 +1284,13 @@ func _build_details() -> void:
 			_box(Vector3(.64,.044,.18),Vector3(-.05,.61,1.94),Color("24282a"))
 			_box(Vector3(.57,.014,.13),Vector3(-.05,.582,1.92),LIGHT)
 			_soft("disc",Vector2(1.22,.49),Color(.82,.76,.56,.19),Vector3(-.05,.54,1.85))
-		"follow","trap_wall":
+		"follow":
 			p["arms"] = []
 			for side in [-1,1]:
 				var hand := _fig_hand({"side":side,"tone":SKIN,"arm":.29,"long":1.15},root)
 				p.arms.append(hand)
 		"paper_sender":
 			p["sender"] = _silhouette("person",.64,1.94,true,{"mouth":"none"})
-		"laugh":
-			p["smiles"] = []
-			for i in 3:
-				var smile := _anchor(Vector3((i-1)*.48,-.04+(i%2)*.29,1.63))
-				for j in 6:
-					var x := -.11+j*.035
-					_rod(Vector3(x,x*x*2.7,0),Vector3(x+.038,(x+.038)*(x+.038)*2.7,0),.007,INK,smile)
-				p.smiles.append(smile)
-		"trap_out":
-			for sign: Node3D in p.signs:
-				for side in [-1,1]: _box(Vector3(.06,1.80,.09),Vector3(side*.65,-.88,0),STEEL,sign)
-				_box(Vector3(1.38,.075,.09),Vector3(0,0,0),STEEL,sign)
 		"ring":
 			p["chalk"] = _box(Vector3(.022,.021,.13),Vector3.ZERO,CHALK,p.circle)
 		"swarm":
@@ -1325,9 +1350,6 @@ func _build_details() -> void:
 			p["wiper"] = _anchor(Vector3(.40,-.32,.70))
 			_rod(Vector3.ZERO,Vector3(-.58,.12,0),.008,INK,p.wiper)
 			p["clock"] = _ink("18:00",Vector3(.28,-.24,.57),.045,Color("89a590"))
-		"trap_beg":
-			p["hole"] = _sphere(Vector3(0,-.01,-.09),.090,Color("121314"),p.head)
-			p.hole.scale = Vector3(1.30,.98,.14)
 
 
 func _show_details(t: float) -> void:
@@ -1349,13 +1371,13 @@ func _show_details(t: float) -> void:
 		"paper_sender":
 			p.sender.visible = t>.60
 			p.sender.position.y = -1.80
-		"follow","trap_wall":
+		"follow":
 			for i in 2:
 				var side := i*2-1
 				var hand: Node3D = p.arms[i]
 				hand.visible = t>.18 and t<.85
 				var reach := c.ss(t,.18,.5)
-				var swing := (.07*sin(t*31) if c.fx=="follow" else .12*sin(t*16))*reach
+				var swing := .07*sin(t*31)*reach
 				hand.position = Vector3(side*(.33-.08*reach),-.58+.44*reach+swing,.63)
 				hand.rotation = Vector3(-.70,.23*side,.14*side)
 				HorrorKit.pose_hand(hand,.27+.14*sin(t*15),.65)
@@ -1364,10 +1386,6 @@ func _show_details(t: float) -> void:
 			p.chalk.position = Vector3(cos(angle)*.92,.026,sin(angle)*.92)
 			p.chalk.rotation.y = -angle
 			for i in 6: p.circle.get_child(i).visible = t>float(i)*.035
-		"laugh":
-			for i in p.smiles.size():
-				p.smiles[i].visible = t>.23+i*.075
-				p.smiles[i].scale.y = 1+2.4*c.ss(t,.45,.70)
 		"swarm":
 			var last: Node3D = p.last_moth
 			p.moth_night.visible = t>.85
@@ -1423,18 +1441,6 @@ func _show_details(t: float) -> void:
 		"car_chase":
 			p.wiper.rotation.z = .90*sin(PI*c.ss(t,.41,.62))
 			p.clock.visible = t > .56
-		"trap_beg":
-			p.hole.visible = t>.43
-			p.head.rotation.y = PI*(1-c.ss(t,.13,.50))+.34*c.ss(t,.40,.54)
-
-
-func _handprint(parent: Node3D, at: Vector3, size: float) -> void:
-	var ink := Color("727a77")
-	_sphere(at,size*.28,ink,parent).scale = Vector3(1,1.14,.06)
-	for i in 5:
-		var finger := _sphere(at+Vector3((i-2)*.115*size,(.28+.06*sin(i*PI*.25))*size,0),size*.16,ink,parent)
-		finger.scale = Vector3(.35,1.30,.08)
-		finger.rotation.z = (.12*(i-2))
 
 
 func _build_aftermath() -> void:
@@ -1445,14 +1451,15 @@ func _build_aftermath() -> void:
 	var ground := _eye.origin - _eye.basis.z.slide(Vector3.UP).normalized() * minf(.84,clearance*.4)
 	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(ground,ground+Vector3.DOWN*3.5,1,exclude))
 	ground.y = c._player.global_position.y if hit.is_empty() else float(hit.position.y)
-	var height: float = {"speaker":1.0,"bin":.52,"lift":.94,"rail":1.36,"window":1.42,"prints":.88,"stairs":1.0,"roof":1.0,"vehicle":.65,"seat":.76,"line":.9,"circle":.4}.get(_subject,.14)
+	var height: float = {"speaker":1.0,"bin":.52,"lift":.94,"rail":1.36,"window":1.42,"prints":1.39,"stairs":1.0,"roof":1.0,"vehicle":.65,"seat":.76,"line":.9,"circle":.4}.get(_subject,.14)
 	var aim := ground + Vector3.UP*height
-	_placement = Aftermath.place(_eye,aim,space,exclude,_subject in ["paper","cup","puddle","circle"],_subject=="window")
+	var reverse := _subject=="window" or (_subject=="prints" and c.distortion<2)
+	_placement = Aftermath.place(_eye,aim,space,exclude,_subject in ["paper","cup","puddle","circle"],reverse)
 	if _placement.is_empty():
 		if is_instance_valid(_coda): _coda.hide()
 		return
 	var subject_pose := Transform3D(Basis(Vector3.UP,c._player.global_rotation.y),ground)
-	if _subject=="window":
+	if _subject in ["window","prints"]:
 		var toward := (Vector3(_placement.camera.origin)-ground).slide(Vector3.UP)
 		subject_pose.basis = Basis.looking_at(toward,Vector3.UP,true)
 	if is_instance_valid(_coda):
@@ -1536,9 +1543,7 @@ func _build_aftermath() -> void:
 			_box(Vector3(1.68,.045,.23),Vector3(0,.707,.016),Color("818988"),_coda)
 			p["trace"] = CutGlass.trace(Vector2(1.31,1.31),Vector3(0,1.42,.003),_coda,1.)
 		"prints":
-			_box(Vector3(1.16,1.27,.022),Vector3(0,1,0),Color("7d7466"),_coda)
-			for i in 5:
-				_handprint(_coda,Vector3((i%2)*.25-.12,.77+i*.16,.015),.24+i*.009)
+			CutClimb.aftermath(_coda,_masonry("A01",.826),_masonry("A08",.168))
 		"lane","vehicle":
 			var car := _b_car(Vector3.ZERO,0,Color("283535"))
 			car.reparent(_coda,false)
@@ -1564,6 +1569,8 @@ func present_aftermath(t: float, full: bool) -> bool:
 			wet.set_shader_parameter("print_amount",1.-.91*c.ss(t,start,1.))
 			wet.set_shader_parameter("breath",1.-.77*c.ss(t,start,1.))
 			if c.distortion>=2: c.cam.fov = minf(c._camera_fov,37.)
+		if _subject=="prints" and c.distortion>=2:
+			c.cam.fov = minf(c._camera_fov,37.)
 		if _subject=="rail" and p.has("bent"):
 			var seconds := (t-start)*c.dur
 			var wobble := .086*sin(22.*seconds)*exp(-5.*seconds) if c.shk>0 and not c.reduced_flash else 0.
@@ -1584,7 +1591,8 @@ func subjective_mask(t: float) -> Vector2:
 		"drown": return Vector2(1,.36*c.ss(t,.25,.72))
 		"floor": return Vector2(7,.42*(c.ss(t,.45,.563)-c.ss(t,.58,.7)))
 		"campus_fall": return Vector2(3,c.ss(t,.72,.82))
-		"window_gaze","laugh": return Vector2(5,.74*c.ss(t,.70,.86))
+		"window_gaze": return Vector2(5,.74*c.ss(t,.70,.86))
+		"laugh": return Vector2(5,c.ss(t,.787,.864))
 		"swarm":
 			if t<.64: return Vector2(2,.38*c.ss(t,.33,.63))
 			if t<.85:
@@ -1592,5 +1600,5 @@ func subjective_mask(t: float) -> Vector2:
 				return Vector2(5,(.22 if c.reduced_flash else .6)*blink)
 			return Vector2(5,.84*(1-c.ss(t,.86,.90))+.3)
 		"liftdoor","rules_knock": return Vector2(8,.78*c.ss(t,.70,.90))
-		"trap_wall": return Vector2(4,.72*c.ss(t,.56,.86))
+		"trap_wall": return Vector2(4,.50*c.ss(t,.704,.86))
 	return Vector2.ZERO

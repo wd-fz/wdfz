@@ -1,6 +1,7 @@
 extends SceneTree
 ## Runtime archive route, with actual maps, scene assets, settings and physical camera.
 ## -- --out=/path --from=1 --to=N (defaults to the entire catalogue) --mobile --reduced --verify-flash
+## --size=960x540 overrides the normal image size. --steady disables shake, camera motion and distortion.
 ## Use --only=16,18 --samples=.25,.51,.73 --quality=2 --character=lin to inspect a transition.
 const UI := preload("res://game/presentation/ui/game_ui.tscn")
 const CHECKPOINTS := [.25,.45,.72,.90,1.0]
@@ -19,6 +20,8 @@ func _run() -> void:
 	var last := entries.size()
 	var reduced := false
 	var mobile := false
+	var steady := false
+	var size := Vector2i.ZERO
 	var verify_flash := false
 	var failures := 0
 	for arg in OS.get_cmdline_user_args():
@@ -55,6 +58,14 @@ func _run() -> void:
 		if arg.begins_with("--to="): last = arg.trim_prefix("--to=").to_int()
 		if arg == "--reduced": reduced = true
 		if arg == "--mobile": mobile = true
+		if arg == "--steady": steady = true
+		if arg.begins_with("--size="):
+			var dims := arg.trim_prefix("--size=").to_lower().split("x")
+			if dims.size()!=2 or not dims[0].is_valid_int() or not dims[1].is_valid_int() or dims[0].to_int()<=0 or dims[1].to_int()<=0:
+				push_error("Invalid dimensions "+arg)
+				quit(1)
+				return
+			size = Vector2i(dims[0].to_int(),dims[1].to_int())
 		if arg == "--verify-flash": verify_flash = true
 	if first<1 or last<first or last>entries.size() or only.any(func(i: int) -> bool: return i<first or i>last):
 		push_error("Invalid capture range %d..%d (%d entries)" % [first,last,entries.size()])
@@ -62,7 +73,8 @@ func _run() -> void:
 		return
 	var custom := not samples.is_empty()
 	if not custom: samples.assign(CHECKPOINTS)
-	root.size = Vector2i(320,180) if verify_flash else (Vector2i(844,390) if mobile else Vector2i(1280,720))
+	if size==Vector2i.ZERO: size = Vector2i(844,390) if mobile else Vector2i(1280,720)
+	root.size = Vector2i(320,180) if verify_flash else size
 	root.content_scale_size = root.size
 	DirAccess.make_dir_recursive_absolute(output)
 	if extras != "": DirAccess.make_dir_recursive_absolute(extras)
@@ -70,6 +82,10 @@ func _run() -> void:
 	settings.set_value("quality",quality)
 	settings.set_value("reduce_flash",int(verify_flash or reduced))
 	settings.set_value("glass",3)
+	if steady:
+		settings.set_value("camera_motion",0)
+		settings.set_value("shake",0)
+		settings.set_value("distortion",0)
 	var ui: GameUI = UI.instantiate()
 	root.add_child(ui)
 	ui.apply_glass_settings(settings.values)
