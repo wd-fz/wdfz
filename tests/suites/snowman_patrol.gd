@@ -52,6 +52,15 @@ func test_rules() -> void:
 	patrol.tick(.01)
 	var kills := patrol.take_events().filter(func(e: Dictionary) -> bool: return e.kind == "kill")
 	check(kills.size() == 1, "contact kills before lock acquisition and settles once per tick")
+	patrol.reset()
+	patrol._put(PatrolNav.point("teach1",point.x,point.y))
+	patrol.pat.safety = 0.0
+	patrol.pat.afterBlink = 0.0
+	patrol.pat.near = true
+	patrol.set_context(_pctx("teach1",point + Vector2(4,0), {"has_seal": true}))
+	patrol.tick(.01)
+	var protected := patrol.take_events()
+	check(not protected.any(func(e: Dictionary) -> bool: return e.kind == "kill") and protected.any(func(e: Dictionary) -> bool: return e.kind == "remove_item" and e.id == "seal"), "contact preserves seal protection before lock acquisition")
 	var kid := WudaKidModule.new()
 	check(not kid.withstand_capture(), "ordinary students have no capture immunity")
 	kid.start(true,1,false)

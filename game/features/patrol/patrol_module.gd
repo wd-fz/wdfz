@@ -1337,6 +1337,8 @@ func _step(dt: float) -> void:
 		_frame_path = {}
 	if pat["doorRush"] == null and hostile and float(pat["afterBlink"]) <= 0.0 and distance() < CATCH \
 			and (sees() or (not cabinet.is_empty() and nav.los(position(), cabinet))) and float(pat["warning"]) <= 0.0:
+		# Contact must still consume a protective seal before committing the capture.
+		if not pat["locked"] and not _try_lock(): return
 		_grip("柜门被拉开了。它一直知道你在这里。" if hide["on"] else "一只手按住了你的头顶。它在点名。")
 
 
