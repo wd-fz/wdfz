@@ -771,11 +771,14 @@ func test_ending_direction() -> void:
 	var player: PlayerController = preload("res://game/presentation/actors/player.tscn").instantiate()
 	stage.add_child(player)
 	_check_four_stage_endings(stage,world,player,ui)
+	var wake := preload("res://tests/suites/ending_wake.gd").new(_runner)
 	for id: String in RealityWake.ROUTES:
 		var cut := EndingCut.new()
 		stage.add_child(cut)
 		cut.begin(id,world,CampusData.campus(),player,ui,Callable(),{"character":"xu"})
-		cut.tick(float(EndingCut.DEFS[id].dur)-1.38)
+		cut.tick(float(EndingCut.DEFS[id].dur)-2.98)
+		wake.inspect(cut,ui)
+		cut.tick(1.6)
 		check(is_instance_valid(cut._wake) and cut._wake.visible and cut._wake._name == OpeningStory.student_name("xu"), "each true ending reaches its own selected student's classroom")
 		check(cut._wake.clock.rotation.z < 0 and cut._wake.students.size() > 0, "a working clock and normally posed classmates share the afternoon classroom")
 		var room := cut._wake
@@ -787,7 +790,8 @@ func test_ending_direction() -> void:
 		check(room.find_children("*","CollisionObject3D",true,false).is_empty(),
 			"the presentation room adds no physics to the live scene")
 		cut.end(true)
-		check(not cut.on and player.camera.current and world.visible, "skipping the reality scene restores the player camera and original world")
+		check(not cut.on and player.camera.current and world.visible and not ui.scene_post()._daylight,
+			"skipping the classroom restores the player camera, post effects and original world")
 		cut.queue_free()
 		await _frames(1)
 	var dream := DreamWakeCut.new()

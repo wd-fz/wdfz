@@ -32,6 +32,25 @@ func part(at: Vector3, size: Vector3, tint: Color, turn: Vector3 = Vector3.ZERO,
 		_st.add_vertex(at+rot*(points[i]*size))
 
 
+## Add a capped cylinder or taper to the same static surface.
+func spindle(a: Vector3, b: Vector3, lower: float, upper: float, tint: Color, sides := 16) -> void:
+	var tube := CylinderMesh.new()
+	tube.bottom_radius = lower
+	tube.top_radius = upper
+	tube.height = a.distance_to(b)
+	tube.radial_segments = sides
+	tube.rings = 0
+	var arrays := tube.get_mesh_arrays()
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var turn := Quaternion(Vector3.UP,(b-a).normalized())
+	var center := (a+b)*.5
+	_st.set_color(tint)
+	for i in arrays[Mesh.ARRAY_INDEX]:
+		_st.set_normal(turn*normals[i])
+		_st.add_vertex(center+turn*points[i])
+
+
 func finish() -> ArrayMesh:
 	_st.index()
 	return _st.commit()

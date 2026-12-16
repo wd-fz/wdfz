@@ -231,6 +231,7 @@ func begin(entry: Dictionary, worlds: Array[WorldDefinition], view: GameUI, opti
 		ending.finished.connect(func(_skipped: bool) -> void: _done())
 		if kind == "portal": (router.world_instance() as CampusWorld).show_portal(true)
 		var opts := {"tsec":_clock, "paper_exit":entry.get("end") == "facePaper", "character":character,
+			"ambience":settings.get_int("amb") != 0,
 			"reduce_flash":settings.get_int("reduce_flash") == 1}
 		if opts["paper_exit"]:
 			opts["card_backdrop"] = true

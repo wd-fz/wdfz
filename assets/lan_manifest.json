@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "digest": "fe08c1060c9176fef575c88e0d44cc5b94c768f0b466ec832d0b743047ba1126",
+  "digest": "69d3bbe5ddb9d9279b7b8d1813ba97e2af70a183245599ad9a57512ce724954f",
   "files": {
     "assets/campus/architecture/courtyard_collision.tscn": "1bd06375b4157430215bc1826bb5c3f6572d5ee9b58aa00e30343c13687034a7",
     "assets/campus/archive.json": "9b7d6d84317691c4b4837c448471a21dd0d72f807e8acfa0c114ddb26d898892",
@@ -279,7 +279,7 @@
     "game/presentation/world/reference_finishes.gd": "2e4d710161340def887bba58a205cfa2e2bad2037ba16857b44ecb778244eaac",
     "game/presentation/world/render_materials.gd": "eaf51725acf61ae51977108651a2ea978a8453bcfd3448ee67e4881e9ffdafaf",
     "game/presentation/world/render_quality.gd": "c652b0c3a94ac5ea8275a2ef9e5fa7fb8a7d66484bad15f71956b608cb23609f",
-    "game/presentation/world/scene_post.gd": "fe0663eb3238e1e8faa92e957252f0f2136a836767ee90a0f95e84797a796dce",
+    "game/presentation/world/scene_post.gd": "a839234e52b17cb9aaf87ac03b75ba20717704a45fd52c93b26ece5e37c82534",
     "game/presentation/world/top_model.gd": "b3c47745cbee9d5c97e603a2fccf9d3071691dd3007c6db02767f01faaabdf98",
     "game/presentation/world/world_definition.gd": "5005e6ac7814e4c57a3afca9b450d67318223636fff0317d154277bfa9ef9dce",
     "game/presentation/world/world_router.gd": "1ec076738792cfe3fb53a57cb9a80d975c8238b371b02d4c46b257b88a5e2323"

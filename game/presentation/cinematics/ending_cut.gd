@@ -98,8 +98,11 @@ var _paper_sample := ""
 var _character := StudentCast.DEFAULT
 var _wake: RealityWake
 var _reduced := false
+var _ambience := true
 var _keep_frame := false
 var _saved_frame := false
+var _rendering_still := false
+var _clean_draw := -1
 var _film_env: Environment
 var _events := {}
 var _wing: Node3D
@@ -180,6 +183,7 @@ func begin(id: String, world: Node3D, campus: Dictionary, player: PlayerControll
 	_campus = campus
 	_how = String(opts.get("how", "exam"))
 	_reduced = bool(opts.get("reduce_flash",ui.reduce_motion))
+	_ambience = bool(opts.get("ambience",not is_instance_valid(audio) or audio.ambience))
 	_keep_frame = bool(opts.get("card_backdrop",false))
 	_ui = ui
 	_normal_before = ui.scene_post().world_normal
@@ -383,7 +387,7 @@ func begin(id: String, world: Node3D, campus: Dictionary, player: PlayerControll
 
 ## A sound of the scene; silent without audio attached (tests, headless).
 func snd(sound_id: String, opts: Dictionary = {}) -> void:
-	if audio != null and is_instance_valid(audio):
+	if not _rendering_still and audio != null and is_instance_valid(audio):
 		var request := opts.duplicate()
 		request["owner"] = "ending_%s"%get_instance_id()
 		audio.play(sound_id,request)
@@ -433,15 +437,27 @@ func _apply(kk: float) -> void:
 				_wake.name = "RealityWake"
 				_root.add_child(_wake)
 				_wake.position = Vector3(0, -240, 0)
+				_wake.ambience = _ambience
+				_wake.reduced = _reduced
+				_wake.steady = not _player.view_motion.shake_enabled or _player.view_motion.shake_strength<=0.
 				_wake.begin(kind,_character,snd)
-				if is_instance_valid(audio):
+				if not _rendering_still and is_instance_valid(audio):
 					audio.stop_owned("ending_%s"%get_instance_id())
 					audio.duck(RealityWake.SECONDS)
 			_wake.show()
-			_wake.apply(seconds-lead,cam,_ui)
-			_capture_card_frame(seconds)
+			var local_time := seconds-lead
+			_wake.apply(local_time,cam,_ui)
+			# A viewport read returns the preceding draw. Only keep a
+			# frame we actually presented after the caption cleared.
+			if _clean_draw>=0 and Engine.get_frames_drawn()>_clean_draw:
+				_capture_card_frame(seconds)
+			var clean := local_time>=RealityWake.STILL and local_time<=RealityWake.FADE
+			_clean_draw = Engine.get_frames_drawn() if clean else -1
 			return
-		if is_instance_valid(_wake):
+		if is_instance_valid(_wake) and _wake.visible:
+			_ui.cut_caption("")
+			_clean_draw = -1
+			_wake.release()
 			_wake.hide()
 			cam.environment = _film_env
 		kk = seconds / lead
@@ -553,7 +569,6 @@ func _apply_face(t: float) -> void:
 
 func _capture_card_frame(seconds: float) -> void:
 	if _saved_frame or not _keep_frame or seconds < _dur-.70 or DisplayServer.get_name() == "headless": return
-	_saved_frame = true
 	var texture := get_viewport().get_texture()
 	if texture == null: return
 	var frame := texture.get_image()
@@ -564,6 +579,7 @@ func _capture_card_frame(seconds: float) -> void:
 	if kind == "car_tail": card_id = "car"
 	elif kind == PAPER_REVIEW: card_id = "facePaper" if _paper_exit else "face"
 	_ui.set_card_frame(card_id,ImageTexture.create_from_image(frame))
+	_saved_frame = true
 
 
 func _process(delta: float) -> void:
@@ -579,7 +595,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func tick(delta: float) -> void:
-	if not on:
+	if not on or _rendering_still:
 		return
 	if not is_instance_valid(_root) or not _root.is_inside_tree() or not is_instance_valid(cam) or not cam.is_inside_tree():
 		cancel()
@@ -597,21 +613,48 @@ func tick(delta: float) -> void:
 
 
 func end(skipped: bool) -> void:
-	if not on: return
+	if not on or _rendering_still: return
 	if kind == "inception" and _keep_frame:
 		_ui.remember_card_top(_inception.top_d.rotation.y,cam.fov)
 	if _keep_frame and not _saved_frame and DisplayServer.get_name() != "headless":
-		# Even a skipped film leaves its own last shot under the card. Render once before
-		# restoring the gameplay camera; no delayed callback may cross a run boundary.
 		_keep_frame = false
-		_apply(1.0-.78/_dur)
+		_rendering_still = true
+		var classroom := RealityWake.ROUTES.has(kind)
+		var from_end := RealityWake.SECONDS-RealityWake.PHOTO if classroom else .78
+		_apply(1.-from_end/_dur)
 		_ui.cut_fade(0)
 		_ui.cut_flash(0)
 		_ui.cut_caption("")
-		RenderingServer.force_draw(false)
-		_keep_frame = true
-		_capture_card_frame(_dur)
+		if classroom:
+			# Text and skinned meshes in a newly created room are
+			# updated at the end of this frame. Stay inside the same
+			# showing and allow cancellation to revoke this callback.
+			_finish_still.call_deferred(_root,skipped)
+			return
+		_render_card()
 	_finish(skipped,true)
+
+
+func _finish_still(stage: Node3D, skipped: bool) -> void:
+	if not on or not _rendering_still or stage!=_root: return
+	for node in [self,stage,_wake,_ui,cam]:
+		if not is_instance_valid(node) or not node.is_inside_tree() or node.is_queued_for_deletion():
+			cancel()
+			return
+	if not cam.current:
+		cancel()
+		return
+	cam.force_update_transform()
+	_wake.prepare_still()
+	_render_card()
+	_finish(skipped,true)
+
+
+func _render_card() -> void:
+	RenderingServer.force_draw(false)
+	_rendering_still = false
+	_keep_frame = true
+	_capture_card_frame(_dur)
 
 
 ## Leaving a run is not completing or skipping its ending. Do not call the old continuation.
@@ -623,6 +666,8 @@ func _finish(skipped: bool, notify: bool) -> void:
 	if not on:
 		return
 	on = false
+	_rendering_still = false
+	if is_instance_valid(_wake): _wake.release()
 	if is_instance_valid(_ui):
 		_ui.set_normal_world(_normal_before)
 		if is_instance_valid(_live_lighting) and _live_lighting.is_inside_tree():
@@ -641,8 +686,10 @@ func _finish(skipped: bool, notify: bool) -> void:
 	_dis_model_props.clear()
 	if is_instance_valid(_school): _school.visible = _school_was_visible
 	if is_instance_valid(_portal_borrowed): _portal_borrowed.show()
-	if is_instance_valid(_player) and is_instance_valid(_player.camera):
-		_player.camera.current = true
+	# An abandoned still must not reclaim a newer cut's viewport.
+	if is_instance_valid(_player) and is_instance_valid(_player.camera) and _player.camera.is_inside_tree():
+		var active := _player.camera.get_viewport().get_camera_3d()
+		if active==null or active==cam: _player.camera.current = true
 	if is_instance_valid(_root):
 		_root.queue_free()
 	if notify:
@@ -1202,8 +1249,11 @@ func _apply_portal(kk: float) -> void:
 	var yaw := PI*.83*turn
 	var look := (target-eye).rotated(Vector3.UP,yaw)
 	_look(eye,eye+look)
-	_ui.cut_fade(0)
-	_ui.cut_flash(.76*smoothstep(9.65,11,t))
+	# Resolve the light before the classroom's black lead, including
+	# a jump directly from the last lab frame into the new room.
+	var close := smoothstep(10.03 if _reduced else 10.128,10.989,t)
+	_ui.cut_fade(close)
+	_ui.cut_flash(0. if _reduced else .76*smoothstep(9.263,10.128,t)*(1.-close))
 	if t > 9.8: _cue("call","dread.call",.25)
 
 

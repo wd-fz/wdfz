@@ -67,13 +67,13 @@ func _ready() -> void:
 	if _eyelids.is_empty(): _fit_lids_to_rig()
 
 
-func _fit_lids_to_rig() -> void:
+func _fit_lids_to_rig(voice := Callable()) -> void:
 	if skeleton==null: return
 	var head := skeleton.find_bone(&"Head")
 	if head<0: return
 	var rest := skeleton.global_transform*skeleton.get_bone_global_rest(head)
 	for part: MeshInstance3D in _model.find_children("*","MeshInstance3D",true,false):
-		if Blink.fit(part,character,rest):
+		if Blink.fit(part,character,rest,voice):
 			_eyelids[part] = [0]
 			return
 

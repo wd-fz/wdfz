@@ -4,6 +4,8 @@ extends RefCounted
 ## and upper margins, depth of the skin and recession of the upper edge.
 ## Keep the asymmetry in the scans, including the different eye heights.
 const LIDS := {
+	"teacher":[[Vector4(-21.,61.2,-41.5,61.7),Vector4(59.8,64.6,56.1,1.5)],
+		[Vector4(21.9,61.8,42.8,62.3),Vector4(60.,65.2,56.6,1.45)]],
 	"lin":[[Vector4(-25.6,50.9,-43.9,52.3),Vector4(48.8,55.8,65.,2.3)],
 		[Vector4(13.1,51.4,34.4,53.3),Vector4(50.1,56.6,66.,2.1)]],
 	"qiao":[[Vector4(-19.3,39.5,-40.9,44.1),Vector4(38.1,47.8,61.,.95)],
@@ -21,7 +23,7 @@ static func clear_cache() -> void:
 	_models.clear()
 
 
-static func fit(part: MeshInstance3D, id: String, head: Transform3D) -> bool:
+static func fit(part: MeshInstance3D, id: String, head: Transform3D, voice := Callable()) -> bool:
 	if not LIDS.has(id) or not part.mesh is ArrayMesh or part.get_blend_shape_count()>0: return false
 	var source := part.mesh as ArrayMesh
 	var skin := -1
@@ -36,6 +38,7 @@ static func fit(part: MeshInstance3D, id: String, head: Transform3D) -> bool:
 	# Replacing the only instance of a GLB subresource can release
 	# the import. A second costume still has the same subresource path.
 	var key := id+"/"+(source.resource_path if not source.resource_path.is_empty() else str(source.get_instance_id()))
+	if voice.is_valid(): key += "/call"
 	var ref := _models.get(key) as WeakRef
 	var fitted: ArrayMesh
 	if ref: fitted = ref.get_ref()
@@ -44,18 +47,19 @@ static func fit(part: MeshInstance3D, id: String, head: Transform3D) -> bool:
 		for previous in _models.keys():
 			if _models[previous].get_ref()==null: _models.erase(previous)
 		var to_head := head.affine_inverse()*part.global_transform
-		fitted = _close(source,skin,eyes,to_head,LIDS[id])
+		fitted = _close(source,skin,eyes,to_head,LIDS[id],voice)
 		if fitted==null: return false
 		_models[key] = weakref(fitted)
 	part.mesh = fitted
 	return true
 
 
-static func _close(source: ArrayMesh, skin: int, eyes: int, to_head: Transform3D, margins: Array) -> ArrayMesh:
+static func _close(source: ArrayMesh, skin: int, eyes: int, to_head: Transform3D, margins: Array, voice: Callable) -> ArrayMesh:
 	# Duplicate only for the local doubles. Preserve every original
 	# surface, material, skin weight and UV, including the spectacles.
 	var model := ArrayMesh.new()
 	model.add_blend_shape("SlowBlink")
+	if voice.is_valid(): model.add_blend_shape("Call")
 	model.blend_shape_mode = Mesh.BLEND_SHAPE_MODE_NORMALIZED
 	var surfaces: Array = source.get("_surfaces")
 	for i in source.get_surface_count():
@@ -85,7 +89,12 @@ static func _close(source: ArrayMesh, skin: int, eyes: int, to_head: Transform3D
 		closed[Mesh.ARRAY_TANGENT] = arrays[Mesh.ARRAY_TANGENT]
 		var flags := source.surface_get_format(i)&Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS
 		var lods := _levels(surfaces[i].get("lods",[]),points.size()) if i<surfaces.size() else {}
-		model.add_surface_from_arrays(source.surface_get_primitive_type(i),arrays,[closed],lods,flags)
+		var poses := [closed]
+		if voice.is_valid():
+			var call_pose := closed.duplicate()
+			call_pose[Mesh.ARRAY_VERTEX] = voice.call(arrays,to_head) if i==skin else arrays[Mesh.ARRAY_VERTEX]
+			poses.append(call_pose)
+		model.add_surface_from_arrays(source.surface_get_primitive_type(i),arrays,poses,lods,flags)
 		model.surface_set_name(i,source.surface_get_name(i))
 		model.surface_set_material(i,source.surface_get_material(i))
 	return model
