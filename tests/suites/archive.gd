@@ -172,6 +172,10 @@ func test_app() -> void:
 		check(flow.play("cut:opening"),"recorded opening can be replayed from the menu")
 		var replay:=flow.stage.cut as OpeningCut
 		check(replay._me.character==StudentCast.resolve(value) and flow.stage.player.seated,"archive restores the selected character and seat, including legacy markers")
+		var chair := SchoolModule.new(CampusData.rooms(),{},CampusData.campus())
+		var at: Array = chair.start_seated("teach1").position
+		check(replay._me.position.is_equal_approx(Vector3(at[0],0,at[2])) and replay._classroom._card_text.text==OpeningStory.student_name(value),
+			"replay uses the actual desk and a matching name card even with a legacy marker")
 		replay._apply(.83)
 		check(not replay._me.visible and is_zero_approx(angle_difference(replay.cam.rotation.y, replay._seat_yaw)), "the first-person replay wakes facing the classroom from the player's seat")
 		flow.stop(false)

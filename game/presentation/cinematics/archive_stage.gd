@@ -106,7 +106,7 @@ func begin(entry: Dictionary, worlds: Array[WorldDefinition], view: GameUI, opti
 	player = PLAYER.instantiate()
 	add_child(player)
 	player.enabled = false
-	player.view_motion.shake_enabled = settings.get_int("shake") == 1
+	player.view_motion.shake_enabled = settings.get_int("shake") == 1 and settings.get_int("camera_motion")>0
 	player.set_physics_process(false)
 	RenderQuality.apply_torch(player.camera.get_node("Torch"),settings.get_int("lighting_detail"),settings.graphics())
 	player.camera.make_current()
@@ -117,8 +117,13 @@ func begin(entry: Dictionary, worlds: Array[WorldDefinition], view: GameUI, opti
 	audio.ambience = false
 	_clock = float(entry.get("hour",700.0/60.0))*60.0
 	var pose: Dictionary
-	if kind in ["opening", "false_normal"]:
-		pose = CampusData.rules().start_pose()
+	# The exported start pose is in the aisle, one row away from the
+	# desk. Use the same seated anchor as a fresh run, in replay only.
+	var desk: SchoolModule
+	if kind in ["opening", "false_normal"] or source == EntranceExam.CAUGHT_SOURCE:
+		desk = SchoolModule.new(CampusData.rooms(),{},CampusData.campus())
+		pose = desk.start_seated(stage)
+		if pose.is_empty(): pose = CampusData.rules().start_pose()
 		player.seated = true
 	elif stage == "out":
 		pose = _outside_pose(source)
@@ -158,9 +163,6 @@ func begin(entry: Dictionary, worlds: Array[WorldDefinition], view: GameUI, opti
 				figure.position = Vector3(point.x,0,point.y)
 				figure.track(figure.get_parent_node_3d().to_global(Vector3(p.x,CameraMotion.EYE,p.y)))
 			break
-	elif source == EntranceExam.CAUGHT_SOURCE:
-		pose = CampusData.rules().start_pose()
-		player.seated = true
 	elif kind.is_empty() and ROOM_SITES.has(source):
 		var cell: Vector3 = ROOM_SITES[source]
 		var room: Dictionary = CampusData.rules().room(stage)
@@ -179,10 +181,12 @@ func begin(entry: Dictionary, worlds: Array[WorldDefinition], view: GameUI, opti
 		var mates := ClassmatesModule.new(CampusData.rooms())
 		mates.set_seed("archive")
 		classroom.build(CampusData.rules().room(stage),mates.layout(stage)["seats"])
+		classroom.show_name_card(desk.name_card_seat(),character,desk.seat_card)
 		var opening := OpeningCut.new()
 		cut = opening
 		add_child(opening)
 		opening.audio = audio
+		opening.reduce_flash = settings.get_int("reduce_flash")!=0
 		opening.finished.connect(func(_skipped: bool) -> void: _done())
 		opening.begin(router.world_instance(),CampusData.rules().room(stage),player,ui,false,character)
 	elif kind in ["void_in","void_out"]:

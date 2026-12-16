@@ -242,6 +242,8 @@ func _run_features() -> void:
 	classroom.test_otherworld()
 	print("CASE: classroom.test_original_motion")
 	await classroom.test_original_motion()
+	print("CASE: classroom.test_opening_desk")
+	await classroom.test_opening_desk()
 	print("CASE: classroom.test_departure_navigation")
 	await classroom.test_departure_navigation()
 	print("CASE: classroom.test_app")

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "digest": "57b9602c6c139622dafd602f9e8839225edc96421aeb91fd42ef1a504a225bce",
+  "digest": "fe08c1060c9176fef575c88e0d44cc5b94c768f0b466ec832d0b743047ba1126",
   "files": {
     "assets/campus/architecture/courtyard_collision.tscn": "1bd06375b4157430215bc1826bb5c3f6572d5ee9b58aa00e30343c13687034a7",
     "assets/campus/archive.json": "9b7d6d84317691c4b4837c448471a21dd0d72f807e8acfa0c114ddb26d898892",
@@ -242,7 +242,7 @@
     "game/presentation/world/campus/chalk_notes.gd": "3d8e95d1b27fbf834f559fbd6e31552591d7a4f2fc1b4d89ff593999a68bd35b",
     "game/presentation/world/campus/chalk_texture.gd": "d9ccde79d3c3b5c6cec90eab59045043106c76fcbe36f229c9ae1bdf5a0591ed",
     "game/presentation/world/campus/checkup_props.gd": "4e2d3f20b0fa860e07ee0718491abbde4214899a5ab07958cf558ef8eb101fc3",
-    "game/presentation/world/campus/classmates_view.gd": "54aa7fb72dd7943d4014efc4376e5d5e00904fd4417c285a55b95fcc330e88e1",
+    "game/presentation/world/campus/classmates_view.gd": "1053115eb69b115430a0fb7e3caa2141506c241110fb59a4d71b2ed9a7cc7afa",
     "game/presentation/world/campus/day_banner.gd": "c60de29d13dc9218f90f2cd81374178e093a0a0b585ed2e974eced4a1966ef53",
     "game/presentation/world/campus/departing_crowd.gd": "440749b60c9223cc2be955327898a13deef90b7f04f69bcf4afea53dddd94f2b",
     "game/presentation/world/campus/dust_points.gd": "e14a99c6d29ae1a9d59142c938e7ad5d501f0bd6fbc8bcc5240408fddfeae0a2",

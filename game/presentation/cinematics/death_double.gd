@@ -47,7 +47,10 @@ func _expression(seconds: float, head_yaw: float, head_roll: float, head_pitch: 
 		if head >= 0:
 			var pose := skeleton.get_bone_pose_rotation(head)
 			skeleton.set_bone_pose_rotation(head,pose * Quaternion.from_euler(Vector3(head_pitch,head_yaw,head_roll)))
-	var blink := 1.0 - smoothstep(0,.18,absf(fposmod(seconds,5.4)-3.25))
+	set_blink(1.0 - smoothstep(0,.18,absf(fposmod(seconds,5.4)-3.25)))
+
+
+func set_blink(blink: float) -> void:
 	for part: MeshInstance3D in _eyelids:
 		for index in _eyelids[part]: part.set_blend_shape_value(index,blink)
 

@@ -114,6 +114,20 @@
 
 同时回看了第八轮的实验楼。原低头和抬头在中段超过每秒 90°。修订后从 0.600 至 1.545 秒向上看，从 4.026 至 5.021 秒低头，保留动作中点和声音时间。两次转动都先加速，再匀速，最后减速。回归测试每 0.01 秒检查一次俯仰角。
 
+## 第十轮画面复核
+
+[在自己的课桌上醒来](../../pictures/CG精修/README.md#第十轮--从讲台到自己的座位)保留 26 秒完整回放和 11 秒交卷后演出。回放会从后排推向讲台，再从窗边切到答卷。实际交卷时已经看过自己的答卷，演出从座位侧面开始。两条路径都以当前角色、座位和镜头设置为准。
+
+| 镜头 | 画面和声音 | 检查方法 |
+| --- | --- | --- |
+| 讲台、窗边 | 老师托着书读到一半，抬头停了一拍。纸声从左侧传到另一排，窗外的哨声在右边，最后一张纸落在面前。光里的粉尘放慢，在落笔前停住。 | 对照老师手里的书与头部动作。逐帧跳到窗边、落笔和收笔，比较同一粒粉尘的位置。 |
+| 签名 | 右手按笔顺写下本局姓名，换笔画时提笔。每笔按实际接触长度生成纸面的摩擦声，笔尖悬空时静音。卷面保留姓名横线末端的缺口。 | 四名角色都从笔尖位置计算墨迹长度。倒拖时从撑桌动作恢复十五个指节。纸面的阴影随手腕、握点、笔尖一起移动。减闪会降低纸面亮度，延长切入和切出。 |
+| 趴桌 | 一只手先横过桌沿，脸落在衣袖上，睫毛随眼睛合拢。有书包时，另一只手留在腿上。 | 四套校服分别对照有包和空桌。侧面镜头沿结局抬头的高度曲线反向移动 0.8 秒，跟着头部降低视线。固定镜头保留角色动作，放低注视点，给下方字幕留出空间。 |
+| 醒来 | 黑场中切换师生和光线。醒来前留出 0.4 秒，随后听见呼吸与电流声。手从名字旁边松开。同班同学一起转脸，身体和椅子留在原处。 | 从手掌间看点名签和下方的复写联。核对别班同学没有转脸。固定机位切换前压暗桌面，减少与黑板的明暗差。 |
+| 交还控制 | 镜头回到玩家实际的坐姿、俯仰、视野与近裁面。按键快进保留醒来一段。 | 用[考场取帧](../../tools/capture/capture_opening.gd)完成签名、答题、交卷、确认和收起成绩页。在演出期间核对校内时间与速通准备状态，恢复控制后检查速通已运行，再取一帧游戏画面。 |
+
+[四个座位的测试](../../tests/suites/classroom_motion.gd)还覆盖了带偏移的场景、原本隐藏的老师、正常结束和提前快进。[档案测试](../../tests/suites/archive.gd)保留旧标记与已选人物两种回放。演出不生成考题，不改答卷。测量镜头时按每秒 25 帧和 60 帧分别排除硬切点，趴桌段最大转速均低于每秒 70°。
+
 ## 复核方式
 
 使用 Godot 4.7.2，先导入项目。横屏回放的编号取当前档案顺序，脚本默认覆盖全部死亡条目和独立敲门条目。自选取帧比例为 0 到 1 的小数，画质设置取 0 到 4。用 `--character=lin`、`qiao`、`shen` 或 `xu` 固定演出角色，省略该参数时按条目轮换。`--size=960x540` 指定输出分辨率，`--steady` 关闭晃动、镜头动态和扭曲，`--reduced` 选择减少闪光。省略自选比例时，桌面输出五帧，`--mobile` 或 `--reduced` 单取 72% 帧。图像输出在 `build/previews/death-direction/`。
@@ -159,6 +173,14 @@ godot --path . --rendering-method mobile --script res://tools/capture/capture_de
 godot --path . --rendering-method mobile --script res://tools/capture/capture_death_onsite.gd -- --drive=drive_crash
 godot --path . --rendering-method mobile --script res://tools/capture/capture_death_onsite.gd -- --drive=drive_caught
 godot --path . --rendering-method mobile --script res://tools/capture/capture_death_onsite.gd -- --drive=drive_return_school
+```
+
+开场取帧使用独立存档。第一条进入完整镜头，第二条从答题开始，第三条检查横屏低档、固定镜头与减闪。输出在 `build/previews/opening/`。
+
+```sh
+godot --path . --rendering-method gl_compatibility --script res://tools/capture/capture_opening.gd -- --character=lin
+godot --path . --rendering-method gl_compatibility --script res://tools/capture/capture_opening.gd -- --exam --character=shen
+godot --path . --rendering-method gl_compatibility --script res://tools/capture/capture_opening.gd -- --exam --compact --character=xu
 ```
 
 自动检查见 [现场几何与还原](../../tests/suites/death_in_place.gd)、[回放起点和取景](../../tests/suites/death_direction.gd)和[起身、书本与切镜](../../tests/suites/presentation.gd)。软件渲染取帧用于核对遮挡、姿态和文字。自然触发、真实 GPU 帧时间、耳机听感、移动端触控与完整路线另行记录，见 [R-010 和 R-012](../../review/2026-12-07.md)。
