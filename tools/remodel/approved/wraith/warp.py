@@ -21,7 +21,7 @@ def pins(a, panels, edges):
 def motion(a, ids, edges, obstacles):
     from clearance import Rig
 
-    coat = a.parts[1]
+    coat = a.parts[obstacles[0]]
     rig = Rig(a.g)
     clip = a.doc["animations"][1]
     # The tie follows the skinned rim exactly. For wisps less than a palm
@@ -155,10 +155,10 @@ def strands(d):
     return np.stack(V), np.vstack(T), np.array(I)
 
 
-def attach(a, v, t, pins):
+def attach(a, v, t, pins, strand_index=0, cloth_index=1):
     from . import chart
 
-    p = a.parts[0]
+    p = a.parts[strand_index]
     chart.install(p, v, t)
     for key in ["JOINTS_0", "WEIGHTS_0"]:
-        p[key] = a.parts[1][key][pins]
+        p[key] = a.parts[cloth_index][key][pins]

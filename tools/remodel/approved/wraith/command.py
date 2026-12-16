@@ -1,4 +1,4 @@
-"""Shared rebuild and verification command for the two 23-bone figures."""
+"""Shared rebuild and verification command for the 23-bone figures."""
 
 import argparse
 from pathlib import Path

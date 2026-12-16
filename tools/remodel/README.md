@@ -545,3 +545,22 @@ python3 tools/remodel/approved/sculpt_garage_shadow.py "$src" . --check --frames
 - `--check` 从源文件重新生成并逐字节对照，核查每个表面和嵌入图片的预算、蒙皮接缝、法线、投影宽度及鞋底位置。Blender 逐姿势检查三角形相交和翻面。转头覆盖车库、贴脸、门口来客等姿势。`--godot` 另读实际导入的 12 个表面、23 个关节和牙齿的单独挂点，检查静立和追车前倾 5°、10°、15°。两段动画各取至少 257 次鞋底高度。动作与灯光均有采样范围，不能代替各端实机验证。
 
 [头部 16 个角度](../../review/evidence/portrait-1216/roam.jpg) · [风衣与站姿](../../review/evidence/portrait-1216/roam-coat.jpg) · [近景](../../review/evidence/portrait-1216/roam-close.jpg) · [黑白切换](../../review/evidence/portrait-1216/roam-phase.jpg)
+
+### 走廊黑影
+
+X03 的参考图为《走廊黑影》。`blank/` 用毫米建模，输出沿用原 GLB 的十个表面、九张内嵌图像和两条动画。使用上文安装的 Blender 4.3.2、Godot 4.7.2 与 Python 环境。只复核现有文件时跳过生成命令。
+
+```bash
+src=$(mktemp -d)
+git archive c91f44e30269bebfa2bf694db50df43236997eee assets/campus/figures/otherworld/approved/corridor.glb | tar -x -C "$src"
+python3 tools/remodel/approved/sculpt_corridor_shadow.py "$src" .
+godot --headless --editor --path . --import
+python3 tools/remodel/approved/sculpt_corridor_shadow.py "$src" . --check --frames 65 --godot
+```
+
+- 颈根、下颌和无面轮廓使用相连的环线。额角有两处层叠翘边和八块碎片。399 束头发分组避开裂片、头皮与耳廓。角色的轻微低头直接体现在头部网格中。
+- 开衫与衬衣分别保留翻边。肩部裂口沿袖窿向后延伸，松线跟随破口和袖口上的顶点。裤脚向鞋跟下垂，收边时借用踝部的运动。织纹、袖口、扣眼和裤腿的磨损共用原服装图集。
+- `--check` 在待机和行走的各个采样时刻检查原头部位置，并额外模拟 12 种小角度转头、点头与侧倾的组合。额外转角仅用于检查余量。每个表面的顶点、三角面和每张图像的编码体积分别和原版比较。
+- `--godot` 检查导入后的网格、法线、蒙皮、鞋底和头部挂点。以八种帧间隔、四种速度交替走停，检查 4,752 次过渡中的鞋底高度，并抽取指定帧数检查网格相交。X01、X02 和 X03 经由同一个动画播放器处理落脚，避免脚步补偿在外层剪影与内层人物重复应用。直接定位演出时间时清除上一帧的补偿。
+
+[头部 16 个角度](../../review/evidence/portrait-1216/corridor.jpg) · [全身](../../review/evidence/portrait-1216/corridor-body.jpg) · [衣物与手部](../../review/evidence/portrait-1216/corridor-close.jpg) · [行走](../../review/evidence/portrait-1216/corridor-walk.jpg)

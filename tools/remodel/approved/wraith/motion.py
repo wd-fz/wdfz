@@ -1,4 +1,4 @@
-"""Blender BVH audit of the shipped or imported X01/X02 vertex, index and weight arrays."""
+"""Blender BVH audit of the shipped or imported X01–X03 vertex, index and weight arrays."""
 
 import sys
 from pathlib import Path
@@ -85,6 +85,17 @@ def test(data):
             poses += 1
             if actor == "roam":
                 angles = garage(name == "idle" and i == 0)
+            elif actor == "corridor":
+                # No patrol or chase overlay. In addition to the real
+                # attachment, stress the free space inside the collar.
+                angles = [(0.0, 0.0, 0.0)]
+                if name in ("idle", "walk"):
+                    angles.extend(
+                        (yaw, pitch, roll)
+                        for yaw in (-0.17, 0.0, 0.17)
+                        for pitch in (-0.07, 0.05)
+                        for roll in (-0.04, 0.04)
+                    )
             elif name != "blends" and i in (
                 {0} if name == "idle" else {0, len(frames) // 4, 3 * len(frames) // 4}
             ):

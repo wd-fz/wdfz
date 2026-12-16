@@ -1,5 +1,5 @@
 extends SceneTree
-## Read the live X01 or X02 after importer quantization and animation mixing.
+## Read the live X01–X03 figures after importer quantization and animation mixing.
 ## Temporary arrays only, used by the offline builds --check --godot.
 
 var actor: OtherworldFigure
@@ -46,7 +46,7 @@ func _frame(file: FileAccess) -> void:
 	_write(file, shift * rig.get_bone_global_pose(rig.find_bone("Head")) * actor.face.transform)
 
 
-func _crossfades() -> void:
+func _crossfades(patrol: bool) -> void:
 	var file := FileAccess.open(output.path_join("blends.bin"), FileAccess.WRITE)
 	for hz: int in [12, 15, 24, 30, 45, 60, 90, 120]:
 		for speed: float in [.24, 1.25, 2.6, 5.2]:
@@ -60,14 +60,17 @@ func _crossfades() -> void:
 				if t >= 1.:
 					moving = (t >= 1.18 and t < 1.28) or (t >= 1.33 and t < 2.25) or t >= 2.61
 				var distance := dt * speed if moving else 0.
-				actor.patrol_pose(dt, distance, ["search", "chase", "patrol"][int(t * 3.) % 3])
+				if patrol:
+					actor.patrol_pose(dt, distance, ["search", "chase", "patrol"][int(t * 3.) % 3])
+				else:
+					FigureGait.step(actor, distance, dt)
 				_frame(file)
 	file.close()
 
 
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
-	if args.size() != 3 or args[2] not in ["patroller", "roam"]:
+	if args.size() != 3 or args[2] not in ["patroller", "roam", "corridor"]:
 		quit(2)
 		return
 	output = args[0]
@@ -103,6 +106,6 @@ func _run() -> void:
 			actor.animation.advance(0.)
 			_frame(file)
 		file.close()
-	if args[2] == "patroller": _crossfades()
+	_crossfades(args[2] == "patroller")
 	actor.free()
 	quit()

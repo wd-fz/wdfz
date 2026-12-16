@@ -81,12 +81,13 @@ def hair(a, top, sets, start=13, roughness=(0.81, 0.615, 0.55), pigment=(0.53, 0
             V.append(v)
             U.append(lane(v, j))
         install(a.parts[index], np.vstack(V), np.vstack(F), np.vstack(U))
+    index = a.doc["materials"][a.specs[start]["material"]]["pbrMetallicRoughness"]["baseColorTexture"]["index"]
     for j, rough in enumerate(roughness, start):
         pbr = a.doc["materials"][a.specs[j]["material"]]["pbrMetallicRoughness"]
         pbr.update(
-            baseColorTexture={"index": 3},
+            baseColorTexture={"index": index},
             baseColorFactor=[1.0, 1.0, 1.0, 1.0],
             roughnessFactor=rough,
         )
         pbr["metallicFactor"] = pigment[j - start]
-    encode(a, 3, atlas())
+    encode(a, a.doc["textures"][index]["source"], atlas())

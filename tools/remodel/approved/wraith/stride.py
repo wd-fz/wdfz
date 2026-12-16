@@ -12,7 +12,7 @@ def align(v, w):
     return Rotation.from_quat(unit(np.r_[np.cross(a, b), 1.0 + np.dot(a, b)]))
 
 
-def ankle(sole, sign, k, stride):
+def ankle(sole, sign, k, stride, stance_clearance=None):
     pitch = [
         8.0,
         1.15,
@@ -43,7 +43,12 @@ def ankle(sole, sign, k, stride):
         z = [281.0, 258.0, 185.0, 59.0, -94.0, -226.0, -282.0][k - 9]
     x = sign * (130.0 + (8.0 * np.sin(np.pi * (k - 8) / 8.0) if k > 8 else 0.0))
     # Sub-millimetre interpolation sag varies through heel and ball roll.
-    clearance = [0.51, 0.61, 0.84, 0.85, 0.68, 0.97, 0.992, 0.966, 0.22] + [0.4] * 7
+    clearance = (
+        stance_clearance
+        if stance_clearance is not None
+        else [0.51, 0.61, 0.84, 0.85, 0.68, 0.97, 0.992, 0.966, 0.22]
+    )
+    clearance = [*clearance, *([0.4] * 7)]
     return np.array([x, height[k] + clearance[k] - q[pivot, 1], z]), roll
 
 
@@ -58,7 +63,7 @@ def contacts(sole):
     return (sole[support] * 0.001).round(6).tolist()
 
 
-def fit(a, shoe_index=6, height=926.0, scale=1.12):
+def fit(a, shoe_index=6, height=926.0, scale=1.12, stance_clearance=None):
     g = a.g
     rig = Rig(g)
     rest = np.linalg.inv(rig.ibm)[:, :3, 3].astype(float) * 1000.0
@@ -96,7 +101,7 @@ def fit(a, shoe_index=6, height=926.0, scale=1.12):
         streams = []
         for i in range(16):
             k = (i - start) % 16
-            target, foot = ankle(sole, sign, k, stride)
+            target, foot = ankle(sole, sign, k, stride, stance_clearance)
             origin = raw[i] + hip[i].apply(rest[j] - rest[0])
             across = target - origin
             d = np.linalg.norm(across)

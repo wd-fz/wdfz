@@ -23,11 +23,11 @@ def trace(i, sleeve):
     return np.maximum.reduce([abs(x - centre) - half, (28.7 - y) * 1.6, (y - 33.32) * 1.7])
 
 
-def cut(obj, sleeve):
+def cut(obj, sleeve, line=None, coarse=False):
     v, t, uv, j, w = obj
     u, g, b = weld(v, t, tol=0.0002)
     n = vertex_normals(u, g)[b]
-    d = trace(np.arange(len(v)), sleeve)
+    d = trace(np.arange(len(v)), sleeve) if line is None else line
     inner = d < 0.0
     mixed = inner[t].any(1) & ~inner[t].all(1)
     rim = t[mixed]
@@ -41,6 +41,8 @@ def cut(obj, sleeve):
     a, c = ab.T
     r = (d[a] / (d[a] - d[c])).clip(0.323, 0.677)
     along = np.array([-0.239, -0.137, -0.058, 0.04, 0.145, 0.238])
+    if coarse:
+        along = np.array([-0.256, -0.092, 0.078, 0.258])
     span = r[:, None] + along
     at = v[a] + r[:, None] * (v[c] - v[a])
     x, y, z = at.T
@@ -53,6 +55,19 @@ def cut(obj, sleeve):
     profile = np.array([0.0, 0.58, 0.91, 0.89, 0.42, 0.0])
     depth = 5.9 if sleeve else 4.8
     ext = lift[:, None] * profile - depth * np.array([0.0, 0.0, 0.0, 0.0, 0.77, 1.0])
+
+    lip = [0.0, 0.0, 0.0, 0.0, 0.21, 1.0]
+    raw = [0.0, 0.17, 0.73, 1.0, 0.48, 0.12]
+    point = 3
+    if coarse:
+        # On the longer rent leave enough points along the outline;
+        # the thin knit turns back in four steps instead of six.
+        depth = 7.41
+        height = 1.37 * lift + 0.68
+        ext = height[:, None] * [0.084, 1.0, 0.76, 0.0] - depth * np.array([0.0, 0.0, 0.14, 1.0])
+        lip = [0.0, 0.0, 0.16, 1.0]
+        raw = [0.0, 0.87, 1.0, 0.097]
+        point = 2
 
     def expand(q):
         return (
@@ -93,9 +108,9 @@ def cut(obj, sleeve):
         jj, ww = bind.trunk(v[-len(points) :])
         j = np.vstack([j, jj])
         w = np.vstack([w, ww])
-    lining = np.r_[inner.astype(float), np.tile([0.0, 0.0, 0.0, 0.0, 0.21, 1.0], len(a))]
-    fluff = np.r_[np.zeros(len(inner)), np.tile([0.0, 0.17, 0.73, 1.0, 0.48, 0.12], len(a))]
-    return (v, t, np.vstack([uv, expand(uv)]), j, w), np.c_[lining, fluff], idx[:, 3]
+    lining = np.r_[inner.astype(float), np.tile(lip, len(a))]
+    fluff = np.r_[np.zeros(len(inner)), np.tile(raw, len(a))]
+    return (v, t, np.vstack([uv, expand(uv)]), j, w), np.c_[lining, fluff], idx[:, point]
 
 
 def fair(v, t, idx, binding=None):

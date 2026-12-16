@@ -47,8 +47,10 @@ def capture(root, work, frames, spec=X01):
             part.update(JOINTS_0=read(10, "i", 4), WEIGHTS_0=read(11, "f", 4))
         parts.append(part)
     clips = {}
-    live = ("chase", 4) if spec.actor == "roam" else ("blends", 4752)
-    for name, count in [("idle", samples), ("walk", samples), live]:
+    sequences = [("idle", samples), ("walk", samples), ("blends", 4752)]
+    if spec.actor == "roam":
+        sequences.append(("chase", 4))
+    for name, count in sequences:
         # 23 skin matrices plus the final head attachment, including the AI look.
         cols = np.fromfile(work / (name + ".bin"), dtype="f").reshape(count, 24, 4, 3)
         seq = np.broadcast_to(np.eye(4), (count, 24, 4, 4)).copy()

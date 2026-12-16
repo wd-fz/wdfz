@@ -25,6 +25,13 @@ func _init(model: Node3D, rig: Skeleton3D) -> void:
 		_contacts.append(Vector3(p[0], p[1], p[2]))
 
 
+func reset() -> void:
+	if _clip.is_empty(): return
+	_mesh.position.y = 0.0
+	_clip = ""
+	_settled = true
+
+
 func place(player: AnimationPlayer) -> void:
 	if not player or _contacts.is_empty(): return
 	var clip := player.current_animation

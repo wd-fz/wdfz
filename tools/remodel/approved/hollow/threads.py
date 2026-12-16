@@ -14,7 +14,7 @@ def attach_points(a, sel, pins):
     return warp.motion(a, ids, edges, (1, 3, 4))
 
 
-def fray(d):
+def fray(d, length_scale=1.0):
     rng = np.random.default_rng(9972)
     frames = d["frames"]
     trees = [[bvh(p, d["obstacles"])] for p in frames]
@@ -41,7 +41,7 @@ def fray(d):
                 else np.array([-0.41, -1.0, 0.0])
             )
             axis = unit(axis * 0.47 + align)
-            length = rng.uniform(2.61, 4.21) * steps
+            length = rng.uniform(2.61, 4.21) * steps * (length_scale if layer < 2 else 1.0)
             q, t = warp.whisker(
                 axis,
                 length,

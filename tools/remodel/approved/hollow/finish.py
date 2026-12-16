@@ -47,7 +47,14 @@ def hide(data):
 
 
 def paint(a, fields, occlusion):
-    for idx, image, brush, gain, rough in [(3, 6, hide, 0.025, 0.56), (4, 8, rind, 0.024, 0.67)]:
+    paired(a,fields,occlusion,[(3, 6, hide, 0.025, 0.56), (4, 8, rind, 0.024, 0.67)])
+    material(a, 0)["baseColorFactor"] = [0.041, 0.036, 0.034, 1.0]
+
+
+
+def paired(a,fields,occlusion,surfaces):
+    """Share the small hand and shoe sheets across both sides of the rig."""
+    for idx,image,brush,gain,rough in surfaces:
         p = a.parts[idx]
         n = len(p["POSITION"]) // 2
         side = dict(TEXCOORD_0=p["TEXCOORD_0"][:n], indices=p["indices"][: len(p["indices"]) // 2])
@@ -58,4 +65,3 @@ def paint(a, fields, occlusion):
         ink.encode(a, image, rgb)
         ink.encode(a, image + 1, ink.bump(rgb, gain))
         material(a, idx)["roughnessFactor"] = rough
-    material(a, 0)["baseColorFactor"] = [0.041, 0.036, 0.034, 1.0]
