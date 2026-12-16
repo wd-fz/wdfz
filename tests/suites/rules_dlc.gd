@@ -236,6 +236,23 @@ func test_app() -> void:
 		check(absf(app.player.camera.rotation.x-frame["pitch"])<.00001 and absf(cg._lift-frame["lift"])<.00001 and absf(cg.veil_mesh.material_override.albedo_color.a-frame["shade"])<.00001 and cg.d["feet"][0].visible==frame["feet"][0] and absf(cg.d["ink"].position.x-frame["ink"]["x"])<.00001 and absf(cg.d["ink"].scale.x-frame["ink"]["scale"])<.00001,"original rules death frame %.2f" % frame["t"])
 	cg.finish()
 	cg.queue_free()
+	# The reference player and the live implementation must both honour
+	# the original seven-second timeline, including the two-second cut.
+	var live := DeathCG.new()
+	app.add_child(live)
+	live.begin_live("rules_knock",app.player,app._campus_world(),app.ui,7.)
+	var shot := live.shots.knock
+	for frame: Dictionary in fixture()["frames"]:
+		live.update(frame.t)
+		var veil := live.veil_mesh.material_override as StandardMaterial3D
+		check(absf(shot.pitch-frame.pitch)<.00001 and absf(shot.lift-frame.lift)<.00001
+			and absf(veil.albedo_color.a-frame.shade)<.00001 and shot.feet[0].visible==frame.feet[0]
+			and shot.feet[1].visible==frame.feet[1] and absf(shot.stroke.position.x-frame.ink.x)<.00001
+			and absf(shot.stroke.scale.x-frame.ink.scale)<.00001
+			and absf(float(shot.ink.get_shader_parameter("amount"))*11.+1.-frame.ink.scale)<.00001,
+			"live dormitory door timing %.2f" % frame.t)
+	live.finish()
+	live.queue_free()
 	app.return_to_menu()
 	app.queue_free()
 	await _frames(3)

@@ -35,6 +35,17 @@
 | 墙外的墙 | 原先手臂悬空、手印浮在一块白板上。现在前臂到手掌用连续蒙皮，双手撑住墙顶，指节随每次攀爬伸长。合拢时保留能看见现场的缝，最后换到砖墙手印。 | 对五次发力，逐手核对拇指抵墙、指腹净空、指尖间距和倒拖。关闭镜头运动时固定墙顶角度，尾镜按原有碰撞和视线规则选取机位。 |
 | 窗边与镜子 | 独立预览有空框、手掌脱离镜面的问题。复用现场倒影和玻璃，窗外配窗台、窗帘与课桌，镜前配洗手台与瓷砖。退步、整衣和离开之间按姿势插值。 | 保留当局角色和原有行走片段。独立布景只在 `DeathCG.begin()` 路径创建，现场和档案沿用自身地图。 |
 
+## 第四轮画面复核
+
+[同一时刻的画面](../../pictures/CG精修/README.md#第四轮--电梯)以 `1dcff7e` 为基线。电梯和宿舍的站位修正只影响档案。实况沿用玩家所在场景，临时道具没有碰撞体，退出时一并释放。
+
+| 镜头 | 发现与处理 | 验收边界 |
+| --- | --- | --- |
+| 没关上的门 | 原门板悬在连廊口。回放现在从电梯门框法线向走廊取景。两扇钢门合到掌宽，四指抓住门边，身体弯腰通过门楣。反拍时再合门、再打开，楼层灯和轿厢按钮读取同一楼层。 | 检查指腹与门边距离、腕部与袖口的接合处、同楼层指示和空轿厢。反拍仍需通过相机净空与视线检查。 |
+| 门外有你的名字 | 原名牌与两块门板分离。换成单扇寝室木门，门锁和名牌随门轻动。鞋尖截断门底透光，当前角色的名字从浅灰逐渐描黑。 | 用[原始时间数据](../../tests/suites/rules_dlc.gd)同时核对旧参考和新演出的 141 帧俯仰、升降、鞋影、遮罩、笔迹长度与位置。固定镜头时改由道具取景。 |
+| 雪地里多了一个 | 近景能看到色块，独立预览误用校服。沿用原有双层雪团，在演出实例上压出眼窝和唇边，加入颗粒、煤痕、无足迹雪堆与逐渐成枝的霜纹。 | 雪粒与雾气按演出时间定位。检查固定镜头下的初始构图和单侧眼窝近景。场内模型、出现规则和存档不变。 |
+| 声音与倒拖 | 精确跳到节拍时，单精度的节拍值可能略高于播放时间。现在按同一容差选择并记住已播放区间。访客的头部与腕部在骨架内计算，避免上一帧的世界位置参与下一帧。 | 倒拖后检查变换、声音事件次数和退出还原。声音测试使用 Dummy 驱动，仍需实机监听。 |
+
 ## 复核方式
 
 使用 Godot 4.7.2，先导入项目。横屏回放的编号取当前档案顺序，脚本默认覆盖全部死亡条目和独立敲门条目。自选取帧比例为 0 到 1 的小数，画质设置取 0 到 4。用 `--character=lin`、`qiao`、`shen` 或 `xu` 固定演出角色，省略该参数时按条目轮换。`--size=960x540` 指定输出分辨率，`--steady` 关闭晃动、镜头动态和扭曲，`--reduced` 选择减少闪光。省略自选比例时，桌面输出五帧，`--mobile` 或 `--reduced` 单取 72% 帧。图像输出在 `build/previews/death-direction/`。
@@ -48,6 +59,9 @@ godot --path . --rendering-method mobile --script res://tools/capture/capture_de
 godot --path . --rendering-method mobile --script res://tools/capture/capture_death_direction.gd -- --only=22,23 --size=960x540 --quality=2 --samples=.025,.057,.22,.51,.641,.844,.90
 godot --path . --rendering-method gl_compatibility --script res://tools/capture/capture_death_direction.gd -- --only=22,23 --quality=0 --steady --mobile --reduced --samples=.519,.628,.895
 godot --path . --rendering-method mobile --script res://tools/capture/capture_death_direction.gd -- --only=14,19,20,21,22,23,24 --quality=0 --verify-flash
+godot --path . --rendering-method mobile --script res://tools/capture/capture_death_direction.gd -- --only=9,35,36 --quality=2 --size=960x540 --character=xu --samples=.012,.083,.149,.219,.285,.342,.397,.464,.52,.572,.629,.686,.71,.748,.776,.812,.852,.88,.922,.97
+godot --path . --rendering-method gl_compatibility --script res://tools/capture/capture_death_direction.gd -- --only=9,35,36 --quality=0 --mobile --steady --reduced --character=qiao --samples=.149,.342,.464,.629,.776,.97
+godot --path . --rendering-method mobile --script res://tools/capture/capture_death_direction.gd -- --only=9,35,36 --quality=0 --verify-flash
 ```
 
 自动检查见 [现场几何与还原](../../tests/suites/death_in_place.gd)、[回放起点和取景](../../tests/suites/death_direction.gd)和[起身、书本与切镜](../../tests/suites/presentation.gd)。软件渲染取帧用于核对遮挡、姿态和文字。自然触发、真实 GPU 帧时间、耳机听感、移动端触控与完整路线另行记录，见 [R-010 和 R-012](../../review/2026-12-07.md)。

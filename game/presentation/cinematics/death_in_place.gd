@@ -95,7 +95,7 @@ func present(t: float) -> void:
 	_light_subject(t)
 	# Keeping the final close in the UI leaves the entire scene visible to the
 	# physical coda camera. The original frame veil only supplies a faint wash.
-	c.shade(.18*c.ss(t,.72,.86))
+	c.shade(.2+.75*knock.dim if knock!=null else .18*c.ss(t,.72,.86))
 
 
 func _pose(_t: float, pitch: float = 0, yaw: float = 0, lift: float = 0, roll: float = 0, zoom: float = 0) -> void:
@@ -109,6 +109,8 @@ func _pose(_t: float, pitch: float = 0, yaw: float = 0, lift: float = 0, roll: f
 
 
 func sound_position() -> Vector3:
+	if lift_car!=null and is_instance_valid(_coda) and _coda.visible:
+		return lift_car.landing.sill.to_global(Vector3(0,2.191,-.145))
 	if laughter!=null:
 		if laughter.speaker<0: return root.to_global(Vector3(0,0,.21))
 		return laughter.faces[laughter.speaker].global_position
@@ -232,6 +234,16 @@ func _light_subject(t: float) -> void:
 		"door","corridor","assembly","rollcall","classroom","double":
 			energy = 1.65+.68*rise-.61*fall
 			if layout=="rollcall": target.y = .12
+			if knock!=null:
+				target = knock.anchor.position
+				side = target+Vector3(-.592,.463,-.716)
+				tint = Color("e7d4ad")
+				energy = knock.energy
+			if lift_car!=null:
+				target = lift_car.anchor.position
+				side = target+Vector3(-.532,.47,-.63)
+				tint = Color("c4d5d9")
+				energy = lift_car.energy
 			if climb!=null:
 				target = climb.ledges[0].get_parent_node_3d().transform*climb.target()
 				side = Vector3(-.44,.47,-.193)
@@ -245,6 +257,11 @@ func _light_subject(t: float) -> void:
 		"flood","frost","cup","mirror":
 			tint = Color("a9d2df")
 			energy = .92+.35*rise
+			if snowman!=null:
+				target = snowman.target()
+				side = target+Vector3(-.67,.692,-.662)
+				tint = Color("cbe3ec")
+				energy = (1.064-.36*snowman.near)*(1.-.838*snowman.dim)
 		"broadcast","banquet","paper","bell":
 			tint = Color("e5d9c4")
 			energy = .99-.26*rise
@@ -722,23 +739,11 @@ func _show_double_here(t: float) -> void:
 
 
 func _build_door_here() -> void:
-	# Three knocks, then something looks round the edge of the view at eye height, half a face, and comes in.
-	p["peek"] = _face_at(.95,1.3,{"mouth":"none","skew":.3})
-	p["visitor"] = _silhouette("person",.3,2.0,false,{"mouth":"none","skew":.3})
-	focus = _anchor(Vector3(0,0,1))
+	_build_door()
 
 
 func _show_door_here(t: float) -> void:
-	var peek := c.ss(t,.4,.52)
-	p["peek"].visible = t>.38 and t<.66
-	p["peek"].position = Vector3(lerpf(.85,.55,peek),.02,1.0)
-	p["peek"].rotation = Vector3(0,-.35,.5*peek)
-	p["peek"].scale = Vector3.ONE*.3
-	var enter := c.ss(t,.62,.86)
-	p["visitor"].visible = t>.62
-	p["visitor"].position = Vector3(lerpf(.5,.05,enter),-1.6,lerpf(1.5,.46,enter))
-	_turn_head(p["visitor"],0.0,.45*(1.0-enter))
-
+	_show_door(t)
 
 
 func _build_face_here() -> void:
@@ -878,10 +883,8 @@ void fragment() {
 
 func _build_frost_here() -> void:
 	if c.fx == "snowman":
-		var figure := SnowmanFigure.new()
-		root.add_child(figure)
-		figure.position = Vector3(0, -1.45, 1.8)
-		p["snowman"] = figure
+		_build_snowman()
+		return
 	if c.fx == "snow_weather":
 		p["snow_sleeve"] = _player_double(Vector3(-.53, -1.5, 1.42))
 	# Frost closes in from the edges of the view; in front, an empty school jacket hangs, turning slowly.
@@ -912,13 +915,10 @@ func _build_frost_here() -> void:
 
 
 func _show_frost_here(t: float) -> void:
-	(p["frost"].material_override as ShaderMaterial).set_shader_parameter("grow",c.ss(t,.12,.86))
-	if p.has("snowman"):
-		var figure: Node3D = p["snowman"]
-		figure.position = Vector3(0, lerpf(-1.45,-.91,c.ss(t,.36,.8)), lerpf(1.8,.28,c.ss(t,.18,.76)))
-		p["jacket"].hide()
-		_pose(t, -.18 * c.ss(t,.35,.85))
+	if snowman!=null:
+		_show_snowman(t)
 		return
+	(p["frost"].material_override as ShaderMaterial).set_shader_parameter("grow",c.ss(t,.12,.86))
 	if p.has("snow_sleeve"):
 		var figure: StudentAvatar = p["snow_sleeve"]
 		figure.position.y = lerpf(-1.52, -1.79, c.ss(t, .46, .89))
@@ -1332,20 +1332,6 @@ func _build_details() -> void:
 				if not space.intersect_ray(PhysicsRayQueryParameters3D.create(_eye.origin,end,1,[c._player.get_rid()])).is_empty(): continue
 				var figure := _silhouette("person",0,0,false,{"mouth":"none","eyes":"none","skew":.12})
 				p.circle_mates.append([figure,az,i])
-		"liftdoor","rules_knock":
-			p["leaves"] = []
-			for side in [-1,1]:
-				p.leaves.append(_box(Vector3(.76,1.95,.052),Vector3(side*.44,-.52,1.35),Color("454847")))
-			if c.fx == "rules_knock":
-				for side in [-1,1]:
-					var shoe := _box(Vector3(.105,.08,.22),Vector3(side*.10,-1.28,1.33),INK)
-					p["foot%d" % side] = shoe
-				_box(Vector3(.36,.13,.022),Vector3(0,.16,1.30),PAGE)
-				p["ink_line"] = _box(Vector3(.025,.06,.012),Vector3(-.12,.16,1.27),INK)
-			else:
-				p["fingers"] = []
-				for i in 4:
-					p.fingers.append(_rod(Vector3(-.045,.03-i*.045,1.28),Vector3(.105,.025-i*.045,1.26),.014,SKIN))
 		"car_chase":
 			p["wiper"] = _anchor(Vector3(.40,-.32,.70))
 			_rod(Vector3.ZERO,Vector3(-.58,.12,0),.008,INK,p.wiper)
@@ -1423,21 +1409,6 @@ func _show_details(t: float) -> void:
 			_pose(t,0,0,-.6*c.ss(t,0,.3))
 		"drown":
 			_pose(t,.20*c.ss(t,.58,.83),0,-.30*c.ss(t,.45,.75))
-		"liftdoor","rules_knock":
-			var gap := .04+.13*(1-c.ss(t,.04,.36))+.19*(c.ss(t,.43,.64)-c.ss(t,.79,.89))
-			for i in 2: p.leaves[i].position.x = (i*2-1)*(.38+gap)
-			p.peek.visible = c.fx=="liftdoor" and t>.65 and t<.83
-			p.visitor.visible = c.fx=="liftdoor" and t>.47 and t<.78
-			if c.fx == "rules_knock":
-				var seconds := t*7.
-				for side in [-1,1]: p["foot%d"%side].visible = seconds>2
-				p.ink_line.scale.x = 1+11*c.ss(seconds,4,5.6)
-				p.ink_line.position.x = -.12+.11*c.ss(seconds,4,5.6)
-				_pose(t,-.05 if seconds<2 else (-.55*c.ss(seconds,2,2.8) if seconds<4 else .12*c.ss(seconds,4,4.6)),0,-.5*(1-c.ss(seconds,1.7,2.2)))
-			else:
-				for i in 4:
-					p.fingers[i].visible = t > .30+i*.045 and t<.84
-					p.fingers[i].position.x = -.19+.14*c.ss(t,.30+i*.045,.41+i*.045)
 		"car_chase":
 			p.wiper.rotation.z = .90*sin(PI*c.ss(t,.41,.62))
 			p.clock.visible = t > .56
@@ -1451,16 +1422,20 @@ func _build_aftermath() -> void:
 	var ground := _eye.origin - _eye.basis.z.slide(Vector3.UP).normalized() * minf(.84,clearance*.4)
 	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(ground,ground+Vector3.DOWN*3.5,1,exclude))
 	ground.y = c._player.global_position.y if hit.is_empty() else float(hit.position.y)
-	var height: float = {"speaker":1.0,"bin":.52,"lift":.94,"rail":1.36,"window":1.42,"prints":1.39,"stairs":1.0,"roof":1.0,"vehicle":.65,"seat":.76,"line":.9,"circle":.4}.get(_subject,.14)
+	var height: float = {"speaker":1.0,"bin":.52,"lift":1.157,"rail":1.36,"window":1.42,"prints":1.39,"stairs":1.0,"roof":1.0,"vehicle":.65,"seat":.76,"line":.9,"circle":.4}.get(_subject,.14)
 	var aim := ground + Vector3.UP*height
-	var reverse := _subject=="window" or (_subject=="prints" and c.distortion<2)
-	_placement = Aftermath.place(_eye,aim,space,exclude,_subject in ["paper","cup","puddle","circle"],reverse)
+	var reverse := _subject in ["window","lift"] or (_subject=="prints" and c.distortion<2)
+	_placement = Aftermath.place(_eye,aim,space,exclude,_subject in ["paper","cup","puddle","circle"],
+		reverse,2.084 if _subject=="lift" else 1.62)
 	if _placement.is_empty():
 		if is_instance_valid(_coda): _coda.hide()
 		return
 	var subject_pose := Transform3D(Basis(Vector3.UP,c._player.global_rotation.y),ground)
-	if _subject in ["window","prints"]:
+	if _subject in ["window","prints","lift"]:
 		var toward := (Vector3(_placement.camera.origin)-ground).slide(Vector3.UP)
+		if _subject=="lift":
+			var front := -_eye.basis.z.slide(Vector3.UP).normalized()
+			if front.dot(toward.normalized())>.92: toward = front
 		subject_pose.basis = Basis.looking_at(toward,Vector3.UP,true)
 	if is_instance_valid(_coda):
 		_coda.global_transform = subject_pose
@@ -1477,7 +1452,9 @@ func _build_aftermath() -> void:
 		"bin":
 			_box(Vector3(.64,.82,.55),Vector3(0,.41,0),Color("30473b"),_coda)
 			_box(Vector3(.70,.07,.61),Vector3(0,.855,0),Color("283a31"),_coda)
-		"lift","stairs":
+		"lift":
+			lift_car.outside(_coda)
+		"stairs":
 			for i in 2: _box(Vector3(.51,1.94,.05),Vector3((i-.5)*.52,.97,0),STEEL,_coda)
 			_ink("一",Vector3(0,1.74,-.04),.09,Color("b09b6e"),_coda)
 		"puddle":
@@ -1564,6 +1541,11 @@ func present_aftermath(t: float, full: bool) -> bool:
 		c.cam.global_transform = _placement.camera
 		_light_aftermath()
 		c.cam.fov = c._camera_fov
+		if _subject=="lift":
+			lift_car.landing.empty_at(inverse_lerp(start,1.,t))
+			if c.distortion>=2:
+				var distance := c.cam.global_position.distance_to(_placement.focus)
+				c.cam.fov = minf(c._camera_fov,rad_to_deg(2.*atan2(1.431,distance)))
 		if _subject=="window" and p.has("trace"):
 			var wet := p.trace.material_override as ShaderMaterial
 			wet.set_shader_parameter("print_amount",1.-.91*c.ss(t,start,1.))

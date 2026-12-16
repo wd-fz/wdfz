@@ -182,11 +182,14 @@ func _direct_lost(t: float) -> void:
 
 func _direct_audio(t: float, seconds: float) -> void:
 	var newest := -1
-	# Seeking skips intervening cues. Rewinding never re-arms already heard ones.
+	# Vector4 beat times may round a fraction above the double-precision
+	# playhead. Consume the very same interval we tested, including the
+	# tolerance, so an exact beat followed by another tick cannot play twice.
+	var through := t+.00001
 	for i in _cue_rows.size():
 		var at := float(_cue_rows[i][0])
-		if at > _furthest and at <= t+.00001: newest = i
-	_furthest = maxf(t,_furthest)
+		if at > _furthest and at <= through: newest = i
+	_furthest = maxf(through,_furthest)
 	if newest >= 0 and seconds < dur-.3:
 		var row: Array = _cue_rows[newest]
 		var opts: Dictionary = row[2].duplicate()
@@ -200,7 +203,7 @@ func _direct_audio(t: float, seconds: float) -> void:
 			snd(String(row[1]),opts)
 	var caption := ""
 	for row: Array in _cue_rows:
-		if row[2].has("subtitle") and t >= float(row[0]) and (t-float(row[0]))*float(LENGTH[fx]) <= 1.25:
+		if row[2].has("subtitle") and through >= float(row[0]) and (t-float(row[0]))*float(LENGTH[fx]) <= 1.25:
 			caption = String(row[2].get("subtitle",""))
 	if seconds >= dur-.3:
 		caption = ""

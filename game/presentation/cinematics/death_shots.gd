@@ -13,6 +13,9 @@ const CutGate := preload("res://game/presentation/cinematics/cut_gate.gd")
 const CutGlass := preload("res://game/presentation/cinematics/cut_glass.gd")
 const CutLaughter := preload("res://game/presentation/cinematics/cut_laughter.gd")
 const CutStranger := preload("res://game/presentation/cinematics/cut_stranger.gd")
+const CutSnowman := preload("res://game/presentation/cinematics/cut_snowman.gd")
+const CutKnock := preload("res://game/presentation/cinematics/cut_knock.gd")
+const CutLift := preload("res://game/presentation/cinematics/cut_lift.gd")
 const CutMoth := preload("res://game/presentation/cinematics/cut_moth.gd")
 const INK := Color("10191e")
 const COAL := Color("29363b")
@@ -32,9 +35,12 @@ const FOG := {"corridor":.035,"crash":.02,"flood":.05,"fall":.012,"assembly":.04
 var c: DeathStage
 var root: Node3D
 var layout := ""
+var knock: CutKnock
+var lift_car: CutLift
 var climb: CutClimb
 var school_exit: CutGate
 var _glass: CutGlass
+var snowman: CutSnowman
 var stranger: CutStranger
 var laughter: CutLaughter
 var focus: Node3D
@@ -84,7 +90,7 @@ func present(t: float) -> void:
 	c.cam.transform = c._camera_transform
 	_pose(t)
 	call("_show_"+layout,t)
-	c.shade(.94*c.ss(t,.88,1))
+	c.shade(.2+.75*knock.dim if knock!=null else .94*c.ss(t,.88,1))
 	var bed := "scene.engine" if layout in ["garage","backseat","crash"] else "scene.hum"
 	c.cue("establish",t,.04,func() -> void: c.snd(bed,{"k":.55}))
 	var impact := "event.bigBell" if layout=="bell" else ("world.crackle" if layout in ["crash","mirror","frost"] else "threat.sting")
@@ -99,7 +105,7 @@ func _pose(t: float, pitch: float = 0, yaw: float = 0, lift: float = 0, roll: fl
 ## The default rig: a cold key from just above and behind the eye that lights what comes close, the
 ## distance left to the stage dark. Sets may add motivated lights (tubes, headlights) of their own.
 func _light_set() -> void:
-	if climb!=null or school_exit!=null:
+	if climb!=null or school_exit!=null or snowman!=null or lift_car!=null or knock!=null:
 		c.key_light(Vector3(-.56,.61,-.45),Vector3(0,-.156,.559),Color("cdd9df"),1.12,3.9,67.,root)
 		return
 	c.key_light(Vector3(.3,.45,-.7),Vector3(0,-.85,4.5),KEY,6.5,12,52,root)
@@ -1479,7 +1485,23 @@ func _env_jacket() -> Node3D:
 	jacket.set_meta("sleeves",sleeves)
 	return jacket
 
+func _build_snowman() -> void:
+	c.cam.near = minf(c.cam.near,.003)
+	snowman = CutSnowman.new(root,c)
+	focus = snowman.head
+
+
+func _show_snowman(t: float) -> void:
+	snowman.sample(t,c.shk,c.reduced_flash)
+	_pose(t,snowman.pitch,0,0,snowman.tilt,-3.2*snowman.near)
+	if not c.live_scene: _fig_key().light_energy = 1.02-.56*snowman.near
+
+
 func _build_frost() -> void:
+	if c.fx=="snowman":
+		_snow_field()
+		_build_snowman()
+		return
 	c.stage_dark(DARK,.04,Color(.28,.265,.24),1.3)
 	# A dormitory in winter: bed and desk, a frosting window at the upper left of the frame, and a uniform on a rail.
 	_env_room(4.6,6.2,Color("8b8a82"),Color("3f5b4d"),Color("57554e"))
@@ -1541,6 +1563,9 @@ void fragment() {
 	focus=p["coat"]
 
 func _show_frost(t: float) -> void:
+	if snowman!=null:
+		_show_snowman(t)
+		return
 	var sway := sin(t*c.dur*1.3)
 	var calm := 1-c.ss(t,.5,.62)
 	var coat: Node3D = p["coat"]
@@ -1886,12 +1911,39 @@ func _show_climb(t: float) -> void:
 	c.d["focus"] = focus
 
 
-func _outer_fence() -> void:
+func _snow_field() -> void:
+	_outer_fence(6.86)
+	(c._sky.material_override as StandardMaterial3D).albedo_color = Color("445157")
+	c.stage_dark(Color("626d73"),.049,Color("83969f"),.716)
+	var grass := _finish_stock("E01",Color("9db8c7"))
+	grass.normal_scale = .417
+	grass.emission_enabled = true
+	grass.emission = Color("8facbc")
+	grass.emission_texture = grass.albedo_texture
+	grass.emission_energy_multiplier = .391
+	_env_box(Vector3(23.,.084,16.),Vector3(0,-1.682,4.),grass)
+	if not _fig_cache.has("facade"): _fig_cache.facade = CutFacade.models()
+	var wall := Furniture.material()
+	var glass := Furniture.material()
+	glass.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glass.albedo_color = Color("536367")
+	for side in [-1,1]:
+		for part: String in ["wall","glass"]:
+			var block := c.mesh(_fig_cache.facade[part],wall if part=="wall" else glass,
+				side*10.63,6.11,17.+side*3.,root)
+			block.rotation.y = -.43*side
+			block.scale = Vector3.ONE*2.57
+	# Snow catches on the masonry cap; the ironwork remains visible.
+	_env_box(Vector3(19.8,.049,.29),Vector3(0,-.427,6.86),_env_lit(Color("96a9b2")))
+	c.motive_light(Vector3(-2.73,1.32,4.29),Color("b5dee8"),1.03,5.4,root)
+
+
+func _outer_fence(distance := 3.84) -> void:
 	c.stage_dark(Color("556061"),.067,Color("455659"),.28)
 	var steel := Furniture.material()
 	var rail := CutFence.build()
 	for i in range(-1,2):
-		c.mesh(rail,steel,i*6.6,.061,3.84,root)
+		c.mesh(rail,steel,i*6.6,.061,distance,root)
 
 
 func _build_corridor() -> void:
@@ -2365,76 +2417,64 @@ func _show_trash(t: float) -> void:
 	_pose(t,1.05+.25*c.ss(t,.25,.58)-.05*c.ss(t,.6,.88),0,0,.02*sin(t*22)*c.ss(t,.6,.8))
 	c.cue("knock",t,.72,func() -> void: c.snd("foley.door"))
 
+func _build_lift() -> void:
+	c.cam.near = minf(c.cam.near,.003)
+	lift_car = CutLift.new(root,c)
+	focus = lift_car.anchor
+	if not c.live_scene:
+		lift_car.outside(root)
+		lift_car.landing.sill.position = Vector3(0,-1.29,1.995)
+		lift_car.landing.sill.rotation.y = 0.
+		lift_car.landing.sill.hide()
+		# Keep the preview's two opposing views separate, including the
+		# floor at the sill. Live shots keep the real landing and corridor.
+		var hall := lift_car.landing.sill
+		var tile := _finish_stock("B01",Color("879794"))
+		_env_box(Vector3(8.,.069,6.4),Vector3(0,-.036,.113),tile,hall)
+		_env_box(Vector3(8.,.047,6.),Vector3(0,3.12,.113),_env_lit(Color("495251")),hall)
+		for side in [-1,1]:
+			_env_box(Vector3(3.2,3.11,.081),Vector3(side*2.732,1.555,1.612),_env_lit(Color("62736c")),hall)
+			_env_box(Vector3(3.2,1.11,.089),Vector3(side*2.732,.555,1.61),_env_lit(Color("354f4b")),hall)
+			_env_box(Vector3(3.2,.102,.106),Vector3(side*2.732,.052,1.605),_env_lit(Color("222c30")),hall)
+		_env_box(Vector3(2.95,3.7,.09),Vector3(0,1.815,1.153),_env_lit(Color("374243")),lift_car.car.sill)
+		_env_box(Vector3(3.1,.053,1.211),Vector3(0,-.029,.551),tile,lift_car.car.sill)
+
+
+func _show_lift(t: float) -> void:
+	lift_car.sample(t,c.shk)
+	_pose(t,lift_car.pitch,lift_car.yaw,0,lift_car.roll,-5.4*lift_car.near)
+	if c.live_scene: return
+	var still := t>=5./6.
+	lift_car.car.sill.visible = not still
+	lift_car.landing.sill.visible = still
+	lift_car.landing.empty_at(t*6.-5.)
+	var lamp := _fig_key()
+	lamp.light_energy = 2.41 if still else lift_car.energy
+	if still: _pose(t)
+
+
 func _build_door() -> void:
-	c.stage_dark(DARK,.05,Color(.22,.2,.18),.2)
-	_room(5,8,Color("4e615d"))
-	var dorm:=c.fx=="rules_knock"
-	p["left"]=_box(Vector3(1.15,3,.12),Vector3(.575,-.1,3),Color("77877d"))
-	p["right"]=_box(Vector3(1.15,3,.12),Vector3(-.575,-.1,3),Color("77877d"))
-	# A lift is brushed steel with a cold lamp behind it; a dorm room is wood with a warm bulb and a peephole.
-	var leaf:=_env_lit(Color("6b5a44"),.7) if dorm else _env_lit(Color("8d9390"),.5,.6,.3)
-	RenderMaterials.set_override(p["left"], leaf)
-	RenderMaterials.set_override(p["right"], leaf)
-	# Recess the sliding leaves behind a continuous jamb and a metal sill.
-	var surround := _env_textured(Color("807865") if dorm else Color("767e78"),"tile",1.25)
-	var strip := _env_lit(Color("868f89"),.43,.42)
-	for side in [-1,1]:
-		_env_box(Vector3(1.38,3.5,.15),Vector3(side*1.81,.15,2.83),surround)
-		_env_box(Vector3(.083,3.12,.17),Vector3(side*1.1,-.04,2.81),strip)
-		var panel: Node3D = p.left if side > 0 else p.right
-		_env_box(Vector3(.018,2.98,.012),Vector3(-side*.56,0,-.065),strip,panel)
-		_env_box(Vector3(1.13,.074,.017),Vector3(0,-1.43,-.065),strip,panel)
-		if dorm:
-			for y in [-.91,.43]:
-				_box(Vector3(.83,1.01,.023),Vector3(0,y,-.067),Color("5b4c3d"),panel)
-	_env_box(Vector3(2.31,.55,.17),Vector3(0,1.64,2.81),surround)
-	_env_box(Vector3(2.24,.073,.15),Vector3(0,1.37,2.8),strip)
-	_env_box(Vector3(2.29,.028,.32),Vector3(0,-1.55,2.89),strip)
-	for j in 3: _box(Vector3(2.16,.006,.015),Vector3(0,-1.534,2.79+j*.042),INK)
-	p["inner"]=c.motive_light(Vector3(0,1.2,4.2),Color("e0b98a") if dorm else Color("cfe0e6"),1.6,3,root)
-	# Door plate and peephole ride on the leaf (left leaf centre x .575, right -.575; its face is at local z -.06).
-	if dorm:
-		_text("304",Vector3(-.175,1.0,-.08),.12,INK,p["left"])
-		_sphere(Vector3(-.5,.35,-.084),.02,COAL,p["left"])
-	# The visitor is too tall for the door: it comes in bent over, face first.
-	p["visitor"]=_fig(Vector3(0,-1.6,3.7),"roam",.95,Color("0b0f11"),{"tone":Color(.45,.45,.41),"mouth":"none","eyes":"hollow","size":1.1},.3)
-	p["visitor"].rotation.y=PI
-	p["head"]=p["visitor"].get_meta("head")
-	p["light"]=_box(Vector3(.42,.062,.025),Vector3(0,1.57,2.71),LIGHT)
-	_text("请勿开门" if dorm else "停 用",Vector3(0,.65,-.096),.15,INK,p["right"])
-	p["visitor"].hide()
-	focus=p["head"]
+	if c.fx=="liftdoor":
+		_build_lift()
+		return
+	if not c.live_scene:
+		_env_room(4.141,2.613,Color("777871"),Color("3c5550"),Color("50534a"))
+	knock = CutKnock.new(root,c,_finish_stock("C06",Color("eee6d3")),_finish_stock("B02",Color("757670")))
+	focus = knock.anchor
+
 
 func _show_door(t: float) -> void:
-	# Open a crack after the knocks, wait; then a hand takes the edge and the rest swings aside.
-	var open:=.22*c.ss(t,.36,.46)+.78*c.ss(t,.7,.8)
-	var knock:=0.0
-	for at in [.12,.24,.36]: knock+=c.ss(t,at,at+.02)-c.ss(t,at+.02,at+.06)
-	var zoff:=.01*knock*c.shk
-	p["left"].position=Vector3(.575+.55*open,-.1,3+zoff)
-	p["right"].position=Vector3(-.575-.55*open,-.1,3+zoff)
-	var visitor: Node3D=p["visitor"]
-	var head: Node3D=p["head"]
-	# The visitor bends under the lintel. Use its own sleeves and hand rig
-	# so the palm withdraws with the shoulder as it comes through the gap.
-	var stoop := c.ss(t,.62,.78)
-	var come := c.ss(t,.71,.88)
-	visitor.visible = t>.36
-	visitor.position = Vector3(lerpf(.11,0,stoop),-1.56,lerpf(3.46,1.31,come))
-	visitor.rotation = Vector3(.12+.26*stoop,PI,0)
-	head.rotation = Vector3(-.24*stoop,PI,.18*stoop)
-	HorrorKit.pose_head(head,.15*c.ss(t,.5,.66))
-	var reach := c.ss(t,.55,.69)-c.ss(t,.74,.82)
-	var rig := visitor.get_node("Body") as OtherworldFigure
-	rig.set_limb("ArmL",Vector3(72,0,24)*reach)
-	rig.set_limb("ElbowL",Vector3(24,0,0)*reach)
-	rig.set_limb("FingersL",Vector3(-29,0,0)*reach)
-	(p["inner"] as Light3D).light_energy=0.0 if _fig_blink(t,.58,.6) else 1.6
-	p["light"].visible=t<.8
-	_pose(t,.06*come,0,.024*open,.011*sin(t*37)*open,-6*come)
+	if lift_car!=null:
+		_show_lift(t)
+		return
+	knock.sample(t,c.shk)
+	_pose(t,knock.pitch,0,knock.lift)
+	if c.live_scene: return
+	_fig_key().light_energy = knock.energy
 	for i in 3:
-		var at:float=.12+i*.12
-		c.cue("knock"+str(i),t,at,func() -> void: c.snd("foley.door",{"k":.4+i*.12}))
+		c.cue("knock"+str(i),t*7.,i*.48,func() -> void: c.snd("dread.knock",{"k":.4+.02*i}))
+	c.cue("chalk",t*7.,4.2,func() -> void: c.snd("world.chalkScratch",{"k":.4}))
+
 
 func _build_flock(count: int, tint: Color) -> void:
 	var mat := CutMoth.material(tint)

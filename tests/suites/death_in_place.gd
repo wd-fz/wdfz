@@ -77,12 +77,93 @@ func _palm_clear(hand: Node3D, top: Vector3) -> bool:
 	return true
 
 
+## Measure the actual joint meshes against the sliding slab, in the
+## sill's coordinate system. The thumb stays behind; four nails come in.
+func _holds_leaf(hand: Node3D, width: float) -> bool:
+	var sill := hand.get_parent_node_3d()
+	var digits := HorrorKit.hand_joints(hand)
+	for i in digits.size():
+		var nearest := -INF
+		var joints: Array = digits[i]
+		if i>0 and joints.size()!=4: return false
+		for joint: Node3D in joints:
+			for child in joint.get_children():
+				if not child is MeshInstance3D: continue
+				var bone := child as MeshInstance3D
+				var relative := sill.global_transform.affine_inverse()*bone.global_transform
+				var points: PackedVector3Array = bone.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+				for v: Vector3 in relative*points:
+					if v.x<=width*.5: continue
+					if i==0:
+						if v.z<.021: return false
+					else:
+						if v.z>-.024: return false
+						nearest = maxf(nearest,v.z)
+		if i>0 and nearest<-.028: return false
+	return true
+
+
 func _check_inserts(cg: DeathCG, id: String) -> void:
 	var shot := cg.shots as DeathInPlace
 	if shot == null: return
 	check(CampusLighting.WORLD_LIGHT_MASK & DeathInPlace.PROP_LAYER == 0,
 		"the camera fill cannot bleach a scaled near-field prop")
 	match id:
+		"liftdoor":
+			var lift := shot.lift_car
+			cg.update(.25)
+			var start := lift.car.opening
+			cg.update(1.)
+			check(lift.car.opening<.11 and start>.53 and not lift.hand.visible,
+				"the motor closes first with no fingers on the steel")
+			for seconds: float in [2.,2.74,3.21]:
+				cg.update(seconds)
+				check(lift.hand.visible and _holds_leaf(lift.hand,lift.car.opening),
+					"all four fingertips hold the edge while it is moving")
+				var wrist := lift.rig.get_bone_global_pose(lift.rig.find_bone("HandL")).origin
+				var join := lift.car.sill.to_local(lift.rig.to_global(wrist))
+				var end := lift.hand.transform*Vector3(0.,0.,lift.SLEEVE*.76)
+				check(join.distance_to(end)<.002,"the moving hand joins the left sleeve")
+			cg.update(4.39)
+			var head := lift.body.transform*lift.head.position
+			check(not lift.hand.visible and not lift.body.face.visible and head.z<0. and head.y<1.837
+				and lift.car.opening>.94,"one mouthless head ducks under the open lintel")
+			if not shot._placement.is_empty():
+				cg.update(5.34)
+				check(not shot.root.visible and lift.landing.opening<.01
+					and lift.car.floor_number==lift.landing.floor_number,"the landing closes at the same floor")
+				cg.update(5.931)
+				check(lift.landing.opening>.87 and not lift.body.is_visible_in_tree(),
+					"the doors reopen on the unoccupied car")
+		"rules_knock":
+			var dorm := shot.knock
+			cg.update(3.27)
+			var glyphs := dorm.lettering.mesh as TextMesh
+			check(dorm.feet[0].visible and dorm.feet[1].visible and dorm.writing==0.
+				and float(dorm.cast_light.get_shader_parameter("occlude"))==1.,
+				"the feet interrupt the light before the pencil starts")
+			check(glyphs.text==StudentCast.PEOPLE[cg.character].name and dorm.leaf.is_ancestor_of(dorm.lettering)
+				and glyphs.get_aabb().size.x>.115,"the assigned name belongs to the closed leaf")
+			cg.update(5.71)
+			check(dorm.writing==1. and dorm.stroke.scale.x>11.9,"the name is fully retraced")
+			cg.update(.709)
+			check(dorm.writing==0. and not dorm.feet[0].visible and not dorm.feet[1].visible
+				and float(dorm.cast_light.get_shader_parameter("occlude"))==0.,
+				"seeking back before the footsteps restores the lamp and graphite")
+		"snowman":
+			var snow := shot.snowman
+			cg.update(.742)
+			var first := snow.target()
+			check(snow.figure.get_child_count()==2 and snow.bank.visible and snow.snow.flurry.visible
+				and snow.head.mesh is ArrayMesh,"two packed balls, one drift, no borrowed winter clothes")
+			cg.update(4.438)
+			check(not snow.bank.visible and not snow.snow.flurry.visible and snow.target().z<.43
+				and float(snow.snow.film.get_shader_parameter("growth"))>.99,
+				"the blizzard dies away before frost closes on the eye")
+			cg.update(.742)
+			check(snow.target().is_equal_approx(first) and snow.bank.visible
+				and absf(float(snow.snow.drift.get_shader_parameter("seconds"))-.742)<.0001,
+				"the flurry and snow silhouette rewind on the same clock")
 		"trap_out":
 			var exit := shot.school_exit
 			cg.update(cg.dur*.015)

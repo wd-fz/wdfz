@@ -29,11 +29,11 @@ const ROOM_SITES := {
 	"misread":Vector3(28.4,4.5,20), "patrol":Vector3(25.5,17.5,90),
 	"garage":Vector3(42.5,13.5,90), "car_entry":Vector3(35.9,6.55,0),
 	"san":Vector3(13.5,13.5,0), "assimilation":Vector3(15.7,13.5,0),
-	"trash":Vector3(5.5,8.4,0), "liftdoor":Vector3(12.5,18.2,180),
+	"trash":Vector3(5.5,8.4,0),
 	"an:rite":Vector3(18.5,7.5,30), "an:twin":Vector3(16.5,10.5,0),
 	"campus_fall":Vector3(24.5,3.5,-40), "paper_sender":Vector3(15.5,4.5,0),
 	"window_gaze":Vector3(36.5,6.5,0), "mirror":Vector3(59.3,18.4,-90),
-	"laugh":Vector3(26.5,17.4,90), "x.rules.knock":Vector3(12.4,7.4,0),
+	"laugh":Vector3(26.5,17.4,90), "x.rules.knock":Vector3(12.5,4.41,180),
 }
 
 static func _outside_pose(id: String) -> Dictionary:
@@ -130,6 +130,12 @@ func begin(entry: Dictionary, worlds: Array[WorldDefinition], view: GameUI, opti
 		var at: Dictionary = entry["at"]
 		var p := CampusGeometry.to_scene(room,Vector2(room["ox"]+at["c"]*room["tw"],room["oy"]+at["r"]*room["th"]))
 		pose = {"position":[p.x,0,p.y],"yaw":CampusGeometry.yaw_from_ang(at["ang"]),"pitch":0.0}
+	elif source=="liftdoor" and not CampusData.lift_geometry().frame(stage).is_empty():
+		# Stand just outside the real sill, facing out along its normal.
+		var lift := CampusData.lift_geometry()
+		var outward: Vector2 = lift.frame(stage).out
+		var at := CampusGeometry.to_scene(CampusData.rules().room(stage),lift.world(stage,.961,0))
+		pose = {"position":[at.x,0,at.y],"yaw":CampusGeometry.yaw_from_ang(outward.angle()),"pitch":0.}
 	elif source in ["window_gaze","paper_sender"]:
 		var room: Dictionary = CampusData.rules().room(stage)
 		var gaze := WindowGazeModule.new(CampusData.rooms())
