@@ -5,3 +5,4 @@
 | 日期 | 报告 | 范围 |
 | --- | --- | --- |
 | 2026-12-15 | [第 001 期](2026-12-15.md) | [fad0c97](https://github.com/wd-fz/wdfz/commit/fad0c97a96a0c4da22e8b46bd8994a9ada04a41c) → [6883519](https://github.com/wd-fz/wdfz/commit/6883519b102d2076e29114b400af6c47daca5c6f) |
+| 2026-12-16 | [第 002 期](2026-12-16.md) | [6883519](https://github.com/wd-fz/wdfz/commit/6883519b102d2076e29114b400af6c47daca5c6f) → [1d39aeb](https://github.com/wd-fz/wdfz/commit/1d39aebeb95c7b91813c2abf1ed498ee18ba1182) |
