@@ -5,10 +5,10 @@ extends DeathShots
 ## people keep their scene positions and all borrowed visuals are restored.
 
 const REACH := 2.4
-## The staged props and figures are drawn on their own render layer as well as the default one: the campus
-## lights still reach them, and a faint presence light reaches only them (never the real room).
-const PROP_LAYER := 1 << 18
-const PAGE := Color("5a5750")      # paper under a room light: lit, never the brightest thing in the shot
+## Only temporary close-ups use this layer exclusively. Borrowed actors and
+## the physical still keep the world lighting as well as the cut's key.
+const PROP_LAYER := CampusLighting.CUT_LAYER
+const PAGE := Color("aa9f89")
 const INK_DARK := Color("1e2023")
 const CHALK := Color("bdbbb1")
 const STEEL := Color("5d6264")
@@ -23,6 +23,9 @@ var clearance := REACH
 var _eye := Transform3D.IDENTITY
 var _borrowed: Array[Dictionary] = []
 var _classmates: Array[Dictionary] = []
+var _borrowed_layers: Dictionary[GeometryInstance3D, int] = {}
+var _key: SpotLight3D
+var _edge: OmniLight3D
 var _attacker: Node3D
 var _attacker_start := Vector3.ZERO
 var _attacker_goal := Vector3.ZERO
@@ -81,6 +84,7 @@ func present(t: float) -> void:
 	_pose(t)
 	call("_show_"+layout+"_here",t)
 	_show_details(t)
+	_light_subject(t)
 	# Keeping the final close in the UI leaves the entire scene visible to the
 	# physical coda camera. The original frame veil only supplies a faint wash.
 	c.shade(.18*c.ss(t,.72,.86))
@@ -110,7 +114,7 @@ func _player_double(at: Vector3, parent: Node3D = null) -> StudentAvatar:
 
 
 func _pose_double(figure: StudentAvatar, clip: String, seconds: float, glance: Vector3) -> void:
-	if figure is Double: figure.sample(clip,seconds,glance.y)
+	if figure is Double: figure.sample(clip,seconds,glance.y,glance.z,glance.x)
 	else: super._pose_double(figure,clip,seconds,glance)
 
 
@@ -130,6 +134,9 @@ func _reset_borrowed() -> void:
 
 func restore() -> void:
 	_reset_borrowed()
+	for mesh in _borrowed_layers:
+		if is_instance_valid(mesh): mesh.layers = _borrowed_layers[mesh]
+	_borrowed_layers.clear()
 	_borrowed.clear()
 	_classmates.clear()
 	_attacker = null
@@ -174,17 +181,82 @@ func _approach(t: float) -> void:
 # ---- shared pieces ----
 # Root coordinates: +z runs away from the eye, +y up, +x is the viewer's LEFT (the root is turned PI).
 
-## A faint key from just behind the eye, on the props' own layer: what is staged reads in a dark corridor
-## as in a lit classroom, while the campus keeps exactly the lighting it had.
+## The stage and the physical aftermath are siblings. Parent the key to
+## their common frame so hiding the subjective set never blacks out the still.
 func _presence_light() -> void:
-	var key := c.key_light(Vector3(-.35,.45,-.4),Vector3(0,-.25,1.8),Color(.8,.82,.84),.65,4.5,62,root)
-	key.light_cull_mask = PROP_LAYER
-	key.light_specular = .15
+	_key = c.key_light(Vector3.ZERO,Vector3.FORWARD,Color("d4dae1"),1.0,4.5,64,c.F)
+	_key.light_cull_mask = PROP_LAYER
+	_key.light_specular = .14
 	if not c.low_detail:
-		var fill := c.motive_light(Vector3(.6,-.4,.3),Color(.55,.6,.66),.12,3.0,root)
-		fill.light_cull_mask = PROP_LAYER
-	for node: Node in root.find_children("*","VisualInstance3D",true,false):
-		(node as VisualInstance3D).layers |= PROP_LAYER
+		_edge = c.motive_light(Vector3(.7,.28,1.58),Color("8faab8"),.34,2.9,root)
+		_edge.light_cull_mask = PROP_LAYER
+		_edge.light_specular = .12
+	for node: GeometryInstance3D in root.find_children("*","GeometryInstance3D",true,false):
+		node.layers = PROP_LAYER
+	if is_instance_valid(_attacker):
+		for mesh: GeometryInstance3D in _attacker.find_children("*","GeometryInstance3D",true,false):
+			_borrowed_layers[mesh] = mesh.layers
+			mesh.layers |= PROP_LAYER
+
+
+func _light_subject(t: float) -> void:
+	var scale := clearance/REACH
+	var side := Vector3(-.64,.46,-.28)
+	var target := Vector3(0,-.15,1.15)
+	var energy := 1.02
+	var tint := Color("d3e0e2")
+	var rise := c.ss(t,.17,.55)
+	var fall := c.ss(t,.69,.86)
+	match layout:
+		"garage":
+			side = Vector3(-.78,.78,1.12)
+			target = Vector3(-.06,.01,1.88)
+			tint = Color("e2d5b5")
+			energy = 2.3+3.5*rise-1.8*fall
+		"backseat":
+			side = Vector3(.45,.55,-.34)
+			tint = Color("bbc9d4")
+			energy = .62+.32*rise
+		"door","corridor","assembly","rollcall","classroom","double":
+			energy = 1.65+.68*rise-.61*fall
+			if layout=="rollcall": target.y = .12
+		"flood","frost","cup","mirror":
+			tint = Color("a9d2df")
+			energy = .92+.35*rise
+		"broadcast","banquet","paper","bell":
+			tint = Color("e5d9c4")
+			energy = .99-.26*rise
+		"swarm":
+			side = Vector3(-.32,.23,-.22)
+			tint = Color("ecddb9")
+			energy = 1.51+1.82*rise-2.14*fall
+		"face","fence":
+			energy = 2.3+1.33*rise
+		"fall":
+			energy = 2.17+1.78*rise
+	var eye := root.to_global(side)
+	var aim := root.to_global(target)
+	if is_instance_valid(_attacker):
+		aim = _attacker.global_position+Vector3.UP*1.52
+		eye = aim+c.cam.global_basis*Vector3(-.71,.61,.85)
+		scale = 1.
+	_key.global_transform = Transform3D(Basis.IDENTITY,eye).looking_at(aim,c.cam.global_basis.y)
+	_key.light_color = tint
+	_key.light_energy = energy*pow(scale,_key.spot_attenuation)
+	_key.spot_range = 4.5*scale
+	if _edge != null:
+		_edge.light_energy = (.27+.18*rise)*pow(scale,_edge.omni_attenuation)
+		_edge.omni_range = 2.9*scale
+
+
+func _light_aftermath() -> void:
+	var at: Vector3 = _placement.focus
+	var camera: Transform3D = _placement.camera
+	var source := at + camera.basis * Vector3(-1.12,1.28,1.35)
+	_key.global_transform = Transform3D(Basis.IDENTITY,source).looking_at(at,Vector3.UP)
+	_key.light_color = Color("d8ded9")
+	_key.light_energy = 3.4 if _subject in ["vehicle","lane"] else 1.75
+	_key.spot_range = 5.6
 
 
 ## The staged figure: dressed, matte, near-black clothes; dark skin; deep hollow sockets (see DeathShots._fig).
@@ -218,6 +290,18 @@ func _face_at(x: float = 0, z: float = 1.8, opts: Dictionary = {}) -> Node3D:
 	head.add_child(bust)
 	head.set_meta("bust",bust)
 	return head
+
+
+## The broad paper surfaces bounce some light even on an unlit floor.
+## Keep a soft ivory floor under the key so the ink survives both renderers.
+func _surface(color: Color, alpha: float = -1, double: bool = false) -> StandardMaterial3D:
+	var mat := super._surface(color,alpha,double)
+	if color == PAGE:
+		mat.emission_enabled = true
+		mat.emission = Color("dfd3b5")
+		mat.emission_energy_multiplier = .21
+		mat.metallic_specular = .08
+	return mat
 
 
 ## Ink or chalk on a surface: lit by the room (and the presence light), not glowing in the air.
@@ -320,38 +404,45 @@ func _build_rollcall_here() -> void:
 	book.rotation_order = EULER_ORDER_YXZ
 	p["book"] = book
 	_box(Vector3(.47,.014,.33),Vector3(0,-.01,0),Color("2c2421"),book)
-	for side in [-1,1]:
+	var names := ["王 磊","陈晓雨","刘 洋","张 婷","李 浩","赵 敏","周 林"]
+	for side: int in [-1,1]:
 		var page := _box(Vector3(.215,.012,.31),Vector3(side*.113,0,0),PAGE,book)
 		page.rotation.z = side*.05
-		for row in 9:
-			_box(Vector3(.19,.0015,.0016),Vector3(side*.113,.007,-.12+row*.03),Color("5f6a72"),book)
+		for row in 5:
+			_box(Vector3(.194,.001,.0014),Vector3(0,.0066,.094-row*.054),Color("64655c"),page)
+		_box(Vector3(.0013,.001,.253),Vector3(-.028,.0066,.002),Color("756458"),page)
+		var title := _flat(_ink("姓名       出勤",Vector3(0,.007,.117),.017,INK_DARK,page))
+		title.shaded = false
+		for row in 4:
+			var n := row if side==1 else row+4
+			if n >= names.size(): break
+			var z := .067-row*.054
+			_flat(_ink(names[n],Vector3(.035,.0078,z),.022,INK_DARK,page))
+			_flat(_ink("到",Vector3(-.061,.0078,z),.017,Color("514336"),page))
+		if side == -1:
+			p["name"] = _flat(_ink("未到",Vector3(.035,.008,-.095),.023,Color("6e2a20"),page))
+			p["strike"] = _box(Vector3(.10,.0018,.0026),Vector3(.035,.009,-.095),Color("86251c"),page)
+			p["new"] = _flat(_ink("你",Vector3(-.061,.008,-.095),.027,INK_DARK,page))
 	_box(Vector3(.006,.016,.31),Vector3(0,.004,0),Color("1a1614"),book)
-	var names := ["王 磊","陈晓雨","刘 洋","张 婷","李 浩","赵 敏","周 林"]
-	for row in names.size():
-		var line := _flat(_ink(names[row],Vector3(.06 if row<4 else -.17,.009,.105-(row%4)*.06),.022,INK_DARK,book))
-		line.modulate.a = .85
-	p["name"] = _flat(_ink("未到",Vector3(-.06,.009,-.075),.026,Color("6e2a20"),book))
-	p["strike"] = _box(Vector3(.09,.002,.003),Vector3(-.06,.01,-.075),Color("6e2a20"),book)
-	p["new"] = _flat(_ink("你",Vector3(-.17,.009,-.135),.03,INK_DARK,book))
 	focus = book
 
 
 func _show_rollcall_here(t: float) -> void:
 	var close := c.ss(t,.18,.8)
 	var book: Node3D = p["book"]
-	book.position = Vector3(-.1+.04*close,lerpf(-.5,-.36,close),lerpf(1.3,.62,close))
+	book.position = Vector3(-.1+.04*close,lerpf(-.5,-.272,close),lerpf(1.3,.565,close))
 	book.rotation = Vector3(-.95+.25*close,.12*sin(t*3.0)*(1-close),.04*sin(t*5.0))
 	# patrol: ticked present; grip: the name is struck through; names: the next line writes itself.
 	p["name"].text = String(StudentCast.PEOPLE[c.character].name) if c.fx=="patrol" else "未到"
 	p["strike"].visible = c.fx in ["patrol","grip"] and t>.50
-	p["strike"].scale.x = clampf((t-.50)/.11,0,1)
+	p["strike"].scale.x = clampf((t-.50)/.11,.001,1)
 	p["new"].visible = c.fx=="names" and t>.55
 	p["new"].modulate.a = clampf((t-.55)/.15,0,1)
 	if _attacker != null:
 		_approach(t)
 		return
 	var visitor: OtherworldFigure = p["visitor"]
-	visitor.position = Vector3(lerpf(.32,.12,close),-1.6,lerpf(2.1,.62,c.ss(t,.3,.86)))
+	visitor.position = Vector3(lerpf(.32,.12,close),-1.6,lerpf(2.1,.91,c.ss(t,.3,.86)))
 	visitor.face.rotation.z = .25 * c.ss(t,.55,.8)
 	FigureGait.sample_clip(visitor.animation, "walk" if t > .3 and t < .86 else "idle", t * c.dur)
 	_pose(t,.04*close,0,0,0,-4*close)
@@ -404,8 +495,8 @@ func _build_backseat_here() -> void:
 	# the collarbone, low in the corner of the view.
 	p["grip"] = _anchor(Vector3.ZERO)
 	var hand := _fig_hand({"long":1.25,"thin":.45,"arm":.3,"tone":Color(.23,.215,.2),"rim":.45},p["grip"])
-	hand.basis = Basis.looking_at(Vector3(.3,-1,.25),Vector3(0,.25,-1))
-	hand.scale = Vector3.ONE*1.25
+	hand.basis = Basis.looking_at(Vector3(.53,-.81,.25),Vector3(0,.25,-1))
+	hand.scale = Vector3.ONE*1.07
 	HorrorKit.pose_hand(hand,.45,.25)
 	p["hand"] = hand
 	focus = mirror
@@ -422,11 +513,11 @@ func _show_backseat_here(t: float) -> void:
 	passenger.visible = t>.56
 	var near := c.ss(t,.56,.86)
 	passenger.position = Vector3(lerpf(.62,.34,near),-.04,lerpf(.9,.5,near))
-	passenger.scale = Vector3.ONE*(.2+near*.06)
+	passenger.scale = Vector3.ONE*(.32+near*.18)
 	passenger.rotation = Vector3(0,-.5+.3*near,.3)
 	var grip := c.ss(t,.4,.62)
 	p["grip"].visible = t>.4
-	p["grip"].position = Vector3(lerpf(-.55,-.24,grip),lerpf(-.08,-.2,grip),lerpf(.32,.38,grip))
+	p["grip"].position = Vector3(lerpf(-.66,-.25,grip),lerpf(-.015,-.075,grip),lerpf(.43,.50,grip))
 	HorrorKit.pose_hand(p["hand"],.45+.35*c.ss(t,.62,.8),.25)
 	_pose(t,.09*lean,-.10*lean+.025*near,0,.025*grip,-4*near)
 
@@ -832,10 +923,17 @@ func _build_broadcast_here() -> void:
 		# The notice: a sheet of typed lines; the last line is not the one that was there.
 		var page := _anchor(Vector3(0,-.25,1.2))
 		p["page"] = page
+		_box(Vector3(.431,.57,.01),Vector3(0,-.003,.008),Color("503e32"),page)
 		_box(Vector3(.42,.56,.004),Vector3.ZERO,PAGE,page)
+		_box(Vector3(.094,.035,.012),Vector3(0,.274,-.006),STEEL,page)
+		_box(Vector3(.058,.009,.014),Vector3(0,.28,-.015),INK_DARK,page)
 		_ink("通 知",Vector3(0,.22,-.004),.035,INK_DARK,page)
-		for row in 9: _box(Vector3(.3+.04*sin(row*3.1),.006,.002),Vector3(.0,.15-row*.034,-.004),Color("3a3c3f"),page)
-		p["words"] = _ink("请停止阅读",Vector3(0,-.19,-.004),.03,INK_DARK,page)
+		_box(Vector3(.352,.003,.002),Vector3(0,.177,-.004),Color("6e342b"),page)
+		for row in 8:
+			var width := .285+.045*sin(row*4.1)
+			_box(Vector3(width,.004,.001),Vector3(.17-width*.5,.138-row*.033,-.004),Color("35373a"),page)
+		_box(Vector3(.31,.001,.002),Vector3(.015,-.135,-.004),Color("63382a"),page)
+		p["words"] = _ink("请停止阅读",Vector3(0,-.163,-.004),.03,INK_DARK,page)
 		p["lamp"] = _box(Vector3(.06,.06,.002),Vector3(-.14,-.235,-.005),Color("7b2a1e"),page)
 	focus = p["page"]
 
@@ -849,9 +947,10 @@ func _show_broadcast_here(t: float) -> void:
 		p["grille"].scale = Vector3.ONE*(1.0+.04*sin(t*90.0)*c.ss(t,.3,.5)*c.shk)
 		p["lamp"].visible = c.reduced_flash or int(t*24)%3!=0
 	else:
-		page.position = Vector3(0,-.25+.1*close,lerpf(1.2,.5,close))
+		page.position = Vector3(0,-.14+.19*close,lerpf(1.2,.57,close))
 		page.rotation = Vector3(-.2*(1-close),0,.03*sin(t*4))
 		p["words"].text = "读到这里的人留在原地" if t>.45 else "请按原稿宣读"
+		p["words"].shaded = false
 		p["lamp"].visible = t>.6
 	_pose(t,.012*sin(t*27)*c.ss(t,.3,.8))
 
@@ -885,26 +984,8 @@ func _build_banquet_here() -> void:
 	# in the view while everything behind it stretches away (a dolly zoom): you never reach the table.
 	var tray := _anchor(Vector3(0,-.36,.95))
 	p["tray"] = tray
-	RenderMaterials.set_override(_box(Vector3(.42,.012,.3),Vector3.ZERO,STEEL,tray), _surface_steel())
-	for side in [-1,1]:
-		RenderMaterials.set_override(_box(Vector3(.42,.03,.008),Vector3(0,.014,side*.146),STEEL,tray), _surface_steel())
-		RenderMaterials.set_override(_box(Vector3(.008,.03,.3),Vector3(side*.206,.014,0),STEEL,tray), _surface_steel())
-	RenderMaterials.set_override(_box(Vector3(.008,.022,.3),Vector3(.02,.012,0),STEEL,tray), _surface_steel())
-	var rice := _sphere(Vector3(-.1,.012,0),.08,Color("5d5b53"),tray)
-	rice.scale = Vector3(1.1,.35,1.4)
-	for i in 5:
-		var leaf := _sphere(Vector3(.12+.03*sin(i*2.0),.016,-.08+i*.04),.03,Color("2d3a25"),tray)
-		leaf.scale = Vector3(1.2,.3,.8)
-	_rod(Vector3(.05,.02,.17),Vector3(.2,.03,-.12),.006,Color("6b5a43"),tray)
-	_rod(Vector3(.07,.02,.18),Vector3(.21,.03,-.1),.006,Color("6b5a43"),tray)
+	p["meal"] = _meal(Vector3.ZERO,tray)
 	focus = tray
-
-
-func _surface_steel() -> StandardMaterial3D:
-	var m := _surface(STEEL)
-	m.metallic = .6
-	m.roughness = .35
-	return m
 
 
 func _show_banquet_here(t: float) -> void:
@@ -913,35 +994,20 @@ func _show_banquet_here(t: float) -> void:
 	# The tray comes closer while the lens widens, so it stays the same size and the room runs away.
 	var z := lerpf(.95,.45,pull)
 	tray.position = Vector3(0,lerpf(-.36,-.18,pull),z)
-	tray.rotation.x = -.5*pull
+	tray.rotation.x = -.17-.45*pull
+	var finish: StandardMaterial3D = p.meal.material_override
+	finish.albedo_color = Color.WHITE.lerp(Color("777d82"),pull)
 	var fov := rad_to_deg(2.0*atan(tan(deg_to_rad(c._camera_fov)*.5)*.95/z))
 	_pose(t,0,0,0,0,minf(fov,140.0)-c._camera_fov)
 
 
 func _build_cup_here() -> void:
-	p["cup"] = _anchor(Vector3(0,-.3,1.2))
-	var model := FallingProps.model("cup",CampusData.tier)
-	model.scale = Vector3.ONE*1.4
-	c.put(model,0,-.1,0,p["cup"])
-	p["lid"] = FallingProps.model("lid",CampusData.tier)
-	p["lid"].scale = Vector3.ONE*1.4
-	c.put(p["lid"],0,.17,0,p["cup"])
-	# Inside, the dark water; looking down into it the rim becomes the edge of the sky.
-	p["inside"] = _sphere(Vector3(0,.1,0),.05,Color("0d1416"),p["cup"])
-	p["inside"].scale = Vector3(1.3,.05,1.3)
-	focus = p["cup"]
+	_build_falling_cup()
 
 
 func _show_cup_here(t: float) -> void:
-	var close := c.ss(t,.2,.84)
-	var cup: Node3D = p["cup"]
-	cup.position = Vector3(0,-.3+close*.18,lerpf(1.2,.42,close))
-	cup.scale = Vector3.ONE*(1+close*1.8)
-	# The mouth turns to face you.
-	cup.rotation.x = -.9*c.ss(t,.3,.8)
-	p["lid"].position = Vector3(-.18*close,.17+.2*close,.1*close)
-	p["lid"].rotation.z = close*2.4
-	p["lid"].visible = t<.7
+	_pose(t,.67*(c.ss(t,0,.13)-c.ss(t,.31,.59)))
+	p.fall.sample(t,c.cam)
 
 
 func _build_ritual_here() -> void:
@@ -1054,24 +1120,33 @@ func _build_paper_here() -> void:
 		_box(Vector3(.12,.08,.01),Vector3(0,0,.025),Color("050506"),p["eye"])
 		focus = p["eye"]
 	else:
-		# Paper planes fly back in from the dark, one after another; the last unfolds into the letter.
+		var wing := _surface(PAGE,-1,true)
+		wing.vertex_color_use_as_albedo = true
+		wing.emission_energy_multiplier = .225
 		for i in 7:
-			var plane := _anchor(Vector3.ZERO)
-			var wing := ArrayMesh.new()
-			var verts := PackedVector3Array([Vector3(0,0,-.12),Vector3(.07,.0,.06),Vector3(0,-.02,.06),
-				Vector3(0,0,-.12),Vector3(0,-.02,.06),Vector3(-.07,0,.06)])
-			var arrays := []
-			arrays.resize(Mesh.ARRAY_MAX)
-			arrays[Mesh.ARRAY_VERTEX] = verts
-			arrays[Mesh.ARRAY_NORMAL] = PackedVector3Array([Vector3.UP,Vector3.UP,Vector3.UP,Vector3.UP,Vector3.UP,Vector3.UP])
-			wing.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
-			c.mesh(wing,_surface(PAGE,-1,true),0,0,0,plane).scale = Vector3.ONE*1.7
-			pieces.append(plane)
-		p["letter"] = _anchor(Vector3(0,-.1,.62))
-		_box(Vector3(.34,.46,.003),Vector3.ZERO,PAGE,p["letter"])
-		for row in 6: _box(Vector3(.24,.004,.002),Vector3(0,.1-row*.04,-.003),Color("3a3c3f"),p["letter"])
-		_ink("你回来了",Vector3(0,.17,-.003),.03,INK_DARK,p["letter"])
-		focus = p["letter"]
+			var dart := _anchor(Vector3.ZERO)
+			c.mesh(_b_plane_mesh(),wing,0,0,0,dart).scale = Vector3.ONE*.42
+			pieces.append(dart)
+		var letter := _anchor(Vector3(0,.038,.6))
+		p["letter"] = letter
+		p["flaps"] = []
+		_box(Vector3(.164,.432,.002),Vector3.ZERO,PAGE,letter)
+		for side in [-1,1]:
+			var flap := Node3D.new()
+			c.put(flap,side*.082,0,0,letter)
+			p.flaps.append(flap)
+			_box(Vector3(.091,.432,.002),Vector3(side*.0455,0,0),PAGE,flap)
+			_box(Vector3(.0016,.425,.001),Vector3(0,0,-.0013),Color("957e63"),flap)
+			for i in 6:
+				var length := .037+.022*cos(i*2.+side)
+				_box(Vector3(length,.002,.0008),Vector3(side*length*.5,.043-i*.026,-.0017),Color("535452"),flap)
+		for i in 6:
+			_box(Vector3(.163,.002,.0008),Vector3(0,.043-i*.026,-.0017),Color("535452"),letter)
+		_box(Vector3(.136,.002,.001),Vector3(0,.083,-.0018),Color("6c3026"),letter)
+		var words := _ink("你回来了",Vector3(0,.117,-.0023),.033,INK_DARK,letter)
+		words.shaded = false
+		_box(Vector3(.043,.041,.001),Vector3(-.048,-.159,-.002),Color("6e3027"),letter).rotation.z = .12
+		focus = letter
 
 
 func _show_paper_here(t: float) -> void:
@@ -1085,34 +1160,33 @@ func _show_paper_here(t: float) -> void:
 		p["eye"].position.z = lerpf(.7,.6,c.ss(t,.6,.86))
 		return
 	for i in pieces.size():
-		var plane: Node3D = pieces[i]
-		var flight := c.ss(t,.08+i*.07,.38+i*.07)
-		var a := i*2.4
-		plane.position = Vector3(cos(a)*.7*(1-flight)+.1*sin(t*3+i),sin(a)*.4*(1-flight)-.05,lerpf(2.2,.35,flight))
-		plane.rotation = Vector3(.2*sin(t*4+i),PI+.6*cos(a)*(1-flight),.4*sin(t*5+i))
-		plane.visible = flight>0 and flight<1
-	p["letter"].visible = t>.7
-	p["letter"].position.z = lerpf(.9,.55,c.ss(t,.7,.86))
+		var dart: Node3D = pieces[i]
+		var last := i == pieces.size()-1
+		var side := 1 if i%2==0 else -1
+		var flight := c.ss(t,.112+i*.052,.387+i*.042)
+		var a := Vector3(.08*side,0,2.18)
+		var b := Vector3(side*(.62+.18*sin(i)),.63*cos(i*2.3),1.69)
+		var mid := Vector3(-side*.48,.25*sin(i*3.9),.93)
+		var end := Vector3(0,.038,.63) if last else Vector3(-side*1.17,.24*cos(i*4.),.39)
+		dart.position = _b_bez(a,b,mid,end,flight)
+		var tangent := _b_bez(a,b,mid,end,flight+.003)-_b_bez(a,b,mid,end,flight-.003)
+		dart.basis = Basis.looking_at(tangent.normalized())*Basis(Vector3.BACK,.48*sin(i+flight*4))
+		dart.visible = flight > 0 and flight < 1
+	var open := c.ss(t,.639,.727)
+	p.letter.visible = t>=.639
+	p.letter.scale = Vector3.ONE*lerpf(.42,1.,open)
+	p.letter.position.z = lerpf(.63,.52,c.ss(t,.64,.83))
+	p.letter.rotation = Vector3(.48*(1.-open),-.12*(1.-open),.045*sin(t*9.))
+	for i in 2:
+		p.flaps[i].rotation.y = (2*i-1)*2.77*(1.-open)
 
 
 func _build_fall_here() -> void:
-	# You go down past the front of the building: windows stream upward, faster and faster.
-	var facade := _anchor(Vector3(0,0,1.3))
-	p["facade"] = facade
-	for i in 8:
-		var y := i*.9
-		_box(Vector3(2.4,.9,.04),Vector3(0,y,0),Color("44433e"),facade)
-		for x in [-.7,0,.7]:
-			_box(Vector3(.46,.5,.02),Vector3(x,y+.05,-.025),Color("111619") if (i+int(x*10))%3 else Color("5c5944"),facade)
-			_box(Vector3(.5,.03,.04),Vector3(x,y-.21,-.04),Color("6a6962"),facade)
-	focus = _anchor(Vector3(0,0,.8))
+	_build_falling_facade()
 
 
 func _show_fall_here(t: float) -> void:
-	var fall := t*.6+1.6*c.ss(t,.15,.9)*t
-	p["facade"].position.y = -5.6+fmod(fall*4.0,3.6)
-	p["facade"].position.z = lerpf(1.6,1.0,c.ss(t,.3,.8))
-	_pose(t,-.05*c.ss(t,.3,.8),0,0,.035*c.ss(t,.4,.85),7*c.ss(t,.2,.8))
+	_show_fall(t)
 
 
 func _build_trash_here() -> void:
@@ -1141,27 +1215,20 @@ func _show_trash_here(t: float) -> void:
 
 
 func _build_swarm_here() -> void:
-	var shape := BoxMesh.new()
-	shape.size = Vector3(.012,.012,.04)
-	var count := 24 if c.low_detail else 64
-	p["count"] = count
-	p["bodies"] = c.inst(shape,c._mat(Color("050708"),-1,true,false,false),count)
-	p["wings"] = c.inst(MothShape.wing(),c._mat(Color("090d10"),-1,true,false,false),count*2)
-	p["bodies"].reparent(root,false)
-	p["wings"].reparent(root,false)
+	_build_flock(24 if c.low_detail else 64,Color("e4d6bc"))
 	focus = _anchor(Vector3(0,0,.8))
 
 
 func _show_swarm_here(t: float) -> void:
-	var close := c.ss(t,.2,.86)
-	for i in int(p["count"]):
+	for i in int(p.count):
+		var close := c.ss(t,.19+.025*(i%5),.79+.014*(i%6))
 		var angle := i*2.399+t*(3+i%3)
-		var radius := lerpf(.5+(i%7)*.055,.05+(i%5)*.03,close)
-		var at := Vector3(cos(angle)*radius,sin(angle*1.3)*radius*.6,lerpf(1.8,.28,close))
-		p["bodies"].multimesh.set_instance_transform(i,MothShape.pose(at,angle,0,Vector3.ONE))
-		var flap := sin(t*c.dur*(17+i%9)+i)*.95
-		p["wings"].multimesh.set_instance_transform(i*2,MothShape.pose(at,angle,flap,Vector3.ONE))
-		p["wings"].multimesh.set_instance_transform(i*2+1,MothShape.pose(at,angle,-flap,Vector3(-1,1,1)))
+		var radius := lerpf(.5+(i%7)*.055,.046+(i%7)*.048,close)
+		var depth := lerpf(1.8,.24+.041*(i%8),close)
+		var at := Vector3(cos(angle)*radius,sin(angle*1.3)*radius*.65,depth)
+		var flap := sin(t*c.dur*(17+i%9)+i)*.85
+		CutMoth.pose_flock(p.bodies.multimesh,p.wings.multimesh,i,at,angle,flap,.78+.075*(i%6))
+
 
 func _measure_vertical_clearance() -> void:
 	var space := c._player.get_world_3d().direct_space_state
@@ -1180,18 +1247,17 @@ func _build_details() -> void:
 			dome.light_cull_mask = PROP_LAYER
 			p["dome_light"] = dome
 		"garage","shadow":
-			p["exit_lamp"] = _ink("出口",Vector3(-.43,.25,1.64),.06,Color("608f77"))
+			var panel := _anchor(Vector3(-.61,.29,1.77))
+			_box(Vector3(.38,.145,.037),Vector3.ZERO,Color("203f34"),panel)
+			p["exit_lamp"] = _text("←  出口",Vector3(0,0,-.021),.061,Color("709d89"),panel)
+			_box(Vector3(.64,.044,.18),Vector3(-.05,.61,1.94),Color("24282a"))
+			_box(Vector3(.57,.014,.13),Vector3(-.05,.582,1.92),LIGHT)
+			_soft("disc",Vector2(1.22,.49),Color(.82,.76,.56,.19),Vector3(-.05,.54,1.85))
 		"follow","trap_wall":
 			p["arms"] = []
 			for side in [-1,1]:
 				var hand := _fig_hand({"side":side,"tone":SKIN,"arm":.29,"long":1.15},root)
 				p.arms.append(hand)
-		"campus_fall":
-			p["observers"] = []
-			for i in 7:
-				var observer := _sphere(Vector3((i%3-1)*.70,i*.9+.10,-.05),.068,INK,p.facade)
-				observer.scale = Vector3(.83,1.28,.45)
-				p.observers.append(observer)
 		"paper_sender":
 			p["sender"] = _silhouette("person",.64,1.94,true,{"mouth":"none"})
 		"laugh":
@@ -1212,25 +1278,31 @@ func _build_details() -> void:
 			var moth := _anchor(Vector3(0,0,.55))
 			p["last_moth"] = moth
 			p["moth_night"] = _box(Vector3(5,4,.018),Vector3(0,0,1.05),Color("030405"))
+			var mat := CutMoth.material(Color.WHITE)
+			var wing_mesh := CutMoth.wing(true)
+			p["last_wings"] = []
 			for side in [-1,1]:
-				var wing := c.mesh(MothShape.wing(),_surface(Color("655747"),-1,true),0,0,0,moth)
-				wing.scale.x = side
-			_sphere(Vector3.ZERO,.017,INK,moth).scale = Vector3(.40,.38,1.03)
+				var wing := c.mesh(wing_mesh,mat,0,0,0,moth)
+				p.last_wings.append(wing)
+			c.mesh(CutMoth.body(),mat,0,0,0,moth)
 		"patrol":
-			p["cover"] = _box(Vector3(.46,.014,.32),Vector3.ZERO,Color("28201f"),p.book)
-			p["cover"].position.y = .022
+			p["cover"] = Node3D.new()
+			c.put(p.cover,-.23,.022,0,p.book)
+			_box(Vector3(.46,.014,.32),Vector3(.23,0,0),Color("483330"),p.cover)
+			_box(Vector3(.14,.001,.07),Vector3(.23,.008,.042),PAGE,p.cover)
+			_flat(_ink("点 名 册",Vector3(.23,.01,.042),.025,INK_DARK,p.cover))
 		"misread":
 			var mic := _anchor(Vector3(.32,-.08,.91))
 			_rod(Vector3.ZERO,Vector3(0,-.36,0),.016,STEEL,mic)
 			_sphere(Vector3.ZERO,.062,INK,mic).scale = Vector3(.81,1.4,.81)
 			p["on_air"] = _ink("播音中",Vector3(.06,.17,1.02),.045,RUST)
-			p["stamp"] = _ink("留校",Vector3(-.12,-.22,-.008),.036,RUST,p.page)
+			p["stamp"] = _ink("留校",Vector3(-.14,-.235,-.008),.036,RUST,p.page)
 			p["speaker"] = _anchor(Vector3(-.37,.14,1.54))
 			_box(Vector3(.42,.30,.16),Vector3.ZERO,Color("4d3d2d"),p.speaker)
 			for i in 8: _box(Vector3(.34,.014,.015),Vector3(0,-.10+.028*i,-.09),INK,p.speaker)
 		"assimilation":
 			p["own_desk"] = _desk(Vector3(0,0,1.9))
-			p["seated_double"] = _player_double(Vector3(0,-1.6,1.25))
+			p["seated_double"] = _player_double(Vector3(0,-1.6,1.15))
 		"san":
 			for old: Node3D in p.stand_ins: old.hide()
 			p.stand_ins.clear()
@@ -1263,14 +1335,6 @@ func _build_details() -> void:
 			for side in [-1,1]:
 				_box(Vector3(.034,1.32,.048),Vector3(side*.47,-.02,1.66),STEEL)
 				_box(Vector3(.96,.034,.048),Vector3(0,side*.66-.02,1.66),STEEL)
-		"floor":
-			p["deep_rows"] = []
-			for i in 4:
-				var desk := _desk(Vector3(0,0,0))
-				desk.scale = Vector3.ONE*(.17/(1+i*.34))
-				desk.position = Vector3(0,-.11+i*.05,.79+i*.17)
-				p.deep_rows.append(desk)
-			p["cup_mark"] = _ink("清華",Vector3(0,-.025,-.084),.031,Color("586d75"),p.cup)
 		"window_gaze":
 			p["window_double"] = _player_double(Vector3(0,-1.61,1.75))
 			p["finger_fog"] = _anchor(Vector3(.06,-.02,.92))
@@ -1285,20 +1349,19 @@ func _show_details(t: float) -> void:
 		"misread":
 			p.on_air.visible = t<.55
 			p.stamp.visible = t>=.45 and t<.74
-			p.words.modulate = INK_DARK.lerp(RUST,c.ss(t,.18,.48))
+			p.words.modulate = INK_DARK.lerp(Color("77291f"),c.ss(t,.18,.48))
 			p.page.visible = t<.75
+			p.stamp.shaded = false
 			p.speaker.visible = t>.31
 			p.speaker.scale = Vector3.ONE*(1+.008*sin(t*130)*c.ss(t,.52,.78))
 		"car_entry":
 			var warmth := c.ss(t,0,.13)*(1-c.ss(t,.68,.79))
 			p.dome.visible = warmth>.01
 			(p.dome_light as OmniLight3D).light_energy = .88*warmth
-			p.passenger.visible = t>.32 and t<.72
-			p.grip.visible = t>=.49 and t<.74
-		"campus_fall":
-			for i in p.observers.size(): p.observers[i].visible = t>.19+i*.054
+			p.passenger.visible = t>.32 and t<.79
+			p.grip.visible = t>=.49 and t<.81
 		"paper_sender":
-			p.sender.visible = t>.69
+			p.sender.visible = t>.60
 			p.sender.position.y = -1.80
 		"follow","trap_wall":
 			for i in 2:
@@ -1324,16 +1387,19 @@ func _show_details(t: float) -> void:
 			p.moth_night.visible = t>.85
 			last.visible = t>.85 and t<.98
 			var away := c.ss(t,.92,.98)
-			last.position = Vector3(.54*away,.24*away,.49+.21*away)
-			for i in 2: last.get_child(i).rotation.z = sin(t*103)*(i*2-1)*.35
+			last.position = Vector3(-.024+.54*away,.012+.24*away,.26+.32*away)
+			last.rotation = Vector3(1.35-.7*away,0,-.21+.84*away)
+			var flap := .24+sin(t*103)*(.28+.43*away)
+			for i in 2:
+				p.last_wings[i].basis = Basis(Vector3.BACK,flap if i == 0 else PI-flap)
 			p.bodies.visible = t<.84
 			p.wings.visible = t<.84
 		"patrol":
 			var page := c.ss(t,.72,.86)
 			p.cover.visible = page > .001
-			p.cover.rotation.z = (1-page)*1.47
+			p.cover.rotation.z = (1.-page)*1.52
 			if t > .39:
-				c.cam.rotate_object_local(Vector3.RIGHT,-.39*c.ss(t,.39,.60))
+				c.cam.rotate_object_local(Vector3.RIGHT,-.39*c.ss(t,.39,.60)*c.shk)
 		"san":
 			for row: Array in p.circle_mates:
 				var node: Node3D = row[0]
@@ -1371,9 +1437,6 @@ func _show_details(t: float) -> void:
 		"car_chase":
 			p.wiper.rotation.z = .90*sin(PI*c.ss(t,.41,.62))
 			p.clock.visible = t > .56
-		"floor":
-			for desk: Node3D in p.deep_rows: desk.visible = t>.64
-			_pose(t,.46*(c.ss(t,0,.13)-c.ss(t,.22,.41)),0,0)
 		"window_gaze":
 			p.finger_fog.visible = t>.62
 			p.window_double.visible = t>.32 and t<.79
@@ -1402,7 +1465,7 @@ func _build_aftermath() -> void:
 	ground.y = c._player.global_position.y if hit.is_empty() else float(hit.position.y)
 	var height: float = {"speaker":1.0,"bin":.52,"lift":.94,"rail":.82,"window":1.10,"prints":.88,"stairs":1.0,"roof":1.0,"vehicle":.65,"seat":.76,"line":.9,"circle":.4}.get(_subject,.14)
 	var aim := ground + Vector3.UP*height
-	_placement = Aftermath.place(_eye,aim,space,exclude)
+	_placement = Aftermath.place(_eye,aim,space,exclude,_subject in ["paper","cup","puddle","circle"])
 	if _placement.is_empty():
 		if is_instance_valid(_coda): _coda.hide()
 		return
@@ -1432,8 +1495,9 @@ func _build_aftermath() -> void:
 		"seat":
 			var desk := _desk(Vector3.ZERO)
 			desk.reparent(_coda,false)
-			desk.position.y = 1.55
-			var student := _player_double(Vector3(0,0,-.55),_coda) as Double
+			desk.position.y = 1.60
+			var student := _player_double(Vector3(0,0,-.75),_coda) as Double
+			student.rotation.y = PI
 			student.sample("sit",1.4)
 		"line","circle":
 			for i in (7 if _subject=="line" else 6):
@@ -1453,15 +1517,27 @@ func _build_aftermath() -> void:
 		"cup":
 			var cup := FallingProps.model("cup",CampusData.tier)
 			_coda.add_child(cup)
+			p["landed"] = cup
 			var water := _ring(Vector3(0,.015,0),.23,.015,Color("626d66"),_coda)
 			water.rotation.x = PI/2
 		"paper":
-			for i in 14:
+			# The outline remains after the visitor has gone.
+			var outline := [Vector2(0,-.93),Vector2(.18,-.81),Vector2(.16,-.62),
+				Vector2(.36,-.50),Vector2(.48,-.23),Vector2(.53,.03),
+				Vector2(.31,.04),Vector2(.27,.28),Vector2(.23,.55),
+				Vector2(.19,.84),Vector2(0,.66),Vector2(-.19,.84),
+				Vector2(-.23,.55),Vector2(-.27,.28),Vector2(-.31,.04),
+				Vector2(-.53,.03),Vector2(-.48,-.23),Vector2(-.36,-.50),
+				Vector2(-.16,-.62),Vector2(-.18,-.81)]
+			for i in outline.size():
 				var plane: Node3D = pieces[0].duplicate()
 				_coda.add_child(plane)
-				var angle := i*TAU/14
-				plane.position = Vector3(.34*cos(angle),.035,.81*sin(angle))
-				plane.rotation = Vector3(.02,angle,.02)
+				var point: Vector2 = outline[i]
+				var along: Vector2 = outline[(i+1)%outline.size()]-point
+				plane.position = Vector3(point.x,.026,point.y)
+				plane.rotation = Vector3(.074,atan2(-along.x,-along.y),.06*sin(i*2.1))
+				plane.scale = Vector3.ONE*.72
+				plane.visible = true
 		"window","prints":
 			_box(Vector3(1.16,1.27,.022),Vector3(0,1,0),Color("6a7977") if _subject=="window" else Color("7d7466"),_coda)
 			for i in (1 if _subject=="window" else 5):
@@ -1469,7 +1545,9 @@ func _build_aftermath() -> void:
 		"lane","vehicle":
 			var car := _b_car(Vector3.ZERO,0,Color("283535"))
 			car.reparent(_coda,false)
-			car.position = Vector3(0,1.5,-2 if _subject=="lane" else 0)
+			car.position = Vector3(0,1.60,-1.35 if _subject=="lane" else 0)
+	for mesh: GeometryInstance3D in _coda.find_children("*","GeometryInstance3D",true,false):
+		mesh.layers |= PROP_LAYER
 
 
 func present_aftermath(t: float, full: bool) -> bool:
@@ -1482,7 +1560,11 @@ func present_aftermath(t: float, full: bool) -> bool:
 		_reset_borrowed()
 		if is_instance_valid(_attacker): _attacker.hide()
 		c.cam.global_transform = _placement.camera
+		_light_aftermath()
 		c.cam.fov = c._camera_fov
+		if _subject=="cup" and p.has("landed"):
+			p.landed.rotation.y = PI*(1.-pow(1.-c.ss(t,start,1.),2))
+			if c.distortion >= 2: c.cam.fov = minf(c._camera_fov,31.)
 		c.shade(0)
 	return active
 
@@ -1493,7 +1575,7 @@ func subjective_mask(t: float) -> Vector2:
 		"san","assimilation": return Vector2(6,.77*c.ss(t,.62,.87))
 		"trash": return Vector2(7,c.ss(t,.33,.61))
 		"drown": return Vector2(1,.36*c.ss(t,.25,.72))
-		"floor": return Vector2(7,.63*(c.ss(t,.4,.61)-c.ss(t,.66,.82)))
+		"floor": return Vector2(7,.42*(c.ss(t,.45,.563)-c.ss(t,.58,.7)))
 		"campus_fall": return Vector2(3,c.ss(t,.72,.82))
 		"window_gaze","laugh": return Vector2(5,.74*c.ss(t,.70,.86))
 		"swarm":

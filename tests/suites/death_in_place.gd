@@ -41,6 +41,48 @@ func _same_frame(a: Array, b: Array) -> bool:
 	return true
 
 
+func _check_inserts(cg: DeathCG, id: String) -> void:
+	var shot := cg.shots as DeathInPlace
+	if shot == null: return
+	check(CampusLighting.WORLD_LIGHT_MASK & DeathInPlace.PROP_LAYER == 0,
+		"the camera fill cannot bleach a scaled near-field prop")
+	match id:
+		"floor":
+			var fall = shot.p.fall
+			cg.update(cg.dur*.25)
+			check(fall.body.visible and not fall.well.visible,"the painted cup enters before the interior")
+			cg.update(cg.dur*.72)
+			check(not fall.body.visible and not fall.base.visible and fall.well.visible,
+				"the classroom is not occluded by the sealed ceramic base")
+			var desks := fall.well.get_child(0) as MultiMeshInstance3D
+			check(desks.multimesh.instance_count==15 and desks.layers==DeathInPlace.PROP_LAYER,
+				"one batch supplies five receding rows of desks")
+		"paper_sender":
+			cg.update(cg.dur*.74)
+			check(shot.p.letter.visible and shot.pieces.all(func(plane: Node3D) -> bool: return not plane.visible),
+				"the message is uncovered once the last plane opens")
+			for side: Node3D in shot.p.flaps:
+				check(is_zero_approx(side.rotation.y),"the side folds open into the plane of the text")
+		"swarm":
+			var count := int(shot.p.count)
+			check(shot.p.bodies.multimesh.instance_count==count and shot.p.wings.multimesh.instance_count==count*2,
+				"the flock uses two batches regardless of its size")
+			cg.update(cg.dur*.9)
+			for wing: Node3D in shot.p.last_wings:
+				check(wing.basis.determinant()>.99,"both wings keep a positive scale as they fold")
+		"mirror":
+			var body := shot.p.reflection as DeathDouble
+			var head := body.skeleton.find_bone(&"Head")
+			body.sample("idle",.12)
+			var neutral := body.skeleton.get_bone_pose_rotation(head)
+			body.sample("idle",.12,0.,-.21)
+			var tilt := body.skeleton.get_bone_pose_rotation(head)
+			check(tilt.angle_to(neutral)>.20,"the reflection really tilts its head")
+			body.sample("idle",.12,0.,-.21)
+			check(tilt.is_equal_approx(body.skeleton.get_bone_pose_rotation(head)),
+				"repeated archive sampling never accumulates the head turn")
+
+
 func test_modes_and_geometry() -> void:
 	var original_size := root.size
 	var ui: GameUI = preload("res://game/presentation/ui/game_ui.tscn").instantiate()
@@ -80,6 +122,12 @@ func test_modes_and_geometry() -> void:
 			cg.begin_live(id,player,world,ui,DeathCG.duration(id,0),seated)
 			var onsite := id not in ["crowd","void","abyss","drive_return_school"]
 			check(DeathSceneCatalog.uses_live_world(id)==onsite and cg.live_scene and ((cg.shots is DeathInPlace)==onsite), "live entry selects the explicit site/space policy: "+id)
+			if onsite:
+				var key := cg.shots._key as SpotLight3D
+				check(key.light_cull_mask==DeathInPlace.PROP_LAYER and not key.shadow_enabled and key.get_parent()==cg.F,
+					"the temporary key illuminates only cut props and remains available to the coda: "+id)
+				check(cg.F.find_children("*","CollisionObject3D",true,false).is_empty(),
+					"the shot adds no gameplay collision: "+id)
 			if not seated and id == "patrol":
 				var visitor := cg.shots.p.get("visitor") as OtherworldFigure
 				check(visitor != null and visitor.animation != null, "an off-camera patroller uses the current rig in the death effect")
@@ -90,6 +138,7 @@ func test_modes_and_geometry() -> void:
 				var likeness := cg.shots.p.get("two" if id == "twin" else "reflection") as StudentAvatar
 				check(likeness != null and likeness.character == "xu" and likeness.skeleton != null,
 					"the live double or reflection uses this run's selected rig: " + id)
+			_check_inserts(cg,id)
 			for fraction: float in [0.0,.22,.58,.8]:
 				cg.update(cg.dur*fraction)
 				if onsite:
@@ -160,6 +209,9 @@ func test_borrowed_visuals() -> void:
 	for id: String in ["patrol","garage"]:
 		var actor := world._patrol_figure if id=="patrol" else world._garage_shadow
 		var initial := actor.transform
+		var layers := {}
+		for mesh: GeometryInstance3D in actor.find_children("*","GeometryInstance3D",true,false):
+			layers[mesh] = mesh.layers
 		var cg := DeathCG.new()
 		app.add_child(cg)
 		cg.begin_live(id,player,world,app.ui,4.8)
@@ -171,6 +223,8 @@ func test_borrowed_visuals() -> void:
 		cg.update(3)
 		check(actor.transform.is_equal_approx(contact) and player.camera.transform.is_equal_approx(contact_camera), "borrowed actor and camera seeking are deterministic, including blocked approaches: "+id)
 		cg.finish()
+		for mesh: GeometryInstance3D in layers:
+			check(mesh.layers==layers[mesh], "the borrowed actor's original light layers are restored: "+id)
 		check(actor.transform.is_equal_approx(initial) and actor.visible and same_json(pose,player.capture_pose()) and player.camera.transform.is_equal_approx(transform), "borrowed actor, camera and gameplay pose are restored: "+id)
 		cg.begin_live(id,player,world,app.ui,4.8,true)
 		cg.update(3)

@@ -26,7 +26,7 @@ func apply(t: float, camera: Camera3D, ui: GameUI) -> void:
 	ui.scene_post().parameter("exposure",1.0)
 	var rise := lift(t-.3)
 	var eye := seated_eye(seat,rise)
-	var gaze := eye + Vector3(-1,lerpf(-1.55,-.05,rise),0)
+	var gaze := eye + Vector3(-1,lerpf(-1.55,.067,rise),0)
 	var detail := book.position
 	match _detail:
 		"car_tail","cyber": detail = hand.position

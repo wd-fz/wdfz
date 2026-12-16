@@ -483,6 +483,14 @@ func _load_visual(id: String) -> Node3D:
 	return model
 
 
+## Detached cinematic sets also need the transforms stored in glTF extras.
+## Expanding just these instances needs no world, collisions or streaming jobs.
+static func expand_instances(model: Node3D) -> void:
+	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		if mesh.has_meta("extras") and (mesh.get_meta("extras") as Dictionary).has("wdfz_instances"):
+			_to_multimesh(mesh)
+
+
 ## A scene's visual model, processed for display (instances, materials, batches, spatial cells). It only
 ## touches a detached node tree and static helpers, so it may run on a worker thread.
 static func build_visual(id: String, quality: int) -> Node3D:
@@ -491,9 +499,7 @@ static func build_visual(id: String, quality: int) -> Node3D:
 	model = CampusArchitecture.refit(model, id)
 	StairLining.fit_landings(model, id)
 	StairLining.add_to_model(model, id)
-	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
-		if mesh.has_meta("extras") and (mesh.get_meta("extras") as Dictionary).has("wdfz_instances"):
-			_to_multimesh(mesh)
+	expand_instances(model)
 	SceneMaterials.apply(model, quality)
 	if id == "garage1": SchoolObjectModels.refit_garage(model, CampusData.layout(id), CampusData.tier)
 	if id != "garage1":
@@ -804,9 +810,7 @@ func advance_visual(model: Node3D, tier: int, phase: String, prepared: bool = fa
 		"refit":
 			return CampusArchitecture.refit(model, scene_id)
 		"instances":
-			for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
-				if mesh.has_meta("extras") and (mesh.get_meta("extras") as Dictionary).has("wdfz_instances"):
-					_to_multimesh(mesh)
+			expand_instances(model)
 		"clip":
 			if resident and scene_id in ElevatorModule.CARS:
 				CampusPreview.clip(model, Plane(Vector3.BACK, -1.04))

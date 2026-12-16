@@ -27,7 +27,7 @@ func setup(kind: String, character: String) -> void:
 	_env.fog_light_color = Color("#282e35")
 	stage_env.environment = _env
 	add_child(stage_env)
-	_stage = CampusData.instantiate_model("teach1" if kind == "jump" else "lab1", 0)
+	_stage = EndingClassroom.stage_model("teach1" if kind == "jump" else "lab1", 0)
 	if _stage != null: add_child(_stage)
 	if kind == "jump":
 		_watcher = OtherworldFigure.make("patroller")

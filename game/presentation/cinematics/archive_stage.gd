@@ -128,15 +128,24 @@ func begin(entry: Dictionary, worlds: Array[WorldDefinition], view: GameUI, opti
 		pose = {"position":[p.x,0,p.y],"yaw":CampusGeometry.yaw_from_ang(at["ang"]),"pitch":0.0}
 	elif source in ["window_gaze","paper_sender"]:
 		var room: Dictionary = CampusData.rules().room(stage)
-		var windows := WindowGazeModule.new(CampusData.rooms()).windows(stage)
+		var gaze := WindowGazeModule.new(CampusData.rooms())
 		pose = CampusData.rules().default_spawn(stage)
-		for window: Dictionary in windows:
+		for window: Dictionary in gaze.windows(stage):
 			# The archive uses the same outside-wall window and obstruction rule
 			# as the live gaze and paper modules, including the current map origin.
-			var position: Vector2 = window.p + Vector2(0,window.nz)*room.th*2.2
+			var position: Vector2 = window.p + Vector2(0,window.nz)*room.th*2.8
 			if CampusGeometry.tile_at(room,position) != ".": continue
+			gaze.set_context({"x":position.x,"y":position.y})
+			if not gaze._clear(stage,window): continue
 			var p := CampusGeometry.to_scene(room,position)
 			pose = {"position":[p.x,0,p.y],"yaw":0.0 if window.nz==1 else PI,"pitch":0.0}
+			if source=="window_gaze":
+				var figure := WindowGazeView.new()
+				var point := CampusGeometry.to_scene(room,window.p)
+				figure.build(float(window.nz))
+				router.world_instance().add_child(figure)
+				figure.position = Vector3(point.x,0,point.y)
+				figure.track(figure.get_parent_node_3d().to_global(Vector3(p.x,CameraMotion.EYE,p.y)))
 			break
 	elif source == EntranceExam.CAUGHT_SOURCE:
 		pose = CampusData.rules().start_pose()

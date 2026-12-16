@@ -4,6 +4,10 @@ extends RefCounted
 ## elapsed time; scrubbing, low frame rates and replay never advance gameplay state.
 ## Props are authored relative to the captured eye, independent of floors or sitting.
 
+const Furniture := preload("res://game/presentation/cinematics/cut_furniture.gd")
+const CutFacade := preload("res://game/presentation/cinematics/cut_facade.gd")
+const CutCup := preload("res://game/presentation/cinematics/cut_cup.gd")
+const CutMoth := preload("res://game/presentation/cinematics/cut_moth.gd")
 const INK := Color("10191e")
 const COAL := Color("29363b")
 const JADE := Color("476964")
@@ -180,17 +184,23 @@ func _window(at: Vector3, size: Vector2 = Vector2(2.3,2)) -> Node3D:
 	_box(Vector3(size.x,.055,.05),Vector3(0,0,-.08),COAL,group)
 	return group
 
-func _desk(at: Vector3) -> Node3D:
-	var desk := _anchor(at)
-	_box(Vector3(1.1,.09,.65),Vector3(0,-.65,0),Color("8e8265"),desk)
-	_box(Vector3(.96,.3,.5),Vector3(0,-.84,0),JADE,desk)
-	for x in [-.43,.43]:
-		_box(Vector3(.045,.63,.045),Vector3(x,-1.22,.2),COAL,desk)
-		_box(Vector3(.045,.63,.045),Vector3(x,-1.22,-.2),COAL,desk)
-	_box(Vector3(.4,.01,.3),Vector3(.12,-.595,0),PAPER,desk)
-	_box(Vector3(.45,.06,.4),Vector3(0,-1.05,-.75),Color("625f4f"),desk)
-	_box(Vector3(.45,.45,.05),Vector3(0,-.8,-.92),Color("625f4f"),desk)
-	return desk
+func _desk_model(with_chair := true) -> Mesh:
+	var key := "desk_chair" if with_chair else "desk"
+	if not _fig_cache.has(key): _fig_cache[key] = Furniture.desk(with_chair)
+	return _fig_cache[key]
+
+
+func _desk(at: Vector3, with_chair := true) -> Node3D:
+	if not _fig_cache.has("furniture"): _fig_cache.furniture = Furniture.material()
+	return c.mesh(_desk_model(with_chair),_fig_cache.furniture,at.x,at.y,at.z,root)
+
+
+func _meal(at: Vector3, parent: Node3D) -> MeshInstance3D:
+	if not _fig_cache.has("meal"): _fig_cache.meal = Furniture.meal()
+	var mat := Furniture.material()
+	mat.roughness = .54
+	return c.mesh(_fig_cache.meal,mat,at.x,at.y,at.z,parent)
+
 
 # ---- people: matte figures with HorrorKit heads and hands (rollcall .. door) ----
 static var _fig_cache := {}
@@ -338,7 +348,7 @@ func _fig_key() -> Light3D:
 
 ## One lamp blink, off between a and b; none with reduced effects (no flashing).
 func _fig_blink(t: float, a: float, b: float) -> bool:
-	return c.shk>0 and t>=a and t<b
+	return not c.reduced_flash and c.shk>0 and t>=a and t<b
 
 ## A smooth tube through points, radius r0 at the first point to r1 at the last (a neck), built anew
 ## from the points on every call, so it follows the timeline without keeping state.
@@ -385,7 +395,7 @@ static func _fig_curve(a: Vector3, b: Vector3, c2: Vector3, d: Vector3, count: i
 
 ## A cut made while a lamp is out: 0 before a, 1 from a on. With reduced effects nothing blinks, so it is a smooth slide.
 func _a_cut(t: float, a: float) -> float:
-	if c.shk>0: return 1.0 if t>=a else 0.0
+	if c.shk>0 and not c.reduced_flash: return 1.0 if t>=a else 0.0
 	return c.ss(t,a,a+.06)
 
 func _build_rollcall() -> void:
@@ -852,7 +862,7 @@ func _build_classroom() -> void:
 		var window := _window(Vector3(3.92,.4,z))
 		window.rotation.y=PI/2
 		RenderMaterials.set_override((window.get_node("GlassPane") as MeshInstance3D), _surface(Color("5a5e60"),.4))
-	p["own"]=_desk(Vector3(0,0,.7))
+	p["own"]=_desk(Vector3(0,0,.39),false)
 	p["blank"]=_box(Vector3(5.9,1.5,.04),Vector3(0,.45,11.65),Color("bbc2b1"))
 	p["blank"].hide()
 	if c.fx=="chalk":
@@ -868,7 +878,7 @@ func _build_classroom() -> void:
 		for side in [-1,1]:
 			var hand:=_fig_hand({"long":1.0,"thin":.3,"arm":.22,"tone":Color(.62,.52,.44),"side":side},root)
 			hand.rotation=Vector3(0,PI,0)
-			hand.position=Vector3(side*.24,-.57,.5)
+			hand.position=Vector3(side*.24,-.775,.5)
 			p["own_hands"].append(hand)
 	focus=_anchor(Vector3(0,-.15,1.2))
 
@@ -878,9 +888,9 @@ func _class_turn(t: float, i: int) -> float:
 	var order:=11 if i==1 else (i*5)%11
 	return c.ss(t,.14+order*.042,.24+order*.042)
 
-## The one in front of you leans back towards you about his hips: .8 m away at the 81% frame, .55 at the end.
+## The actor stays seated. The lens closes the remaining distance instead of pushing the head through the desk.
 func _a_class_lean(t: float) -> float:
-	return -.5*c.ss(t,.62,.8)-.06*c.ss(t,.8,.88)
+	return -.12*c.ss(t,.62,.8)-.035*c.ss(t,.8,.88)
 
 func _show_classroom(t: float) -> void:
 	var change:=c.ss(t,.22,.78)
@@ -905,7 +915,7 @@ func _show_classroom(t: float) -> void:
 			# Erased a few at a time, each time the light falters; the one in front comes back, already turned round.
 			student.visible=t<.3+(i%3)*.12 or (front and t>=.62 and not chalking)
 			if front and t>=.62:
-				head.rotation=Vector3(-lean+.05,0,.3)
+				head.rotation=Vector3(lean+.05,0,.23)
 				student.rotation=Vector3(lean,0,0)
 				student.position=Vector3(0,-1.1,_CLASS_ROW[0]-.75)-Basis(Vector3.RIGHT,lean)*Vector3(0,.5,0)
 				HorrorKit.pose_head(head,.5*near)
@@ -913,23 +923,24 @@ func _show_classroom(t: float) -> void:
 		var turn:=_class_turn(t,i)
 		if assimilated:
 			student.position.x*=1-.16*change
-			student.position.z-=.15*change
+			student.position.z-=.06*change
 		# The bodies stay facing the board; only the heads come all the way round.
 		head.rotation=Vector3(-.12*turn,PI-PI*turn,.18*turn*sin(i*2.3))
 		if front:
 			student.rotation=Vector3(lean,0,0)
 			student.position=Vector3(student.position.x,-1.1,student.position.z)-Basis(Vector3.RIGHT,lean)*Vector3(0,.5,0)
-			head.rotation.x=-lean*turn+.05
+			head.rotation.x=lean*turn+.05
 			head.rotation.z+=.15*near
 			HorrorKit.pose_head(head,.4*near)
 	for i in pieces.size():
-		pieces[i].position.x=(i%3-1)*1.9*(1-.16*change if assimilated else 1+.35*change*float(erased))
+		pieces[i].position.x = (i%3-1)*1.9*(1-.16*change if assimilated else 1+.35*change*float(erased))
+		pieces[i].position.z = _CLASS_ROW[i/3] - (.06*change if assimilated else 0.)
 	var falter:=_fig_blink(t,.28,.31) or _fig_blink(t,.4,.43) or _fig_blink(t,.52,.55) if erased else _fig_blink(t,.43,.46)
 	tube.light_energy=0.0 if falter else 3.0
 	(p["front"] as Light3D).light_energy=0.0 if falter else 2.8
 	p["blank"].visible=erased and t>.5
 	p["blank"].scale.x=c.ss(t,.5,.82)
-	p["own"].position.z=lerpf(.7,.33,change) if assimilated else .7
+	p["own"].position.z=lerpf(.39,.32,change) if assimilated else .39
 	p["writing"].text="已 归 队" if assimilated and t>.6 else "请 回 到 你 的 座 位"
 	if chalking:
 		# The teacher who wrote the name turns from the board, and from the cut at .62 is in the aisle, leaning over you.
@@ -941,7 +952,7 @@ func _show_classroom(t: float) -> void:
 		foot=foot.lerp(Vector3(.45,-1.6,1.5),near)
 		teacher.position=foot
 		teacher.rotation=Vector3(.35*near,PI*turn_round,0)
-		thead.rotation=Vector3(-.18+.5*near,PI,0)
+		thead.rotation=Vector3(-.18-.14*near,PI,.06*near)
 		HorrorKit.pose_head(thead,.25*near)
 		(teacher.get_node("Body") as Node3D).scale=Vector3(1,1+.006*sin(t*c.dur*1.6),1)
 		p["drawn"].visible=t<.8
@@ -952,12 +963,23 @@ func _show_classroom(t: float) -> void:
 			for mi: Node in hand.find_children("*","MeshInstance3D",true,false):
 				if mi.name!="Nail": RenderMaterials.set_override((mi as MeshInstance3D), _fig_skin(tone,.2,true))
 			hand.position.z=(p["own"] as Node3D).position.z-.2
+			hand.position.y=-.788
 			HorrorKit.pose_hand(hand,.15,.05)
 	_fig_key().light_energy=3.0+.6*near
-	var pitch:=0.0
-	if staring or erased and not chalking or assimilated: pitch=-.22*c.ss(t,.62,.8)-.04*near
-	if chalking: pitch=.4*near
-	_pose(t,pitch,0,-.25*change if assimilated else 0.0,0,-4*c.ss(t,.6,.84))
+	# A sightline through the eyes, independent of the current rig's height.
+	# The school desk remains below the chin even when the visitor leans in.
+	var push := c.ss(t,.62,.87)
+	_pose(t,-.09*change,0,-.14*change,0,-8*push)
+	if push > 0:
+		var subject: Node3D = p.chalk if chalking else students[1]
+		var head: Node3D = subject.get_meta("head")
+		var at := root.to_local(head.global_position)
+		var stop := at + Vector3(-.05,.035,-.515)
+		var here := root.to_local(c.cam.global_position).lerp(stop,push)
+		c.cam.global_position = root.to_global(here)
+		var lens := c.cam.global_basis.orthonormalized()
+		var aim := root.to_global(at+Vector3(0,-.055,0))-c.cam.global_position
+		c.cam.global_basis = lens.slerp(Basis.looking_at(aim),push)
 
 func _build_assembly() -> void:
 	# An overcast morning on the playground: concrete, a rostrum, a flagpole on the left, the teaching block behind.
@@ -1050,13 +1072,13 @@ func _build_fence() -> void:
 	_box(Vector3(14,.1,12),Vector3(0,-1.6,5),Color("62674f"))
 	_box(Vector3(14,.02,.5),Vector3(0,-1.54,1.6),Color("8a4a38"))
 	# A faint night sky behind the trees, so their black shapes read against it.
-	c.mesh(BoxMesh.new(),c._mat(Color("5e5c58"),-1,false,false,false),0,3,12.5,root).scale=Vector3(40,14,.1)
+	c.mesh(BoxMesh.new(),c._mat(Color("1e292e"),-1,false,false,false),0,3,12.5,root).scale=Vector3(40,14,.1)
 	# The playground railing: metal uprights with small spear tips, two rails and a notice.
 	var metal:=_env_lit(Color("4a4f4a"),.45,.6)
-	for i in 15:
+	for i in range(-10,25):
 		_env_box(Vector3(.04,2.8,.04),Vector3((i-7)*.27,-.2,2.5),metal)
 		_env_box(Vector3(.06,.08,.06),Vector3((i-7)*.27,1.24,2.5),metal)
-	for y in [-.6,.8]: _env_box(Vector3(4.1,.055,.055),Vector3(0,y,2.48),metal)
+	for y in [-.6,.8]: _env_box(Vector3(9.45,.055,.055),Vector3(0,y,2.48),metal)
 	_box(Vector3(.5,.25,.02),Vector3(1.5,.2,2.46),Color("b9b19a"))
 	_text("禁止翻越",Vector3(1.5,.2,2.44),.07,INK)
 	# A sodium street lamp on the far side and two black trees behind it.
@@ -1068,9 +1090,12 @@ func _build_fence() -> void:
 	c.motive_light(Vector3(1.6,3.0,3.8),Color("d9a066"),2.4,6.0,root)
 	c.motive_light(Vector3(1,3.2,3.2),Color("c8c6bc"),9.0,10,root)
 	c.motive_light(Vector3(-2.5,1.4,4.4),Color("d9a066"),1.8,2.6,root)
-	for tx in [3.8,-5.5]:
-		_box(Vector3(.3,2.6,.3),Vector3(tx,-.3,9),Color("0a0e0c"))
-		_sphere(Vector3(tx,1.3,9),1.2,Color("0a0e0c")).scale=Vector3(1.7,.85,1)
+	for tx: float in [3.8,-5.5,8.1,-9.4]:
+		_rod(Vector3(tx,-1.6,9),Vector3(tx+.16,1.9,9),.18,Color("0a0e0c"))
+		for i in 5:
+			var tip := Vector3(tx+sin(i*2.4)*1.29,1.63+.58*cos(i*2.4),9+.48*sin(i))
+			_rod(Vector3(tx,.1,9),tip,.067,Color("0a0e0c"))
+			_sphere(tip,.97+.21*sin(i*4.3),Color("0a0e0c")).scale = Vector3(1.22,.85,1)
 	# A student behind the railing in the dark, facing you; his neck is the thing that comes over the rail.
 	p["body"]=_fig(Vector3(-1.6,-1.6,5.4),"person",1.0,Color("262d3a"),{},.2)
 	p["body"].rotation.y=PI
@@ -1089,7 +1114,7 @@ func _a_fence_head(t: float) -> Vector3:
 	var over:=.88+.08*sin(PI*clampf(s1*1.5,0,1))-1.08*c.ss(s1,.45,1.0)
 	var pos:=Vector3(lerpf(-1.5,-.6,s1),over,lerpf(3.2,1.9,s1))
 	var s2:=c.ss(t,.6,.8)
-	pos=pos.lerp(Vector3(-.2,-.1,.95),s2)
+	pos=pos.lerp(Vector3(-.16,-.06,.75),s2)
 	var s3:=c.ss(t,.8,.88)
 	return pos.lerp(Vector3(0,0,.46),s3)
 
@@ -1659,20 +1684,11 @@ func _build_banquet() -> void:
 		for k in 7: _env_box(Vector3(.05,.78,.05),Vector3(side*.64,-1.2,1.5+k*3.0),steel,p["table"])
 	p["plates"]=[]
 	p["kids"]=[]
-	var rice := _env_lit(Color("d9d2bd"),.9)
-	var greens := _env_lit(Color("4d6a3a"),.9)
-	var braise := _env_lit(Color("6b3e24"),.7)
-	var chopstick := _env_lit(Color("8a7a58"),.7)
 	var stool_mat := _env_lit(Color("3a3f3c"),.7)
 	for i in 12:
 		var side := -1 if i%2 else 1
-		var plate := _anchor(Vector3(side*.38,-.745,0))
-		_env_box(Vector3(.38,.02,.28),Vector3.ZERO,steel,plate)
-		_env_ball(Vector3(-.09,.03,.0),.05,rice,plate,10)
-		_env_ball(Vector3(.03,.03,.07),.045,greens,plate,10)
-		_env_ball(Vector3(.06,.03,-.06),.04,braise,plate,10)
-		_env_rod(Vector3(-.16,.015,.17),Vector3(.12,.015,.18),.008,chopstick,plate)
-		_env_rod(Vector3(-.16,.015,.19),Vector3(.12,.015,.2),.008,chopstick,plate)
+		var plate := _meal(Vector3(side*.42,-.754,0),root)
+		plate.rotation.y = -side*PI*.5
 		p["plates"].append(plate)
 		var seat := _anchor(Vector3(side*1.0,0,0))
 		_env_box(Vector3(.34,.05,.34),Vector3(0,-1.17,0),stool_mat,seat)
@@ -1686,26 +1702,41 @@ func _build_banquet() -> void:
 	# The serving hatch at the far end: a tiled wall, a black opening, a steel counter, today's menu.
 	p["mouth"]=_anchor(Vector3(0,-.1,21))
 	var hatch: Node3D = p["mouth"]
-	_env_box(Vector3(8,3.6,.1),Vector3(0,.2,0),_env_textured(Color("c9cdc4"),"tile",1.1),hatch)
+	_env_box(Vector3(8,3.62,.1),Vector3(0,.25,0),_env_textured(Color("c9cdc4"),"tile",1.1),hatch)
 	_env_box(Vector3(1.6,.7,.12),Vector3(0,.05,-.02),_env_lit(Color("050607"),1),hatch)
 	_env_box(Vector3(1.8,.05,.4),Vector3(0,-.31,-.2),steel,hatch)
 	_text("今日菜品",Vector3(0,.62,-.056),.14,INK,hatch)
+	for side in [-1,1]:
+		_env_box(Vector3(.042,.82,.09),Vector3(.818*side,.06,-.084),steel,hatch)
+		_env_box(Vector3(.15,.22,.09),Vector3(.963*side,.17,-.08),_env_lit(Color("64362f")),hatch)
+		_text("一" if side > 0 else "二",Vector3(.963*side,.17,-.132),.088,PAPER,hatch)
+	for j in 4:
+		_env_box(Vector3(1.60,.026,.036),Vector3(0,.397-j*.029,-.097),steel,hatch)
+	_env_box(Vector3(1.77,.028,.07),Vector3(0,.48,-.11),_env_flat(Color("c3cdbd")),hatch)
 	p["hatch_light"]=c.motive_light(Vector3(0,.2,-.5),Color("e0d8b0"),1.0,2,hatch)
 	focus=p["mouth"]
 
 func _show_banquet(t: float) -> void:
 	var stretch:=c.ss(t,.15,.6)
-	var stretch_scale:=1+1.5*stretch
-	p["table"].scale.z=stretch_scale
+	var come := c.ss(t,.68,.89)
+	var distance := lerpf(11.0+10.5*stretch,1.55,come)
+	# Keep the near edge fixed. Only the length changes; neither food nor
+	# people stretch. The advancing service wall occludes each row in turn.
+	var length := (distance-.60)/20.
+	p.table.scale.z = length
+	p.table.position.z = .55-length
 	var eating:=1-c.ss(t,.46,.5)
 	var raise:=c.ss(t,.5,.53)
 	var turn:=c.ss(t,.53,.56)
 	for i in 12:
-		var z:float=(2+i*1.3)*stretch_scale
+		var z := 1.29+floori(i/2.)*(1.65+1.9*stretch)
 		(p["plates"][i] as Node3D).position.z=z
 		var kid: Node3D=p["kids"][i]
 		var side:int=kid.get_meta("side")
-		(kid.get_meta("seat") as Node3D).position.z=z
+		var seat: Node3D = kid.get_meta("seat")
+		seat.position.z = z
+		seat.visible = z < distance-.19
+		p.plates[i].visible = seat.visible
 		# Heads bob over the plates, all stop together, lift, then turn to look at you.
 		var head: Node3D=kid.get_meta("head")
 		var pitch:=lerpf(-.5-.06*sin(t*c.dur*2.4+i)*eating,.05,raise)
@@ -1713,60 +1744,30 @@ func _show_banquet(t: float) -> void:
 		var yaw:=lerpf(0.0,face+side*PI/2,turn)
 		head.rotation=Vector3(pitch,PI+yaw,0)
 	# The hatch comes down the table; its light dies a moment after the stop.
-	var come:=c.ss(t,.7,.88)
-	p["mouth"].position.z=lerpf(21,2.5,come)
-	p["mouth"].scale=Vector3.ONE*lerpf(1.0,2.6,come)
-	(p["hatch_light"] as Light3D).light_energy=0.0 if t>=.75 else 1.0
-	_pose(t,-.08*stretch,0,0,0,8*stretch)
+	p.mouth.position.z = distance
+	p.hatch_light.light_energy = 1.0-c.ss(t,.69,.77)
+	_pose(t,-.23+.18*come,0,-.34+.17*come,0,-6*stretch)
+
 
 func _build_cup() -> void:
 	c.stage_dark(DARK,.05,Color(.21,.21,.2),.2)
 	_room(6,11,Color("506b66"))
 	_window(Vector3(0,.5,5),Vector2(3,2.5))
 	_box(Vector3(3,.13,.8),Vector3(0,-.65,3.7),PAPER)
-	p["cup"]=_anchor(Vector3(0,-.42,3.5))
-	# Keep the recognizable original school cup and its printed texture.
-	var body:=FallingProps.model("cup",CampusData.tier)
-	body.scale=Vector3.ONE*3
-	c.put(body,0,-.25,0,p["cup"])
-	p["lid"]=FallingProps.model("lid",CampusData.tier)
-	p["lid"].scale=Vector3.ONE*3
-	c.put(p["lid"],0,.25,0,p["cup"])
-	# The cup holds black water, and under its surface a face looks up. The mouth's size is measured from the model.
-	var top := AABB()
-	var first := true
-	for mi: MeshInstance3D in body.find_children("*","MeshInstance3D",true,false):
-		var local := (p["cup"] as Node3D).global_transform.affine_inverse()*mi.global_transform*mi.mesh.get_aabb()
-		top = local if first else top.merge(local)
-		first = false
-	var mouth := maxf(top.size.x,top.size.z)*.5
-	var surface_y := top.end.y-.02
-	var water := c.disc(mouth*.9,Color("0d1513"),.8,0,0,0)
-	water.reparent(p["cup"],false)
-	water.position = Vector3(0,surface_y,0)
-	water.rotation.x = -PI/2
-	p["water"] = water
-	p["drown_face"]=_fig_head({"tone":Color(.55,.56,.52),"mouth":"closed","eyes":"dull"},Vector3(0,surface_y-.012,0),mouth*1.7,p["cup"])
-	p["drown_face"].rotation.x = PI/2
-	p["drown_face"].visible = false
-	p["rim"]=c.torus(.5,.05,_env_lit(Color("d8d4c8"),.4),0,.02,3.4,root,6,_env_segments(40))
-	p["inside"]=_env_box(Vector3(9,7,.03),Vector3(0,0,6),_env_lit(Color("0d1513"),.05,0,.9))
-	focus=p["cup"]
+	_build_falling_cup()
+
+
+func _build_falling_cup() -> void:
+	var fall := CutCup.new(c,root,_desk_model())
+	p["fall"] = fall
+	focus = fall.focus
+
 
 func _show_cup(t: float) -> void:
-	var grow:=c.ss(t,.25,.8)
-	p["cup"].scale=Vector3.ONE*(1+grow*6)
-	p["cup"].position.y=-.42+grow*.65
-	p["cup"].rotation.x=-grow*.9
-	p["lid"].position=Vector3(-.5*grow,.25+grow*.55,.15*grow)
-	p["lid"].rotation.z=grow*2.6
-	p["rim"].visible=t>.62
-	p["rim"].position.z=lerpf(3.4,.4,c.ss(t,.58,.88))
-	p["rim"].scale=Vector3.ONE*(.5+grow*3)
-	p["inside"].visible=t>.76
-	p["drown_face"].visible=t>=.55
-	_env_key(lerpf(5.0,2.6,grow))
-	_pose(t,.15*grow,0,0,0,-5*grow)
+	_pose(t,.34*(c.ss(t,0,.13)-c.ss(t,.33,.59)))
+	p.fall.sample(t,c.cam)
+	_env_key(lerpf(3.1,1.05,c.ss(t,.3,.63)))
+
 
 func _build_ritual() -> void:
 	c.stage_dark(DARK,.05,Color(.2,.2,.19),.18)
@@ -2127,6 +2128,7 @@ func _build_paper() -> void:
 	_desk(Vector3(0,0,1.0))
 	p["plane"]=_anchor(Vector3(1.6,.9,6.5))
 	var plane_mat := _env_lit(Color("d8d0b8"),.8,0,.3,-1,true)
+	plane_mat.vertex_color_use_as_albedo = true
 	plane_mat.emission_enabled = true
 	plane_mat.emission = Color("d8d0b8")
 	plane_mat.emission_energy_multiplier = .3
@@ -2140,7 +2142,7 @@ func _build_paper() -> void:
 		var page := _env_box(Vector3(.42,.6,.004),Vector3.ZERO,old_paper)
 		for k in 4: _env_box(Vector3(.3,.008,.001),Vector3(0,.2-k*.1,-.003),print_line,page)
 		var d: Vector2 = desks[i%3]
-		page.position = Vector3(d.x+(_env_h(i+1.0)-.5)*.6,-.6+.004*(i/3),d.y+(_env_h(i+30.0)-.5)*.4)
+		page.position = Vector3(d.x+(_env_h(i+1.0)-.5)*.27,-.814+.006*(i/3),d.y+(_env_h(i+30.0)-.5)*.07)
 		page.rotation = Vector3(PI/2,(_env_h(i+60.0)-.5)*1.6,0)
 		page.set_meta("home",page.position)
 		page.set_meta("home_yaw",page.rotation.y)
@@ -2157,7 +2159,7 @@ func _show_paper(t: float) -> void:
 	var a0:=Vector3(1.6,.9,6.5)
 	var a1:=Vector3(1.0,1.3,4.6)
 	var a2:=Vector3(.2,.0,2.6)
-	var a3:=Vector3(0,-.55,1.0)
+	var a3:=Vector3(0,-.736,1.0)
 	var heading:=_b_bez(a0,a1,a2,a3,minf(flight+.02,1.0))-_b_bez(a0,a1,a2,a3,minf(flight,.98))
 	heading=heading.normalized().lerp(Vector3(0,-.04,-1),c.ss(flight,.75,1)).normalized()
 	p["plane"].position=_b_bez(a0,a1,a2,a3,flight)
@@ -2195,34 +2197,20 @@ func _show_paper(t: float) -> void:
 
 func _build_fall() -> void:
 	c.stage_dark(DARK,.012,Color(.2,.2,.21),.22)
-	p["facade"]=_anchor(Vector3(0,0,0))
-	_box(Vector3(18,55,.2),Vector3(0,-18,4),Color("526e69"),p["facade"])
-	# A quarter of the windows are lit, a figure standing in each; the rest are dark glass.
-	var lit_glass := _env_flat(Color("cdbb8a"))
-	var dark_glass := _env_lit(Color("22343a"),.15,0,.7)
-	var figure := _env_flat(Color("15191b"))
-	for row in 12:
-		for col in 5:
-			var window:=_window(Vector3((col-2)*3.2,-row*3.6,3.85),Vector2(1.9,1.8))
-			window.reparent(p["facade"],true)
-			var face_window := row==5 and col==2
-			var lit := face_window or _env_h(row*5+col)<.25
-			RenderMaterials.set_override((window.get_node("GlassPane") as MeshInstance3D), lit_glass if lit else dark_glass)
-			if lit and not face_window: _env_box(Vector3(.4,.9,.02),Vector3(0,-.25,-.07),figure,window)
-	# Pressed against the glass of the fifth row's middle window: it passes the centre of the frame around mid-fall.
-	p["window_face"]=_fig_head({"tone":Color(.46,.46,.42),"mouth":"closed","skew":.4},Vector3(0,-18,3.72),6.0,p["facade"])
-	p["rail"]=_box(Vector3(7,.08,.08),Vector3(0,-.7,1.2),PAPER)
-	p["ground"]=_env_box(Vector3(30,.1,30),Vector3(0,-45,8),_env_textured(Color("6a6a5e"),"tile",.3))
-	var lane := _env_lit(Color("c9c5b5"),.7)
-	for k in 7: _env_box(Vector3(30,.012,.12),Vector3(0,.056,(k-3)*3.5),lane,p["ground"])
-	focus=_anchor(Vector3(0,-1,4))
+	_build_falling_facade()
+
+
+func _build_falling_facade() -> void:
+	if not _fig_cache.has("facade"): _fig_cache.facade = CutFacade.models()
+	p["fall"] = CutFacade.new(c,root,_fig_cache.facade)
+	focus = _anchor(Vector3(0,0,1))
+
 
 func _show_fall(t: float) -> void:
-	var drop:=c.ss(t,.08,.88)
-	p["facade"].position.y=36*drop*drop
-	p["rail"].position.y=-.7+drop*36
-	p["ground"].position.y=-45+40*drop*drop
-	_pose(t,-.16*drop,0,0,.06*drop,9*drop)
+	p.fall.sample(t)
+	var drop := c.ss(t,.15,.78)
+	_pose(t,-.105*drop,0,0,.043*drop,6.*drop)
+
 
 func _build_trash() -> void:
 	c.stage_dark(DARK,.03,Color(.27,.26,.24),.6)
@@ -2323,23 +2311,34 @@ func _build_door() -> void:
 	var leaf:=_env_lit(Color("6b5a44"),.7) if dorm else _env_lit(Color("8d9390"),.5,.6,.3)
 	RenderMaterials.set_override(p["left"], leaf)
 	RenderMaterials.set_override(p["right"], leaf)
-	for x in [-1.27,1.27]: _box(Vector3(.2,3.3,.2),Vector3(x,-.1,3.12),INK)
-	_box(Vector3(2.7,.2,.2),Vector3(0,1.45,3.12),INK)
+	# Recess the sliding leaves behind a continuous jamb and a metal sill.
+	var surround := _env_textured(Color("807865") if dorm else Color("767e78"),"tile",1.25)
+	var strip := _env_lit(Color("868f89"),.43,.42)
+	for side in [-1,1]:
+		_env_box(Vector3(1.38,3.5,.15),Vector3(side*1.81,.15,2.83),surround)
+		_env_box(Vector3(.083,3.12,.17),Vector3(side*1.1,-.04,2.81),strip)
+		var panel: Node3D = p.left if side > 0 else p.right
+		_env_box(Vector3(.018,2.98,.012),Vector3(-side*.56,0,-.065),strip,panel)
+		_env_box(Vector3(1.13,.074,.017),Vector3(0,-1.43,-.065),strip,panel)
+		if dorm:
+			for y in [-.91,.43]:
+				_box(Vector3(.83,1.01,.023),Vector3(0,y,-.067),Color("5b4c3d"),panel)
+	_env_box(Vector3(2.31,.55,.17),Vector3(0,1.64,2.81),surround)
+	_env_box(Vector3(2.24,.073,.15),Vector3(0,1.37,2.8),strip)
+	_env_box(Vector3(2.29,.028,.32),Vector3(0,-1.55,2.89),strip)
+	for j in 3: _box(Vector3(2.16,.006,.015),Vector3(0,-1.534,2.79+j*.042),INK)
 	p["inner"]=c.motive_light(Vector3(0,1.2,4.2),Color("e0b98a") if dorm else Color("cfe0e6"),1.6,3,root)
 	# Door plate and peephole ride on the leaf (left leaf centre x .575, right -.575; its face is at local z -.06).
 	if dorm:
 		_text("304",Vector3(-.175,1.0,-.08),.12,INK,p["left"])
-		_sphere(Vector3(-.5,.35,-.08),.02,COAL,p["left"])
+		_sphere(Vector3(-.5,.35,-.084),.02,COAL,p["left"])
 	# The visitor is too tall for the door: it comes in bent over, face first.
 	p["visitor"]=_fig(Vector3(0,-1.6,3.7),"roam",.95,Color("0b0f11"),{"tone":Color(.45,.45,.41),"mouth":"none","eyes":"hollow","size":1.1},.3)
 	p["visitor"].rotation.y=PI
 	p["head"]=p["visitor"].get_meta("head")
-	p["grip"]=_fig_hand({"long":1.35,"thin":.6,"extra":true,"arm":.3,"tone":Color(.43,.43,.4)})
-	p["grip"].rotation=Vector3(0,0,PI/2)
-	p["light"]=_box(Vector3(.55,.14,.05),Vector3(0,1.62,2.95),RUST)
-	_text("请勿开门" if dorm else "停 用",Vector3(0,.65,-.08),.15,INK,p["right"])
+	p["light"]=_box(Vector3(.42,.062,.025),Vector3(0,1.57,2.71),LIGHT)
+	_text("请勿开门" if dorm else "停 用",Vector3(0,.65,-.096),.15,INK,p["right"])
 	p["visitor"].hide()
-	p["grip"].hide()
 	focus=p["head"]
 
 func _show_door(t: float) -> void:
@@ -2352,25 +2351,35 @@ func _show_door(t: float) -> void:
 	p["right"].position=Vector3(-.575-.55*open,-.1,3+zoff)
 	var visitor: Node3D=p["visitor"]
 	var head: Node3D=p["head"]
-	# It stoops as the leaves part, then comes through bent double, head down (the head stops short of 0.6 m).
-	var stoop:=c.ss(t,.7,.82)
-	var come:=c.ss(t,.82,.95)
-	visitor.visible=t>.36
-	visitor.position=Vector3(lerpf(.12,0,stoop),-1.6,lerpf(lerpf(3.45,2.9,stoop),1.8,come))
-	visitor.rotation=Vector3(.18+.32*stoop,PI,0)
-	head.rotation=Vector3(.3*stoop,PI,.2*stoop)
+	# The visitor bends under the lintel. Use its own sleeves and hand rig
+	# so the palm withdraws with the shoulder as it comes through the gap.
+	var stoop := c.ss(t,.62,.78)
+	var come := c.ss(t,.71,.88)
+	visitor.visible = t>.36
+	visitor.position = Vector3(lerpf(.11,0,stoop),-1.56,lerpf(3.46,1.31,come))
+	visitor.rotation = Vector3(.12+.26*stoop,PI,0)
+	head.rotation = Vector3(-.24*stoop,PI,.18*stoop)
 	HorrorKit.pose_head(head,.15*c.ss(t,.5,.66))
-	var grip: Node3D=p["grip"]
-	grip.scale=Vector3.ONE*1.6
-	grip.visible=t>=.68
-	grip.position=Vector3(.55*open-.035,.25,3.12)
-	HorrorKit.pose_hand(grip,.75,.15)
+	var reach := c.ss(t,.55,.69)-c.ss(t,.74,.82)
+	var rig := visitor.get_node("Body") as OtherworldFigure
+	rig.set_limb("ArmL",Vector3(72,0,24)*reach)
+	rig.set_limb("ElbowL",Vector3(24,0,0)*reach)
+	rig.set_limb("FingersL",Vector3(-29,0,0)*reach)
 	(p["inner"] as Light3D).light_energy=0.0 if _fig_blink(t,.58,.6) else 1.6
 	p["light"].visible=t<.8
-	_pose(t,0,0,-.08*open,.015*sin(t*37)*open*c.shk)
+	_pose(t,.06*come,0,.024*open,.011*sin(t*37)*open,-6*come)
 	for i in 3:
 		var at:float=.12+i*.12
 		c.cue("knock"+str(i),t,at,func() -> void: c.snd("foley.door",{"k":.4+i*.12}))
+
+func _build_flock(count: int, tint: Color) -> void:
+	var mat := CutMoth.material(tint)
+	p["count"] = count
+	p["bodies"] = c.inst(CutMoth.body(),mat,count)
+	p["wings"] = c.inst(CutMoth.wing(),mat,count*2)
+	p.bodies.reparent(root,false)
+	p.wings.reparent(root,false)
+
 
 func _build_swarm() -> void:
 	c.stage_dark(DARK,.05,Color(.2,.19,.17),.18)
@@ -2382,13 +2391,7 @@ func _build_swarm() -> void:
 	_env_glow(Vector3(0,0,-.05),1.6,Color(1,.92,.7,.7),p["lamp"])
 	p["lamp_light"]=c.motive_light(Vector3(0,.55,3.8),Color("e8d8a8"),2.2,5,root)
 	_rod(Vector3(0,.73,3.8),Vector3(0,1.9,3.8),.02,COAL)
-	var body:=BoxMesh.new()
-	body.size=Vector3(.016,.016,.06)
-	# Dusty, pale moths: lit by the key as they come close, after the lamp has gone.
-	p["bodies"]=c.inst(body,c._mat_lit(Color("3a352c"),-1,true),64)
-	p["wings"]=c.inst(MothShape.wing(),c._mat_lit(Color("4f483c"),-1,true,.95),128)
-	p["bodies"].reparent(root,false)
-	p["wings"].reparent(root,false)
+	_build_flock(64,Color("bbb8b2"))
 	p["moths"]=[]
 	for i in 64:
 		p["moths"].append([c.rand.randf_range(0,TAU),c.rand.randf_range(.5,2),c.rand.randf_range(-1,1),c.rand.randf_range(14,26)])
@@ -2400,12 +2403,10 @@ func _show_swarm(t: float) -> void:
 		var moth:Array=p["moths"][i]
 		var a:float=moth[0]+t*(4+(i%3))
 		var r:float=lerpf(moth[1],.15+(i%7)*.055,close)
-		var at:=Vector3(cos(a)*r,.5*(1-close)+sin(a*1.3)*r*.6,lerpf(3.8,.45,close)+sin(a)*r*.18)
-		var scale:=Vector3.ONE*(1.0+close*.55)
-		p["bodies"].multimesh.set_instance_transform(i,MothShape.pose(at,a,0,scale))
-		var flap:float=sin(t*c.dur*moth[3]+moth[0])*.95
-		p["wings"].multimesh.set_instance_transform(i*2,MothShape.pose(at,a,flap,scale))
-		p["wings"].multimesh.set_instance_transform(i*2+1,MothShape.pose(at,a,-flap,scale*Vector3(-1,1,1)))
+		var at:=Vector3(cos(a)*r,.5*(1-close)+sin(a+i*.67)*r*.72,lerpf(3.8,.45,close)+sin(a)*r*.18)
+		at.z += close*(i%7)*.046
+		var flap := sin(t*c.dur*moth[3]+moth[0])*.86
+		CutMoth.pose_flock(p.bodies.multimesh,p.wings.multimesh,i,at,a,flap,.8+.08*(i%5)+close*.30)
 	p["lamp"].visible=t<.66
 	(p["lamp_light"] as Light3D).light_energy=2.2 if t<.66 else 0.0
 	_pose(t,.08*(1-close),0,0,0,-3*close)
@@ -2648,24 +2649,24 @@ func _b_bez(a: Vector3, b: Vector3, cc: Vector3, d: Vector3, u: float) -> Vector
 	return a*w*w*w+b*3*w*w*u+cc*3*w*u*u+d*u*u*u
 
 ## A paper plane folded from four triangles (two wings, a keel and a nose flap), nose towards -z.
+## Two folded wings, doubled leading edges and a shaded central keel.
 func _b_plane_mesh() -> ArrayMesh:
+	if _fig_cache.has("paper_plane"): return _fig_cache.paper_plane
 	var nose := Vector3(0,0,-.35)
-	var tail := Vector3(0,0,.28)
-	var left := Vector3(.3,.07,.3)
-	var right := Vector3(-.3,.07,.3)
-	var keel := Vector3(0,-.1,.22)
-	var tris := [[nose,left,tail],[nose,tail,right],[nose,keel,tail],[Vector3(0,0,-.1),Vector3(.12,.03,.16),Vector3(0,-.04,.14)]]
-	var verts := PackedVector3Array()
-	var normals := PackedVector3Array()
-	for tri: Array in tris:
-		var n := ((tri[1]-tri[0]) as Vector3).cross(tri[2]-tri[0]).normalized()
-		for v: Vector3 in tri:
-			verts.append(v)
-			normals.append(n)
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = verts
-	arrays[Mesh.ARRAY_NORMAL] = normals
-	var shape := ArrayMesh.new()
-	shape.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
-	return shape
+	var keel := Vector3(0,-.075,.22)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for side in [-1,1]:
+		var tail := Vector3(.022*side,.006,.258)
+		var tip := Vector3(.262*side,.074,.293)
+		var seam := Vector3(.212*side,.056,.221)
+		for face in [[nose,tail,seam,.97],[tail,tip,seam,.83],[seam,tip,nose,.69],[nose,keel,tail,.52]]:
+			var a: Vector3 = face[0]
+			var b: Vector3 = face[1 if side>0 else 2]
+			var d: Vector3 = face[2 if side>0 else 1]
+			var tone: float = face[3]
+			st.set_color(Color(tone,tone,tone))
+			st.set_normal((b-a).cross(d-a).normalized())
+			for point in [a,d,b]: st.add_vertex(point)
+	_fig_cache.paper_plane = st.commit()
+	return _fig_cache.paper_plane

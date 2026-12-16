@@ -8,7 +8,7 @@ static func make(id: String) -> DeathDouble:
 	body.dress(id)
 	return body
 
-func sample(action: String, seconds: float, head_yaw: float = 0.0) -> void:
+func sample(action: String, seconds: float, head_yaw: float = 0.0, head_roll := 0., head_pitch := 0.) -> void:
 	if animation == null or not animation.has_animation(action): return
 	if animation.current_animation != action: animation.play(action,0.0)
 	var length := animation.get_animation(action).length
@@ -17,7 +17,7 @@ func sample(action: String, seconds: float, head_yaw: float = 0.0) -> void:
 		var head := skeleton.find_bone(&"Head")
 		if head >= 0:
 			var pose := skeleton.get_bone_pose_rotation(head)
-			skeleton.set_bone_pose_rotation(head,pose * Quaternion(Vector3.UP,head_yaw))
+			skeleton.set_bone_pose_rotation(head,pose * Quaternion.from_euler(Vector3(head_pitch,head_yaw,head_roll)))
 	var blink := 1.0 - smoothstep(0,.18,absf(fposmod(seconds,5.4)-3.25))
 	for lid in _lids:
 		lid.visible = blink > .015

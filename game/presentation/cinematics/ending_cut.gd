@@ -6,6 +6,7 @@ extends Node
 
 signal finished(skipped: bool)
 
+const CutClassmate := preload("res://game/presentation/cinematics/cut_classmate.gd")
 const ClassroomScene := preload("res://game/presentation/cinematics/ending_classroom.gd")
 const DEFS := {
 	"jump": {"dur":12.0,"outdoor":false}, "boss_true": {"dur":9.0,"outdoor":false},
@@ -64,7 +65,7 @@ var _list: Node3D
 var _pass: Node3D
 var _pass2: Node3D
 var _speakers: Array = []
-var _students: Array = []
+var _students: Array[CutClassmate] = []
 var _line: Array = []
 var _walkers: Array = []
 var _dis_model_props: Array[Node3D] = []
@@ -485,7 +486,7 @@ func _apply(kk: float) -> void:
 	if kind == "beast":
 		if seconds >= 9.0:
 			if not is_instance_valid(_beast_campus):
-				_beast_campus = CampusData.instantiate_model("out")
+				_beast_campus = EndingClassroom.stage_model("out")
 				if _beast_campus != null:
 					_root.add_child(_beast_campus)
 					_beast_campus.position.y = -380
@@ -1011,12 +1012,8 @@ func _setup_dis(character: String) -> void:
 	var room := CampusData.layout("teach1")
 	for row: int in ClassmatesModule.DESK_ROWS:
 		for column in [47,49,51,53]:
-			var at := BeastScene.cell(room,column,row)+Vector3(.30,0,0)
-			var chair := RealityWake.ink_box(b,Vector3(.065,.32,.37),at+Vector3(.19,.66,0),Color("#806849"))
-			var seated := _other(b,"sit",at,PI/2,_students.size())
-			var standing := _other(b,"person",at,PI/2,_students.size())
-			standing.hide()
-			_students.append({"seated":seated,"standing":standing,"chair":chair,"base":at})
+			var at := EndingClassroom.seat_at(room,column,row)
+			_students.append(CutClassmate.new(_other(b,"person",at,PI/2,_students.size())))
 	var c: Node3D = _st[2]
 	for i in 10:
 		_line.append(_other(c,"person",Vector3.ZERO,0,i))
@@ -1068,8 +1065,10 @@ func _apply_dis(kk: float) -> void:
 	var stage: Node3D = _st[s]
 	if s < 3 and not _room_models.has(s):
 		var source: String = ["admin2","teach1","stair_teach_w"][s]
-		var model := CampusData.instantiate_model(source)
-		if model != null: stage.add_child(model)
+		var model := EndingClassroom.stage_model(source)
+		if model != null:
+			stage.add_child(model)
+			if s == 1: CutClassmate.bind_chairs(model,_students)
 		_room_models[s] = model
 	_ui.cut_caption(dis_caption(t))
 	if s == 0:
@@ -1090,17 +1089,7 @@ func _apply_dis(kk: float) -> void:
 		var seat := BeastScene.cell(CampusData.layout("teach1"),48,11)
 		_look(stage.position+seat+Vector3(5,1.72,3.2),stage.position+seat+Vector3(-1,1.23,0))
 		for i in _students.size():
-			var o: Dictionary = _students[i]
-			var u := maxf(0.0, minf(1.0, (p - float(i) * 0.012) * 3.0))
-			var at: Vector3 = o.base
-			(o.chair as Node3D).position.x = at.x+.19+u*.26
-			var seated: OtherworldFigure = o["seated"]
-			var standing: OtherworldFigure = o["standing"]
-			seated.visible = u <= .45
-			seated.position.x = at.x+u*.26
-			standing.visible = not seated.visible
-			standing.position.x = at.x + minf(u,.45)*.26 - maxf(0,u-.65)*.8
-			if standing.visible: FigureGait.sample_clip(standing.animation, "idle", u)
+			_students[i].sample(clampf((p-i*.012)*3.,0.,1.))
 	elif s == 2:
 		var u2 := (t-8.0)/4.0
 		_look(stage.position+Vector3(2.2,4.1,4.4),stage.position+Vector3(-.8,1.2,-1.1))
@@ -1184,7 +1173,7 @@ func _setup_live_portal(world: Node3D) -> void:
 
 
 func _setup_portal() -> void:
-	var model := CampusData.instantiate_model("lab1")
+	var model := EndingClassroom.stage_model("lab1")
 	if model != null: _root.add_child(model)
 	_setup_live_portal(_root)
 	_stage_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR

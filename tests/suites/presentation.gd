@@ -577,6 +577,29 @@ func _check_garage_face(live: OtherworldFigure, cut: OtherworldFigure) -> void:
 	check(cycle._hold >= 2.2 and cycle._hold <= 5.2, "reduced flash increases the black interval")
 
 
+func _check_dismissal_pupils(cut: EndingCut) -> void:
+	check(cut._students.size()==24, "the dismissal shot retains the original four columns")
+	for pupil in cut._students:
+		check(pupil.actor is OtherworldFigure and pupil.rig != null and pupil.actor.visible,
+			"dismissal uses a single visible rig through both poses")
+		check(pupil.chair.size() >= 3, "the seat, frame and feet move together in the classroom batches")
+	var lead := cut._students[0]
+	var hips := lead.rig.find_bone(&"Hips")
+	var foot := lead.rig.find_bone(&"FootL")
+	var hand := lead.rig.find_bone(&"HandR")
+	var before := lead.rig.get_bone_pose(hips)
+	for t: float in [0.,.20,.35,.50,.65,.8,1.]:
+		lead.sample(t)
+		var ankle := lead.rig.get_bone_global_pose(foot).origin
+		var wrist := lead.rig.get_bone_global_pose(hand).origin
+		check(is_equal_approx(ankle.y,.08), "the heels stay grounded as the knees straighten")
+		check(wrist.y<.65 or wrist.z>-.13, "the arms pull clear before crossing the desktop")
+		if t==0.: check(lead.rig.get_bone_pose_position(hips).y<.54,"hips rest on the chair")
+		if t==1.: check(lead.rig.get_bone_pose_position(hips).y>.87,"the pupil finishes standing")
+	lead.sample(smoothstep(4.,8.,5.)*3.)
+	check(lead.rig.get_bone_pose(hips).is_equal_approx(before), "seeking back into the sit-to-stand restores the pose")
+
+
 func test_cinematic_cast() -> void:
 	var stage := Node3D.new()
 	root.add_child(stage)
@@ -598,8 +621,7 @@ func test_cinematic_cast() -> void:
 				check(visitor.skeleton != null and visitor.character != "xu" and visitor.animation.current_animation == "walk", "the exchange group walks with the modern rigs and excludes the player")
 			"dismissal":
 				cut.tick(5.0)
-				var student: Dictionary = cut._students[0]
-				check(student.seated is OtherworldFigure and student.standing.visible and student.standing.animation != null, "dismissal reuses both live classroom poses")
+				_check_dismissal_pupils(cut)
 				cut.tick(4.0)
 				check(cut._line[0].animation.current_animation == "walk", "the dismissal stairwell figures play a walk cycle")
 				cut.tick(5.0)
@@ -753,6 +775,14 @@ func test_ending_direction() -> void:
 		cut.tick(float(EndingCut.DEFS[id].dur)-1.38)
 		check(is_instance_valid(cut._wake) and cut._wake.visible and cut._wake._name == OpeningStory.student_name("xu"), "each true ending reaches its own selected student's classroom")
 		check(cut._wake.clock.rotation.z < 0 and cut._wake.students.size() > 0, "a working clock and normally posed classmates share the afternoon classroom")
+		var room := cut._wake
+		var book: Vector3 = room.book.position-room.seat
+		check(absf(book.y-CampusGeometry.CLASSROOM_DESK_TOP)<.01 and absf(book.x+.4)<.15,
+			"the open book rests over the selected desk surface")
+		check(not room.find_children("*","MultiMeshInstance3D",true,false).is_empty(),
+			"the actual classroom furniture is expanded for the wake shot")
+		check(room.find_children("*","CollisionObject3D",true,false).is_empty(),
+			"the presentation room adds no physics to the live scene")
 		cut.end(true)
 		check(not cut.on and player.camera.current and world.visible, "skipping the reality scene restores the player camera and original world")
 		cut.queue_free()

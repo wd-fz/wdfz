@@ -134,6 +134,12 @@ func test_archive_omen() -> void:
 		var cause := DeathCG.resolve(id,entry.fx)
 		var onsite := DeathSceneCatalog.uses_live_world(cause)
 		var world := stage.router.world_instance() as CampusWorld
+		if id in ["window_gaze","paper_sender"]:
+			var shot := stage.death.shots as DeathInPlace
+			check(shot.clearance>1.45,"archive looks at an unobstructed exterior window: "+id)
+			if id=="window_gaze":
+				check(shot._gaze is WindowGazeView and not shot.p.has("head"),
+					"the archive uses one real window figure, with the same glass and costume as gameplay")
 		var seconds := ArchiveStage.seconds_for(entry)*float(DeathSceneCatalog.BEATS[cause].omen[1])
 		check(world.scene_id==entry.stage and world.has_node("Model")==onsite and world.has_node("Collision")==onsite,"source uses its own map geometry during the omen: "+id)
 		if onsite and not String(DeathSceneCatalog.BEATS[cause].aftermath).is_empty():
