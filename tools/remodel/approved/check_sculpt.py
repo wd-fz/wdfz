@@ -167,6 +167,10 @@ def main():
                 check_xu.test(Finish(result), args.frames)
                 furniture = args.result / "assets/campus/architecture/furnishings.glb"
                 check_xu.classroom(Finish(result), furniture, args.frames)
+            elif name == CAST / "teacher.glb":
+                from faculty import verify
+
+                checks.append(verify.replay(source, result, Path(folder), args.frames))
             elif name == CAST / "classmates.glb":
                 import sculpt_seated
 

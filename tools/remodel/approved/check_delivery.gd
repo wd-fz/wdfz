@@ -86,6 +86,51 @@ func _pose(id: String) -> void:
 	avatar.free()
 
 
+func _eyes(avatar: StudentAvatar) -> BaseMaterial3D:
+	for part: MeshInstance3D in avatar._model.find_children("*", "MeshInstance3D", true, false):
+		for i in part.mesh.get_surface_count():
+			var shared := part.mesh.surface_get_material(i) as BaseMaterial3D
+			if shared == null or shared.resource_name != "high-poly": continue
+			var worn := part.get_active_material(i) as BaseMaterial3D
+			_check(shared.uv1_offset == Vector3.ZERO, "shared gaze")
+			_check(worn != null and worn != shared and worn.albedo_texture == shared.albedo_texture, "teacher eye material")
+			return worn
+	return null
+
+
+func _reader() -> void:
+	# The audience is posed before it enters the tree. The opening addresses
+	# AnimationPlayer directly. Both paths must update the same state.
+	var a := StudentAvatar.new()
+	var b := StudentAvatar.new()
+	root.add_child(b)
+	a.dress_teacher()
+	b.dress_teacher()
+	a.advance("read", 0)
+	root.add_child(a)
+	b.advance("speak", .16)
+	var first := _eyes(a)
+	var second := _eyes(b)
+	_check(first != null and second != null and first != second, "individual gaze")
+	if first != null and second != null:
+		var downward := first.uv1_offset
+		_check(downward.y < 0 and a._reading_book.visible, "initial reading pose")
+		_check(second.uv1_offset == Vector3.ZERO and not b._reading_book.visible, "independent speaker")
+		b.animation.play("read")
+		b.animation.seek(.38, true)
+		_check(b._reading_book.visible and second.uv1_offset == downward, "opening reading pose")
+		b.advance("speak", .13)
+		_check(not b._reading_book.visible and second.uv1_offset == Vector3.ZERO, "return from direct seek")
+		_check(first.uv1_offset == downward and a._reading_book.visible, "unchanged reader")
+		a.advance("idle", 0)
+		_check(a.animation.current_animation == "speak" and not a._reading_book.visible, "teacher at rest")
+		_check(first.uv1_offset == Vector3.ZERO, "rest gaze")
+		b.advance("read", 0)
+		_check(second.uv1_offset == downward and b._reading_book.visible, "first frame support")
+	a.free()
+	b.free()
+
+
 func _swap() -> void:
 	var low: Mesh
 	var fine: Mesh
@@ -188,6 +233,7 @@ func _review() -> void:
 			var mat := ReferenceFinishes.material(key, 2)
 			_check(mat != null and mat.albedo_texture != null, "finish " + key)
 			finishes += 1
+	_reader()
 	_swap()
 	print("RESULT surfaces=", finishes, " poses=", samples, " failures=", errors.size())
 	await process_frame

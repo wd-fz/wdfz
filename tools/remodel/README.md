@@ -337,11 +337,13 @@ src=$(mktemp -d)
 mkdir -p "$src/guides"
 git archive c91f44e30269bebfa2bf694db50df43236997eee assets/characters/approved \
     assets/campus/{figures,hands,props,architecture,anomalies/falling,fx} | tar -x -C "$src"
-for id in lin shen qiao xu class_girl; do
+for id in lin shen qiao xu class_girl teacher; do
     git show "beea4205258baaf1241b3acf7c4378975cea4b80:assets/characters/$id.glb" > "$src/guides/$id.glb"
 done
 python3 tools/remodel/approved/sculpt_cast.py "$src" "$src/guides" .
 python3 tools/remodel/approved/sculpt_pupils.py "$src" . --only class_boy class_girl
+python3 tools/remodel/approved/sculpt_seated.py "$src" .
+python3 tools/remodel/approved/sculpt_teacher.py "$src" .
 python3 tools/remodel/approved/check_sculpt.py "$src" . --frames 41
 godot --headless --editor --path . --import
 godot --headless --path . --script res://tools/remodel/approved/check_delivery.gd
@@ -484,3 +486,22 @@ godot --path . --script res://tools/capture/capture_approved_classroom.gd -- --s
 - 在坐姿中简化网格，保留眼睑和唇部轮廓、发束弧线、袖口内衬和拉链，单独裁剪男生的罗纹领口和双层翻领。男、女生各用一个不透明表面及一张 2048 × 1024 图集。生成器分别限制顶点、三角面、JPEG 字节数和文件总长。按 15° 步进检查水平投影。校验模式重新生成整个文件再逐字节核对。
 - Blender 复查简化后的折面、指定部件穿插、缝合的袖口和领围，并把两种坐姿按六种体型分别与桌椅网格相交测试。发根、麻花辫互绕及拉链连接等预期接合不当作穿插。另在五份场景资源目录读取教学楼一至五楼的桌上摆件，包括重复摆放的杯子、立书和烘入房间的笔纸。21 组有摆件的场景 × 两人 × 六种体型，合计 252 组。范围不含玩家后来丢弃的物品。
 - [教室实拍](../../review/evidence/portrait-1216/classmates-room.jpg) · [男同学](../../review/evidence/portrait-1216/classmates-boy.jpg) · [女同学](../../review/evidence/portrait-1216/classmates-girl.jpg)。每图上排为 v0.8.3，下排为本轮。教室实拍左列看正面、右列看桌边。转面图在统一光照下依次为 −90° 到 +90°、135°、180°、−135°。
+
+### 现实教师
+
+R06 使用原始发行文件 `c91f44e`、`beea420` 的对应点和本仓库的 `content/fonts/campus-sc.res`。按上方近景精修步骤准备 `$src`，包括 `$src/guides/teacher.glb`。在完整项目根目录单独制作或检查教师时运行以下命令。检查会逐字节复建 GLB，请使用相同版本的 Blender 4.3.2、Godot 4.7.2 及 Python 依赖。
+
+```bash
+python3 tools/remodel/approved/sculpt_teacher.py "$src" .
+python3 tools/remodel/approved/sculpt_teacher.py "$src" . --check --frames 49
+godot --headless --editor --path . --import
+godot --headless --path . --script res://tools/remodel/approved/check_delivery.gd
+godot --path . --script res://tools/remodel/approved/inspect_angles.gd -- "$src/portraits"
+```
+
+- `faculty/` 依耳根和颧弓调整面部，贴合眼睑、镜框与鼻托。701 束头发保留根部嵌入，发梢避开皮肤和底层头发。领口 40 个连接点在头和衣服上使用一致的骨骼权重。保留 23 个关节和两段动画的采样、时序及逆绑定矩阵。
+- 西装前片重排在现有图集里，去除重复顶点。皮肤、眼睛、衣服、鞋和书共用原来的 7 个表面和 6 张贴图。逐表面检查顶点和三角面数，逐张核对贴图尺寸、通道和文件体积。检查投影宽度时隐藏读本。
+- `faculty/motion.py` 在 Blender 中按实际导出权重测试两段动作。检查领口、袖口、双手、裤腿、镜架、头发和书的指定表面组合。按书封下表面的三角形计算左右拇指、食指和中指的支撑间隙。手掌和书本只在朗读动作中检测，其他动作隐藏读本。有限次采样无法保证任何插值、镜头或硬件上都没有穿插。
+- 游戏从动画开始信号同步读本和视线。眼睛材质在每位教师上单独设置偏移，共享原有图集。开场直接定位、入树前的课堂姿态和讲话后的恢复均由 `check_delivery.gd` 检查。书页文字使用现有中文字库离线排版，《雨过长廊》是为该道具撰写的短文。
+
+[正侧与背面](../../review/evidence/portrait-1216/teacher.jpg) · [站姿](../../review/evidence/portrait-1216/teacher-suit.jpg) · [课堂动作](../../review/evidence/portrait-1216/teacher-reader.jpg)

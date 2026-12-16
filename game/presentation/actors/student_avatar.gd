@@ -115,6 +115,7 @@ func _load_actor(id: String, height: float) -> void:
 		animation = null
 		return
 	animation.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	if _reading_book != null: _bind_reader()
 	# glTF omits tracks that stay at rest. Fade those joints back too so
 	# a previous raised knee cannot outlive the matching skirt motion.
 	if _is_player: animation.deterministic = true
@@ -122,6 +123,34 @@ func _load_actor(id: String, height: float) -> void:
 	for i in skeleton.get_bone_count(): _bones[skeleton.get_bone_name(i)] = i
 	_goal = ""
 	clip = ""
+
+
+## The opening seeks the clip directly. Set the gaze and the book on the same
+## signal so classrooms and cinematics can also share the unmodified mesh.
+func _bind_reader() -> void:
+	var eyes: BaseMaterial3D
+	var glance := Vector3.ZERO
+	for instance: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
+		if instance.mesh == null: continue
+		for index in instance.mesh.get_surface_count():
+			var source := instance.mesh.surface_get_material(index) as BaseMaterial3D
+			if source == null: continue
+			var extras: Variant = source.get_meta(&"extras", {})
+			if not extras is Dictionary: continue
+			var shift: Variant = extras.get("wdfz_read_gaze")
+			if not shift is Array or shift.size() != 2: continue
+			eyes = source.duplicate() as BaseMaterial3D
+			glance = Vector3(float(shift[0]), float(shift[1]), 0)
+			RenderMaterials.set_surface_override(instance, index, eyes)
+			break
+		if eyes != null: break
+	var book := _reading_book
+	animation.animation_started.connect(func(action: StringName) -> void:
+		clip = action
+		_goal = action
+		book.visible = action == &"read"
+		if eyes != null: eyes.uv1_offset = glance if book.visible else Vector3.ZERO
+	)
 
 
 static func locomotion(local_motion: Vector3, moving: bool, running: bool, turning: float = 0.0) -> String:
@@ -135,7 +164,7 @@ static func locomotion(local_motion: Vector3, moving: bool, running: bool, turni
 
 func advance(action: String, dt: float, pace: float = 1.0, gear: int = 0, pitch: float = 0.0, upper_action: String = "", head_yaw: float = 0.0, down_in_seat: bool = false) -> void:
 	if animation == null: return
-	if _reading_book != null: _reading_book.visible = action == "read"
+	if character == "teacher" and action == "idle": action = "speak"
 	if action == "idle" and gear & 1: action = "torch"
 	if action != _goal:
 		var next := action
@@ -193,6 +222,8 @@ func advance(action: String, dt: float, pace: float = 1.0, gear: int = 0, pitch:
 
 func _play(action: String) -> void:
 	var blend := 0.13 if not clip.is_empty() else 0.0
+	# The bound book must enter on its supported two-hand pose.
+	if _reading_book != null and action == "read": blend = 0.0
 	# The seat anchor switches immediately. Both transition endpoints
 	# match the seated loop. Crossfading from a stride or the reset pose
 	# would put the previous knee inside the chair.
