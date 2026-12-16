@@ -141,6 +141,14 @@ def main():
                 original = checked(source, ROLES["qiao"][1])
                 checks.append(check_qiao.binding(original, source, result, Path(folder)))
                 check_qiao.test(Finish(result), args.frames)
+            elif name == CAST / "xu.glb":
+                from portrait import check_xu
+
+                original = checked(source, ROLES["xu"][1])
+                checks.append(check_xu.binding(original, source, result, Path(folder)))
+                check_xu.test(Finish(result), args.frames)
+                furniture = args.result / "assets/campus/architecture/furnishings.glb"
+                check_xu.classroom(Finish(result), furniture, args.frames)
             else:
                 checks.append(compare(source, result))
     surfaces, tris, before, after = np.sum(checks, axis=0)

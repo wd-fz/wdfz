@@ -1,6 +1,7 @@
 """Offline triangle tests in imported StudentAvatar poses and raw clip samples.
 
 python3 tools/remodel/approved/check_blends.py . qiao
+python3 tools/remodel/approved/check_blends.py . xu --take transitions
 Use a project imported from the GLBs being tested. Matrices from Godot and
 source triangles share local bind space. No gameplay methods are patched.
 """
@@ -75,7 +76,9 @@ def qiao(actor, take):
                 "socks": component(actor, suit, 144),
                 "tip": component(actor, "R03Ponytail", region=lambda v: v[:, 1] < 1586.0),
                 "wisps": component(actor, "CombedLocks", region=lambda v: plumes.mask(len(v))),
-                "nape": component(actor, "Skin", 8266, lambda v: (v[:, 1] < 1610.0) & (v[:, 2] > -10.0)),
+                "nape": component(
+                    actor, "Skin", 8266, lambda v: (v[:, 1] < 1610.0) & (v[:, 2] > -10.0)
+                ),
             }
         )
         pairs.extend(
@@ -100,12 +103,67 @@ def qiao(actor, take):
     return regions, pairs
 
 
+def xu(actor, take):
+    from portrait.motion import component
+
+    suit = "R04_casualsuit"
+    regions = {
+        "hands": component(actor, "Skin", 1689),
+        "sleeves": component(actor, suit, 1440),
+        "vest": component(actor, suit, 3200),
+        "skirt": component(actor, suit, 1248),
+        "legs": component(actor, suit, 2044),
+        "shoes": component(actor, suit, 717),
+    }
+    pairs = [
+        ("hands", "hands"),
+        ("sleeves", "sleeves"),
+        ("hands", "sleeves"),
+        ("hands", "vest"),
+        ("hands", "skirt"),
+        ("hands", "legs"),
+        ("sleeves", "skirt"),
+        ("skirt", "skirt"),
+        ("skirt", "legs"),
+        ("legs", "legs"),
+        ("legs", "shoes"),
+        ("shoes", "shoes"),
+    ]
+    if take != "fine":
+        regions.update(
+            {
+                "waist": component(actor, suit, 3200, lambda v: v[:, 1] < 1100.0),
+                "neck": component(actor, "Skin", 7018, lambda v: v[:, 1] < 1510.0),
+                "collar": component(actor, suit, 512),
+                "fringe": component(actor, "Skin", 7612, lambda v: v[:, 1] < 1530.0),
+                "band": component(actor, "R04_Headphones", 1001),
+                "cups": component(actor, "R04_Headphones", 1440),
+            }
+        )
+        pairs.extend(
+            [
+                ("waist", "skirt"),
+                ("neck", "collar"),
+                ("neck", "band"),
+                ("neck", "cups"),
+                ("fringe", "band"),
+                ("fringe", "collar"),
+                ("band", "vest"),
+                ("cups", "collar"),
+                ("cups", "band"),
+                ("hands", "cups"),
+                ("sleeves", "cups"),
+            ]
+        )
+    return regions, pairs
+
+
 def run(root, role, take):
     from finish_mesh import Finish
     from portrait.folds import prepare
 
     actor = Finish(root / "assets" / "characters" / "approved" / (role + ".glb"))
-    regions, pairs = {"qiao": qiao}[role](actor, take)
+    regions, pairs = {"qiao": qiao, "xu": xu}[role](actor, take)
     with TemporaryDirectory() as temp:
         out = Path(temp)
         matrices, labels = sample(root, actor, out, take)
@@ -157,7 +215,7 @@ if __name__ == "__main__":
     else:
         parser = argparse.ArgumentParser(description=__doc__)
         parser.add_argument("root", type=Path)
-        parser.add_argument("role", choices=["qiao"])
+        parser.add_argument("role", choices=["qiao", "xu"])
         parser.add_argument("--take", choices=["transitions", "fine", "clips"])
         args = parser.parse_args()
         for phase in [args.take] if args.take else ["transitions", "fine", "clips"]:

@@ -73,6 +73,10 @@ def sculpt(source):
         from self_contact import separate
 
         separate(v, t, q, float(job["lip"]), lateral=float(job.get("lateral", 0.0)))
+    if "xu_face" in job:
+        from xu_lips import join
+
+        join(v, t, q)
     if "relax_mouth" in job:
         from commissure import finish
 
@@ -92,6 +96,26 @@ def sculpt(source):
     vn = normals(q)
     for _ in range(3):
         vn += 0.4 * mask[:, None] * (A @ vn - vn)
+    if "xu_face" in job:
+        from commissure import bell, ease
+
+        x, y, z = q.T
+        a = abs(x + 4.45)
+        wing = (
+            ease((-z - 92.0) / 13.0)
+            * ease((25.0 - a) / 8.0)
+            * ease((y - 1523.0) / 6.0)
+            * ease((1552.0 - y) / 11.0)
+        )
+        wing *= 0.44 + 0.5 * bell(a, 10.1, 5.1)
+        lip = ease((-z - 86.0) / 15.0) * bell(a, 19.7, 3.2) * bell(y, 1503.8, 6.0)
+        for i in range(5):
+            vn += 0.44 * np.maximum(wing, lip)[:, None] * (A @ vn - vn)
+        for name in ("eye0", "eye1"):
+            old = job[name + "_v"]
+            mapped = old.copy()
+            separate(old, job[name + "_t"], mapped, 0.0, 36)
+            extra[name] = mapped
     if "relax_mouth" in job:
         # Small-radius fairing under the nose tip. Keep the rims of the
         # nostrils and the cupid's bow distinct on the low-density cage.

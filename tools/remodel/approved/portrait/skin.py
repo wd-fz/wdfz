@@ -3,12 +3,11 @@
 from io import BytesIO
 
 import numpy as np
+from boy.raster import zbuffer
+from finish_mesh import bell, ease
 from PIL import Image
 from scipy.interpolate import PchipInterpolator
 from scipy.ndimage import distance_transform_edt
-
-from boy.raster import zbuffer
-from finish_mesh import bell, ease
 
 LINE = [
     (-132, 1641),
@@ -57,7 +56,9 @@ def shader(P, src):
         + 0.54 * np.sin(y * 0.113 - 0.35 * side + 0.167 * z)
     )
     q += 0.043 * (y - 1585.0) * np.sin(0.127 * z + side * 0.38 + y * 0.049)
-    bundles = np.sin(q * 1.36) + 0.50 * np.sin(q * 2.13 + 0.013 * y) + 0.40 * np.cos(q * 4.64 - x * 0.17)
+    bundles = (
+        np.sin(q * 1.36) + 0.50 * np.sin(q * 2.13 + 0.013 * y) + 0.40 * np.cos(q * 4.64 - x * 0.17)
+    )
     fine = np.sin(6.93 * q + 0.02 * y) + 0.76 * np.sin(3.78 * q + 0.1 * x) + 0.42 * np.sin(q * 9.7)
     line = PchipInterpolator(*np.asarray(LINE).T)(z)
     d = y - line - side * 1.5 - 3.1 * bundles - 2.35 * fine
@@ -72,7 +73,9 @@ def shader(P, src):
     tissue = np.tile([166.0, 136.0, 124.0], (len(x), 1))
     tissue[:, 0] += 4.0 * bell(y, 1568.0, 24.0) + 2.0 * bell(z, -67.0, 22.0)
     tissue[:, 2] += 3.3 * bell(y, 1573.0, 28.0)
-    value = 1.0 - 0.15 * ease((z + 103) / 76) - 0.155 * ease((1550 - y) / 35) - 0.044 * bell(y, 1592, 20)
+    value = (
+        1.0 - 0.15 * ease((z + 103) / 76) - 0.155 * ease((1550 - y) / 35) - 0.044 * bell(y, 1592, 20)
+    )
     value -= 0.086 * bell(d, -5, 11) + 0.063 * bell(z, -80, 17) * bell(y, 1600, 20)
     tissue = tissue * value[:, None] + grain[:, None] * 1.20
     hair = np.tile([24.0, 23.0, 28.0], (len(x), 1))
@@ -130,6 +133,11 @@ def shader(P, src):
 def material(actor, b, ear, res):
     from .collar import shape_polo
 
+    if actor.role == "xu":
+        from . import xu
+
+        tags = xu.tags(actor)
+        bake = xu.complexion
     if actor.role == "lin":
         tags = shape_polo(actor)
         bake = shader
@@ -198,6 +206,12 @@ def material(actor, b, ear, res):
     use = np.any(surface[row, col] != np.asarray(img)[row, col], axis=1)
     yy, xx = np.where(outside)
     surface[yy[use], xx[use]] = surface[row[use], col[use]]
+    if actor.role == "xu":
+        from . import xu_gloss as xcomb
+
+        xu.irides(actor, surface)
+        xcomb.apply(actor, surface, "rgb")
+        xcomb.encode(actor, 5, "normal")
     output = Image.fromarray(surface)
     output.format, output.layer, output.quantization = img.format, img.layer, img.quantization
     for q in ["keep", 89, 88, 87, 86, 84, 82, 80]:
@@ -255,17 +269,24 @@ def material(actor, b, ear, res):
         )
         fixed = np.maximum(fixed, 237.0 * lid)
         matte = (
-            ease((18.0 - abs(y - 1544.0)) / 7.0) * ease((-z - 81.0) / 16.0) * ease((28.0 - abs(x)) / 10.0)
+            ease((18.0 - abs(y - 1544.0)) / 7.0)
+            * ease((-z - 81.0) / 16.0)
+            * ease((28.0 - abs(x)) / 10.0)
         )
         fixed = np.maximum(fixed, np.where(matte > 0.36, 213.0, 0.0))
         albedo = surface[1::2, 1::2, 0][take].astype(float)
         fixed = qiao.matte(x, y, z, fixed, albedo)
         fixed = np.where(coord[:, 5] > 0.5, 235, fixed)
         data[:, :, 1][take] = fixed.astype(np.uint8)
+    if actor.role == "xu":
+        data[:, :, 1][take] = xu.roughness(coord, data[:, :, 1][take])
+        xcomb.apply(actor, data, "rough")
+        g = data[:, :, 1]
+        g[:] = np.where((g == 180) | (g == 182), 181, np.where((g == 220) | (g == 222), 221, g))
     output = BytesIO()
     Image.fromarray(data).save(output, "PNG", optimize=True)
     print("roughness", len(original), output.tell())
     if output.tell() <= len(original):
         actor.changes[actor.doc["images"][idx]["bufferView"]] = output.getvalue()
-    elif actor.role in ("shen", "qiao"):
+    elif actor.role in ("shen", "qiao", "xu"):
         raise ValueError(actor.role + " roughness budget")

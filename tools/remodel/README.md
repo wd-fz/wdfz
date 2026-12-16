@@ -337,7 +337,7 @@ src=$(mktemp -d)
 mkdir -p "$src/guides"
 git archive c91f44e30269bebfa2bf694db50df43236997eee assets/characters/approved \
     assets/campus/{figures,hands,props,architecture,anomalies/falling,fx} | tar -x -C "$src"
-for id in lin shen qiao; do
+for id in lin shen qiao xu; do
     git show "beea4205258baaf1241b3acf7c4378975cea4b80:assets/characters/$id.glb" > "$src/guides/$id.glb"
 done
 python3 tools/remodel/approved/sculpt_cast.py "$src" "$src/guides" .
@@ -369,3 +369,21 @@ python3 tools/remodel/approved/check_blends.py . qiao
 ```
 
 - 追加 `--take clips` 仅对 26 段源动作逐段采样 201 点。`--take transitions` 通过游戏的 `StudentAvatar.advance` 计算 130 毫秒切换、移动或坐下时的上身动作以及抬低头、左右转头，合计 7,345 个姿势。两种检查都在 Blender 中测 19 组部位。`--take fine` 以 4 或 8 毫秒间隔重查 4,706 个姿势中手臂与衣裤、手表与裤腿、裤腿自身四组的交叠。后两组计数包含半周期待机的对照姿态。无参数时依次执行三组。游戏脚本、HUD、动作播放速度和运行时开销不因这些离线检查而改变。
+
+### 许棠的短发、服装与持物
+
+1. 按上方命令准备发行版原件和四人的参考网格。只重建许棠时运行 `python3 tools/remodel/approved/sculpt_cast.py "$src" "$src/guides" . --only xu`。输入和输出必须分开。
+2. `portrait/xu*.py` 在原网格中调整鼻唇、下颌、眼睑、耳边发梢和后脑曲面。修正发际线原先挤在同一像素的 UV，重排耳罩和头带的 UV。使用原图集重绘发丝、V 领、针织纹和裙褶，去掉肩上的耳机残影和裙子上的手掌轮廓。颈部与领口的 97 点和 64 点边界贴合同一条折线。
+3. 在原有 59 个关节上重分配袖口、拇指、裙片、鞋袜等区域的权重。坐下和站起时调整已有的髋、膝、裙片和手臂关键帧。打字时双手轮流下落。保留原片段的采样时间、索引、表面数和三角面数。用 `portrait/check_xu.py` 从原件重算允许变化的通道，检查发根、睫毛、颈缝、各区域最小距离，并把课桌和蓝椅放到 0.96 倍角色的坐标系内检查四段动作。
+4. `StudentAvatar` 使用游戏实际导入的动画轨道处理过渡、坐姿上半身交互和转头。许棠的手电、伞和手机按道具档位和左右手定握点。检查前重新导入，避免用旧缓存看新模型。
+
+```sh
+godot --headless --editor --path . --import
+godot --headless --path . --script res://tools/remodel/approved/check_grips.gd
+python3 tools/remodel/approved/check_blends.py . xu --take transitions
+godot --path . --script res://tools/remodel/approved/prop_check.gd -- \
+    assets/characters/approved/xu.glb "$src/xu-props" 2
+```
+
+- `check_grips.gd` 在同一名角色上切换 2、0、3、1 档，检查持物显示、握持手、道具版本、手电方向、手机正反和上下、伞杆方向及坐姿道具相对桌面的包围盒。该检查不代表任意动作中都没有穿插。
+- `check_blends.py` 的许棠分支测 23 组表面，包含手与袖口、两手互碰、裙褶自交、发梢到耳机、鞋与裤袜等。缝入针织背心的袖山和共边的领口不计为两个独立的表面。持物复拍最后一项为画质档位，后面可加角色 ID 来检查临时文件名的 GLB。图中手部使用和联机相同的挂点及关节控制。
