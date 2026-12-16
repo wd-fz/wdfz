@@ -1228,6 +1228,8 @@ func return_to_menu() -> void:
 	if session != null:
 		_unwire(session)
 		session.stop()
+	if is_instance_valid(_snowman_figure): _snowman_figure.queue_free()
+	_snowman_figure = null
 	session = null
 	player.enabled = false
 	player.clear_input()
@@ -2886,6 +2888,7 @@ var _death_cg: DeathCG
 
 ## The cause's own scene (death_cg.gd), when it has one and there is a picture to draw on; else the fade effect only.
 func _start_death_cg(fx: String, variant: String = "full") -> void:
+	if is_instance_valid(_snowman_figure): _snowman_figure.hide()
 	_stop_death_cg()
 	var world := _campus_world()
 	if not DeathCG.has(fx) or DisplayServer.get_name() == "headless":
