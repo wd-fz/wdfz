@@ -13,7 +13,7 @@ var leaves := ShaderMaterial.new()
 var _low := false
 
 
-func plant(parent: Node3D, low: bool) -> void:
+func plant(parent: Node3D, low: bool, sites: Array[Transform3D] = []) -> void:
 	_low = low
 	_rng.seed = 7801542
 	_crown.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -43,6 +43,7 @@ func plant(parent: Node3D, low: bool) -> void:
 			var z := i*8.+(.89 if side>0. else -3.18)
 			var basis := Basis(Vector3.UP,i*1.993+side*.722).scaled(Vector3.ONE*_rng.randf_range(.859,1.093))
 			poses.append(Transform3D(basis,Vector3(x,-.013,z)))
+	if not sites.is_empty(): poses = sites
 	leaves.shader = FOLIAGE
 	_instances(parent,"PaintedTrunks",_wood.finish(),Parts.material(),poses)
 	_instances(parent,"Leaves",_crown.commit(),leaves,poses)

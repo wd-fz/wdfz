@@ -1,6 +1,6 @@
 extends RefCounted
-## A mirror at the actual stay. Its small, isolated world contains only
-## the reflected cabin or the gate behind it. The side mirror stays live.
+## A mirror at the actual stay. Only the parked insert needs to see
+## the real garage. Moving reflections live in an isolated world.
 const Parts := preload("res://game/presentation/cinematics/cut_furniture.gd")
 const Cockpit := preload("res://game/presentation/cinematics/cut_cockpit.gd")
 const SILVER := preload("res://game/presentation/cinematics/rear_silver.gdshader")
@@ -18,7 +18,7 @@ var env := Environment.new()
 var _original: Dictionary[Node3D,bool] = {}
 
 
-func _init(cab: Cockpit, low: bool) -> void:
+func _init(cab: Cockpit, low: bool, parked := false) -> void:
 	for part: String in ["RearViewMirrorBack","RearViewMirrorMount"]:
 		var old := cab.shell.get_node(part) as Node3D
 		_original[old] = old.visible
@@ -47,7 +47,7 @@ func _init(cab: Cockpit, low: bool) -> void:
 	feed.gui_disable_input = true
 	feed.handle_input_locally = false
 	feed.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
-	feed.own_world_3d = true
+	feed.own_world_3d = not parked
 	cab.bay.add_child(feed)
 	feed.add_child(room)
 	room.add_child(rear)

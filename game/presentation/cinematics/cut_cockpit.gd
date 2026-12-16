@@ -26,9 +26,10 @@ var _dash_skin: Material
 var _pad: MeshInstance3D
 
 
-func _init(parent: Node3D, stage: DeathStage, driving: bool) -> void:
+## The north-gate ending uses the detached cabin without a death camera.
+func _init(parent: Node3D, stage: DeathStage, driving: bool, driver := StudentCast.DEFAULT) -> void:
 	_stage = stage
-	road = stage._world as CarChaseView
+	if stage!=null: road = stage._world as CarChaseView
 	bay.name = "CockpitInsert"
 	parent.add_child(bay)
 	bay.rotation.y = PI
@@ -74,12 +75,12 @@ func _init(parent: Node3D, stage: DeathStage, driving: bool) -> void:
 	if driving:
 		hands = HandsView.new()
 		bay.add_child(hands)
-		hands.set_character(stage.character)
+		hands.set_character(stage.character if stage!=null else driver)
 		hands.set_driving(true,_steer)
 		hands.update(0.,false,false,false,true,false,false)
 		hands.light(.46,Color("baccd9"),false)
 	glow.name = "DashboardSpill"
-	glow.light_cull_mask = DRIVER | (0 if stage.live_scene else 1)
+	glow.light_cull_mask = DRIVER | (0 if stage==null or stage.live_scene else 1)
 	glow.light_color = Color("a6c8d6")
 	glow.light_energy = .46
 	glow.light_specular = .19

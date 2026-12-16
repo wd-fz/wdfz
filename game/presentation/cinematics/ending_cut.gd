@@ -44,13 +44,15 @@ var _campus_light: CampusLighting
 var _cy_facade := Transform3D.IDENTITY
 var _cy_monitor: Dictionary = {}
 var _car_switch: Callable          # the app's world switch for the car intro (garage -> outside the gate)
-var _car_tsec := 0.0
+const Ignition := preload("res://game/presentation/cinematics/north_ignition.gd")
+const Rush := preload("res://game/presentation/cinematics/north_rush.gd")
 var _car_live := false
 var _car_switched := false
-var _car_p := Vector3.ZERO
-var _car_f := Vector3.FORWARD
-var _car_gate := Vector3.ZERO
-var _car_figs: Array = []
+var _ignition: Ignition
+var _rush: Rush
+var _garage_preview: Node3D
+var _street_preview: Node3D
+var _garage_frame: Transform3D
 var _device: PortalDevice          # the portal rig in the real lab (the staged fallback has plain blocks instead)
 var _device_at := Vector3.ZERO
 var _last_kk := 0.0
@@ -109,6 +111,8 @@ var _events := {}
 var _portal_borrowed: Node3D
 var _false_room: ClassroomScene
 var _false_teacher: StudentAvatar
+const Motor := preload("res://game/presentation/cinematics/north_sound.gd")
+var _motor: Motor
 var _tail: CarTailScene
 var _beast_campus: Node3D
 var _room_models: Dictionary = {}
@@ -208,7 +212,6 @@ func begin(id: String, world: Node3D, campus: Dictionary, player: PlayerControll
 	_car_live = id == "car" and opts.has("switch") and String(world.get("scene_id")) != "out"
 	if _car_live:
 		_car_switch = opts["switch"]
-		_car_tsec = float(opts.get("tsec", 0.0))
 		add_child(_root)
 	elif (STAGED.has(id) and not live_portal) or id == PAPER_REVIEW:
 		# Its own stages far from the real scene: the world is hidden meanwhile.
@@ -281,20 +284,21 @@ func begin(id: String, world: Node3D, campus: Dictionary, player: PlayerControll
 		_beast.begin(CampusData.layout("teach1"))
 		_apply(0.0)
 		return
+	if id in ["car","car_tail"] and is_instance_valid(audio) and audio.enabled and not audio.muted:
+		_motor = Motor.new()
+		_motor.setup(_root,audio,_ambience,id=="car_tail",snd)
 	if id == "car_tail":
 		_set_world_visible(true)
 		_tail = CarTailScene.new()
 		_root.add_child(_tail)
+		_tail.reduced = _reduced
+		_tail.motion = clampf(player.view_motion.shake_strength,0.,1.) if player.view_motion.shake_enabled else 0.
 		_tail.begin(gate_scene(campus,"n"),world,_character)
-		snd("scene.engine")
 		_apply(0)
 		return
 	if id == "car":
 		snd("scene.engine")
-		if _car_live:
-			_setup_live_car(world, player)
-		else:
-			_setup_car()
+		_setup_car(world,player)
 		_ui.cut_fade(0.0)
 		_apply(0.0)
 		return
@@ -388,6 +392,8 @@ func _apply(kk: float) -> void:
 			_class_models.advance()
 		if seconds >= lead:
 			if is_instance_valid(_west): _west.active(false)
+			if is_instance_valid(_tail): _tail.park()
+			if _motor!=null: _motor.stop()
 			if not is_instance_valid(_wake):
 				_film_env = cam.environment
 				_wake = RealityWake.new()
@@ -421,11 +427,9 @@ func _apply(kk: float) -> void:
 			cam.environment = _film_env
 		kk = seconds / lead
 	_capture_card_frame(seconds)
+	if _motor!=null and not _rendering_still: _motor.sample(seconds)
 	if kind == "car_tail":
 		_tail.apply(seconds,cam,_ui)
-		if seconds > 2:
-			_cue("wiper","scene.wiper")
-			_cue("bird","campus.bird",.36)
 		return
 	if kind == PAPER_REVIEW:
 		_apply_paper_review(kk)
@@ -619,6 +623,10 @@ func _finish(skipped: bool, notify: bool) -> void:
 	_release_class_models()
 	if is_instance_valid(_wake): _wake.release()
 	if is_instance_valid(_west): _west.active(false)
+	if is_instance_valid(_tail): _tail.restore()
+	if _motor!=null: _motor.stop()
+	if is_instance_valid(_rush): _rush.restore()
+	if is_instance_valid(_ignition): _ignition.restore()
 	if is_instance_valid(_ui):
 		_ui.set_normal_world(_normal_before)
 		if is_instance_valid(_live_lighting) and _live_lighting.is_inside_tree():
@@ -1506,17 +1514,14 @@ static func cy_archive_camera(t: float, aspect: float, fov: float, monitor: Dict
 
 # ---- 《闸门》 opening ----
 
-## The headlights: off, flicker twice, then steady; something shows only during the flicker.
+## Two brief pulses or one continuous rise. Keep the pure helpers in
+## units of normalized intro progress for the archive and the director.
 static func car_lights(kk: float) -> float:
-	if kk < 0.06:
-		return 0.0
-	if kk < 0.16:
-		return 1.0 if sin(kk * 120.0) > 0.0 else 0.2
-	return 1.0
+	return Ignition.lights(kk*10.,false)
 
 
 static func car_thing_visible(kk: float) -> bool:
-	return kk >= .110 and kk < .135
+	return Ignition.appears(kk*10.)
 
 
 static func car_fade(kk: float) -> float:
@@ -1529,174 +1534,84 @@ static func car_fade(kk: float) -> float:
 	return (kk - 0.9) / 0.1 if kk > 0.9 else 0.0
 
 
-## Headlights in the real garage: the player's spot and facing, the beam on the floor 4.4 m ahead, the thing 6.5 m ahead (cutscene.js car).
-func _setup_live_car(world: Node3D, player: PlayerController) -> void:
-	_car_p = Vector3(player.global_position.x, world.global_position.y, player.global_position.z)
-	var fwd := -player.global_transform.basis.z
-	_car_f = Vector3(fwd.x, 0.0, fwd.z).normalized()
-	_beam = MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = 1.0
-	cm.bottom_radius = 1.0
-	cm.height = 0.01
-	_beam.mesh = cm
-	_beam.scale = Vector3(1.3, 1.0, 3.4)
-	_beam.position = _car_p + _car_f * 4.4 + Vector3(0, 0.02, 0)
-	_beam.rotation.y = atan2(_car_f.x, _car_f.z)
-	var bm := StandardMaterial3D.new()
-	bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	bm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	bm.albedo_color = Color(1.0, 0.9, 0.69, 0.0)
-	RenderMaterials.set_override(_beam, bm)
-	_root.add_child(_beam)
-	_thing = OtherworldFigure.garage_shadow()
-	_thing.position = _car_p + _car_f * 6.5
-	_thing.rotation.y = atan2(-_car_f.x, -_car_f.z) + PI    # faces the car
-	_thing.visible = false
-	_root.add_child(_thing)
-	_car_gate = gate_scene(_campus, "n")
-	for i in 12:
-		var f := _other(_root, "person", Vector3.ZERO, 0.0, i)
-		f.scale = Vector3.ONE * (1.0 + float(i % 3) * .05)
-		f.visible = false
-		_car_figs.append(f)
-	var lit: Variant = world.get("lighting")
-	if lit is CampusLighting:
-		_campus_env = (lit as CampusLighting).env
-		_campus_light = lit as CampusLighting
-	cam.environment = _campus_env
+func _setup_car(world: Node3D, player: PlayerController) -> void:
+	_ignition = Ignition.new()
+	_root.add_child(_ignition)
+	_ignition.reduced = _reduced
+	_ignition.motion = clampf(player.view_motion.shake_strength,0.,1.) if player.view_motion.shake_enabled else 0.
+	_rush = Rush.new()
+	_root.add_child(_rush)
+	_rush.motion = _ignition.motion
+	_rush.build(snd)
+	_walk.assign(_rush.figures)
+	var garage := world
+	var at := Vector3(14.5,0.,-6.5)
+	if _car_live:
+		at = world.to_local(player.global_position)
+	else:
+		_garage_preview = _set_for_car("garage1")
+		garage = _garage_preview
+	_garage_frame = garage.global_transform
+	_ignition.build(garage,at,_character)
+	_beam = _ignition.beam
+	_thing = _ignition.shadow
 
 
-## Halfway: out through the gate. The app switches to the real outdoors; the black figures come out of the gate behind you.
+## A detached preview may have neither scene. Use the same campus
+## geometry. In play the existing world switch is the only handover.
+func _set_for_car(scene: String) -> Node3D:
+	var location := Node3D.new()
+	location.name = "CarPreview_"+scene
+	_root.add_child(location)
+	var model := CampusWorld.build_visual(scene,CampusData.tier)
+	if model!=null:
+		model.name = "Model"
+		location.add_child(model)
+	return location
+
+
 func _car_go_outside() -> void:
 	_car_switched = true
-	_beam.visible = false
-	_thing.visible = false
-	var nw: Variant = _car_switch.call()
-	if nw is Node3D:
-		_world = nw as Node3D
-		_world.visible = true
-		var lit: Variant = _world.get("lighting")
-		if lit is CampusLighting:
-			_campus_light = lit as CampusLighting
-			_campus_env = _campus_light.env
-			_campus_light.update(0.0, _car_tsec, cam)
-		cam.environment = _campus_env
-
-
-func _apply_live_car(kk: float) -> void:
-	_ui.cut_fade(clampf(car_fade(kk), 0.0, 1.0))
-	if kk < 0.36:
-		((_beam.material_override) as StandardMaterial3D).albedo_color = Color(1.0, 0.9, 0.69, 0.2 * (smoothstep(.045,.18,kk) if _reduced else car_lights(kk)))
-		_thing.visible = car_thing_visible(kk)
-		var sh := sin(kk * 70.0) * 0.012 if kk > 0.16 else 0.0
-		_look(_car_p + Vector3(0, 1.15 + sh, 0), _car_p + _car_f * 6.0 + Vector3(0, 1.0, 0))
-		return
-	if not _car_switched:
-		_car_go_outside()
-	var t := clampf((kk - 0.36) / 0.64, 0.0, 1.0)
-	var g := _car_gate
-	var z := lerpf(g.z - 2.0, g.z - 30.0, ease_k(t))
-	var sway := sin(kk * 34.0) * 0.025
-	var from := Vector3(g.x + sway, 1.25, z)
-	_look(from, Vector3(g.x, 1.8, g.z + 24.0))
-	for i in _car_figs.size():
-		var f: OtherworldFigure = _car_figs[i]
-		var side := 1.0 if i % 2 == 1 else -1.0
-		var row := float(i / 2)
-		var c := clampf((t - 0.12 - float(i) * 0.03) / 0.7, 0.0, 1.0)
-		f.visible = c > 0.0
-		f.position = Vector3(g.x + side * (0.5 + row * 0.28) * (1.0 - 0.4 * c), 0.0, lerpf(g.z + 3.0, z + 5.0 + row * 1.5, c * 0.92))
-		f.rotation.y = atan2(f.position.x - from.x, f.position.z - from.z)
-		if f.visible: FigureGait.sample_clip(f.animation, "walk", kk * _dur * 2.2 + i * .16)
-	if _campus_env != null:
-		_campus_env.fog_density = lerpf(0.012, 0.04, t)
-
-
-func _setup_car() -> void:
-	var a := Node3D.new()
-	_root.add_child(a)
-	_st.append(a)
-	_box(a, 16, 0.05, 30, Color("#2e3234"), 0, 0, 10)
-	_box(a, 16, 3.5, 0.2, Color("#3a4042"), 0, 1.75, 16)
-	_box(a, 0.2, 3.5, 30, Color("#3a4042"), -8, 1.75, 10)
-	_box(a, 0.2, 3.5, 30, Color("#3a4042"), 8, 1.75, 10)
-	_beam = MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = 1.0
-	cm.bottom_radius = 1.0
-	cm.height = 0.01
-	_beam.mesh = cm
-	_beam.scale = Vector3(1.3, 1.0, 3.4)
-	_beam.position = Vector3(0, 0.02, 4.4)
-	var bm := StandardMaterial3D.new()
-	bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	bm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	bm.albedo_color = Color(1.0, 0.9, 0.69, 0.0)
-	RenderMaterials.set_override(_beam, bm)
-	a.add_child(_beam)
-	_thing = OtherworldFigure.garage_shadow()
-	_thing.position = Vector3(0, 0, 6.5)
-	_thing.rotation.y = 0.0          # faces -z, towards the car
-	a.add_child(_thing)
-	var b := Node3D.new()
-	b.position = gate_scene(_campus,"n")
-	_root.add_child(b)
-	_st.append(b)
-	_box(b, 80, 0.05, 120, Color("#3b3e3a"), 0, 0, -20)
-	_box(b, 0.6, 3.2, 0.6, Color("#6d6a62"), -2.4, 1.6, 0)
-	_box(b, 0.6, 3.2, 0.6, Color("#6d6a62"), 2.4, 1.6, 0)
-	_box(b, 5.4, 0.4, 0.6, Color("#6d6a62"), 0, 3.2, 0)
-	for i in 12:
-		var f := _other(b, "person", Vector3.ZERO, 0.0, i)
-		f.scale = Vector3.ONE * (1.0 + float(i % 3) * .05)
-		f.visible = false
-		_walk.append(f)
-	_sky = MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 70.0
-	sm.height = 140.0
-	_sky.mesh = sm
-	_sky_mat = StandardMaterial3D.new()
-	_sky_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_sky_mat.cull_mode = BaseMaterial3D.CULL_FRONT
-	_sky_mat.disable_fog = true
-	_sky_mat.albedo_color = Color(0.02, 0.025, 0.035)
-	RenderMaterials.set_override(_sky, _sky_mat)
-	_root.add_child(_sky)
+	var street: Node3D
+	if _car_live and _car_switch.is_valid():
+		var result: Variant = _car_switch.call()
+		if result is Node3D:
+			street = result
+			_world = street
+			_world.visible = true
+			if street is CampusWorld:
+				_live_lighting = (street as CampusWorld).lighting
+				if is_instance_valid(_live_lighting): _live_lighting.update(0.,_cut_clock,cam)
+	elif _world is CampusWorld and (_world as CampusWorld).scene_id=="out" and _world.has_node("Model"):
+		_set_world_visible(true)
+		street = _world
+	if street==null:
+		_street_preview = _set_for_car("out")
+		street = _street_preview
+	_rush.locate(street,gate_scene(_campus,"n"))
 
 
 func _apply_car(kk: float) -> void:
-	if kk > .43: _cue("pursuit","dread.run",.72)
-	if _car_live:
-		_apply_live_car(kk)
+	var t := kk*_dur
+	_ui.cut_fade(clampf(car_fade(kk),0.,1.))
+	if kk<Rush.SWITCH/_dur:
+		if _car_switched:
+			# A backward seek after leaving the garage must never send a
+			# second travel command or rely on the unloaded scene.
+			if not is_instance_valid(_garage_preview):
+				_garage_preview = _set_for_car("garage1")
+				_garage_preview.global_transform = _garage_frame
+			if is_instance_valid(_street_preview): _street_preview.hide()
+			elif is_instance_valid(_world): _world.hide()
+			_garage_preview.show()
+		_rush.park()
+		_ignition.show()
+		_ignition.sample(t,cam)
 		return
-	var out := kk >= 0.36
-	(_st[0] as Node3D).visible = not out
-	(_st[1] as Node3D).visible = out
-	_ui.cut_fade(clampf(car_fade(kk), 0.0, 1.0))
-	if not out:
-		var on := smoothstep(.045,.18,kk) if _reduced else car_lights(kk)
-		((_beam.material_override) as StandardMaterial3D).albedo_color = Color(1.0, 0.9, 0.69, 0.2 * on)
-		_thing.visible = car_thing_visible(kk)
-		var sh := sin(kk * 70.0) * 0.012 if kk > 0.16 else 0.0
-		_look(Vector3(0, 1.15 + sh, 0), Vector3(0, 1.0, 6))
-		_sky_mat.albedo_color = Color(0.02, 0.025, 0.035)
-		return
-	var t := clampf((kk - 0.36) / 0.64, 0.0, 1.0)
-	var gate: Vector3 = _st[1].position
-	var z := lerpf(-2.0, -30.0, ease_k(t))
-	var sway := sin(kk * 34.0) * 0.025
-	var cam_pos := gate+Vector3(sway,1.25,z)
-	_look(cam_pos,gate+Vector3(0,1.8,24.0))
-	var i := 0
-	for f: OtherworldFigure in _walk:
-		var side := 1.0 if i % 2 == 1 else -1.0
-		var row := float(i / 2)
-		var c := clampf((t - 0.12 - float(i) * 0.03) / 0.7, 0.0, 1.0)
-		f.visible = c > 0.0
-		f.position = Vector3(side * (0.5 + row * 0.28) * (1.0 - 0.4 * c), 0.0, lerpf(3.0, z + 5.0 + row * 1.5, c * 0.92))
-		f.rotation.y = atan2(f.position.x+gate.x-cam_pos.x,f.position.z+gate.z-cam_pos.z)
-		if f.visible: FigureGait.sample_clip(f.animation, "walk", kk * _dur * 2.2 + i * .16)
-		i += 1
-	_sky_mat.albedo_color = Color(0.03, 0.035, 0.05)
+	_ignition.park()
+	if is_instance_valid(_garage_preview): _garage_preview.hide()
+	if not _car_switched: _car_go_outside()
+	if is_instance_valid(_street_preview): _street_preview.show()
+	elif is_instance_valid(_world): _world.show()
+	_rush.sample(t,cam)
+	if kk>.43: _cue("pursuit","dread.run",.72)

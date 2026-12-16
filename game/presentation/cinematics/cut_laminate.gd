@@ -7,7 +7,7 @@ const COATING := preload("res://game/presentation/cinematics/glass_rain.gdshader
 const FRACTURE := preload("res://game/presentation/cinematics/glass_cracks.gdshader")
 var film := ShaderMaterial.new()
 var split := ShaderMaterial.new()
-var paths := MeshInstance3D.new()
+var paths: MeshInstance3D
 var drops := MeshInstance3D.new()
 var root := Node3D.new()
 var blade: Array[MeshInstance3D] = []
@@ -20,7 +20,7 @@ var _rng := RandomNumberGenerator.new()
 var _st: SurfaceTool
 
 
-func _init(parent: Node3D, sheet: MeshInstance3D, chase: bool, low: bool, gentle: bool) -> void:
+func _init(parent: Node3D, sheet: MeshInstance3D, chase: bool, low: bool, gentle: bool, breakable := true) -> void:
 	root.name = "LaminatedGlass"
 	parent.add_child(root)
 	reduced = gentle
@@ -47,9 +47,11 @@ func _init(parent: Node3D, sheet: MeshInstance3D, chase: bool, low: bool, gentle
 	film.set_shader_parameter("simple",low)
 	_attach(drops,"MistedSheet",sheet.mesh,film)
 	drops.position.z = .0015
-	split.shader = FRACTURE
-	split.render_priority = 3
-	_attach(paths,"Delamination",_fracture(low),split)
+	if breakable:
+		paths = MeshInstance3D.new()
+		split.shader = FRACTURE
+		split.render_priority = 3
+		_attach(paths,"Delamination",_fracture(low),split)
 	var rubber := StandardMaterial3D.new()
 	rubber.albedo_color = Color("11181d")
 	rubber.roughness = .64
@@ -167,6 +169,16 @@ func _span(i: int, from: Vector2, to: Vector2, width: float, depth: float, lift:
 func sample(t: float, contact: float, hazard: float) -> void:
 	var burst := smoothstep(contact,contact+(.245 if reduced else .142),t)
 	var move := smoothstep(contact+.045,contact+.316,t)
+	paths.visible = burst>0.
+	split.set_shader_parameter("spread",burst)
+	split.set_shader_parameter("amber",hazard)
+	film.set_shader_parameter("spread",burst)
+	film.set_shader_parameter("amber",hazard)
+	sweep(t,move,smoothstep(contact+.27,1.,t))
+
+
+## A full outward and return stroke on the same curved windscreen.
+func sweep(t: float, move: float, rewet: float) -> void:
 	var wipe := sin(PI*move)
 	var angle := .091+1.671*wipe
 	var axis := Vector2(-cos(angle),sin(angle))
@@ -179,12 +191,7 @@ func sample(t: float, contact: float, hazard: float) -> void:
 	for i in 8:
 		var start := .188+i*.057
 		_span(i+5,PIVOT+axis*start/SIZE,PIVOT+axis*(start+.057)/SIZE,.016,.012,.009)
-	paths.visible = burst>0.
-	split.set_shader_parameter("spread",burst)
-	split.set_shader_parameter("amber",hazard)
-	film.set_shader_parameter("spread",burst)
 	film.set_shader_parameter("phase",t)
-	film.set_shader_parameter("amber",hazard)
 	film.set_shader_parameter("blade_angle",angle)
 	film.set_shader_parameter("swept_to",angle if move<.5 else 1.762)
-	film.set_shader_parameter("rewet",smoothstep(contact+.27,1.,t))
+	film.set_shader_parameter("rewet",rewet)
