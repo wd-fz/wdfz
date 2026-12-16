@@ -5,6 +5,7 @@ render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, shadows_disabl
 // The feet and the face can be on opposite sides of the denser layer.
 uniform float seconds;
 uniform float density;
+uniform vec2 mouth = vec2(0.);
 uniform float eye_height = 1.65;
 uniform float seed;
 uniform bool low;
@@ -42,5 +43,11 @@ void fragment() {
 	// Fade out before a depth slice reaches the paving. Vary the
 	// transition height with the same eddies that shape the bank.
 	float fringe = smoothstep(.008, .61 + .416 * first, plane.y + eye_height);
+	if (mouth.x > .0) {
+		float height = plane.y+eye_height+.635*(f-.47);
+		float side = abs(plane.x)+.812*(first-.56);
+		fringe *= 1.-smoothstep(mouth.x-.531,mouth.x+.716,side);
+		fringe *= 1.-smoothstep(mouth.y-.74,mouth.y+.231,height);
+	}
 	ALPHA = min(.969, density * (.36 + .61 * smoothstep(.143, .796, f) + .246 * floor_mist)) * fringe;
 }

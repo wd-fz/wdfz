@@ -1,6 +1,7 @@
 class_name EndingClassroom
 extends Node3D
 ## The actual first-floor classroom, its student desk and a readable physical clock.
+const Models := preload("res://game/presentation/cinematics/wake_models.gd")
 const Group := preload("res://game/presentation/cinematics/wake_group.gd")
 const Dial := preload("res://game/presentation/cinematics/wake_dial.gd")
 const Primer := preload("res://game/presentation/cinematics/wake_book.gd")
@@ -90,6 +91,9 @@ func begin(id: String, character: String, sound: Callable) -> void:
 	clock.get_parent_node_3d().rotation.y = PI / 2
 	var seats := [[47,10],[47,11],[47,13],[47,8],[48,13],[48,10],[49,11],[50,10]]
 	if id=="false_normal": seats = [[47,8],[50,11],[48,13],[49,10],[52,14],[51,7]]
+	# Keep both packed sources resident while dressing this row. A skinned
+	# instance alone holds its meshes and clips, not the source scene.
+	var cast := [CampusData.actor_scene("cast/class_boy"),CampusData.actor_scene("cast/class_girl")]
 	for placement in seats:
 		var pupil := StudentAvatar.new()
 		add_child(pupil)
@@ -99,6 +103,7 @@ func begin(id: String, character: String, sound: Callable) -> void:
 		pupil.advance("sit",0)
 		students.append(pupil)
 		group.add(pupil)
+	cast.clear()
 	if id in ["portal","international"]:
 		var roll_call := id=="international"
 		var speaker := Group.Speaker.new()
@@ -108,8 +113,7 @@ func begin(id: String, character: String, sound: Callable) -> void:
 			reader.dress_teacher()
 			reader.position = seat + Vector3(-2.972,0,-.39)
 		else:
-			var other: String = StudentCast.IDS[(StudentCast.IDS.find(character)+1)%StudentCast.IDS.size()]
-			reader.dress(other)
+			reader.dress(Models.neighbour(character))
 			reader.position = BeastScene.cell(room,46,14)
 		add_child(reader)
 		# Both points belong to the isolated classroom, which may be

@@ -4,6 +4,7 @@ extends "res://game/presentation/cinematics/ending_classroom.gd"
 const SECONDS := 3.0
 const ROUTES := ["face", "car_tail", "portal", "cyber", "dismissal", "international"]
 const CHAIR := 1.27
+const NEXT_PAGE := 1.864
 const CALL := Group.Speaker.CALL
 const TICK := 1.356
 const STILL := 2.47
@@ -145,6 +146,9 @@ func _sound_at(t: float) -> void:
 		if CHAIR>last: _emit("dread.chair",to_global(seat+Vector3(-.77,.34,5.109)),.59,4.85)
 	elif _detail in ["international","portal"] and t>=CALL:
 		if CALL>last: _emit("dread.call",reader.to_global(Vector3(0,1.55,-.11)),.308,1.17)
+	elif _detail=="face" and ambience and t>=NEXT_PAGE:
+		if last<NEXT_PAGE and students.size()>1:
+			_emit("scene.page",students[1].to_global(Vector3(.127,.81,-.387)),.281,.918)
 	elif ambience:
 		if t>=.466:
 			if last<.466: _emit("scene.page",book.global_position,.36,.23)

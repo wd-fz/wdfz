@@ -6,6 +6,7 @@ extends Node
 
 signal finished(skipped: bool)
 
+const West := preload("res://game/presentation/cinematics/west_exit.gd")
 const CutClassmate := preload("res://game/presentation/cinematics/cut_classmate.gd")
 const ClassroomScene := preload("res://game/presentation/cinematics/ending_classroom.gd")
 const DEFS := {
@@ -27,9 +28,9 @@ var _ui: GameUI
 var _player: PlayerController
 var _root: Node3D
 var _dur := 10.0
-var _g := Vector3.ZERO
-var _lamp: MeshInstance3D
-var _figs: Array = []
+var _west: West
+var _class_models: ClassroomScene.Models
+var _figs: Array[OtherworldFigure] = []
 var _beeped := false
 var _paper_exit := false
 var _on_beep: Callable
@@ -105,8 +106,6 @@ var _rendering_still := false
 var _clean_draw := -1
 var _film_env: Environment
 var _events := {}
-var _wing: Node3D
-var _window_figures: Array[Node3D] = []
 var _portal_borrowed: Node3D
 var _false_room: ClassroomScene
 var _false_teacher: StudentAvatar
@@ -244,6 +243,9 @@ func begin(id: String, world: Node3D, campus: Dictionary, player: PlayerControll
 	var evidence: Dictionary = opts.get("evidence", {})
 	var character := StudentCast.resolve(opts.get("character"))
 	_character = character
+	if id in RealityWake.ROUTES:
+		_class_models = ClassroomScene.Models.new()
+		_class_models.prepare(id,character)
 	if id in ["jump", "boss_true"]:
 		_branch_scene = OtherworldEndingScene.new()
 		_root.add_child(_branch_scene)
@@ -324,63 +326,15 @@ func begin(id: String, world: Node3D, campus: Dictionary, player: PlayerControll
 		_ui.cut_fade(0.0)
 		_apply(0.0)
 		return
-	_g = gate_scene(campus, "w")
-	if _paper_exit and id == "face": _g.z -= RollcallCard.EXIT_NORTH * CampusGeometry.U2M
-	var box := BoxMesh.new()
-	box.size = Vector3.ONE * 0.12
-	_lamp = MeshInstance3D.new()
-	_lamp.mesh = box
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.albedo_color = face_lamp(0.0)
-	RenderMaterials.set_override(_lamp, m)
-	_lamp.position = _g + Vector3(0.4, 1.15, 0.9)
-	_root.add_child(_lamp)
-	var reader := preload("res://game/presentation/world/campus/west_gate_reader.tscn").instantiate() as Node3D
-	reader.name = "ElectronicGate"
-	reader.position = _g
-	(reader.get_node("Reader/Display") as Label3D).text = "西小门\n电子通行"
-	_root.add_child(reader)
-	_lamp.position = _g+Vector3(.145,1.26,-1.14)
-	_lamp.scale = Vector3(.34,.55,.9)
-	RealityWake.ink_box(_root,Vector3(2.8,.09,32),_g+Vector3(-3.6,-.065,0),Color("#858781"))
-	RealityWake.ink_box(_root,Vector3(6,.06,32),_g+Vector3(-8.0,-.10,0),Color("#535858"))
-	RealityWake.ink_box(_root,Vector3(.12,.14,32),_g+Vector3(-5.05,-.04,0),Color("#858780"))
-	for i in 6:
-		RealityWake.ink_box(_root,Vector3(.10,.006,1.6),_g+Vector3(-8,-.065,i*5-13),Color("#b3ae91"))
-	_wing = Node3D.new()
-	_wing.position = _g + Vector3(.02,.69,-.72)
-	_root.add_child(_wing)
-	RealityWake.ink_box(_wing,Vector3(.07,.55,.72),Vector3(0,0,.36),Color("#536d66"))
-	var facade := DayBanner.facade(CampusData.layout("out"))
-	for floor_index in 5:
-		for window_index in 6:
-			var silhouette := MultiMeshInstance3D.new()
-			var mm := MultiMesh.new()
-			mm.transform_format = MultiMesh.TRANSFORM_3D
-			var body := CapsuleMesh.new()
-			body.radius = .18
-			body.height = 1.22
-			body.radial_segments = 8
-			body.rings = 2
-			mm.mesh = body
-			mm.instance_count = 2
-			for j in 2:
-				mm.set_instance_transform(j,Transform3D(Basis.IDENTITY,Vector3(j*.46,0,0)))
-			silhouette.multimesh = mm
-			var dark := StandardMaterial3D.new()
-			dark.albedo_color = Color("#272c2c")
-			RenderMaterials.set_override(silhouette,dark)
-			silhouette.transform = facade.translated_local(Vector3((window_index-2.5)*3.1,1.9+floor_index*3.2,.06))
-			_root.add_child(silhouette)
-			_window_figures.append(silhouette)
-	for i in 15:
-		var f := OtherworldFigure.make("person", null, i)
-		f.scale = Vector3.ONE * (0.96 + float(i % 4) * 0.03)
-		f.position = _g + Vector3(2.0 + floorf(float(i) / 5.0) * 1.25, 0.0, float(i % 5 - 2) * 1.15 + float(int(floorf(float(i) / 5.0)) % 2) * 0.5)
-		f.visible = false
-		_root.add_child(f)
-		_figs.append(f)
+	_west = West.new()
+	_root.add_child(_west)
+	_west.paper = _paper_exit
+	_west.normal = _normal_before
+	_west.motion = clampf(player.view_motion.shake_strength,0.,1.) if player.view_motion.shake_enabled else 0.
+	_west.reduced = _reduced
+	_west.ambience = _ambience
+	_west.begin(world,gate_scene(campus,"w"),character,snd,audio)
+	_figs = _west.figures
 	_ui.cut_fade(0.0)
 	_apply(0.0)
 
@@ -430,7 +384,10 @@ func _apply(kk: float) -> void:
 		return
 	if RealityWake.ROUTES.has(kind):
 		var lead := _dur - RealityWake.SECONDS
+		if _class_models!=null and seconds>=lead-ClassroomScene.Models.LEAD and seconds<lead:
+			_class_models.advance()
 		if seconds >= lead:
+			if is_instance_valid(_west): _west.active(false)
 			if not is_instance_valid(_wake):
 				_film_env = cam.environment
 				_wake = RealityWake.new()
@@ -440,7 +397,9 @@ func _apply(kk: float) -> void:
 				_wake.ambience = _ambience
 				_wake.reduced = _reduced
 				_wake.steady = not _player.view_motion.shake_enabled or _player.view_motion.shake_strength<=0.
+				_class_models.collect()
 				_wake.begin(kind,_character,snd)
+				_release_class_models()
 				if not _rendering_still and is_instance_valid(audio):
 					audio.stop_owned("ending_%s"%get_instance_id())
 					audio.duck(RealityWake.SECONDS)
@@ -539,32 +498,11 @@ func _apply(kk: float) -> void:
 
 
 func _apply_face(t: float) -> void:
-	var green := _paper_exit or t >= 1.26
-	(_lamp.material_override as StandardMaterial3D).albedo_color = face_lamp(.5 if green else 0.0)
-	_wing.rotation.y = -PI/2*smoothstep(1.26,1.92,t)
+	var green := _paper_exit or t>=West.Reader.LATCH
+	_west.sample(t,cam,_ui,face_lamp(.5 if green else 0.))
 	if green and not _beeped:
 		_beeped = true
-		snd("scene.gateBeep")
 		if _on_beep.is_valid(): _on_beep.call()
-	var cross := smoothstep(1.85,4.5,t)
-	var from := _g + Vector3(lerpf(1.35,-2.6,cross)-smoothstep(5.8,9.5,t)*1.3,1.49,lerpf(-.94,.05,cross))
-	var turn := (PI-.35*smoothstep(1.85,3.25,t))*(1.0-smoothstep(4.5,5.7,t))
-	var look := from + Vector3(cos(turn)*5,-.04-.58*smoothstep(2,3.25,t)*(1-smoothstep(4.25,5.45,t)),sin(turn)*5)
-	_look(from,(_lamp.position if t < 1.85 else look).lerp(look,smoothstep(.8,2.4,t)))
-	for i in _figs.size():
-		var f: OtherworldFigure = _figs[i]
-		f.visible = t > 4.65+i*.17 and t < 10.82-i*.046
-		f.rotation.y = atan2(f.position.x-from.x,f.position.z-from.z)
-		f.face.rotation.z = .075*sin(i*1.71+.4)
-	for fig in _window_figures: fig.visible = t >= 5 and t < 10.65
-	if t >= 2: _cue("street","campus.car",.47)
-	if t > 9.5:
-		if cam.environment == null and is_instance_valid(_live_lighting):
-			cam.environment = _live_lighting.env.duplicate()
-		if cam.environment:
-			cam.environment.fog_enabled = true
-			cam.environment.fog_density = lerpf(.012,.18,smoothstep(9.5,11,t))
-	_ui.cut_fade(smoothstep(10.65,11,t))
 
 
 func _capture_card_frame(seconds: float) -> void:
@@ -662,12 +600,25 @@ func cancel() -> void:
 	_finish(true, false)
 
 
+func _exit_tree() -> void:
+	# The stage can belong to the campus, independently of this director.
+	cancel()
+
+
+func _release_class_models() -> void:
+	if _class_models==null: return
+	_class_models.release()
+	_class_models = null
+
+
 func _finish(skipped: bool, notify: bool) -> void:
 	if not on:
 		return
 	on = false
 	_rendering_still = false
+	_release_class_models()
 	if is_instance_valid(_wake): _wake.release()
+	if is_instance_valid(_west): _west.active(false)
 	if is_instance_valid(_ui):
 		_ui.set_normal_world(_normal_before)
 		if is_instance_valid(_live_lighting) and _live_lighting.is_inside_tree():
@@ -690,7 +641,7 @@ func _finish(skipped: bool, notify: bool) -> void:
 	if is_instance_valid(_player) and is_instance_valid(_player.camera) and _player.camera.is_inside_tree():
 		var active := _player.camera.get_viewport().get_camera_3d()
 		if active==null or active==cam: _player.camera.current = true
-	if is_instance_valid(_root):
+	if is_instance_valid(_root) and not _root.is_queued_for_deletion():
 		_root.queue_free()
 	if notify:
 		finished.emit(skipped)

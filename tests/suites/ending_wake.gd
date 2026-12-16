@@ -232,7 +232,10 @@ func inspect(cut: EndingCut, ui: GameUI) -> void:
 	room.apply(.336,cam,ui)
 	room.apply(2.044,cam,ui)
 	check(cam.global_transform.is_equal_approx(view) and cues.size()==effects,"a backward seek restores the view without replaying sounds")
-	if detail=="cyber":
+	if detail=="face":
+		check(cues.count("scene.page")==2 and positions["scene.page"].distance_to(room.students[1].global_position)<1.,
+			"the next quiet page in the whitelist classroom is at a neighbouring desk")
+	elif detail=="cyber":
 		check(cues.count("dread.chair")==1 and early.contains("拖椅") and room.to_local(positions["dread.chair"]).distance_to(room.seat)>4.,
 			"one drag comes from beyond the classroom")
 	elif detail=="dismissal":

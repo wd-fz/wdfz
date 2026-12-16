@@ -6,6 +6,7 @@ uniform vec4 paint : source_color = vec4(0.48,0.56,0.59,1.0);
 uniform sampler2D grain : source_color, repeat_enable, filter_linear_mipmap;
 uniform bool glass = false;
 uniform bool highway = false;
+uniform bool street = false;
 varying vec3 local;
 varying vec3 normal_l;
 varying vec3 toward;
@@ -65,6 +66,19 @@ void fragment() {
 		float finish = 1.0-0.91*seam-0.78*recess;
 		ALBEDO = paint.rgb*(0.41+grain_y*0.32)*finish;
 		EMISSION = (ambient*(0.68+0.31*grain_y)+cold*(shine+0.056*belt))*finish+cold*chrome*0.166;
+	}
+	if (street) {
+		// The wall and its uprights pass through the side glass as the car
+		// leaves the frame. Keep the reflection fixed to the ground.
+		vec3 w = (MODEL_MATRIX*vec4(local,1.)).xyz;
+		vec3 ray = mat3(MODEL_MATRIX)*r;
+		vec3 reflected = w+ray*(3.7/max(.32,abs(ray.x)));
+		float post = band(fract(reflected.z*.347)-.5,.034);
+		float broad = smoothstep(-.19,.53,ray.y)*(.97-.57*post);
+		float rim = band(local.y-.932,.016)*smoothstep(.6,.86,abs(n.z));
+		vec3 reflection = vec3(.72,.871,.956)*broad;
+		EMISSION += glass ? reflection*.148 : reflection*.11 + vec3(.096,.114,.13)*rim;
+		EMISSION += (glass ? vec3(.012,.022,.029) : paint.rgb*.13);
 	}
 	if (OUTPUT_IS_SRGB) {
 		EMISSION = pow(max(EMISSION,vec3(0.0)),vec3(0.58))*0.72;

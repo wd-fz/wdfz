@@ -115,7 +115,8 @@ func begin(entry: Dictionary, worlds: Array[WorldDefinition], view: GameUI, opti
 	player = PLAYER.instantiate()
 	add_child(player)
 	player.enabled = false
-	player.view_motion.shake_enabled = settings.get_int("shake") == 1 and settings.get_int("camera_motion")>0
+	player.view_motion.shake_enabled = settings.get_int("shake") == 1 and settings.get_int("camera_motion") > 0
+	player.view_motion.shake_strength = float(settings.get_int("camera_motion")) / 100.0
 	player.set_physics_process(false)
 	RenderQuality.apply_torch(player.camera.get_node("Torch"),settings.get_int("lighting_detail"),settings.graphics())
 	player.camera.make_current()

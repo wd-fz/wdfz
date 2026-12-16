@@ -98,6 +98,10 @@ func test_app() -> void:
 	check(same_json(real,flow.rules.state["unlocked"]) and app._read_side("ends.json") == null,"unlock-all cannot invent played deaths or completed endings")
 	check(not flow.play("end:facePaper"), "a new profile cannot unlock the retired ending")
 	app._write_side("ends.json", {"face": 1, "facePaper": 1})
+	var motion := app.settings.get_int("camera_motion")
+	var shake := app.settings.get_int("shake")
+	app.settings.set_value("shake",1)
+	app.settings.set_value("camera_motion",40)
 	var original_files := files(app.saves.path.get_base_dir())
 	var original_pose := app.player.capture_pose().duplicate(true)
 	var original_audio := app.audio._rng.state
@@ -108,6 +112,11 @@ func test_app() -> void:
 		check(flow.play(entry["id"]),"unlocked entry starts: "+String(entry["id"]))
 		if not flow.active(): continue
 		var stage := flow.stage
+		if entry["id"]=="end:face":
+			var gate := stage.cut as EndingCut
+			check(stage.player.view_motion.shake_enabled and is_equal_approx(stage.player.view_motion.shake_strength,.4)
+				and gate!=null and gate._west!=null and is_equal_approx(gate._west.motion,.4),
+				"archive west-gate steps use the live camera motion percentage")
 		stage.set_process(false)
 		if is_instance_valid(stage.cut): stage.cut.set_process(false)
 		check(app.session == null and app.router.world_instance() == null and stage.player != app.player,"isolated archive world and player: "+String(entry["id"]))
@@ -127,6 +136,8 @@ func test_app() -> void:
 		await _frames(2)
 		check(not flow.active() and app.ui.menu.visible and app.ui.ach_panel.visible and same_json(app.player.capture_pose(),original_pose),"every replay exit restores menu without touching live camera: "+String(entry["id"]))
 		check(files(app.saves.path.get_base_dir()) == original_files and app.audio._rng.state == original_audio,"replay leaves every side file, slot and gameplay audio RNG unchanged: "+String(entry["id"]))
+	app.settings.set_value("camera_motion",motion)
+	app.settings.set_value("shake",shake)
 	flow.open("结算")
 	for grade: Dictionary in ScoreRules.GRADES:
 		var id := "x.grade."+String(grade["g"])
