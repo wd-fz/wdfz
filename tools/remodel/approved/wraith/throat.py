@@ -20,13 +20,13 @@ def neck(v):
     return q
 
 
-def pivot(a, first=8):
+def pivot(a, first=8, location=(0.0, -38.0, 10.0)):
     import numpy as np
 
     # Move the unused head bind and rigid portrait origin together.
     # The same neck turn now pivots just below the base of the skull.
     nodes = a.doc["nodes"]
-    offset = np.array([0.0, -38.0, 10.0]) * 0.001
+    offset = np.array(location) * 0.001
     assert nodes[5]["name"] == "Head" and nodes[25]["name"] == "Visage"
     for j in [5, 25]:
         nodes[j]["translation"] = (np.array(nodes[j]["translation"]) + offset).tolist()

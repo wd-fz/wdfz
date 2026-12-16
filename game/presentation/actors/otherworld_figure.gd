@@ -64,7 +64,7 @@ static func make(kind: String, packed: PackedScene = null, variant: int = 0, app
 		actor.face.reparent(mount, false)
 		actor.face.transform = Transform3D.IDENTITY
 		FigureGait.attach(actor)
-		if kind in ["patroller", "corridor", "roam"]:
+		if kind in ["patroller", "corridor", "roam", "teacher"]:
 			FigureGait.fit_shoes(actor.animation, model, rig)
 	return actor
 

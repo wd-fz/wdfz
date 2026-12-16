@@ -564,3 +564,22 @@ python3 tools/remodel/approved/sculpt_corridor_shadow.py "$src" . --check --fram
 - `--godot` 检查导入后的网格、法线、蒙皮、鞋底和头部挂点。以八种帧间隔、四种速度交替走停，检查 4,752 次过渡中的鞋底高度，并抽取指定帧数检查网格相交。X01、X02 和 X03 经由同一个动画播放器处理落脚，避免脚步补偿在外层剪影与内层人物重复应用。直接定位演出时间时清除上一帧的补偿。
 
 [头部 16 个角度](../../review/evidence/portrait-1216/corridor.jpg) · [全身](../../review/evidence/portrait-1216/corridor-body.jpg) · [衣物与手部](../../review/evidence/portrait-1216/corridor-close.jpg) · [行走](../../review/evidence/portrait-1216/corridor-walk.jpg)
+
+### 里世界教师
+
+X04 对照《里世界教师》修整讲台上的站姿、开场转头和行走。使用上文的 Blender 4.3.2、Godot 4.7.2 和 Python 环境。只比对当前文件时跳过不带 `--check` 的生成命令。
+
+```bash
+src=$(mktemp -d)
+git archive c91f44e30269bebfa2bf694db50df43236997eee assets/campus/figures/otherworld/approved/teacher.glb | tar -x -C "$src"
+python3 tools/remodel/approved/sculpt_other_teacher.py "$src" .
+godot --headless --editor --path . --import
+python3 tools/remodel/approved/sculpt_other_teacher.py "$src" . --check --frames 65 --godot
+```
+
+- `tutor/` 保留 23 个关节、14 个表面、10 张内嵌图像和原有的两段动作。头脸雕刻围绕皱眉、鼻翼上提和一侧嘴角扯开。眼皮贴合眼球，镜框、鼻梁架、镜腿和两片镜片各有轮廓。鬓角与前额的发束避开镜腿，脸侧翘起的碎片对应底层的裂纹。
+- 衣服沿用一个颜色图集和一张法线图。肩头、肘部的破口和袖口上的散线跟随边沿。领带结、衬领、翻领、四颗扣子和两只口袋都有立体结构。裤线向脚背折叠，裤腰与裆部保留共用边线和相同的蒙皮权重。
+- `--check` 逐字节复建，在每个表面和图像上单独核算预算。按讲台注视、转回正面和开场转头的角度检查头脸与服装间隙。讲台左右转动上限 1.38 弧度，侧倾取两端及中间值。开场回头从正前方转至 0.7 弧度。
+- `--godot` 再读取实际导入的三角面、法线、蒙皮和头部挂点。X04 也使用前述落脚修正。检查两个动作循环，以及 4,752 个走停混合样本的鞋底高度。姿势抽样无法覆盖连续时间的每一瞬间。
+
+[头部 16 个角度](../../review/evidence/portrait-1216/tutor.jpg) · [全身](../../review/evidence/portrait-1216/tutor-body.jpg) · [近景与转头](../../review/evidence/portrait-1216/tutor-look.jpg) · [衣物与手脚](../../review/evidence/portrait-1216/tutor-close.jpg) · [行走](../../review/evidence/portrait-1216/tutor-walk.jpg)

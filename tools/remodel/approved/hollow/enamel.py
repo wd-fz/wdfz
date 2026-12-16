@@ -73,13 +73,16 @@ def shorten_roots(q, f):
 
 
 def fit(v, t):
-    from mathutils import Vector
-    from pupils.shape import bvh
-
     from .expression import recess
 
     q, f = crowns()
-    q = recess(q)
+    return seat(v, t, recess(q), f)
+
+
+def seat(v, t, q, f):
+    from mathutils import Vector
+    from pupils.shape import bvh
+
     skin = bvh(v, t)
     for index, p in enumerate(q.reshape(-1, 34, 3)):
         side = 1.0 if index < 8 else -1.0

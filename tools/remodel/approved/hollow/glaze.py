@@ -51,7 +51,7 @@ def material(a, i):
     return a.doc["materials"][a.specs[i]["material"]]["pbrMetallicRoughness"]
 
 
-def crowns(p, pix):
+def crowns(p, pix, arc=center, chalk=False):
     # Each exposed tooth has a different degree of staining and a separate
     # chart, 120px high. Protect the colour transition below the edge bevel.
     v = p["POSITION"].astype(float).reshape(16, 33, 3) * 1000.0
@@ -64,7 +64,7 @@ def crowns(p, pix):
         y0 = 4 + 128 * (i % 8)
         sign = 1.0 if i < 8 else -1.0
         a = pts[:, 0]
-        b = sign * (pts[:, 1] - center(a))
+        b = sign * (pts[:, 1] - arc(a))
         uv[i, :, 0] = (x0 + 9.5 + 112.0 * (a - a.min()) / np.ptp(a)) / 768.0
         uv[i, :, 1] = (y0 + 9.0 + 102.0 * (b - b.min()) / np.ptp(b)) / 1024.0
         index = i % 8
@@ -81,7 +81,10 @@ def crowns(p, pix):
         c = val * body + scatter + 2.49 * lines + 14.0 * chip - 17.0 * stained
         rgb = c[..., None] * [1.09, 0.884, 0.591] + stained[..., None] * [12.0, 2.0, -3.0]
         # Small amber leaks at the corners of the lower row.
-        if i in (8, 15):
+        if chalk:
+            rgb = c[..., None] * [1.05, 1.03, .989] + stained[..., None] * [10., 2., -6.]
+            rgb *= .94 if i < 8 else .58
+        elif i in (8, 15):
             amber = bell(t, 0.18, 0.21) * ease((u * (1.0 if index == 7 else -1.0) + 0.35) / 0.94)
             rgb += amber[..., None] * [142.0, 67.0, 12.0]
         pix[y0 : y0 + 120, x0 : x0 + 132] = np.maximum(rgb, 3.0)

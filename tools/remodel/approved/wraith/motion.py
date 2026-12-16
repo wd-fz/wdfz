@@ -1,4 +1,4 @@
-"""Blender BVH audit of the shipped or imported X01–X03 vertex, index and weight arrays."""
+"""Blender BVH audit of the shipped or imported X01–X04 vertex, index and weight arrays."""
 
 import sys
 from pathlib import Path
@@ -66,6 +66,22 @@ def garage(scenes):
         yield (0.0, -0.3 * h, -0.2 * h)
 
 
+def lectern(sweep, opening):
+    # The classroom look turns to the player, then relaxes to neutral
+    # when the bell rings. Test both extremes of the seat-dependent tilt.
+    yield (0.0, 0.0, 0.0)
+    yield (0.0, -0.24, 0.0)
+    for u in np.linspace(0.1, 1.0, 10) if sweep else (0.5, 1.0):
+        for yaw in np.linspace(-1.38, 1.38, 11) if sweep else (-1.38, 1.38):
+            for roll in (-0.19, 0.0, 0.19) if sweep else (-0.19, 0.19):
+                yield (u * yaw, -0.24 + 0.295 * u, u * roll)
+                if sweep and u < 1.0:
+                    yield (u * yaw, 0.055 * u, u * roll)
+    if opening:
+        for yaw in np.linspace(0.0, 0.7, 29):
+            yield (yaw, -0.18, -0.11)
+
+
 def test(data):
     actor = str(data["actor"])
     head, head_t = data["head"], data["head_t"]
@@ -85,6 +101,8 @@ def test(data):
             poses += 1
             if actor == "roam":
                 angles = garage(name == "idle" and i == 0)
+            elif actor == "teacher":
+                angles = lectern(i == 0 and name == "idle", name == "idle")
             elif actor == "corridor":
                 # No patrol or chase overlay. In addition to the real
                 # attachment, stress the free space inside the collar.

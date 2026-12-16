@@ -208,10 +208,10 @@ def guide_xy(path):
     return q
 
 
-def stems():
+def stems(paths=TRACKS, warp=guide_xy):
     rng = np.random.default_rng(220822)
-    for width, guide in TRACKS:
-        q = guide_xy(guide)
+    for width, guide in paths:
+        q = warp(guide)
         for level in range(3):
             seg = np.diff(q, axis=0)
             off = rng.normal(0.0, (0.107, 0.136, 0.169)[level], len(seg))
@@ -226,12 +226,12 @@ SCALE = 6.0
 BASE = np.array([-80.0, -89.0])
 
 
-def relief():
+def relief(paths=TRACKS, warp=guide_xy):
     # Build both banks of each fissure separately. Highlights break
     # on the edge turned away from the small light above the eye.
     dark = np.zeros((1284, 960))
     ridge = np.zeros_like(dark)
-    for path, weights in stems():
+    for path, weights in stems(paths, warp):
         for p, b, r in zip(path[:-1], path[1:], weights):
             delta = b - p
             length = np.linalg.norm(delta)

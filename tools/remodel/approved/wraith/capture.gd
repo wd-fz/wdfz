@@ -1,5 +1,5 @@
 extends SceneTree
-## Read the live X01–X03 figures after importer quantization and animation mixing.
+## Read the live X01–X04 figures after importer quantization and animation mixing.
 ## Temporary arrays only, used by the offline builds --check --godot.
 
 var actor: OtherworldFigure
@@ -70,7 +70,7 @@ func _crossfades(patrol: bool) -> void:
 
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
-	if args.size() != 3 or args[2] not in ["patroller", "roam", "corridor"]:
+	if args.size() != 3 or args[2] not in ["patroller", "roam", "corridor", "teacher"]:
 		quit(2)
 		return
 	output = args[0]

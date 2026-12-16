@@ -1,4 +1,4 @@
-"""Verify X01–X03 budgets, seams, both animation cycles and swept head clearance."""
+"""Verify X01–X04 budgets, seams, both animation cycles and swept head clearance."""
 
 import subprocess
 from dataclasses import dataclass
