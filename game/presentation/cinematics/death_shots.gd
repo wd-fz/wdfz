@@ -5,6 +5,7 @@ extends RefCounted
 ## Props are authored relative to the captured eye, independent of floors or sitting.
 
 const Furniture := preload("res://game/presentation/cinematics/cut_furniture.gd")
+const CutFence := preload("res://game/presentation/cinematics/cut_fence.gd")
 const CutFacade := preload("res://game/presentation/cinematics/cut_facade.gd")
 const CutCup := preload("res://game/presentation/cinematics/cut_cup.gd")
 const CutMoth := preload("res://game/presentation/cinematics/cut_moth.gd")
@@ -349,40 +350,6 @@ func _fig_key() -> Light3D:
 ## One lamp blink, off between a and b; none with reduced effects (no flashing).
 func _fig_blink(t: float, a: float, b: float) -> bool:
 	return not c.reduced_flash and c.shk>0 and t>=a and t<b
-
-## A smooth tube through points, radius r0 at the first point to r1 at the last (a neck), built anew
-## from the points on every call, so it follows the timeline without keeping state.
-static func _fig_tube(points: PackedVector3Array, r0: float, r1: float, seg: int = 14) -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var n := points.size()
-	var normal := Vector3.ZERO
-	for i in n:
-		var tangent := (points[mini(i+1,n-1)]-points[maxi(i-1,0)]).normalized()
-		if i==0:
-			var ref := Vector3.RIGHT if absf(tangent.x)<.9 else Vector3.UP
-			normal=(ref-tangent*ref.dot(tangent)).normalized()
-		else:
-			normal=(normal-tangent*normal.dot(tangent)).normalized()
-		var binormal := tangent.cross(normal)
-		var u := float(i)/maxf(1,n-1)
-		var r := lerpf(r0,r1,u)*(1.0+.12*sin(u*PI*3.0)*(1.0-u))
-		for j in seg+1:
-			var a := TAU*j/seg
-			st.set_uv(Vector2(float(j)/seg,u))
-			st.add_vertex(points[i]+(normal*cos(a)+binormal*sin(a))*r)
-	for i in n-1:
-		for j in seg:
-			var a := i*(seg+1)+j
-			var b := a+seg+1
-			st.add_index(a)
-			st.add_index(b)
-			st.add_index(a+1)
-			st.add_index(a+1)
-			st.add_index(b)
-			st.add_index(b+1)
-	st.generate_normals()
-	return st.commit()
 
 ## Cubic Bezier samples.
 static func _fig_curve(a: Vector3, b: Vector3, c2: Vector3, d: Vector3, count: int) -> PackedVector3Array:
@@ -1050,22 +1017,103 @@ func _show_assembly(t: float) -> void:
 	_pose(t,-.04*c.ss(t,.2,.45),0,-.1*close,0,-4*c.ss(t,.45,.88))
 
 
-## A Catmull-Rom curve through points (count samples, even in the point index).
-static func _a_spline(points: Array, count: int) -> PackedVector3Array:
-	var out := PackedVector3Array()
-	var n := points.size()
-	for i in count:
-		var u := float(i)/(count-1)*(n-1)
-		var k := mini(int(u),n-2)
-		var f := u-k
-		var q0: Vector3 = points[maxi(k-1,0)]
-		var q1: Vector3 = points[k]
-		var q2: Vector3 = points[k+1]
-		var q3: Vector3 = points[mini(k+2,n-1)]
-		out.append(.5*(2.0*q1+(q2-q0)*f+(2.0*q0-5.0*q1+4.0*q2-q3)*f*f+(3.0*q1-q0-3.0*q2+q3)*f*f*f))
-	return out
+func _make_rail(at: Vector3, parent: Node3D) -> MeshInstance3D:
+	if not _fig_cache.has("iron"): _fig_cache.iron = CutFence.build()
+	var mat := Furniture.material()
+	mat.roughness = .60
+	mat.metallic = .32
+	var rail := c.mesh(_fig_cache.iron,mat,at.x,at.y,at.z,parent)
+	rail.name = "PerimeterRail"
+	return rail
 
-const _FENCE_RAIL := Vector3(0,.8,2.5)    # the top rail of the railing: where the neck lies over
+
+func _build_necker() -> void:
+	var rail := _make_rail(Vector3(.39,0,1.58),root)
+	p["rail"] = rail
+	var plaque := Vector3(.82,-.071,-.046)
+	_box(Vector3(.498,.246,.017),plaque,Color("776251"),rail)
+	_box(Vector3(.47,.219,.019),plaque,Color("aca995"),rail)
+	_text("禁止翻越",plaque+Vector3(0,0,-.012),.071,INK,rail)
+	var walker := OtherworldFigure.make("perimeter")
+	walker.face.hide()
+	root.add_child(walker)
+	p["walker"] = walker
+	p["joint"] = walker.find_child("Skeleton3D",true,false)
+	var head := _fig_head({"tone":SKIN,"mouth":"closed","eyes":"hollow","hair":true},Vector3.ZERO)
+	p["head"] = head
+	var face := head.find_child("Face",true,false) as MeshInstance3D
+	if face!=null and face.mesh!=null and face.has_meta(&"reference_finish"):
+		var key := "throat_%d" % face.mesh.get_instance_id()
+		if not _fig_cache.has(key): _fig_cache[key] = CutFence.fit_face(face.mesh)
+		face.mesh = _fig_cache[key]
+		var skin := face.mesh.surface_get_material(0) as StandardMaterial3D
+		if skin != null:
+			var pale := skin.duplicate() as StandardMaterial3D
+			pale.albedo_color = Color("aeaba3")
+			pale.roughness = .81
+			RenderMaterials.set_surface_override(face,0,pale)
+	var hair := head.find_child("Hair",true,false) as MeshInstance3D
+	if hair!=null and hair.mesh!=null:
+		var key := "nape_%d" % hair.mesh.get_instance_id()
+		if not _fig_cache.has(key): _fig_cache[key] = CutFence.fit_face(hair.mesh,true)
+		hair.mesh = _fig_cache[key]
+	var neck := MeshInstance3D.new()
+	neck.name = "Throat"
+	neck.mesh = ArrayMesh.new()
+	RenderMaterials.set_override(neck, _fig_skin(Color(.186,.18,.172),.06,true))
+	neck.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(neck)
+	p["neck"] = neck
+	focus = head
+
+
+func _show_necker(t: float) -> void:
+	var walk := 1.-pow(1.-clampf(t/.19,0.,1.),1.32)
+	var approach := c.ss(t,.17,.43)
+	var strike := c.ss(t,.426,.542)
+	var turn := c.ss(t,.535,.709)
+	var close := c.ss(t,.66,.834)
+	var force := c.ss(t,.364,.475)-.24*c.ss(t,.48,.58)
+	var rail: MeshInstance3D = p.rail
+	rail.set_blend_shape_value(0,force)
+	var body: OtherworldFigure = p.walker
+	body.position = Vector3(.48+1.06*(1.-walk),-1.65,2.13)
+	body.rotation.y = 1.36*(1.-c.ss(t,.125,.193))
+	FigureGait.sample_clip(body.animation,"walk" if walk < 1. else "idle",walk*.99 if walk < 1. else (t-.19)*c.dur)
+	var skull := body.position+Vector3(0,1.52,0)
+	var rig := p.joint as Skeleton3D
+	if rig!=null and rig.find_bone(&"Head")>=0:
+		skull = root.to_local(rig.to_global(rig.get_bone_global_pose(rig.find_bone(&"Head")).origin))
+	var head: Node3D = p.head
+	var tilt := .08*sin(t*13.) + PI*c.ss(t,.21,.421)*(1.-turn)-.10*close
+	var pos := skull.lerp(Vector3(.39,.005,1.764),approach)
+	pos = pos.lerp(Vector3(-.031,-.09,.697),strike)
+	pos = pos.lerp(Vector3(-.139,-.051,.539),turn)
+	pos = pos.lerp(Vector3(-.045,-.001,.401),close)
+	head.position = pos
+	head.rotation = Vector3(.075*approach-.094*turn,
+		body.rotation.y-.56*(1.-walk)+.16*sin(PI*turn)-.039*close,tilt)
+	head.scale = Vector3.ONE*(1.+.126*strike+.085*close)
+	HorrorKit.pose_head(head, .052*c.ss(t,.735,.842))
+	# Both endpoints are in the captured eye frame. The head basis already
+	# contains scale. Its local Y axis remains the tangent as it turns over.
+	var start := skull+Vector3(0,-.148,.027)
+	var end := head.transform*Vector3(0,-.071,.027)
+	var reach := minf(.22,start.distance_to(end)*.52)
+	var bend := Vector3(-.04,.163+.026*strike,-.11*approach)
+	var elbow := Vector3(.39,-.032,1.58)
+	var support := end-head.basis.y.normalized()*reach+Vector3(.14,-.018,.10)*strike
+	var line := _fig_curve(start,start+bend*approach+Vector3.UP*.04,support,end,30)
+	if strike>0.:
+		var neck_in := _fig_curve(start,start+bend,elbow+Vector3.BACK*.13,elbow,10)
+		var neck_out := _fig_curve(elbow,elbow+Vector3(-.014,.026,-.37),support,end,21)
+		for i in 30:
+			var anchor := neck_in[i] if i<10 else neck_out[i-9]
+			line[i] = line[i].lerp(anchor,strike)
+	var neck: MeshInstance3D = p.neck
+	CutFence.throat(neck.mesh,line,.042*head.scale.x,12 if c.low_detail else 16)
+	_pose(t,-.055*strike*(1.-turn),0,0,-.026*strike*(1.-turn),-6*turn)
+
 
 func _build_fence() -> void:
 	c.stage_dark(DARK,.05,Color(.27,.26,.24),.6)
@@ -1073,14 +1121,6 @@ func _build_fence() -> void:
 	_box(Vector3(14,.02,.5),Vector3(0,-1.54,1.6),Color("8a4a38"))
 	# A faint night sky behind the trees, so their black shapes read against it.
 	c.mesh(BoxMesh.new(),c._mat(Color("1e292e"),-1,false,false,false),0,3,12.5,root).scale=Vector3(40,14,.1)
-	# The playground railing: metal uprights with small spear tips, two rails and a notice.
-	var metal:=_env_lit(Color("4a4f4a"),.45,.6)
-	for i in range(-10,25):
-		_env_box(Vector3(.04,2.8,.04),Vector3((i-7)*.27,-.2,2.5),metal)
-		_env_box(Vector3(.06,.08,.06),Vector3((i-7)*.27,1.24,2.5),metal)
-	for y in [-.6,.8]: _env_box(Vector3(9.45,.055,.055),Vector3(0,y,2.48),metal)
-	_box(Vector3(.5,.25,.02),Vector3(1.5,.2,2.46),Color("b9b19a"))
-	_text("禁止翻越",Vector3(1.5,.2,2.44),.07,INK)
 	# A sodium street lamp on the far side and two black trees behind it.
 	_rod(Vector3(-3.2,-1.6,8),Vector3(-3.2,2.4,8),.08,COAL)
 	_box(Vector3(.5,.1,.2),Vector3(-3.0,2.4,8),LIGHT)
@@ -1096,51 +1136,14 @@ func _build_fence() -> void:
 			var tip := Vector3(tx+sin(i*2.4)*1.29,1.63+.58*cos(i*2.4),9+.48*sin(i))
 			_rod(Vector3(tx,.1,9),tip,.067,Color("0a0e0c"))
 			_sphere(tip,.97+.21*sin(i*4.3),Color("0a0e0c")).scale = Vector3(1.22,.85,1)
-	# A student behind the railing in the dark, facing you; his neck is the thing that comes over the rail.
-	p["body"]=_fig(Vector3(-1.6,-1.6,5.4),"person",1.0,Color("262d3a"),{},.2)
-	p["body"].rotation.y=PI
-	(p["body"].get_meta("head") as Node3D).visible=false
-	p["head"]=_fig_head({"tone":SKIN,"mouth":"closed","skew":.3,"eyes":"dull","hair":true,"socket":.75},Vector3(-1.5,.88,3.2),1.4)
-	p["neck"]=MeshInstance3D.new()
-	RenderMaterials.set_override(p["neck"], _fig_skin(Color(.34,.32,.29),.2,true))
-	p["neck"].cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(p["neck"])
-	focus=p["head"]
+	_build_necker()
 
-## Where the head is at t: raised behind the railing, then over the rail to hang on this side, a pause, then
-## drawn towards you along the rail and finally up in front of your face.
-func _a_fence_head(t: float) -> Vector3:
-	var s1:=c.ss(t,.25,.45)
-	var over:=.88+.08*sin(PI*clampf(s1*1.5,0,1))-1.08*c.ss(s1,.45,1.0)
-	var pos:=Vector3(lerpf(-1.5,-.6,s1),over,lerpf(3.2,1.9,s1))
-	var s2:=c.ss(t,.6,.8)
-	pos=pos.lerp(Vector3(-.16,-.06,.75),s2)
-	var s3:=c.ss(t,.8,.88)
-	return pos.lerp(Vector3(0,0,.46),s3)
 
 func _show_fence(t: float) -> void:
-	var head: Node3D=p["head"]
-	var pos:=_a_fence_head(t)
-	head.position=pos
-	# Hanging upside down at first, then it rights itself by a third, and at the end looks up into your face.
-	var roll:=PI-.52*c.ss(t,.45,.6)-(PI-.52)*c.ss(t,.8,.88)
-	head.rotation=Vector3(0,.5*(1.0-c.ss(t,.6,.85)),roll)
-	HorrorKit.pose_head(head,.15*c.ss(t,.84,.88))
-	var ends:=pos+head.basis*Vector3(0,-.1,.04)*1.4
-	var body:=Vector3(-1.6,.04,5.4)
-	var cx:=lerpf(body.x,ends.x,.8)
-	var over:=[body,Vector3(lerpf(body.x,cx,.5),.55,lerpf(body.z,2.6,.55)),Vector3(cx,.86,2.8),Vector3(cx,.86,2.36),
-		Vector3(lerpf(cx,ends.x,.5),lerpf(.8,ends.y+.2,.5),lerpf(2.36,ends.z,.45)),ends]
-	var raised:=[body,Vector3(lerpf(body.x,ends.x,.5),.3,lerpf(body.z,ends.z,.5)),ends]
-	var a:=_a_spline(over,36)
-	var b:=_a_spline(raised,36)
-	var w:=c.ss(t,.28,.4)
-	var line:=PackedVector3Array()
-	for i in a.size(): line.append(b[i].lerp(a[i],w))
-	(p["neck"] as MeshInstance3D).mesh=_fig_tube(line,.065,.045,12)
-	(p["body"].get_node("Body") as Node3D).scale=Vector3(1,1+.006*sin(t*c.dur*1.6),1)
-	_fig_key().light_energy=lerpf(lerpf(1.6,2.6,c.ss(t,.25,.5)),3.4,c.ss(t,.6,.85))
-	_pose(t,.04*c.ss(t,.6,.86))
+	_show_necker(t)
+	_fig_key().light_energy = 3.1-1.79*c.ss(t,.4,.66)
+	_fig_key().spot_range = 5.0
+
 
 func _build_double() -> void:
 	c.stage_dark(DARK,.04,Color(.27,.26,.24),.6)

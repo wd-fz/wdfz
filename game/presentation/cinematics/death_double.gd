@@ -85,3 +85,40 @@ func _fit_lids_to_rig() -> void:
 				lid.hide()
 				_lids.append(lid)
 			return
+
+
+## Sample the base clip first. Place the wrist in skeleton space without
+## stretching either bone, so a palm can meet the pane at full extension.
+func reach(side: String, target: Vector3, palm: Basis, weight: float) -> void:
+	if skeleton==null or weight<=0.: return
+	var arm := skeleton.find_bone("Arm"+side)
+	var elbow := skeleton.find_bone("Elbow"+side)
+	var hand := skeleton.find_bone("Hand"+side)
+	if mini(arm,mini(elbow,hand))<0: return
+	var a := skeleton.get_bone_global_pose(arm).origin
+	var b := skeleton.get_bone_global_pose(elbow).origin
+	var h := skeleton.get_bone_global_pose(hand)
+	var end := h.origin.lerp(target,weight)
+	var axis := (end-a).normalized()
+	var upper := a.distance_to(b)
+	var lower := b.distance_to(h.origin)
+	if minf(upper,lower)<.001 or axis.is_zero_approx(): return
+	var span := clampf(a.distance_to(end), absf(upper-lower)+.0001,upper+lower-.0001)
+	var along := (upper*upper-lower*lower+span*span)/(2.*span)
+	var hint := Vector3(.64 if side=="L" else -.64,-1.,.3)
+	var pole := (b-a).lerp(hint*.24,weight).slide(axis).normalized()
+	if pole.is_zero_approx(): pole = axis.cross(Vector3.BACK).normalized()
+	var joint := a+axis*along+pole*sqrt(maxf(0.,upper*upper-along*along))
+	var turn := Basis(Quaternion((b-a).normalized(),(joint-a).normalized()))
+	_orient(arm,turn*skeleton.get_bone_global_pose(arm).basis)
+	var pivot := skeleton.get_bone_global_pose(elbow)
+	var wrist := skeleton.get_bone_global_pose(hand).origin
+	turn = Basis(Quaternion((wrist-pivot.origin).normalized(),(a+axis*span-pivot.origin).normalized()))
+	_orient(elbow,turn*pivot.basis)
+	_orient(hand,h.basis.orthonormalized().slerp(palm,weight))
+
+
+func _orient(bone: int, target: Basis) -> void:
+	var parent := skeleton.get_bone_global_pose(skeleton.get_bone_parent(bone))
+	var basis := parent.basis.orthonormalized().transposed()*target.orthonormalized()
+	skeleton.set_bone_pose_rotation(bone,basis.get_rotation_quaternion())

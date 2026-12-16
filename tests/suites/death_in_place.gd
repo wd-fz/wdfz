@@ -47,6 +47,30 @@ func _check_inserts(cg: DeathCG, id: String) -> void:
 	check(CampusLighting.WORLD_LIGHT_MASK & DeathInPlace.PROP_LAYER == 0,
 		"the camera fill cannot bleach a scaled near-field prop")
 	match id:
+		"neck":
+			var rail := shot.p.rail as MeshInstance3D
+			var skull := shot.p.head as Node3D
+			cg.update(cg.dur*.14)
+			check(skull.position.z>rail.position.z and is_zero_approx(rail.get_blend_shape_value(0)),
+				"the walker starts beyond the intact ironwork")
+			cg.update(cg.dur*.53)
+			check(skull.position.z<rail.position.z and skull.basis.y.y<0 and rail.get_blend_shape_value(0)>.7,
+				"the upside-down head passes through the spreading bars")
+			var collar := skull.find_child("Face",true,false) as MeshInstance3D
+			if collar!=null and collar.has_meta(&"reference_finish"):
+				check(collar.mesh.get_aabb().position.y>-.13,"the coat flare cannot hang below the animated throat")
+			cg.update(cg.dur*.81)
+			check(skull.basis.y.y>.92 and skull.position.z<.46,"the face is upright for the hold")
+			var skin := (shot.p.neck.mesh as ArrayMesh).surface_get_arrays(0)
+			var vertices: PackedVector3Array = skin[Mesh.ARRAY_VERTEX]
+			var across := skull.transform*Vector3(0,-.071,.027)
+			check(vertices[-1].distance_to(across)<.06,"the moving neck ends inside the head at its actual scale")
+			cg.update(cg.dur*.92)
+			if shot.p.has("bent"):
+				check(shot.p.bent.mesh==rail.mesh and shot.p.bent.get_blend_shape_value(0)>.65,
+					"the same post spacing and residual bend survive into the still")
+			cg.update(cg.dur*.12)
+			check(is_zero_approx(rail.get_blend_shape_value(0)),"seeking backwards unbends the railing")
 		"floor":
 			var fall = shot.p.fall
 			cg.update(cg.dur*.25)
@@ -70,9 +94,39 @@ func _check_inserts(cg: DeathCG, id: String) -> void:
 			cg.update(cg.dur*.9)
 			for wing: Node3D in shot.p.last_wings:
 				check(wing.basis.determinant()>.99,"both wings keep a positive scale as they fold")
+		"window_gaze":
+			var window := shot._glass
+			cg.update(cg.dur*.63)
+			check(window.cast.get_viewport()==window.viewport and window.viewport.get_camera_3d()==window.lens,
+				"the reflected student belongs to the bounded pane, not the physical room")
+			check(window.cast.character==cg.character and window.picture.mesh is QuadMesh,
+				"the damp pane reflects the selected uniform")
+			var palm: Vector2 = window.film.get_shader_parameter("palm_uv")
+			check(Rect2(.02,.06,.96,.88).has_point(palm) and window.film.get_shader_parameter("print_amount")>.32,
+				"the pressure mark falls inside the pane on contact")
+			cg.update(cg.dur*.77)
+			check(palm.is_equal_approx(window.film.get_shader_parameter("palm_uv")),
+				"the print stays at the point of contact after the wrist withdraws")
+			cg.update(cg.dur*.03)
+			check(is_zero_approx(window.film.get_shader_parameter("print_amount")),
+				"seeking to the first breath clears the impression")
 		"mirror":
 			var body := shot.p.reflection as DeathDouble
 			var head := body.skeleton.find_bone(&"Head")
+			var mirror := shot._glass
+			check(body.get_viewport()==mirror.viewport and mirror.viewport.own_world_3d and mirror.lens.current,
+				"the mirror renders only the actor and the reflected room")
+			cg.update(cg.dur*.46)
+			var wrist := body.skeleton.get_bone_global_pose(body.skeleton.find_bone(&"HandR"))
+			check(wrist.origin.distance_to(Vector3(-.153,1.403,-.31))<.009,
+				"the reflected wrist reaches its target without a detached hand")
+			check(is_zero_approx(mirror.film.get_shader_parameter("split")),"the mirror is intact before the touch")
+			cg.update(cg.dur*.695)
+			check(mirror.film.get_shader_parameter("split")>.99,"the fissures complete before crossing the mirror")
+			cg.update(cg.dur*.82)
+			check(mirror.pane.position.z<.55 and is_zero_approx(mirror.film.get_shader_parameter("split")),
+				"the glass passes the eye and the room beyond is unobstructed")
+			_check_mirror_crop(cg)
 			body.sample("idle",.12)
 			var neutral := body.skeleton.get_bone_pose_rotation(head)
 			body.sample("idle",.12,0.,-.21)
@@ -81,6 +135,29 @@ func _check_inserts(cg: DeathCG, id: String) -> void:
 			body.sample("idle",.12,0.,-.21)
 			check(tilt.is_equal_approx(body.skeleton.get_bone_pose_rotation(head)),
 				"repeated archive sampling never accumulates the head turn")
+
+
+
+## Map the top of the reflected head through the lens, flipped glass and
+## player camera. A successful subviewport capture alone can miss a crop.
+func _check_mirror_crop(cg: DeathCG) -> void:
+	var shot := cg.shots as DeathInPlace
+	var mirror := shot._glass
+	cg.update(cg.dur*.817)
+	var rig := mirror.cast.skeleton
+	var label := mirror.cast.character
+	var collar := rig.get_bone_global_pose(rig.find_bone(&"HandR")).origin
+	check(collar.distance_to(Vector3(-.129,1.365,-.129))<.015,
+		"the hand returns from the mirror to the collar on "+label)
+	var head := rig.get_bone_global_pose(rig.find_bone(&"Head")).origin
+	var crown := rig.to_global(head+Vector3.UP*.133)
+	var uv := mirror.lens.unproject_position(crown)/Vector2(mirror.viewport.size)
+	var size := (mirror.picture.mesh as QuadMesh).size
+	var glass := mirror.picture.to_global(Vector3((.5-uv.x)*size.x,(.5-uv.y)*size.y,0))
+	var frame := root.get_visible_rect()
+	var point := cg.cam.unproject_position(glass)
+	check(Rect2(0,0,1,1).has_point(uv) and frame.grow(-frame.size.y*.025).has_point(point),
+		"the reflected head clears the top of the frame on "+label+" at "+str(frame.size))
 
 
 func test_modes_and_geometry() -> void:
@@ -161,6 +238,16 @@ func test_modes_and_geometry() -> void:
 			check(world.visible and cg.F==null and player.camera.transform.is_equal_approx(initial) and is_equal_approx(player.camera.near,optics.y), "live death restores camera and temporary nodes: "+id)
 			cg.queue_free()
 			await _frames(1)
+	for actor: String in StudentCast.IDS:
+		if actor=="xu": continue # Both motion settings already sampled above.
+		var mirror := DeathCG.new()
+		stage_root.add_child(mirror)
+		mirror.character = actor
+		mirror.begin_live("mirror",player,world,ui,DeathCG.duration("mirror",0))
+		_check_mirror_crop(mirror)
+		mirror.finish()
+		mirror.queue_free()
+		await _frames(1)
 	# Tight head space must shrink just the effects, not the scene or the player.
 	world.position.y = 0
 	player.position = Vector3.ZERO
@@ -253,6 +340,30 @@ func test_borrowed_visuals() -> void:
 	gaze.build(1)
 	gaze.position = player.position+Vector3(0,0,-1)
 	var gaze_transform := gaze.transform
+	var mask := player.camera.cull_mask
+	var layers := gaze.pupil.face.layers
+	var overrides: Array[Material] = []
+	for i in gaze.pupil.face.mesh.get_surface_count():
+		overrides.append(gaze.pupil.face.get_surface_override_material(i))
+	for action: String in ["natural","skip","delete"]:
+		var view := DeathCG.new()
+		app.add_child(view)
+		view.begin_live("window_gaze",player,world,app.ui,6.2)
+		view.update(3.2)
+		var glass := (view.shots as DeathInPlace)._glass
+		check(glass.visitor==gaze.pupil and glass.lens.cull_mask & gaze.pupil.face.layers!=0
+			and player.camera.cull_mask & gaze.pupil.face.layers==0,
+			"only the pane sees the original observer during the shot: "+action)
+		var seen: WeakRef = weakref(glass.viewport)
+		if action=="natural": view.tick(view.dur)
+		elif action=="skip": view.finish()
+		view.queue_free()
+		await _frames(3)
+		var intact := true
+		for i in overrides.size():
+			intact = intact and gaze.pupil.face.get_surface_override_material(i)==overrides[i]
+		check(seen.get_ref()==null and intact and gaze.pupil.face.layers==layers and player.camera.cull_mask==mask
+			and gaze.transform.is_equal_approx(gaze_transform),"release the pane, lights, cornea and camera layers on "+action)
 	cg = DeathCG.new()
 	app.add_child(cg)
 	cg.begin_live("window_gaze",player,world,app.ui,5.2)

@@ -13,6 +13,7 @@ const INK_DARK := Color("1e2023")
 const CHALK := Color("bdbbb1")
 const STEEL := Color("5d6264")
 const Aftermath := preload("res://game/presentation/cinematics/death_aftermath.gd")
+const CutGlass := preload("res://game/presentation/cinematics/cut_glass.gd")
 const Double := preload("res://game/presentation/cinematics/death_double.gd")
 var _coda: Node3D
 var _placement := {}
@@ -30,6 +31,7 @@ var _attacker: Node3D
 var _attacker_start := Vector3.ZERO
 var _attacker_goal := Vector3.ZERO
 var _gaze: WindowGazeView
+var _glass: CutGlass
 
 
 func build() -> void:
@@ -133,6 +135,7 @@ func _reset_borrowed() -> void:
 
 
 func restore() -> void:
+	if _glass!=null: _glass.restore()
 	_reset_borrowed()
 	for mesh in _borrowed_layers:
 		if is_instance_valid(mesh): mesh.layers = _borrowed_layers[mesh]
@@ -192,7 +195,7 @@ func _presence_light() -> void:
 		_edge.light_cull_mask = PROP_LAYER
 		_edge.light_specular = .12
 	for node: GeometryInstance3D in root.find_children("*","GeometryInstance3D",true,false):
-		node.layers = PROP_LAYER
+		if node.get_viewport()==root.get_viewport(): node.layers = PROP_LAYER
 	if is_instance_valid(_attacker):
 		for mesh: GeometryInstance3D in _attacker.find_children("*","GeometryInstance3D",true,false):
 			_borrowed_layers[mesh] = mesh.layers
@@ -230,7 +233,12 @@ func _light_subject(t: float) -> void:
 			side = Vector3(-.32,.23,-.22)
 			tint = Color("ecddb9")
 			energy = 1.51+1.82*rise-2.14*fall
-		"face","fence":
+		"fence":
+			target = (p.head as Node3D).position
+			side = target+Vector3(-.55,.46,-.84)
+			tint = Color("e3d9c8")
+			energy = 6.8+11.1*c.ss(t,.38,.57)-2.1*fall
+		"face":
 			energy = 2.3+1.33*rise
 		"fall":
 			energy = 2.17+1.78*rise
@@ -243,7 +251,7 @@ func _light_subject(t: float) -> void:
 	_key.global_transform = Transform3D(Basis.IDENTITY,eye).looking_at(aim,c.cam.global_basis.y)
 	_key.light_color = tint
 	_key.light_energy = energy*pow(scale,_key.spot_attenuation)
-	_key.spot_range = 4.5*scale
+	_key.spot_range = (1.95 if layout=="fence" else 4.5)*scale
 	if _edge != null:
 		_edge.light_energy = (.27+.18*rise)*pow(scale,_edge.omni_attenuation)
 		_edge.omni_range = 2.9*scale
@@ -654,33 +662,11 @@ func _show_assembly_here(t: float) -> void:
 
 
 func _build_fence_here() -> void:
-	# A railing across the view, rusted paint over steel; the neck lies over its top rail.
-	var rail := _anchor(Vector3(0,-.42,1.5))
-	p["rail"] = rail
-	_rod(Vector3(-1.3,0,0),Vector3(1.3,0,0),.04,Color("5c3a2c"),rail)
-	_rod(Vector3(-1.3,-.6,0),Vector3(1.3,-.6,0),.032,Color("54372a"),rail)
-	for i in 11: _rod(Vector3(-1.25+i*.25,-1.2,0),Vector3(-1.25+i*.25,.06,0),.022,Color("4b3127"),rail)
-	p["head"] = _fig_head({"tone":SKIN,"mouth":"closed","skew":.35,"eyes":"hollow","hair":true,"socket":1.0},Vector3(.7,-.3,1.8),1.15)
-	p["neck"] = MeshInstance3D.new()
-	RenderMaterials.set_override(p["neck"], _fig_skin(Color(.3,.29,.27),.25,true))
-	root.add_child(p["neck"])
-	focus = p["head"]
+	_build_necker()
 
 
 func _show_fence_here(t: float) -> void:
-	var head: Node3D = p["head"]
-	# Over the rail from the far side, a pause hanging there, then along the rail and up into your face.
-	var over := c.ss(t,.15,.38)
-	var come := c.ss(t,.55,.84)
-	var pos := Vector3(lerpf(1.0,.5,over),lerpf(-.62,-.22,over),lerpf(2.1,1.45,over))
-	pos = pos.lerp(Vector3(.04,.0,.4),come)
-	head.position = pos
-	head.rotation = Vector3(.2-.2*come,.5*(1.0-come),PI*.55*(1.0-c.ss(t,.4,.62))+.25*come)
-	HorrorKit.pose_head(head,.12*c.ss(t,.8,.88))
-	var base := Vector3(1.6,-.9,2.6)
-	var top := Vector3(lerpf(.9,pos.x+.15,.5),-.38,1.5)
-	var neck := head.position+head.basis*Vector3(0,-.12,.03)*1.15
-	(p["neck"] as MeshInstance3D).mesh = _fig_tube(_fig_curve(base,top,(top+neck)*.5+Vector3(0,.04,0),neck,22),.05,.042)
+	_show_necker(t)
 
 
 func _build_double_here() -> void:
@@ -729,27 +715,33 @@ func _build_face_here() -> void:
 	if c.fx=="window_gaze":
 		for child in c._world.get_children():
 			if child is WindowGazeView and child.is_visible_in_tree(): _gaze = child
-	if _gaze == null:
-		match c.fx:
-			"gaze":
-				# Someone stands with their back to you, close; the head comes round before the body does.
-				p["back"] = _silhouette("person",.12,1.35,true,{"skew":.3,"mouth":"wide"})
-			"trap_beg":
-				# The stranger who asked the way: no face at all, the head tilting as if listening.
-				p["head"] = _face_at(0,1.8,{"mouth":"none","eyes":"none","socket":.3,"skew":.1})
-			"laugh":
-				p["head"] = _face_at(0,1.8,{"mouth":"wide","skew":.25})
-			"face":
-				p["head"] = _face_at(0,1.8,{"mouth":"wide","skew":.2})
-				# The extra smile: a second face looking over its shoulder.
-				p["second"] = _face_at(-.3,2.0,{"mouth":"wide","skew":.5})
-			_:
-				p["head"] = _face_at(0,1.8)
-	p["breath"] = _soft("disc",Vector2(.5,.3),Color(.75,.8,.8,.0),Vector3(.12,-.05,.6))
+		_glass = CutGlass.new(c,root,true,_gaze)
+		p["window_double"] = _glass.cast
+		focus = _glass.pane
+		return
+	match c.fx:
+		"gaze":
+			# Someone stands with their back to you, close; the head comes round before the body does.
+			p["back"] = _silhouette("person",.12,1.35,true,{"skew":.3,"mouth":"wide"})
+		"trap_beg":
+			# The stranger who asked the way: no face at all, the head tilting as if listening.
+			p["head"] = _face_at(0,1.8,{"mouth":"none","eyes":"none","socket":.3,"skew":.1})
+		"laugh":
+			p["head"] = _face_at(0,1.8,{"mouth":"wide","skew":.25})
+		"face":
+			p["head"] = _face_at(0,1.8,{"mouth":"wide","skew":.2})
+			# The extra smile: a second face looking over its shoulder.
+			p["second"] = _face_at(-.3,2.0,{"mouth":"wide","skew":.5})
+		_:
+			p["head"] = _face_at(0,1.8)
 	focus = _anchor(Vector3(0,0,1))
 
 
 func _show_face_here(t: float) -> void:
+	if c.fx=="window_gaze":
+		_glass.window_frame(t,t*6.2)
+		_pose(t,0,0,0,0,-6*c.ss(t,.177,.45))
+		return
 	var close := c.ss(t,.2,.82)
 	if p.has("head"):
 		var head: Node3D = p["head"]
@@ -771,28 +763,19 @@ func _show_face_here(t: float) -> void:
 		_turn_head(back,turn,.25*turn)
 		back.position = Vector3(.12-.1*close,-1.6,lerpf(1.35,.42,c.ss(t,.6,.84)))
 		back.rotation.y = 0.0
-	var breath: MeshInstance3D = p["breath"]
-	breath.visible = c.fx=="window_gaze" and t>.4
-	breath.scale = Vector3(.4+close*1.6,.4+close*1.2,1)
-	(breath.material_override as StandardMaterial3D).albedo_color.a = .22*c.ss(t,.4,.6)*(1.0-.4*c.ss(t,.8,.9))
 	_pose(t,0,.015*sin(t*8)*close,0,0,-3*close)
 
 
 func _build_mirror_here() -> void:
-	p["reflection"] = _player_double(Vector3(0,-1.6,1.6))
-	p["cracks"] = _crack_net(Vector3(.04,.03,.66),13,7,Color("8e9799"),.0012,.8)
-	focus = _anchor(Vector3(0,0,1.6))
+	_glass = CutGlass.new(c,root,false,null)
+	p["reflection"] = _glass.cast
+	focus = _glass.pane
 
 
 func _show_mirror_here(t: float) -> void:
-	# The reflection moves first: its head tilts a beat before the camera rolls the same way.
-	var reflection: StudentAvatar = p["reflection"]
-	reflection.position.z = lerpf(1.6,.66,c.ss(t,.23,.62))
-	focus.position.z = reflection.position.z
-	_pose_double(reflection, "interact" if t > .23 else "idle", maxf(0.0,t - .23) * c.dur,
-		Vector3(0,0,-.22*c.ss(t,.25,.45)))
-	_show_net(p["cracks"],t,.62)
-	_pose(t,0,0,0,-.03*c.ss(t,.4,.6),-3*c.ss(t,.6,.85))
+	_glass.mirror_frame(t,t*6.,c.distortion<2 or c.shk==0.)
+	var lag := c.ss(t,.478,.646)*(1.-c.ss(t,.706,.811))
+	_pose(t,0,0,0,-.086*lag,-3*lag)
 
 
 # ---- surroundings and things ----
@@ -1342,14 +1325,6 @@ func _build_details() -> void:
 			p["wiper"] = _anchor(Vector3(.40,-.32,.70))
 			_rod(Vector3.ZERO,Vector3(-.58,.12,0),.008,INK,p.wiper)
 			p["clock"] = _ink("18:00",Vector3(.28,-.24,.57),.045,Color("89a590"))
-		"mirror":
-			for side in [-1,1]:
-				_box(Vector3(.034,1.32,.048),Vector3(side*.47,-.02,1.66),STEEL)
-				_box(Vector3(.96,.034,.048),Vector3(0,side*.66-.02,1.66),STEEL)
-		"window_gaze":
-			p["window_double"] = _player_double(Vector3(0,-1.61,1.75))
-			p["finger_fog"] = _anchor(Vector3(.06,-.02,.92))
-			_handprint(p.finger_fog,Vector3.ZERO,.22)
 		"trap_beg":
 			p["hole"] = _sphere(Vector3(0,-.01,-.09),.090,Color("121314"),p.head)
 			p.hole.scale = Vector3(1.30,.98,.14)
@@ -1448,10 +1423,6 @@ func _show_details(t: float) -> void:
 		"car_chase":
 			p.wiper.rotation.z = .90*sin(PI*c.ss(t,.41,.62))
 			p.clock.visible = t > .56
-		"window_gaze":
-			p.finger_fog.visible = t>.62
-			p.window_double.visible = t>.32 and t<.79
-			p.window_double.sample("idle",t*6.2,.65*c.ss(t,.44,.61))
 		"trap_beg":
 			p.hole.visible = t>.43
 			p.head.rotation.y = PI*(1-c.ss(t,.13,.50))+.34*c.ss(t,.40,.54)
@@ -1474,13 +1445,16 @@ func _build_aftermath() -> void:
 	var ground := _eye.origin - _eye.basis.z.slide(Vector3.UP).normalized() * minf(.84,clearance*.4)
 	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(ground,ground+Vector3.DOWN*3.5,1,exclude))
 	ground.y = c._player.global_position.y if hit.is_empty() else float(hit.position.y)
-	var height: float = {"speaker":1.0,"bin":.52,"lift":.94,"rail":.82,"window":1.10,"prints":.88,"stairs":1.0,"roof":1.0,"vehicle":.65,"seat":.76,"line":.9,"circle":.4}.get(_subject,.14)
+	var height: float = {"speaker":1.0,"bin":.52,"lift":.94,"rail":1.36,"window":1.42,"prints":.88,"stairs":1.0,"roof":1.0,"vehicle":.65,"seat":.76,"line":.9,"circle":.4}.get(_subject,.14)
 	var aim := ground + Vector3.UP*height
-	_placement = Aftermath.place(_eye,aim,space,exclude,_subject in ["paper","cup","puddle","circle"])
+	_placement = Aftermath.place(_eye,aim,space,exclude,_subject in ["paper","cup","puddle","circle"],_subject=="window")
 	if _placement.is_empty():
 		if is_instance_valid(_coda): _coda.hide()
 		return
 	var subject_pose := Transform3D(Basis(Vector3.UP,c._player.global_rotation.y),ground)
+	if _subject=="window":
+		var toward := (Vector3(_placement.camera.origin)-ground).slide(Vector3.UP)
+		subject_pose.basis = Basis.looking_at(toward,Vector3.UP,true)
 	if is_instance_valid(_coda):
 		_coda.global_transform = subject_pose
 		return
@@ -1521,7 +1495,11 @@ func _build_aftermath() -> void:
 			if _subject=="circle":
 				var circle := _ring(Vector3(0,.014,0),.77,.012,CHALK,_coda)
 				circle.rotation.x = PI/2
-		"rail","roof":
+		"rail":
+			var railing := _make_rail(Vector3(0,1.36,0),_coda)
+			railing.set_blend_shape_value(0,.76)
+			p["bent"] = railing
+		"roof":
 			for i in 7:
 				_rod(Vector3((i-3)*.24,0,0),Vector3((i-3)*.24+(.065 if i==4 else 0),1,0),.018,STEEL,_coda)
 			_rod(Vector3(-.8,1,0),Vector3(.8,1,0),.03,STEEL,_coda)
@@ -1549,9 +1527,17 @@ func _build_aftermath() -> void:
 				plane.rotation = Vector3(.074,atan2(-along.x,-along.y),.06*sin(i*2.1))
 				plane.scale = Vector3.ONE*.72
 				plane.visible = true
-		"window","prints":
-			_box(Vector3(1.16,1.27,.022),Vector3(0,1,0),Color("6a7977") if _subject=="window" else Color("7d7466"),_coda)
-			for i in (1 if _subject=="window" else 5):
+		"window":
+			var casing := c.mesh(CutGlass.frame_mesh(true),Furniture.material(),0,1.42,0,_coda)
+			casing.scale = Vector3.ONE*1.32
+			for side in [-1.,1.]:
+				_box(Vector3(1.73,2.89,.136),Vector3(side*1.578,1.42,-.122),Color("646d67"),_coda)
+				_box(Vector3(1.45,1.02,.136),Vector3(0,1.42+side*1.21,-.122),Color("646d67"),_coda)
+			_box(Vector3(1.68,.045,.23),Vector3(0,.707,.016),Color("818988"),_coda)
+			p["trace"] = CutGlass.trace(Vector2(1.31,1.31),Vector3(0,1.42,.003),_coda,1.)
+		"prints":
+			_box(Vector3(1.16,1.27,.022),Vector3(0,1,0),Color("7d7466"),_coda)
+			for i in 5:
 				_handprint(_coda,Vector3((i%2)*.25-.12,.77+i*.16,.015),.24+i*.009)
 		"lane","vehicle":
 			var car := _b_car(Vector3.ZERO,0,Color("283535"))
@@ -1573,6 +1559,16 @@ func present_aftermath(t: float, full: bool) -> bool:
 		c.cam.global_transform = _placement.camera
 		_light_aftermath()
 		c.cam.fov = c._camera_fov
+		if _subject=="window" and p.has("trace"):
+			var wet := p.trace.material_override as ShaderMaterial
+			wet.set_shader_parameter("print_amount",1.-.91*c.ss(t,start,1.))
+			wet.set_shader_parameter("breath",1.-.77*c.ss(t,start,1.))
+			if c.distortion>=2: c.cam.fov = minf(c._camera_fov,37.)
+		if _subject=="rail" and p.has("bent"):
+			var seconds := (t-start)*c.dur
+			var wobble := .086*sin(22.*seconds)*exp(-5.*seconds) if c.shk>0 and not c.reduced_flash else 0.
+			p.bent.set_blend_shape_value(0,.76+wobble)
+			if c.distortion>=2: c.cam.fov = minf(c._camera_fov,30.)
 		if _subject=="cup" and p.has("landed"):
 			p.landed.rotation.y = PI*(1.-pow(1.-c.ss(t,start,1.),2))
 			if c.distortion >= 2: c.cam.fov = minf(c._camera_fov,31.)

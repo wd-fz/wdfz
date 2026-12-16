@@ -50,9 +50,11 @@ static func _outside_pose(id: String) -> Dictionary:
 		"an:moth": at = CampusLandmarks.on_plot(outside,"plaza",Vector2(.5,.5))
 		"an:cup": at = CampusLandmarks.on_plot(outside,"teach",Vector2(.63,1),Vector2(0,1.9))
 		"car_chase": at = CampusLandmarks.on_plot(outside,"garage",Vector2(.5,1),Vector2(0,1.7))
-		"trap_out","an:necker","trap_wall":
+		"an:necker":
+			at = CampusLandmarks.point(outside,campus,"eastwall")+Vector2(-6.9,2.0)
+			heading = 0.
+		"trap_out","trap_wall":
 			at = CampusLandmarks.point(outside,campus,"northgate")
-			if id=="an:necker": at.x -= 6
 			if id=="trap_wall": at.x += 6
 		"trap_beg":
 			at = CampusLandmarks.point(outside,campus,"westgate")

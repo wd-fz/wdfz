@@ -1,7 +1,7 @@
 extends SceneTree
 ## Runtime archive route, with actual maps, scene assets, settings and physical camera.
 ## -- --out=/path --from=1 --to=N (defaults to the entire catalogue) --mobile --reduced --verify-flash
-## Use --only=16,18 --samples=.25,.51,.73 --quality=2 to inspect a transition.
+## Use --only=16,18 --samples=.25,.51,.73 --quality=2 --character=lin to inspect a transition.
 const UI := preload("res://game/presentation/ui/game_ui.tscn")
 const CHECKPOINTS := [.25,.45,.72,.90,1.0]
 func _initialize() -> void: call_deferred("_run")
@@ -14,6 +14,7 @@ func _run() -> void:
 	var only: Array[int] = []
 	var samples: Array[float] = []
 	var quality := 1
+	var character := ""
 	var first := 1
 	var last := entries.size()
 	var reduced := false
@@ -36,6 +37,12 @@ func _run() -> void:
 					quit(1)
 					return
 				samples.append(item.to_float())
+		if arg.begins_with("--character="):
+			character = arg.trim_prefix("--character=")
+			if not StudentCast.valid(character):
+				push_error("Unknown student "+character)
+				quit(1)
+				return
 		if arg.begins_with("--quality="):
 			var level := arg.trim_prefix("--quality=")
 			if not level.is_valid_int() or level.to_int()<0 or level.to_int()>4:
@@ -73,7 +80,8 @@ func _run() -> void:
 		var stage := ArchiveStage.new()
 		root.add_child(stage)
 		var worlds: Array[WorldDefinition] = [load("res://content/worlds/campus/%s.tres" % String(entry.stage))]
-		var error := stage.begin(entry,worlds,ui,settings,true,StudentCast.IDS[i%4])
+		var actor := String(StudentCast.IDS[i%StudentCast.IDS.size()]) if character.is_empty() else character
+		var error := stage.begin(entry,worlds,ui,settings,true,actor)
 		if not error.is_empty(): push_error(error); quit(1); return
 		stage.set_process(false)
 		stage._skip.hide()

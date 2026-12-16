@@ -13,14 +13,25 @@
 | 水杯、坠楼、纸飞机 | 杯底堵住画面，楼层缺少落差参照，展开的纸片互相穿插。杯内可见课桌，窗台和逐层转头的人影掠过镜头，纸张沿折线展开。 | 按归一化时间重复采样，检查近裁面、投影和尾帧。 |
 | 教室醒来、放学 | 原布景未展开校园模型中的桌椅实例。复用校园实例变换，课本落在桌面，学生由同一套关节起身，脚掌留在地面，椅子随人退开。 | 补看起身到下楼、门口到校外的衔接。 |
 
+## 第二轮画面复核
+
+[围栏、玻璃与低画质对照](../../pictures/CG精修/README.md#第二轮--围栏)取自合并 #103 后的回放。镜头接入同一条演出时间轴，按时间位置采样，重复回放无需积累上一个画面的状态。
+
+| 镜头 | 发现与处理 | 验收边界 |
+| --- | --- | --- |
+| 围栏的缝 | 头和衣领错位，栏杆不随动作变形。沿行走骨架的实际头位延伸颈部，贴合下颌，中央两根栏杆局部弯折。尾镜沿用变形后的同一份铁栏网格。 | 检查入场、弯折、倒转、贴近、静帧和反向采样。临时栏杆不带物理碰撞，不改场景围墙。 |
+| 窗边 | 倒影原先站在玻璃外，尾镜像一块悬空的板。现场角色留在原位，另一路相机只取角色图层。倒影手腕由两段手臂关节带动，手印取自触窗点，尾镜从外侧看回原室内。 | 退出时归还视野遮罩、人物图层和眼部材质。反拍沿用原有碰撞和视线检测，若无安全机位保留黑场。 |
+| 镜子 | 原先镜框空着，人物从镜前走近。新镜面只显示本次所选角色、瓷砖和门，掌心贴上后出现细裂纹，视野越过镜面，人物整理衣领、转身离开。 | 单个子视口随镜头销毁。低档窗面为 256 × 256，镜面为 320 × 400。关闭镜头晃动时改用平移，关闭扭曲时不偏移采样。 |
+
 ## 复核方式
 
-使用 Godot 4.7.2，先导入项目。横屏回放的编号取当前档案顺序，脚本默认覆盖全部死亡条目和独立敲门条目。自选取帧比例为 0 到 1 的小数，画质设置取 0 到 4。省略自选比例时，桌面输出五帧，`--mobile` 或 `--reduced` 单取 72% 帧。图像输出在 `build/previews/death-direction/`。
+使用 Godot 4.7.2，先导入项目。横屏回放的编号取当前档案顺序，脚本默认覆盖全部死亡条目和独立敲门条目。自选取帧比例为 0 到 1 的小数，画质设置取 0 到 4。用 `--character=lin`、`qiao`、`shen` 或 `xu` 固定演出角色，省略该参数时按条目轮换。省略自选比例时，桌面输出五帧，`--mobile` 或 `--reduced` 单取 72% 帧。图像输出在 `build/previews/death-direction/`。
 
 ```sh
 python tools/check.py --static-only
 godot --path . --rendering-method mobile --script res://tools/capture/capture_death_direction.gd -- --only=1,2,6,7,11,16,17,18,19,20,28,35 --quality=1
 godot --path . --rendering-method gl_compatibility --script res://tools/capture/capture_death_direction.gd -- --only=17,18 --samples=.25,.48,.64,.72,.80 --mobile --reduced
+godot --path . --rendering-method gl_compatibility --script res://tools/capture/capture_death_direction.gd -- --only=19,20 --character=lin --quality=0 --samples=.49,.66,.817 --mobile --reduced
 ```
 
 自动检查见 [现场几何与还原](../../tests/suites/death_in_place.gd)、[回放起点和取景](../../tests/suites/death_direction.gd)和[起身、书本与切镜](../../tests/suites/presentation.gd)。软件渲染取帧用于核对遮挡、姿态和文字。自然触发、真实 GPU 帧时间、耳机听感、移动端触控与完整路线另行记录，见 [R-010 和 R-012](../../review/2026-12-07.md)。

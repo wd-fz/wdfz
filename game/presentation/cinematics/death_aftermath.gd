@@ -2,7 +2,7 @@ class_name DeathAftermath
 extends RefCounted
 ## A physical camera, tested both along its approach and back toward the subject.
 ## All coordinates are world-space. Failure selects the authored black coda.
-static func place(site: Transform3D, focus: Vector3, space: PhysicsDirectSpaceState3D, exclude: Array[RID] = [], floor_detail := false) -> Dictionary:
+static func place(site: Transform3D, focus: Vector3, space: PhysicsDirectSpaceState3D, exclude: Array[RID] = [], floor_detail := false, reverse := false) -> Dictionary:
 	if space == null: return {}
 	var away := site.basis.z.slide(Vector3.UP).normalized()
 	if away.is_zero_approx(): away = Vector3.BACK
@@ -14,6 +14,9 @@ static func place(site: Transform3D, focus: Vector3, space: PhysicsDirectSpaceSt
 	probe.collision_mask = 1
 	probe.exclude = exclude
 	var angles: Array[Vector3] = []
+	if reverse:
+		for side in [1,-1]:
+			angles.append(-away*1.62+right*.38*side+Vector3.UP*.12)
 	if floor_detail:
 		for side in [1,-1]:
 			angles.append(-away*.93+right*.31*side+Vector3.UP*2.27)
