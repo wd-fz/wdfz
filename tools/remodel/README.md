@@ -387,3 +387,27 @@ godot --path . --script res://tools/remodel/approved/prop_check.gd -- \
 
 - `check_grips.gd` 在同一名角色上切换 2、0、3、1 档，检查持物显示、握持手、道具版本、手电方向、手机正反和上下、伞杆方向及坐姿道具相对桌面的包围盒。该检查不代表任意动作中都没有穿插。
 - `check_blends.py` 的许棠分支测 23 组表面，包含手与袖口、两手互碰、裙褶自交、发梢到耳机、鞋与裤袜等。缝入针织背心的袖山和共边的领口不计为两个独立的表面。持物复拍最后一项为画质档位，后面可加角色 ID 来检查临时文件名的 GLB。图中手部使用和联机相同的挂点及关节控制。
+
+### 低档持物模型
+
+`StudentAvatar` 的第三人称远端手电、雨伞和手机使用三个共享的单表面 ArrayMesh。模型原点与握点分开，换档可沿用同一条手电中轴和伞杆中轴。手机按机身厚度与姿态分别校准。手电筒头、伞片、八根细撑杆与弯柄在建模阶段完成，不在每帧生成网格。只有伞布与细撑杆所在的表面需双面显示。顶点颜色来自离线配色，不加载新贴图。
+
+| 物件 | 顶点，旧 → 新 | 三角面，旧 → 新 | 表面，旧 → 新 |
+| --- | ---: | ---: | ---: |
+| 手电 | 106 → 92 | 144 → 140 | 1 → 1 |
+| 雨伞 | 165 → 154 | 240 → 238 | 2 → 1 |
+| 手机 | 24 → 24 | 12 → 12 | 1 → 1 |
+
+从项目根目录执行。Blender 4.3.2 在建网时检查面方向、退化面及几何预算。Godot 4.7.2 把网格保存为原生资源，第三步与提交的三件资产逐字节比较。
+
+```sh
+work=$(mktemp -d)
+blender --background --factory-startup --python-exit-code 1 \
+    --python tools/remodel/approved/compact_gear.py -- "$work/shapes"
+godot --headless --path . --script res://tools/remodel/approved/pack_gear.gd \
+    -- "$work/shapes" "$work/compact"
+for item in phone torch umbrella; do
+    cmp "$work/compact/$item.tres" "assets/campus/hands/compact/$item.tres"
+done
+godot --headless --path . --script res://tools/remodel/approved/check_grips.gd
+```

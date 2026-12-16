@@ -1,0 +1,22 @@
+[gd_resource type="ArrayMesh" format=4]
+
+[sub_resource type="StandardMaterial3D" id="Housing"]
+vertex_color_use_as_albedo = true
+vertex_color_is_srgb = true
+metallic = 0.05
+metallic_specular = 0.19
+roughness = 0.62
+
+[resource]
+_surfaces = [{
+"aabb": AABB(-0.0335, -0.066, -0.0045000003, 0.067, 0.132, 0.009000001),
+"attribute_data": PackedByteArray("OD1G/11oeP9daHj/OD1G/zg9Rv9daHj/XWh4/zg9Rv84PUb/OD1G/11oeP9daHj/OD1G/zg9Rv9daHj/XWh4/xUZI/8VGSP/KjA7/yowO/8/Y4v/lK/N/5Svzf8/Y4v/"),
+"format": 34359742479,
+"index_count": 36,
+"index_data": PackedByteArray("AAACAAEAAAADAAIABAAFAAYABAAGAAcACAAKAAkACAALAAoADAANAA4ADAAOAA8AEAASABEAEAATABIAFAAVABYAFAAWABcA"),
+"material": SubResource("Housing"),
+"primitive": 3,
+"uv_scale": Vector4(0, 0, 0, 0),
+"vertex_count": 24,
+"vertex_data": PackedByteArray("TDcJvQIrh729dJO7TDcJvQIrh729dJM7TDcJvQIrhz29dJM7TDcJvQIrhz29dJO7TDcJPQIrh729dJO7TDcJPQIrh729dJM7TDcJPQIrhz29dJM7TDcJPQIrhz29dJO7TDcJvQIrh729dJO7TDcJPQIrh729dJO7TDcJPQIrh729dJM7TDcJvQIrh729dJM7TDcJvQIrhz29dJO7TDcJPQIrhz29dJO7TDcJPQIrhz29dJM7TDcJvQIrhz29dJM7TDcJvQIrh729dJO7TDcJvQIrhz29dJO7TDcJPQIrhz29dJO7TDcJPQIrh729dJO7TDcJvQIrh729dJM7TDcJvQIrhz29dJM7TDcJPQIrhz29dJM7TDcJPQIrh729dJM7NA2VZUVxqsVpGspy+Iv7xWkaNI1Vi6K4NA1pmkVxorjK8pVlVYuiuJXlynJFcaK4leU0jUVxqsXK8mma+Iv7xZVlNA0QGqrFaZo0DXMdorg0jWkauQ73sspyaRr4C/fLlWXK8rkO97Jpmsry+Av3yzSNleUQGqrFynKV5XMdorg0DTQNRXG5jjQNyvLvZVyHyvLK8vCX+4XK8jQNVYsHjcpyynLwl/uFynI0jVWLB400jTSNRXG5jjSNynLvZVyH")
+}]

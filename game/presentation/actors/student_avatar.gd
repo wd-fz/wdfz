@@ -8,12 +8,17 @@ static var _torch_aim := Basis(Vector3.RIGHT, 1.52) * Basis(Vector3.UP, .51)
 # R04 has a separate wrist and a single curl axis. Keep the grip relative to
 # the palm and mirror it if the phone changes hands. Angles are in degrees.
 const HANDLES := {
-	1: [[Vector3(41.87, -116.64, -4.52), Vector3(-13.69, -3.90, -3.25), 8.0],
-		[Vector3(33.77, -115.72, -6.53), Vector3(-15.99, -1.70, -1.16), 8.0]],
-	2: [[Vector3(11.04, -80.39, -4.06), Vector3(-104.72, -2.29, 1.87), 64.0],
-		[Vector3(12.10, -80.60, -6.40), Vector3(-105.23, 4.4, -1.33), 56.11]],
-	4: [[Vector3(30.63, -97.51, -4.21), Vector3(19.663, -80.32, 150.89), 25.0],
-		[Vector3(34.59, -102.54, -8.92), Vector3(-78.407, -76.51, -109.92), 24.32]]
+	1: [Vector3(33.77, -115.72, -6.53), Vector3(-15.99, -1.70, -1.16), 8.0],
+	2: [Vector3(12.10, -80.60, -6.40), Vector3(-105.23, 4.4, -1.33), 56.11],
+	4: [Vector3(34.59, -102.54, -8.92), Vector3(-78.407, -76.51, -109.92), 24.32],
+}
+const SLIM_PHONE := [Vector3(30.63, -97.51, -4.21), Vector3(19.663, -80.32, 150.89), 25.0]
+
+# Shared meshes stay inside the old primitive budgets.
+const LIGHT := {
+	1: preload("res://assets/campus/hands/compact/torch.tres"),
+	2: preload("res://assets/campus/hands/compact/umbrella.tres"),
+	4: preload("res://assets/campus/hands/compact/phone.tres"),
 }
 
 
@@ -229,8 +234,9 @@ func _equipment(mask: int) -> void:
 
 func _grip(bit: int, side: String, prop: Node3D, fresh: bool) -> void:
 	var s := 1.0 if side == "R" else -1.0
-	var detailed := (prop.get_child(0) as MeshInstance3D).mesh is ArrayMesh
-	var fit: Array = HANDLES[bit][int(detailed)]
+	var fit: Array = HANDLES[bit]
+	if bit == 4 and (prop.get_child(0) as MeshInstance3D).mesh == LIGHT[4]:
+		fit = SLIM_PHONE
 	if fresh:
 		var angles: Vector3 = fit[1] * Vector3(1, s, s)
 		prop.basis = Basis.from_euler(angles * (PI / 180.0), EULER_ORDER_ZYX)
@@ -280,45 +286,7 @@ static func _prop(bit: int) -> Node3D:
 			return root
 		item.free()
 	var mesh := MeshInstance3D.new()
-	var mat := StandardMaterial3D.new()
-	mat.roughness = 0.76
-	if bit == 4:
-		var phone := BoxMesh.new()
-		phone.size = Vector3(.067, .132, .009)
-		mesh.mesh = phone
-		mat.albedo_color = Color("426077")
-		mesh.rotation.x = .35
-	elif bit == 1:
-		var torch := CylinderMesh.new()
-		torch.top_radius = .032
-		torch.bottom_radius = .021
-		torch.height = .165
-		torch.radial_segments = 12
-		mesh.mesh = torch
-		mat.albedo_color = Color("687680")
-	else:
-		var shaft := CylinderMesh.new()
-		shaft.top_radius = .006
-		shaft.bottom_radius = .006
-		shaft.height = .57
-		shaft.radial_segments = 8
-		mesh.mesh = shaft
-		mesh.position.y = .22
-		mat.albedo_color = Color("9caba8")
-		var canopy := MeshInstance3D.new()
-		var dome := SphereMesh.new()
-		dome.radius = .44
-		dome.height = .32
-		dome.is_hemisphere = true
-		dome.radial_segments = 12
-		dome.rings = 5
-		canopy.mesh = dome
-		var cloth := StandardMaterial3D.new()
-		cloth.albedo_color = Color("42677b")
-		cloth.cull_mode = BaseMaterial3D.CULL_DISABLED
-		canopy.material_override = cloth
-		canopy.position.y = .50
-		root.add_child(canopy)
-	mesh.material_override = mat
+	mesh.mesh = LIGHT[bit]
+	if bit == 4: mesh.rotation.x = .35
 	root.add_child(mesh)
 	return root

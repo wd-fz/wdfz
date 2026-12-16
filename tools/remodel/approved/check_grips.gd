@@ -51,7 +51,19 @@ func _held(mask: int, action: String) -> void:
 	poses += 1
 
 
+func _compact() -> void:
+	# Vertex count, triangle count. Each item uses one shared surface and no textures.
+	const LIMIT := {1: [106, 144], 2: [165, 240], 4: [24, 12]}
+	for bit: int in LIMIT:
+		var mesh: ArrayMesh = StudentAvatar.LIGHT[bit]
+		_expect(mesh.get_surface_count() == 1, "surface count")
+		_expect(mesh.surface_get_array_len(0) <= LIMIT[bit][0], "vertex count")
+		_expect(mesh.surface_get_array_index_len(0) <= LIMIT[bit][1] * 3, "triangle count")
+		_expect(mesh.surface_get_material(0).albedo_texture == null, "unexpected albedo map")
+
+
 func _run() -> void:
+	_compact()
 	root.add_child(actor)
 	actor.dress("xu")
 	if not actor.skeleton:
