@@ -12,7 +12,7 @@ from meshutil import adjacency, weld
 from portrait import camera, collar
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
-from sculpt_cast import CAST, ROLES, checked
+from sculpt_cast import CAST, ROLES, checked, prepare_raster
 from trimesh.triangles import closest_point
 
 
@@ -140,6 +140,7 @@ def main():
         p.error("need separate v0.8.3 and result trees, and at least 3 poses per clip")
     checks = []
     with tempfile.TemporaryDirectory() as folder:
+        prepare_raster(Path(folder))
         for source in paths:
             name = source.relative_to(args.source)
             result = args.result / name
@@ -166,6 +167,10 @@ def main():
                 check_xu.test(Finish(result), args.frames)
                 furniture = args.result / "assets/campus/architecture/furnishings.glb"
                 check_xu.classroom(Finish(result), furniture, args.frames)
+            elif name == CAST / "classmates.glb":
+                import sculpt_seated
+
+                checks.append(sculpt_seated.verify(source, result, Path(folder)))
             elif name in {CAST / "class_boy.glb", CAST / "class_girl.glb"}:
                 from pupils import verify
 

@@ -465,3 +465,22 @@ godot --headless --path . --script res://tools/remodel/approved/check_delivery.g
 - `combing.py`、`temple.py` 处理 112 段发际线、128 束主发和 84 束碎发。长辫从后脑绕过左肩，采用原图正面和特写中靠胸前的走向。背面参考中的垂直长辫与此走向有差异。由三股编发、发绳与尾部共同跟随原动画。
 - 重做校服肩片、滚边、内衫、袖口破损和拉链。只给牙列、发底与主发、破袖重排 UV，在破袖处校正 32 个三角面的绕序。校验程序从发行版重算网格、纹理坐标与动画，检查面数、文件大小及 32 组部位的间距。坐下、坐稳、起身和打字另与课桌椅对照，检查原尺寸的动态人物。成排同学的独立简化模型另计。
 - [对照图](../../review/evidence/portrait-1216/) 中 `class_girl.jpg` 为两侧转面和背面，`class_girl-idle.jpg` 为全身五视图，`class_girl-motion.jpg` 为跑步、落座、坐稳和搜索。上排为 v0.8.3，下排为本轮。有限采样不能排除任意动画混合、设备和帧率下的穿插。
+
+### 教室简化坐姿
+
+`classmates.glb` 是四个可选模型档位共用的静态资源。先按上方两节生成同班男、女生，再用这两份动态模型和 `$src` 里的 v0.8.3 静态原件重做教室坐姿。使用 Blender 4.3.2、Python 3.12、meshoptimizer 0.2.30a0 和上述人物构建依赖。请从仓库根目录运行。
+
+```bash
+srcdir=tools/remodel/approved
+python3 "$srcdir/sculpt_seated.py" "$src" .
+python3 "$srcdir/sculpt_seated.py" "$src" . --check
+blender -b --factory-startup --python-exit-code 1 --python "$srcdir/pupils/row_desks.py"
+godot --headless --editor --path . --import
+godot --headless --path . --script res://tools/remodel/approved/check_delivery.gd
+godot --path . --script res://tools/capture/capture_approved_classroom.gd -- --seats-only
+```
+
+- 以 `sit_loop` 为起点，按前臂和上臂原长解算肘部。根据课桌上笔记本和立书的位置调整手腕，固定袖口，分别放松十根手指。学生锚点比椅心靠后 20 毫米，差额已计入网格。座位只在水平面保留六种宽度变化，避免不同身高使鞋底、坐骨和手指偏离接触面。
+- 在坐姿中简化网格，保留眼睑和唇部轮廓、发束弧线、袖口内衬和拉链，单独裁剪男生的罗纹领口和双层翻领。男、女生各用一个不透明表面及一张 2048 × 1024 图集。生成器分别限制顶点、三角面、JPEG 字节数和文件总长。按 15° 步进检查水平投影。校验模式重新生成整个文件再逐字节核对。
+- Blender 复查简化后的折面、指定部件穿插、缝合的袖口和领围，并把两种坐姿按六种体型分别与桌椅网格相交测试。发根、麻花辫互绕及拉链连接等预期接合不当作穿插。另在五份场景资源目录读取教学楼一至五楼的桌上摆件，包括重复摆放的杯子、立书和烘入房间的笔纸。21 组有摆件的场景 × 两人 × 六种体型，合计 252 组。范围不含玩家后来丢弃的物品。
+- [教室实拍](../../review/evidence/portrait-1216/classmates-room.jpg) · [男同学](../../review/evidence/portrait-1216/classmates-boy.jpg) · [女同学](../../review/evidence/portrait-1216/classmates-girl.jpg)。每图上排为 v0.8.3，下排为本轮。教室实拍左列看正面、右列看桌边。转面图在统一光照下依次为 −90° 到 +90°、135°、180°、−135°。

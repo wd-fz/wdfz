@@ -1,7 +1,6 @@
 """R04, eye baseline fitted in bind coordinates. All lengths in mm."""
 
 import numpy as np
-from boy.raster import zbuffer
 from finish_mesh import bell, ease
 from meshutil import adjacency
 from portrait.landmarks import rim_distance
@@ -318,6 +317,8 @@ def cornea(xyz):
 
 
 def irides(actor, surface):
+    from boy.raster import silhouette, zbuffer
+
     part = actor.by_name("high-poly")
     rgb = surface.shape[:2]
     t = part["indices"]
@@ -333,7 +334,6 @@ def irides(actor, surface):
     # Cover the UV island margins of the cornea as well. Leave all other islands intact.
     surface[mask] = np.uint8(np.clip(np.rint(old + weight[:, None] * (dye - old)), 0.0, 255.0))
 
-    from boy.raster import silhouette
     from scipy.ndimage import distance_transform_edt
 
     skin = actor.by_name("Skin")

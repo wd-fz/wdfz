@@ -99,6 +99,20 @@ func _swap() -> void:
 		_check(boy != null and girl != null and boy.mesh != girl.mesh, "two seat variants")
 		if boy == null or girl == null: return
 		_check(boy.mesh.get_surface_count() == 1 and girl.mesh.get_surface_count() == 1, "seat batches")
+		# A vertical scale change would move the hands, hips and soles away
+		# from the fixed contact planes, even when the GLB itself is valid.
+		for seat in 6:
+			var sample := ClassmatesView.seated_pupil(seat)
+			var width := .96 + .016 * float(seat % 6)
+			var title := "seat %d / model level %d" % [seat, level]
+			_check(sample != null and sample.scale.is_equal_approx(Vector3(width, 1, width)), title)
+			if sample == null: continue
+			var compact := sample.mesh as ArrayMesh
+			_check(compact != null and compact == [boy.mesh, girl.mesh][seat % 2], title + " shared")
+			if compact != null:
+				_check(compact.surface_get_array_len(0) <= [17501, 21256][seat % 2], title + " vertices")
+				_check(compact.surface_get_array_index_len(0) <= 3 * [23207, 32231][seat % 2], title + " faces")
+			sample.free()
 		for bit in [1, 2, 4]:
 			var prop := StudentAvatar._prop(bit)
 			var part := prop.get_child(0) as MeshInstance3D

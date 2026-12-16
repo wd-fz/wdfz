@@ -45,6 +45,16 @@ ROLES = {
 }
 
 
+def prepare_raster(work):
+    """Compile the UV rasterizer before the first import of boy.raster."""
+    lib = work / "raster.so"
+    subprocess.run(
+        ["cc", "-O3", "-fPIC", "-shared", str(HERE / "boy/r05_fit.c"), "-lm", "-o", str(lib)],
+        check=True,
+    )
+    os.environ["APPROVED_RASTER_LIB"] = str(lib)
+
+
 def checked(path, sha):
     if hashlib.sha256(path.read_bytes()).hexdigest() != sha:
         raise ValueError(f"Unexpected construction input: {path}")
@@ -153,12 +163,7 @@ def main():
         parser.error("keep the inputs separate from the destination")
     with tempfile.TemporaryDirectory() as folder:
         work = Path(folder)
-        lib = work / "raster.so"
-        subprocess.run(
-            ["cc", "-O3", "-fPIC", "-shared", str(HERE / "boy/r05_fit.c"), "-lm", "-o", str(lib)],
-            check=True,
-        )
-        os.environ["APPROVED_RASTER_LIB"] = str(lib)
+        prepare_raster(work)
         for role in args.only:
             build(role, args.source, args.guides, args.target, work)
 
