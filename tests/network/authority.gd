@@ -487,9 +487,13 @@ func patrol_responsibility() -> void:
 	b.pose["position"][0] += 5
 	check(sim.patrol.reports.back()["signal"]["point"] == point, "wireless report freezes observed coordinates")
 	place(b, "teach1", Vector2(1100, 1850))
-	b.school().change_san(-10.0)
+	b.school().san = 100.0
+	var above_count := sim.patrol.reports.size()
+	b.school().change_san(-24.0)
+	check(sim.patrol.reports.size() == above_count, "SAN loss above 75 does not report a member")
+	b.school().change_san(-1.0)
 	var evidence: Dictionary = sim.patrol.reports.back()
-	check(evidence["member"] == b.id and evidence["signal"].get("kind") == "san" and evidence["signal"]["point"]["scene"] == "teach1", "host authority reports the injured member's area from actual SAN loss")
+	check(evidence["member"] == b.id and evidence["signal"].get("kind") == "san" and evidence["signal"]["point"]["scene"] == "teach1", "host authority reports the member's area when crossing SAN 75")
 	var pending_count := sim.patrol.reports.size()
 	b.school().change_san(-0.2)
 	check(sim.patrol.reports.size() == pending_count, "a persistent drain doesn’t flood the cooperative patrol queue")

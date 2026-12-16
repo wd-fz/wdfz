@@ -175,7 +175,8 @@ func test_progression_items() -> void:
 	check(kid.withstand_capture() and kid.withstand_capture(), "the first two captures release the student")
 	var restored := WudaKidModule.new()
 	restored.restore(kid.capture())
-	check(not restored.withstand_capture() and restored.patrol_captures == 0, "the third capture after load resets the saved count")
+	check(restored.withstand_capture() and restored.patrol_captures == 3, "the third capture after load spends the last immunity")
+	check(not restored.withstand_capture() and not restored.withstand_capture(), "later captures never replenish immunity")
 
 
 func test_weather_sleep_and_charging() -> void:

@@ -8,11 +8,11 @@ extends FeatureModule
 const STATE_VERSION := 1
 const MAX_WAKES := 3
 const DIFFICULTIES := ["easy", "hard"]
-const DURATIONS := {"vignette": 2.0, "floor": 3.0, "grip": 3.2, "neck": 3.4, "shadow": 3.2, "swarm": 3.2, "drown": 3.4,
+const DURATIONS := {"snowman": 5.2, "vignette": 2.0, "floor": 3.0, "grip": 3.2, "neck": 3.4, "shadow": 3.2, "swarm": 3.2, "drown": 3.4,
 	"water": 3.4, "freeze": 3.4, "gaze": 3.4, "stare": 3.2, "voice": 3.2, "bell": 3.4, "follow": 3.4, "shatter": 3.2,
 	"deep": 3.4, "ring": 3.4, "names": 2.0, "chalk": 2.0, "loop": 3.4, "twin": 3.2, "lamps": 3.4, "slit": 3.6,
 	"squeeze": 3.6, "face": 3.0, "wall": 2.0, "laugh": 3.2, "mirror": 2.0, "hand": 2.0, "trash": 3.6, "liftdoor": 4.4, "crowd": 4.2, "void": 3.6, "abyss": 3.6, "exam_caught": 4.4}
-const EPITAPH := {"misread": "你念的那份通知，是给你的。", "laugh": "你自己也觉得好笑。", "gaze": "你终于看清了。",
+const EPITAPH := {"snowman": "雪地里多了一个雪人。它的眼窝里，是你的名字。", "misread": "你念的那份通知，是给你的。", "laugh": "你自己也觉得好笑。", "gaze": "你终于看清了。",
 	"swarm": "它们很轻。", "water": "你没有挣扎。", "shadow": "它等了你一整天。", "hand": "那只手是温的。",
 	"face": "它一直在等你先动。", "ring": "圈合上了。正中那个位置，从此有人了。", "shatter": "你碎成了很多个自己。每一个都在找回去的路。",
 	"grip": "名单上又少了一个名字。", "deep": "那一桌一直为你留着位置。", "slit": "缝在你身后合上了。", "follow": "你跟上得很好。",
@@ -27,6 +27,7 @@ const EPITAPH := {"misread": "你念的那份通知，是给你的。", "laugh":
 	"fog_weather": "他在雾里走着，把名字忘在身后。",
 	"trash": "外面又敲了两下。这次更近了。", "liftdoor": "门缝很窄。它的手指更窄。", "crowd":"最后进来的，是我。", "void": "你从那扇门前走过了很多次。", "abyss": "下面站着的，是刚进来的你。"}
 const SOURCES := {
+	"snowman": {"cause": "经过雪人后没有打碎它；理智低于15%时被跟来的雪人杀死。", "hint": "雪人出现时靠近并按交互键打碎它。它会瞬移跟随，进屋也不能摆脱。"},
 	"crowd": {"cause":"电梯超载的时候，最后进来的人留在了里面。轿厢里明明只有自己。","hint":"满员的时候，最后进来的人要出去。"},
 	"void_lost": {"cause": "在白色的迷宫里待得太久，理智被一点点耗尽了：待得越久，掉得越快。", "hint": "迷宫里不能久留。出口是门缝漏着淡蓝色光的暗门，都不在出发的那一层，要走楼梯上下；用粉笔在拐角做记号，免得兜回原地。"},
 	"void_fall": {"cause": "理智所剩无几的时候又掉进了虚空。每掉下去一次，都会再扣一点理智。", "hint": "理智低的时候别走没有栏杆的窄梁和断口，宁可绕远路；走窄的地方先停下转好方向，再一步步往前走。"},

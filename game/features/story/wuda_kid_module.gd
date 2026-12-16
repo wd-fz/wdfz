@@ -51,7 +51,7 @@ func capture() -> Dictionary:
 
 
 func validate(data: Dictionary) -> String:
-	if not SaveSchema.is_integer(data.get("patrol_captures", 0), 0, 2): return "巡察捕获记录无效"
+	if not SaveSchema.is_integer(data.get("patrol_captures", 0), 0, 3): return "巡察捕获记录无效"
 	if not data.get("on") is bool or not data.get("told") is bool or not SaveSchema.number_in(data.get("t"),0,1e12) or not data.get("via") in ["","menu","chance"]:
 		return "开局侧袋状态无效"
 	return ""
@@ -80,9 +80,9 @@ func start(armed: bool, roll: float, speedrun: bool, bag: InventoryModule = null
 
 
 func withstand_capture() -> bool:
-	if not on: return false
-	patrol_captures = (patrol_captures + 1) % 3
-	return patrol_captures > 0
+	if not on or patrol_captures >= 3: return false
+	patrol_captures += 1
+	return true
 
 
 func tick(dt: float) -> String:
