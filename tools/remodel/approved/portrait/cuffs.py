@@ -166,7 +166,9 @@ def hands(a, role):
 
 def jacket(a, role):
     B = np.linalg.inv(Rig(a.g).ibm)
-    p = a.by_name("R0" + ("1" if role == "lin" else "2") + "_casualsuit")
+    from .waist import cutline
+
+    p = a.by_name(cutline(role))
     v, t, r, b, w = next(pieces(p, B))
     q = sleeves(v, t, w, B, role)
     bind(p, r, b, w)

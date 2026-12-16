@@ -166,6 +166,12 @@ def main():
                 check_xu.test(Finish(result), args.frames)
                 furniture = args.result / "assets/campus/architecture/furnishings.glb"
                 check_xu.classroom(Finish(result), furniture, args.frames)
+            elif name == CAST / "class_boy.glb":
+                from pupils import verify
+
+                checks.append(verify.replay(source, result, Path(folder)))
+                furniture = args.result / "assets/campus/architecture/furnishings.glb"
+                verify.test(Finish(result), args.frames, furniture)
             else:
                 checks.append(compare(source, result))
     surfaces, tris, before, after = np.sum(checks, axis=0)

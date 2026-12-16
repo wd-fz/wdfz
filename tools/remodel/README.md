@@ -341,6 +341,7 @@ for id in lin shen qiao xu; do
     git show "beea4205258baaf1241b3acf7c4378975cea4b80:assets/characters/$id.glb" > "$src/guides/$id.glb"
 done
 python3 tools/remodel/approved/sculpt_cast.py "$src" "$src/guides" .
+python3 tools/remodel/approved/sculpt_pupils.py "$src" . --only class_boy
 python3 tools/remodel/approved/check_sculpt.py "$src" . --frames 41
 godot --headless --editor --path . --import
 godot --headless --path . --script res://tools/remodel/approved/check_delivery.gd
@@ -432,3 +433,18 @@ done
 - `check_posture.py` 从原件重建手臂、关节、动作和衣物折缝。两件校服的袖窿、两条裤子的裆缝原本有反折，限定原区域和面数，逐点复算折缝，并检查修整后的朝向与面积。其余表面继续用原始朝向检查。
 - `transitions` 每人从导入模型记录 7,345 个姿态，检查手、衣裤、鞋袜及个人配件等。单独运行 `starts` 可在起跑和下蹲之间取 30 个起始相位、6 种速度和双向各 15 帧，另有 1 帧静止校验。低速动作在两次普通采样之间也可能发生手膝接触。
 - 坐姿对照图位于 [审查证据](../../review/evidence/portrait-1216/)。每张图上排为本轮修改前，下排为导入成品。文件名以 `-sit` 结尾的图从侧面看手脚和桌椅，以 `-both` 结尾的图从斜前方看双手和持物。复拍使用校园课桌与蓝椅网格和中性照明。有限采样不覆盖每种装备、视角与联机时序。
+
+### 同班男生
+
+使用前面准备的 v0.8.3 原件。单独重做男生时可运行以下命令。检查命令同时验证已导出的主角，需保留其原件与参考网格。
+
+```bash
+python3 tools/remodel/approved/sculpt_pupils.py "$src" . --only class_boy
+python3 tools/remodel/approved/check_sculpt.py "$src" . --frames 19
+godot --headless --editor --path . --import
+godot --headless --path . --script res://tools/remodel/approved/check_delivery.gd
+```
+
+- `pupils/` 在 Blender 中逐个处理头面、两只眼、十四颗牙、头发和衣物。重新展开原先压扁的耳尖，在眼睑后调整球面及虹膜朝向。368 束短发逐束校正根部、弯曲方向和尖端。校服肩部拼片和两道袖线沿原网格重新绘入 2048 图集。在整套校服的原接缝与原 UV 上调整衣领、拉链、裤腿和鞋口。
+- `pupils/verify.py` 从原件重算允许改动的坐标、法线、关节权重与关键帧，复核原始索引、UV、三角面面积和局部朝向。发束的棱角按各自中心线核对。额外检查 26 段动作中 16 组表面的最小距离，坐下、坐稳、起身和打字各至少取 33 帧，逐帧检查手、校服、裤子和鞋与课桌椅的接触。有限采样无法覆盖所有过渡与视角。
+- [对照图](../../review/evidence/portrait-1216/) 中 `class_boy.jpg` 为双侧每隔 15° 及背面，`class_boy-idle.jpg` 为待机五视图，`class_boy-motion.jpg` 依次为跑步、落座、坐稳和搜索。上排为发行版，下排为本次结果。多人共用的静态坐姿另行检查。

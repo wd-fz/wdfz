@@ -15,6 +15,8 @@ from .xu_action import bind
 
 
 def cutline(r):
+    if r in ("class_boy", "class_girl"):
+        return "R05_casualsuit"
     return {"lin": "R01_casualsuit", "shen": "R02_casualsuit", "qiao": "R03_casualsuit"}[r]
 
 
@@ -94,6 +96,10 @@ def cut(v, t, w, part, model, settings):
     q[:, 1] += pitch * front * hem
     # borrow hip rotation from the jogging bottoms; relax at waist
     stretch = ease((h + top - y) / (top + 3.0))
+    if model == "class_boy":
+        # Let the longer front panel travel with the thigh. Ease it
+        # back into the chest above the bend rather than ending abruptly.
+        stretch *= ease((1190.0 - y) / 120.0)
     thigh = stretch * (hip + live * front) * body
     leg = ease(0.5 + x / 209.0)
     out = w * (1.0 - thigh[:, None])
@@ -107,13 +113,17 @@ def cut(v, t, w, part, model, settings):
     smooth = fade * ease((-z - 40.0) / 82.0) * ease((y - 910.0) / 40.0)
     for _ in range(5):
         q += 0.38 * smooth[:, None] * (A @ q / D - q)
-    if model == "shen":
+    if model in ("shen", "class_boy"):
         # Smooth handoff from pelvis to spine. Never split both thighs
         # across three torso bones. Only four weights are stored per row.
         f = ease((y - 979.0) / 66.0) * body
+        if model == "class_boy":
+            f = ease((y - 954.0) / 78.0) * body
         out[:, 1] += out[:, 0] * f
         out[:, 0] *= 1.0 - f
         c = ease((1045.0 - y) / 35.0) * body
+        if model == "class_boy":
+            c = ease((1132.0 - y) / 55.0) * body
         out[:, 1] += out[:, 2] * c
         out[:, 2] *= 1.0 - c
     return q, prune(out)
@@ -124,6 +134,8 @@ def hem(a, r):
     settings = (
         (0.165, 0.386, 0.048, 6.0, 272.0) if r == "lin" else (0.174, 0.401, 0.037, 7.0, 353.0)
     )
+    if r == "class_boy":
+        settings = (0.165, 0.467, 0.04, 10.0, 482.0)
     for n, cnt in [("pants", 3485), ("jacket", 4910)]:
         reg = np.bincount(l)[l] == cnt
         idx = reg[b]

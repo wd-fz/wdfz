@@ -115,6 +115,7 @@ def widen(a):
 
 
 BANDAGE = {
+    "class_boy": [20.2, 11.63, -13.21, -21.27, 15.78, 21.46, 13.96, 41.94, -8.58, 33.18],
     "lin": [19.73, 13.65, -16.06, 0.40, 10.45, 18.65, 12.05, 40.5, -6.73, 34.96],
     "shen": [7.4, 21.54, 2.56, -15.36, 14.83, 20.01, 8.03, 1.7, 5.26, 15.77],
     "qiao": [20.41, 8.97, -18.0, 1.99, 12.12, 23.9, 9.62, 45.0, -9.69, 35.0],
@@ -132,7 +133,9 @@ def band(a, l):
             lift = rise + (
                 0.0
                 if j == 0
-                else (0.75 if a.model == "qiao" else 0.38 if a.model == "lin" else 0.0)
+                else (
+                    0.75 if a.model == "qiao" else 0.38 if a.model in ("lin", "class_boy") else 0.0
+                )
                 + 0.9 * (1.0 - np.cos(wave))
             )
             b[k, :3, :3] = rot([9.0, 0.0, 0.0]) @ rot([lift, q * s, 0.0]) @ base[k, :3, :3]
@@ -192,6 +195,21 @@ def change(a):
 # World pitch and roll, spine XYZ, head pitch, both arm arcs,
 # trailing thigh and knee. The second coat settles on its satchel.
 REST_POSE = {
+    "class_boy": [
+        88.7,
+        3.56,
+        2.8,
+        -3.12,
+        1.81,
+        12.25,
+        -14.9,
+        52.1,
+        -14.6,
+        -38.12,
+        19.5,
+        -14.31,
+        -40.9,
+    ],
     "lin": [
         88.7,
         3.562,
