@@ -166,7 +166,7 @@ def main():
                 check_xu.test(Finish(result), args.frames)
                 furniture = args.result / "assets/campus/architecture/furnishings.glb"
                 check_xu.classroom(Finish(result), furniture, args.frames)
-            elif name == CAST / "class_boy.glb":
+            elif name in {CAST / "class_boy.glb", CAST / "class_girl.glb"}:
                 from pupils import verify
 
                 checks.append(verify.replay(source, result, Path(folder)))

@@ -115,6 +115,7 @@ def widen(a):
 
 
 BANDAGE = {
+    "class_girl": [18.90, 11.38, -10.73, -19.65, 14.20, 25.26, 12.31, 28.71, -1.41, 15.55],
     "class_boy": [20.2, 11.63, -13.21, -21.27, 15.78, 21.46, 13.96, 41.94, -8.58, 33.18],
     "lin": [19.73, 13.65, -16.06, 0.40, 10.45, 18.65, 12.05, 40.5, -6.73, 34.96],
     "shen": [7.4, 21.54, 2.56, -15.36, 14.83, 20.01, 8.03, 1.7, 5.26, 15.77],
@@ -272,7 +273,7 @@ def rest(x):
 
 
 def ground(a):
-    h = rest(REST_POSE[a.model])
+    h = rest(REST_POSE["class_boy" if a.model == "class_girl" else a.model])
     nodes = list(h)
     for c in a.a.doc["animations"]:
         tag = c["name"]
@@ -317,10 +318,10 @@ def hands(actor, role):
         cuffs.forearm(actor)
 
 
-def fit(actor, role):
+def fit(actor, role, *, sleeve=cuffs.sleeves):
     original = actor.by_name(waist.cutline(role))["POSITION"].copy()
     if role != "qiao":
-        cuffs.jacket(actor, role)
+        cuffs.jacket(actor, role, fit=sleeve)
         waist.denim(actor, role)
         shoelast.tailor(actor, role)
         waist.hem(actor, role)

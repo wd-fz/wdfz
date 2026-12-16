@@ -32,7 +32,7 @@ def panels():
     )
 
 
-def pattern(v, t):
+def pattern(v, t, *, girl=False):
     def collect(t):
         value = defaultdict(list)
         for row in t:
@@ -46,6 +46,14 @@ def pattern(v, t):
     template = np.array(
         [[-13.74, 1408.17, -92.38], [-12.98, 1408.57, -90.03], [-19.02, 1409.36, -88.31]]
     )
+    if girl:
+        template = np.array(
+            [
+                [-6.0, 1382.61, -71.161],
+                [-6.0, 1383.42, -68.84],
+                [-6.22, 1384.09, -67.933],
+            ]
+        )
     orig = np.array([0, 1008, 1009])
     ix = np.linalg.norm(v[None] - template[:, None], axis=-1).argmin(1)
     conv = np.full(2016, -1, int)

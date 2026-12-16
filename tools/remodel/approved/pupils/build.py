@@ -10,7 +10,11 @@ from portrait.sportswear import surface
 from . import groom, parts, piping
 
 
-def fit(actor, work, *, material=True):
+def fit(actor, work, *, guides, material=True):
+    if actor.role == "class_girl":
+        from . import schoolgirl
+
+        return schoolgirl.fit(actor, work, guides, material)
     parts.unfold(actor)
     parts.restore_tip(actor)
     parts.teeth(actor)
@@ -30,20 +34,7 @@ def fit(actor, work, *, material=True):
         **{k: part[1] for k, part in components.items()},
         **{k + "_t": part[2] for k, part in components.items()},
     )
-    subprocess.run(
-        [
-            "blender",
-            "--background",
-            "--factory-startup",
-            "--python-exit-code",
-            "1",
-            "--python",
-            str(Path(__file__).with_name("sculpt.py")),
-            "--",
-            str(job),
-        ],
-        check=True,
-    )
+    blender(job)
     occlusion = np.zeros(len(actor.by_name("Skin")["POSITION"]))
     with np.load(job.with_suffix(".finish.npz")) as result:
         start = 0
@@ -79,3 +70,20 @@ def fit(actor, work, *, material=True):
         from .jersey import texture
 
         texture(actor)
+
+
+def blender(job):
+    subprocess.run(
+        [
+            "blender",
+            "--background",
+            "--factory-startup",
+            "--python-exit-code",
+            "1",
+            "--python",
+            str(Path(__file__).with_name("sculpt.py")),
+            "--",
+            str(job),
+        ],
+        check=True,
+    )

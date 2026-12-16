@@ -1,7 +1,6 @@
 """Fold correction and local face-quality constraints in Blender millimetres."""
 
 import numpy as np
-from mathutils.bvhtree import BVHTree
 from meshutil import adjacency, vertex_normals
 from scipy.sparse import diags
 
@@ -24,6 +23,8 @@ def delivered(q):
 
 
 def bvh(q, t):
+    from mathutils.bvhtree import BVHTree
+
     return BVHTree.FromPolygons(delivered(q).tolist(), t.tolist(), all_triangles=True)
 
 

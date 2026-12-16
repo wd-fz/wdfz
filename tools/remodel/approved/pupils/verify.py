@@ -20,11 +20,18 @@ def replay(source, result, work):
     ratio = widths(dst.parts) / widths(original)
     if ratio.min() < 0.95 or result.stat().st_size > source.stat().st_size:
         raise ValueError(f"{role} width or size budget")
-    fit(actor, work, material=False)
+    fit(actor, work, guides=source.parents[3] / "guides", material=False)
     for src, p, q in zip(original, actor.parts, dst.parts, strict=True):
         mat = p["material"]
-        for k in ("indices", "TEXCOORD_0"):
-            if not np.array_equal(src[k], q[k]):
+        # Repair the inconsistent winding on the torn sleeve. The three
+        # corners of each triangle are fixed. Replay also checks their order.
+        if not np.array_equal(np.sort(src["indices"], axis=1), np.sort(q["indices"], axis=1)):
+            raise ValueError(f"{mat} connectivity altered")
+        patch = role == "class_girl" and mat == "R05_FrayedSleeve"
+        chart = role == "class_girl" and mat in {"R05_FrayedSleeve", "teeth_base", "R05_Wisps"}
+        for k, reprojected in (("indices", patch), ("TEXCOORD_0", chart)):
+            target = p if reprojected else src
+            if not np.array_equal(target[k], q[k]):
                 raise ValueError(f"{mat} {k} altered")
         for k in ("POSITION", "NORMAL", "TANGENT"):
             if k in p and not np.allclose(p[k], q[k], rtol=0.0, atol=1.0e-6):
@@ -63,9 +70,9 @@ def replay(source, result, work):
 
 def layers(a):
     coat = "R05_casualsuit"
-    return {
-        "head": component(a, "Skin", 6857),
-        "polo": component(a, "Skin", 100),
+    girl = a.role == "class_girl"
+    group = {
+        "head": component(a, "Skin", 6616 if girl else 6857),
         "teeth": component(a, "teeth_base"),
         "eyes": component(a, "high-poly"),
         "hands": component(a, "Skin", 1689),
@@ -76,6 +83,23 @@ def layers(a):
         "shoes": component(a, coat, [653, 717]),
         "zipper": component(a, "R05_Slider"),
     }
+    if not girl:
+        group["polo"] = component(a, "Skin", 100)
+        return group
+    # Both edges of the ribbing are sewn. Only omit the incident strip
+    # when querying the garment that shares that particular edge.
+    knit = "R05_Jersey"
+    group["polo"] = component(a, knit)
+    group["to_neck"] = component(a, knit, region=lambda q: np.arange(len(q)) // 81 < 18)
+    group["to_coat"] = component(a, knit, region=lambda q: np.arange(len(q)) // 81 > 1)
+    for key, mat in [
+        ("tear", "R05_FrayedSleeve"),
+        ("braid", "R05_Braid"),
+        ("cord", "R05_Piping"),
+        ("temple", "R05_Flyaways"),
+    ]:
+        group[key] = component(a, mat)
+    return group
 
 
 def test(a, frames, furniture):
@@ -83,11 +107,11 @@ def test(a, frames, furniture):
     pairs = [
         ("head", "teeth"),
         ("head", "eyes"),
-        ("head", "polo"),
+        ("head", "to_neck" if a.role == "class_girl" else "polo"),
         ("head", "jacket"),
         ("head", "collar"),
         ("polo", "collar"),
-        ("polo", "jacket"),
+        ("to_coat" if a.role == "class_girl" else "polo", "jacket"),
         ("hands", "jacket"),
         ("hands", "trousers"),
         ("hands", "collar"),
@@ -98,6 +122,14 @@ def test(a, frames, furniture):
         ("trousers", "shoes"),
         ("jacket", "zipper"),
     ]
+    if a.role == "class_girl":
+        pairs.extend(
+            [("collar", "jacket"), ("tear", "jacket"), ("tear", "hands"), ("zipper", "polo")]
+        )
+        pairs.extend(
+            ("braid", k) for k in ("head", "hands", "temple", "collar", "polo", "cord", "jacket")
+        )
+        pairs.extend(("temple", k) for k in ("head", "hands", "collar", "cord", "jacket"))
     sweep(a, group, pairs, frames)
     classroom(a, group, frames, furniture)
 
@@ -121,7 +153,10 @@ def classroom(a, group, frames, furniture):
             continue
         for phase in np.linspace(0.0, 1.0, max(33, frames)):
             pose = rig.pose(clip, phase)
-            for k in ("hands", "jacket", "trousers", "shoes"):
+            parts = ("hands", "jacket", "trousers", "shoes")
+            if a.role == "class_girl":
+                parts += ("braid", "tear")
+            for k in parts:
                 skin = group[k].posed(pose)
                 for i, prop in enumerate(props):
                     if fcl.collide(skin, prop, fcl.CollisionRequest(), fcl.CollisionResult()):

@@ -337,11 +337,11 @@ src=$(mktemp -d)
 mkdir -p "$src/guides"
 git archive c91f44e30269bebfa2bf694db50df43236997eee assets/characters/approved \
     assets/campus/{figures,hands,props,architecture,anomalies/falling,fx} | tar -x -C "$src"
-for id in lin shen qiao xu; do
+for id in lin shen qiao xu class_girl; do
     git show "beea4205258baaf1241b3acf7c4378975cea4b80:assets/characters/$id.glb" > "$src/guides/$id.glb"
 done
 python3 tools/remodel/approved/sculpt_cast.py "$src" "$src/guides" .
-python3 tools/remodel/approved/sculpt_pupils.py "$src" . --only class_boy
+python3 tools/remodel/approved/sculpt_pupils.py "$src" . --only class_boy class_girl
 python3 tools/remodel/approved/check_sculpt.py "$src" . --frames 41
 godot --headless --editor --path . --import
 godot --headless --path . --script res://tools/remodel/approved/check_delivery.gd
@@ -448,3 +448,20 @@ godot --headless --path . --script res://tools/remodel/approved/check_delivery.g
 - `pupils/` 在 Blender 中逐个处理头面、两只眼、十四颗牙、头发和衣物。重新展开原先压扁的耳尖，在眼睑后调整球面及虹膜朝向。368 束短发逐束校正根部、弯曲方向和尖端。校服肩部拼片和两道袖线沿原网格重新绘入 2048 图集。在整套校服的原接缝与原 UV 上调整衣领、拉链、裤腿和鞋口。
 - `pupils/verify.py` 从原件重算允许改动的坐标、法线、关节权重与关键帧，复核原始索引、UV、三角面面积和局部朝向。发束的棱角按各自中心线核对。额外检查 26 段动作中 16 组表面的最小距离，坐下、坐稳、起身和打字各至少取 33 帧，逐帧检查手、校服、裤子和鞋与课桌椅的接触。有限采样无法覆盖所有过渡与视角。
 - [对照图](../../review/evidence/portrait-1216/) 中 `class_boy.jpg` 为双侧每隔 15° 及背面，`class_boy-idle.jpg` 为待机五视图，`class_boy-motion.jpg` 依次为跑步、落座、坐稳和搜索。上排为发行版，下排为本次结果。多人共用的静态坐姿另行检查。
+
+### 同班女生
+
+准备好本节开头的原件及 `$src/guides/class_girl.glb` 后，可只重建女生。以下测距覆盖原骨架的全部 26 段片段。另用 Godot 复拍，检查模型近景和完整动作。
+
+```bash
+python3 tools/remodel/approved/sculpt_pupils.py "$src" . --only class_girl
+python3 tools/remodel/approved/girl/braid_check.py assets/characters/approved/class_girl.glb --frames 9
+python3 tools/remodel/approved/check_sculpt.py "$src" . --frames 21
+godot --headless --editor --path . --import
+godot --headless --path . --script res://tools/remodel/approved/check_delivery.gd
+```
+
+- `pupils/schoolgirl.py` 用旧网格的对应点找回耳廓、颧颊和嘴角的深度。Blender 在焊接的表面上处理侧脸、眼睑、上下唇与 13 颗牙齿。头部与领口缝合处保留各自的纹理边界，共用位置和骨骼权重。局部柔化鼻翼和耳轮的反光后，复查法线和面朝向。
+- `combing.py`、`temple.py` 处理 112 段发际线、128 束主发和 84 束碎发。长辫从后脑绕过左肩，采用原图正面和特写中靠胸前的走向。背面参考中的垂直长辫与此走向有差异。由三股编发、发绳与尾部共同跟随原动画。
+- 重做校服肩片、滚边、内衫、袖口破损和拉链。只给牙列、发底与主发、破袖重排 UV，在破袖处校正 32 个三角面的绕序。校验程序从发行版重算网格、纹理坐标与动画，检查面数、文件大小及 32 组部位的间距。坐下、坐稳、起身和打字另与课桌椅对照，检查原尺寸的动态人物。成排同学的独立简化模型另计。
+- [对照图](../../review/evidence/portrait-1216/) 中 `class_girl.jpg` 为两侧转面和背面，`class_girl-idle.jpg` 为全身五视图，`class_girl-motion.jpg` 为跑步、落座、坐稳和搜索。上排为 v0.8.3，下排为本轮。有限采样不能排除任意动画混合、设备和帧率下的穿插。

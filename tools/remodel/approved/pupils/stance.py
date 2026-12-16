@@ -52,6 +52,19 @@ def relax(actor):
                     [0.051, 0.0, 1.007],
                 ]
             )
+            if actor.role == "class_girl":
+                corrections = (
+                    rot(
+                        [
+                            [-0.433, 0.0, -0.122],
+                            [-0.204, 0.0, 0.357],
+                            [-0.243, 0.0, 0.32],
+                            [-0.231, 0.0, -0.224],
+                            [-0.21, 0.0, -0.267],
+                        ]
+                    )
+                    @ corrections
+                )
             frames[:, support, :3, :3] = corrections[None] @ frames[:, support, :3, :3]
             for pose in frames:
                 pose[0, 1, 3] += (1.15 - motion.low(motion.world(pose), soles=True)) * 0.001

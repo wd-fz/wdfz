@@ -164,13 +164,13 @@ def hands(a, role):
         surface(p, r, vertex_normals(q, t)[b], ease(np.linalg.norm(q - v, axis=1)[b] / 1.0))
 
 
-def jacket(a, role):
+def jacket(a, role, *, fit=sleeves):
     B = np.linalg.inv(Rig(a.g).ibm)
     from .waist import cutline
 
     p = a.by_name(cutline(role))
     v, t, r, b, w = next(pieces(p, B))
-    q = sleeves(v, t, w, B, role)
+    q = fit(v, t, w, B, role)
     bind(p, r, b, w)
     p["POSITION"][r] = q[b] * 0.001
     surface(p, r, vertex_normals(q, t)[b], ease(np.linalg.norm(q - v, axis=1)[b] / 1.3))

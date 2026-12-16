@@ -85,7 +85,7 @@ def grip(v, t, q, offset, w, k, sport):
     w[use, k + 1] = flex[use]
 
 
-def palms(actor, role):
+def palms(actor, role, *, curl=narrow):
     p = actor.by_name("Skin")
     rig = Rig(actor.g)
     B = np.linalg.inv(rig.ibm)
@@ -106,7 +106,7 @@ def palms(actor, role):
         idx = take[b]
         back = (np.cumsum(take) - 1)[b[idx]]
         ww = w[take].copy()
-        q = open_thumb(up, faces, side) if role == "qiao" else narrow(up, faces, ww, k)
+        q = open_thumb(up, faces, side) if role == "qiao" else curl(up, faces, ww, k)
         if side == "R":
             grip(up, faces, q, (B[k + 1, :3, 3] - B[k, :3, 3]) * 1000.0, ww, k, role == "qiao")
         if role != "qiao" or side == "R":

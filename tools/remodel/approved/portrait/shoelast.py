@@ -34,7 +34,7 @@ def tailor(a, role):
         x, y, z = (v - B[ankle]).T
         if count == 3485:
             fringe = ease((158.0 - y) / 146.0)
-            left = role in ("lin", "class_boy")
+            left = role in ("lin", "class_boy", "class_girl")
             stretch = np.where(sx, 9.0 if left else 11.4, 6.1)
             q[:, 0] += (x * 0.069 + np.where(sx, 0.35, -0.15)) * fringe
             q[:, 2] += z * 0.08 * fringe
@@ -75,6 +75,7 @@ def last(a, role):
         lin=(265.0, 108.0, 131.0, 6.5),
         shen=(260.0, 102.0, 134.0, 6.0),
         class_boy=(263.0, 106.0, 130.0, 5.4),
+        class_girl=(246.0, 99.0, 121.0, 4.65),
         qiao=(241.0, 99.0, 121.0, 3.7),
     )[role]
     name = cutline(role)

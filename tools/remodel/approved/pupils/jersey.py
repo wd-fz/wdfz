@@ -15,6 +15,11 @@ from .tone import mottle
 
 
 def texture(a):
+    dye = coating
+    if a.role == "class_girl":
+        from .girl_dye import garment
+
+        dye = garment
     mat = "R05_casualsuit"
     p, w, g, r, _ = piece(a, mat, 2016)
     tri = w[g]
@@ -37,7 +42,7 @@ def texture(a):
         m = used & active[f]
         q = np.einsum("ij,ijk->ik", bar[m], p["POSITION"][p["indices"][f[m]]].astype(float) * 1000)
         old = pix[m].astype(float)
-        raw = coating(q, old, tree, count)
+        raw = dye(q, old, tree, count)
         fixed = np.clip(np.rint(raw), 0.0, 255.0).astype(np.uint8)
         mask[m] = np.any(fixed != old, axis=1)
         pix[m] = fixed

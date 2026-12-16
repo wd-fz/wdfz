@@ -11,6 +11,7 @@ from rotation_fit import budget_save
 from sculpt_cast import CAST, HERE, checked
 
 ACTORS = {
+    "class_girl": "e29a3092e37334f5c9274f4d57c6a16bcd61a1ce0de4ee8aef3cc01547cb133a",
     "class_boy": "4551525379d0b2f81b4f5c05d7d465ee04d8db1df0ef250f4acd690df28f6790",
 }
 
@@ -18,7 +19,7 @@ ACTORS = {
 def build(role, source, target, work):
     name = CAST / (role + ".glb")
     actor = checked(source / name, ACTORS[role])
-    fit(actor, work)
+    fit(actor, work, guides=source / "guides")
     path = work / name.name
     budget_save(actor, path)
     if path.stat().st_size > (source / name).stat().st_size:

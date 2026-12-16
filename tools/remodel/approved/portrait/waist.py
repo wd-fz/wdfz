@@ -96,7 +96,7 @@ def cut(v, t, w, part, model, settings):
     q[:, 1] += pitch * front * hem
     # borrow hip rotation from the jogging bottoms; relax at waist
     stretch = ease((h + top - y) / (top + 3.0))
-    if model == "class_boy":
+    if model in ("class_boy", "class_girl"):
         # Let the longer front panel travel with the thigh. Ease it
         # back into the chest above the bend rather than ending abruptly.
         stretch *= ease((1190.0 - y) / 120.0)
@@ -113,16 +113,16 @@ def cut(v, t, w, part, model, settings):
     smooth = fade * ease((-z - 40.0) / 82.0) * ease((y - 910.0) / 40.0)
     for _ in range(5):
         q += 0.38 * smooth[:, None] * (A @ q / D - q)
-    if model in ("shen", "class_boy"):
+    if model in ("shen", "class_boy", "class_girl"):
         # Smooth handoff from pelvis to spine. Never split both thighs
         # across three torso bones. Only four weights are stored per row.
         f = ease((y - 979.0) / 66.0) * body
-        if model == "class_boy":
+        if model in ("class_boy", "class_girl"):
             f = ease((y - 954.0) / 78.0) * body
         out[:, 1] += out[:, 0] * f
         out[:, 0] *= 1.0 - f
         c = ease((1045.0 - y) / 35.0) * body
-        if model == "class_boy":
+        if model in ("class_boy", "class_girl"):
             c = ease((1132.0 - y) / 55.0) * body
         out[:, 1] += out[:, 2] * c
         out[:, 2] *= 1.0 - c
@@ -134,7 +134,7 @@ def hem(a, r):
     settings = (
         (0.165, 0.386, 0.048, 6.0, 272.0) if r == "lin" else (0.174, 0.401, 0.037, 7.0, 353.0)
     )
-    if r == "class_boy":
+    if r in ("class_boy", "class_girl"):
         settings = (0.165, 0.467, 0.04, 10.0, 482.0)
     for n, cnt in [("pants", 3485), ("jacket", 4910)]:
         reg = np.bincount(l)[l] == cnt
@@ -185,7 +185,9 @@ def smooth_seams(a, r, original):
         h = A.sum(1).A
         for _ in range(5 if count == 3485 else 3):
             q += 0.26 * target[:, None] * (A @ q / h - q)
-        if count == 4910:
+        # The schoolgirl's old upper sleeve is folded back through itself.
+        # Her new panel was already constrained to the local outward normals.
+        if count == 4910 and r != "class_girl":
             mask = v[:, 1] < 1185.0
             u = q[mask]
             constrain(
