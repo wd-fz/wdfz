@@ -6,7 +6,7 @@ from mathutils.bvhtree import BVHTree
 from scipy import sparse
 
 
-def separate(v, t, q, lip, rounds=24):
+def separate(v, t, q, lip, rounds=24, lateral=0.0):
     edges = np.concatenate((t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]))
     n = len(v)
     adj = sparse.csr_matrix((np.ones(len(edges)), edges.T), shape=(n, n))
@@ -60,6 +60,9 @@ def separate(v, t, q, lip, rounds=24):
             side = inward[:, 1] + 0.18 * (smooth[:, 1] - q[:, 1])
             direction = np.zeros_like(q)
             direction[:, 1] = np.tanh(side * 1.8)
+            # R03 rolls both corners inwards, away from the centre seam.
+            if lateral:
+                direction[:, 0] = lateral * np.tanh(inward[:, 0] * 2.8)
         q += w * (0.296 * (avg @ q - q) + lip * direction)
         constrain(v, t, q, avg, verbose=False)
     raise ValueError(f"{len(hits)} remaining intersections, check local shape")

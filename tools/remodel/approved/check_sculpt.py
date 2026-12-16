@@ -135,6 +135,12 @@ def main():
                 original = checked(source, ROLES["shen"][1])
                 checks.append(check_shen.binding(original, source, result, Path(folder)))
                 check_shen.test(Finish(result), args.frames)
+            elif name == CAST / "qiao.glb":
+                from portrait import check_qiao
+
+                original = checked(source, ROLES["qiao"][1])
+                checks.append(check_qiao.binding(original, source, result, Path(folder)))
+                check_qiao.test(Finish(result), args.frames)
             else:
                 checks.append(compare(source, result))
     surfaces, tris, before, after = np.sum(checks, axis=0)

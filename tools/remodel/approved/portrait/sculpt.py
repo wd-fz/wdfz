@@ -72,7 +72,16 @@ def sculpt(source):
     if "lip" in job:
         from self_contact import separate
 
-        separate(v, t, q, float(job["lip"]))
+        separate(v, t, q, float(job["lip"]), lateral=float(job.get("lateral", 0.0)))
+    if "relax_mouth" in job:
+        from commissure import finish
+
+        finish(v, t, q)
+    if "shirt_v" in job:
+        from drape import fit
+
+        for name in ("shirt", "pants"):
+            extra[name] = fit(job, name)
     if "shell_v" in job:
         from self_contact import separate
 
@@ -83,6 +92,19 @@ def sculpt(source):
     vn = normals(q)
     for _ in range(3):
         vn += 0.4 * mask[:, None] * (A @ vn - vn)
+    if "relax_mouth" in job:
+        # Small-radius fairing under the nose tip. Keep the rims of the
+        # nostrils and the cupid's bow distinct on the low-density cage.
+        from commissure import bell, ease
+
+        x, y, z = q.T
+        philtrum = ease((-z - 84.0) / 14.0) * ease((24.0 - abs(x)) / 10.0)
+        philtrum *= ease((y - 1535.0) / 5.0) * ease((1555.0 - y) / 6.0)
+        philtrum = np.maximum(
+            philtrum, 0.82 * bell(x, 0.0, 3.5) * bell(y, 1551.0, 2.0) * ease((-z - 93.0) / 14.0)
+        )
+        for _ in range(5):
+            vn += 0.51 * philtrum[:, None] * (A @ vn - vn)
     ao = occlusion(q, t, unit(vn))
     for _ in range(2):
         local = A @ ao

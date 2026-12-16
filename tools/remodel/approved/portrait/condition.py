@@ -8,7 +8,7 @@ def unit(a):
     return a / np.maximum(np.linalg.norm(a, axis=-1, keepdims=True), 1e-12)
 
 
-def constrain(v, t, q, A=None, verbose=True):
+def constrain(v, t, q, A=None, verbose=True, min_area=0.25, min_cos=0.25):
     n = len(v)
     if A is None:
         edges = np.concatenate((t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]))
@@ -28,7 +28,7 @@ def constrain(v, t, q, A=None, verbose=True):
     for step in range(250):
         current = area(q)
         area_old = (ref * current).sum(1)
-        bound = np.maximum(sz * 0.25, 0.25 * np.linalg.norm(current, axis=1))
+        bound = np.maximum(sz * min_area, min_cos * np.linalg.norm(current, axis=1))
         bad = (sz > 1e-10) & (area_old < bound * 0.999)
         if verbose and step == 0:
             print("sculpted", len(v), "vertices, constraining", bad.sum(), "faces")

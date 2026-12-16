@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 
 from finish_mesh import Finish, ease, unit
-from portrait import lin, shen
+from portrait import lin, qiao, shen
 from portrait.landmarks import landmarks
 from rotation_fit import budget_save
 
@@ -23,6 +23,11 @@ HERE = Path(__file__).resolve().parent
 CAST = Path("assets/characters/approved")
 # Reject accidental second passes, and guide files from a different rig.
 ROLES = {
+    "qiao": (
+        qiao,
+        "247ec4034673fbeb457ef81def370947f500cb2e74cea5f4554b6d338536baa3",
+        "8c3b6439e7fa8e0f8fa3a32f288bdc1315e9aad17ee64e899bbb713aa7bebbff",
+    ),
     "shen": (
         shen,
         "2a4679c3afb4e6c03061b93851ec44026d7af5d619272386e40d6596dd62803d",
@@ -89,6 +94,8 @@ def build(role, source, guides, target, work):
             fringe.lift_hair(actor)
         if role == "shen":
             shen.relief(actor, result["shell"])
+        if role == "qiao":
+            qiao.style(actor, back, t, result)
         mask = module.ear_mask(p, paired, result["v"], t)
         skin.material(actor, back, mask, result)
     if role == "shen":
@@ -109,6 +116,11 @@ def build(role, source, guides, target, work):
         camera.tailor(actor)
         camera.tailor(actor, normal=True)
         collar.attach_polo(actor)
+    if role == "qiao":
+        from portrait import watch
+
+        watch.fit(actor)
+        qiao.costume(actor)
     path = work / name
     budget_save(actor, path)
     if path.stat().st_size > (source / CAST / name).stat().st_size:

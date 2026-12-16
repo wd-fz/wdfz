@@ -133,6 +133,11 @@ def material(actor, b, ear, res):
     if actor.role == "lin":
         tags = shape_polo(actor)
         bake = shader
+    if actor.role == "qiao":
+        from . import qiao
+
+        tags = qiao.tags(actor)
+        bake = qiao.complexion
     if actor.role == "shen":
         from . import shen
 
@@ -228,10 +233,39 @@ def material(actor, b, ear, res):
         seam = bell(y, 1533.0, 4.8) * ease((-z - 104.0) / 10.0) * ease((30.0 - abs(x + 5.5)) / 10.0)
         line = data[:, :, 1][take].astype(float)
         data[:, :, 1][take] = np.maximum(line, np.where(seam > 0.11, 243.0, 0.0)).astype(np.uint8)
+    if actor.role == "qiao":
+        # Prevent hot highlights inside the occluded seam.
+        seam = (
+            ease((11.0 - abs(y - 1527.4)) / 7.0)
+            * ease((-z - 74.0) / 14.0)
+            * ease((29.0 - abs(x + 0.8)) / 7.0)
+        )
+        line = data[:, :, 1][take]
+        # Replace the old painted mouth highlights including the dark back
+        # of the oral cavity. Quantise roughness only on this head by <=1.
+        fixed = 3 * np.rint(line.astype(float) / 3.0)
+        fixed = np.where(seam > 0.27, 246, fixed)
+        lip = bell(y, 1525.0, 2.46) * bell(x, 0.0, 12.0) * ease((-z - 98.0) / 8.0)
+        fixed -= np.round(49.0 * lip)
+        lid = (
+            ease((46.0 - abs(x)) / 6.0)
+            * ease((abs(x) - 11.0) / 5.0)
+            * ease((-z - 65.0) / 9.0)
+            * ease((12.0 - abs(y - 1593.0)) / 6.0)
+        )
+        fixed = np.maximum(fixed, 237.0 * lid)
+        matte = (
+            ease((18.0 - abs(y - 1544.0)) / 7.0) * ease((-z - 81.0) / 16.0) * ease((28.0 - abs(x)) / 10.0)
+        )
+        fixed = np.maximum(fixed, np.where(matte > 0.36, 213.0, 0.0))
+        albedo = surface[1::2, 1::2, 0][take].astype(float)
+        fixed = qiao.matte(x, y, z, fixed, albedo)
+        fixed = np.where(coord[:, 5] > 0.5, 235, fixed)
+        data[:, :, 1][take] = fixed.astype(np.uint8)
     output = BytesIO()
     Image.fromarray(data).save(output, "PNG", optimize=True)
     print("roughness", len(original), output.tell())
     if output.tell() <= len(original):
         actor.changes[actor.doc["images"][idx]["bufferView"]] = output.getvalue()
-    elif actor.role == "shen":
-        raise ValueError("R02 roughness budget")
+    elif actor.role in ("shen", "qiao"):
+        raise ValueError(actor.role + " roughness budget")

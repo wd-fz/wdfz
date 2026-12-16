@@ -1,0 +1,164 @@
+"""Offline triangle tests in imported StudentAvatar poses and raw clip samples.
+
+python3 tools/remodel/approved/check_blends.py . qiao
+Use a project imported from the GLBs being tested. Matrices from Godot and
+source triangles share local bind space. No gameplay methods are patched.
+"""
+
+import argparse
+import subprocess
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+import numpy as np
+
+COUNTS = {"transitions": 7345, "fine": 4706}
+
+
+def sample(root, actor, out, take):
+    from clearance import Rig
+
+    rig = Rig(actor.g)
+    if take == "clips":
+        records = [(c, u) for c in actor.doc["animations"] for u in np.linspace(0, 1, 201)]
+        return np.stack([rig.pose(c, u) for c, u in records]), [
+            f"{c['name']} {u:.4f}" for c, u in records
+        ]
+    subprocess.run(
+        [
+            "godot",
+            "--headless",
+            "--path",
+            str(root),
+            "--script",
+            "res://tools/remodel/approved/inspect_blends.gd",
+            "--",
+            actor.role,
+            str(out),
+            take,
+        ],
+        check=True,
+    )
+    rows = (out / "runtime.txt").read_text().splitlines()
+    names = rows[0].split()
+    idx = [names.index(actor.doc["nodes"][n]["name"]) for n in rig.joints]
+    total = COUNTS[take]
+    if len(rows) != total + 1 or sorted(idx) != list(range(len(names))):
+        raise ValueError(f"incomplete pose dump for {take}")
+    data = np.fromfile(out / "runtime.bin", dtype="<f4").reshape(total, len(names), 4, 3)
+    matrices = np.zeros((total, len(idx), 4, 4))
+    matrices[:, :, :3] = data[:, idx].transpose(0, 1, 3, 2)
+    matrices[:, :, 3, 3] = 1.0
+    idle = next(c for c in actor.doc["animations"] if c["name"] == "idle_loop")
+    if not np.isfinite(matrices).all() or np.max(abs(rig.pose(idle, 0.5) - matrices[0])) > 0.001:
+        raise ValueError("wrong bind transforms or outdated import")
+    return matrices, rows[1:]
+
+
+def qiao(actor, take):
+    from portrait import plumes
+    from portrait.motion import component
+
+    suit = "R03_casualsuit"
+    regions = {
+        "arms": component(actor, "Skin", 2049),
+        "pants": component(actor, suit, 3485),
+        "shirt": component(actor, suit, 5148),
+        "watch": component(actor, "CampusCloth"),
+    }
+    pairs = [("arms", "pants"), ("arms", "shirt"), ("watch", "pants"), ("pants", "pants")]
+    if take != "fine":
+        regions.update(
+            {
+                "shoes": component(actor, suit, 653),
+                "socks": component(actor, suit, 144),
+                "tip": component(actor, "R03Ponytail", region=lambda v: v[:, 1] < 1586.0),
+                "wisps": component(actor, "CombedLocks", region=lambda v: plumes.mask(len(v))),
+                "nape": component(actor, "Skin", 8266, lambda v: (v[:, 1] < 1610.0) & (v[:, 2] > -10.0)),
+            }
+        )
+        pairs.extend(
+            [
+                ("arms", "arms"),
+                ("arms", "watch"),
+                ("watch", "shirt"),
+                ("pants", "shirt"),
+                ("shoes", "shoes"),
+                ("socks", "socks"),
+                ("pants", "shoes"),
+                ("socks", "shoes"),
+                ("socks", "pants"),
+                ("shirt", "shirt"),
+                ("tip", "nape"),
+                ("wisps", "nape"),
+                ("tip", "shirt"),
+                ("wisps", "shirt"),
+                ("tip", "tip"),
+            ]
+        )
+    return regions, pairs
+
+
+def run(root, role, take):
+    from finish_mesh import Finish
+    from portrait.folds import prepare
+
+    actor = Finish(root / "assets" / "characters" / "approved" / (role + ".glb"))
+    regions, pairs = {"qiao": qiao}[role](actor, take)
+    with TemporaryDirectory() as temp:
+        out = Path(temp)
+        matrices, labels = sample(root, actor, out, take)
+        path = out / "run.npz"
+        np.savez(path, **prepare(regions, matrices), pairs=pairs, labels=labels)
+        subprocess.run(
+            [
+                "blender",
+                "--background",
+                "--factory-startup",
+                "--python-exit-code",
+                "1",
+                "--python",
+                str(Path(__file__).resolve()),
+                "--",
+                str(path),
+            ],
+            check=True,
+        )
+        print(role, take, len(labels), "poses", len(pairs), "pairs")
+
+
+def inspect(src):
+    from mathutils.bvhtree import BVHTree
+
+    with np.load(src) as job:
+        pairs = job["pairs"].tolist()
+        labels = job["labels"]
+        parts = {
+            name: (job[name + "_v"], job[name + "_t"].tolist(), job[name + "_w"])
+            for name in sorted({k for p in pairs for k in p})
+        }
+        for i, pose in enumerate(job["poses"]):
+            trees = {}
+            for name, (v, tri, w) in parts.items():
+                matrix = np.tensordot(w, pose[:, :3], axes=(1, 0))
+                q = np.einsum("ijk,ik->ij", matrix[:, :, :3], v) + 1000 * matrix[:, :, 3]
+                trees[name] = BVHTree.FromPolygons(q.tolist(), tri, all_triangles=True)
+            for a, b in pairs:
+                for j, k in trees[a].overlap(trees[b]):
+                    if a == b and (j >= k or not set(parts[a][1][j]).isdisjoint(parts[a][1][k])):
+                        continue
+                    raise ValueError(f"{labels[i]} {a} face {j} crossed {b} face {k}")
+
+
+if __name__ == "__main__":
+    if "--" in sys.argv and "--python" in sys.argv:
+        inspect(sys.argv[-1])
+    else:
+        parser = argparse.ArgumentParser(description=__doc__)
+        parser.add_argument("root", type=Path)
+        parser.add_argument("role", choices=["qiao"])
+        parser.add_argument("--take", choices=["transitions", "fine", "clips"])
+        args = parser.parse_args()
+        for phase in [args.take] if args.take else ["transitions", "fine", "clips"]:
+            run(args.root.resolve(), args.role, phase)
