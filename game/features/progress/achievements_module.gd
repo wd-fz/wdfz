@@ -18,6 +18,8 @@ const EXPLORE := ["teach1", "teach2", "teach3", "teach4", "teach5", "teach6", "a
 const EXPLORE_ANY := [["dorm1", "dorm2", "dorm3"], ["dorm4", "dorm5", "dorm6"]]
 ## id -> [tier, name, memory]
 const LIST := {
+	"n.snowman": ["n", "雪地里多了一个", "新雪人的眼窝里有我的脸。"],
+	"n.snowman_break": ["n", "别留在身后", "雪团碎开以后，身后终于安静了。"],
 	"h.perfect_paper": ["h", "满分答卷", "老师收走了试卷。三十道题，一道也没错。"],
 	"h.jump": ["h", "《JUMP》", "那天广播临时改成了放学。"],
 	"h.boss_true": ["h", "《一个谜》", "最后一台机柜静了下来。"],
@@ -301,7 +303,9 @@ func _test(id: String, f: Dictionary) -> bool:
 			return kind == "death" and f.get("source") == EntranceExam.CAUGHT_SOURCE
 		"e.drive_caught", "e.drive_crash", "e.drive_return_school":
 			return kind == "death" and f.get("source") == id.trim_prefix("e.")
-		"n.snow_weather", "n.frost_weather", "n.fog_weather":
+		"n.snowman_break":
+			return kind == "snowman" and f.get("what") == "destroy"
+		"n.snowman", "n.snow_weather", "n.frost_weather", "n.fog_weather":
 			return kind == "death" and f.get("source") == id.trim_prefix("n.")
 		"n.day2":
 			return kind == "day" and int(f["day"]) == 2

@@ -9,7 +9,7 @@ func ids(entries: Array) -> Array: return entries.map(func(e: Dictionary) -> Str
 func test_reference() -> void:
 	var original := fixture()
 	var rules := ArchiveRules.new(CampusData.archive())
-	var new_deaths := ["snow_weather", "frost_weather", "fog_weather"] + CarChaseRules.DEATHS
+	var new_deaths := ["snow_weather", "frost_weather", "fog_weather"] + CarChaseRules.DEATHS + ["snowman"]
 	var new_cuts := ["end:jump", "end:boss_true"]
 	for group: String in ["deaths", "cuts"]:
 		var number := 0

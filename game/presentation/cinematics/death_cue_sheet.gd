@@ -35,6 +35,7 @@ const SOUNDS := {
 	"abyss": ["void.gust","void.fall","death.abyss","threat.breath","void.thud"],
 	"rules_knock": ["dread.knock","threat.breath","world.chalkScratch","dread.whisper","dread.call"],
 	"exam_caught": ["scene.hum", "dread.steps", "dread.whisper", "dread.chair", "ui.click"],
+	"snowman": ["void.gust", "world.chalkScratch", "threat.breath", "void.gust", "distant.tinnitus"],
 	"snow_weather": ["void.gust", "threat.breath", "distant.tinnitus", "void.gust", "world.chalkScratch"],
 	"frost_weather": ["scene.hum", "threat.breath", "dread.whisper", "distant.tinnitus", "scene.hum"],
 	"fog_weather": ["void.gust", "dread.steps", "dread.whisper", "distant.tinnitus", "void.gust"],
@@ -45,6 +46,7 @@ const SOUNDS := {
 const CAPTIONS := {
 	"misread":["［话筒里有电流声］","［广播声变成了你的声音］","［扬声器失真］"],
 	"exam_caught":["［鞋底停在椅子旁］", "交出来。", "［屏幕熄了］"],
+	"snowman":["［雪团落在身后］", "它没有脚印。", "［黑色眼窝贴近］"],
 	"snow_weather":["［落雪打在袖口］", "手指已经握不住了。", "［雪继续落］"],
 	"frost_weather":["［呼吸一下比一下浅］", "最后一口白气留在眼前。", "［听不见呼吸了］"],
 	"fog_weather":["［雾里有很轻的脚步声］", "那个人停在了和我一样的位置。", "［脚步声在雾里停下］"],

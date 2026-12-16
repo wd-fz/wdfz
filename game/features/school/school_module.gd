@@ -28,6 +28,8 @@ const TT_SEAT := {
 const FIELD_IDS := ["field", "courtA", "courtB", "courtC", "court2", "courtEast", "bad2", "bad3"]
 const START_TSEC := 700.0
 signal sanity_lost
+signal sanity_report_due
+const SAN_REPORT_LEVELS := [75, 60, 50, 45, 42, 40, 38, 36, 34, 32, 30, 28, 26, 24, 22, 20, 18, 16, 14, 12, 10, 8, 6, 4, 2, 0]
 ## inspection.js INSPECT_CONFIG.
 const INSPECT := {"times": [770.0, 1070.0], "warning_seconds": 60.0, "late_limit": 3.0, "duration": 8.0, "move_every": 1.0,
 	"move_violation": 2.0, "gaze_san": 2.0, "good_san": 3.0, "bad_san": 8.0, "good_violation": 8.0, "bad_violation": 10.0, "assimilation": 3.0}
@@ -43,9 +45,13 @@ var _san := 100.0
 var san: float:
 	get: return _san
 	set(value):
-		var lost := clampf(_san, 0.0, 100.0) - clampf(value, 0.0, 100.0)
+		var before := clampf(_san, 0.0, 100.0)
+		var lost := before - clampf(value, 0.0, 100.0)
 		_san = value
-		if lost > 0.000001: sanity_lost.emit()
+		if lost > 0.000001:
+			sanity_lost.emit()
+			for threshold: int in SAN_REPORT_LEVELS:
+				if before > threshold and value <= threshold: sanity_report_due.emit()
 var viol := 0.0
 var tt := 0.0
 var stam := 100.0

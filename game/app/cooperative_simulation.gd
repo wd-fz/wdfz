@@ -40,7 +40,7 @@ func setup(state: CooperativeRoom, seed_value: int, new_game: bool = true) -> vo
 			kid.start(room.members[id].get("wuda_armed", false), gift_rng.randf(), false, a.bag())
 		a.session.character_id = String(room.members[id]["character"])
 		actors[id] = a
-		a.school().sanity_lost.connect(_report_sanity.bind(id))
+		a.school().sanity_report_due.connect(_report_sanity.bind(id))
 		a.event("notice", {"text": OpeningStory.handover(a.session.character_id)})
 		room.members[id]["seat"] = a.own_seat
 		inventory.reconcile(a)
@@ -74,7 +74,7 @@ func _report_sanity(id: String) -> void:
 	var a := actor(id)
 	if not is_participating(id) or not room.members[id]["connected"] or a.fate().over(): return
 	var feet := a.point(CampusData.rooms())
-	patrol.sense(a, a.watcher().sanity_report(a.location(), feet, a.school().active_seconds))
+	patrol.sense(a, a.watcher().sanity_report(a.location(), feet, a.school().active_seconds, true))
 
 
 func is_participating(id: String) -> bool:
