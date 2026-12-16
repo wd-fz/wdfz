@@ -300,6 +300,16 @@ func test_archive_omen() -> void:
 				and not stage._road.is_processing() and stage.death.cam.global_position.y>390.,
 				"the archived drive uses a stationary highway with its driver lens "+cause)
 		var world := stage.router.world_instance() as CampusWorld
+		var pond: ShaderMaterial
+		if id=="an:rain": pond = _check_pool(stage)
+		if id=="trash":
+			var sight := stage.death.shots as DeathInPlace
+			stage.death.update(4.99)
+			check(is_instance_valid(sight._coda) and sight._coda.visible
+				and sight._coda.has_node("SeamAndNumber") and not sight._coda.has_node("ServiceCart")
+				and world.to_local(sight._coda.global_position).distance_to(Vector3(-.5,0,-.5))<.001,
+				"the service room returns to its own numbered bin with no duplicate")
+			stage.death.update(0.)
 		if id=="car_entry": _check_parked_car(stage,world)
 		if id in ["window_gaze","paper_sender"]:
 			var shot := stage.death.shots as DeathInPlace
@@ -317,11 +327,35 @@ func test_archive_omen() -> void:
 		stage._process(.011)
 		check(not flow.active() and app.ui.ach_panel.visible and app.player.camera.current,"the first beat returns directly to the archive: "+id)
 		await _frames(1)
+		if pond!=null:
+			check(pond.get_shader_parameter("overhead")==null,"the pool releases the site texture on archive exit")
 		check(same_json(app.player.capture_pose(),original_pose),"replay preserves the live pose: "+id)
 		check(app.audio._rng.state==original_audio,"replay preserves the gameplay audio RNG: "+id)
 		check(snapshots.files(app.saves.path.get_base_dir())==bytes,"replay preserves every profile file: "+id)
 	app.queue_free()
 	await _frames(2)
+
+func _check_pool(stage: ArchiveStage) -> ShaderMaterial:
+	var shot := stage.death.shots as DeathInPlace
+	var water := shot.flood
+	var eye := stage.death.cam
+	var layers := eye.cull_mask
+	stage.death.update(5.28)
+	var view := water.view
+	check(is_instance_valid(view) and is_instance_valid(shot._coda) and shot._coda.visible,
+		"the outdoor camera looks across the garden pool at the last drop")
+	if not is_instance_valid(view): return null
+	var camera := view.get_camera_3d()
+	check(camera!=null and camera.get_world_3d()==eye.get_world_3d()
+		and (camera.cull_mask & water.pool.layers)==0 and camera.global_basis.z.y<0.
+		and eye.cull_mask==layers and eye.current,"reflection uses the same sky without the pool or the hand layer")
+	stage.death.update(1.3)
+	stage.death.update(5.37)
+	check(water.view==view and water.puddle.get_shader_parameter("overhead")==view.get_texture(),
+		"seeking across impact reuses the one-shot image instead of stacking cameras")
+	stage.death.update(0.)
+	return water.puddle
+
 
 func _check_parked_car(stage: ArchiveStage, world: CampusWorld) -> void:
 	var shot := stage.death.shots as DeathInPlace

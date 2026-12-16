@@ -123,6 +123,69 @@ func _check_inserts(cg: DeathCG, id: String) -> void:
 	check(CampusLighting.WORLD_LIGHT_MASK & DeathInPlace.PROP_LAYER == 0,
 		"the camera fill cannot bleach a scaled near-field prop")
 	match id:
+		"drown":
+			var wet := shot.flood
+			cg.update(.7)
+			check(wet.rain.visible and wet.optics.visible and wet.waterline<-.4,
+				"rain begins above the rising water with wet glass at the eye")
+			var old := wet.waterline
+			var climbing := true
+			for frame in range(8,51):
+				cg.update(.1*frame)
+				climbing = climbing and wet.waterline>=old-.00001
+				old = wet.waterline
+			check(climbing and old>.53 and not wet.optics.visible and not wet.rain.visible,
+				"the last strip of air and the lens drops disappear once underwater")
+			cg.update(wet.loss*wet.duration)
+			check(is_zero_approx(wet.waterline) and wet.air.visible
+				and is_equal_approx(wet.surface.position.y,wet.waterline),
+				"the crest reaches the eye on the submerged cue")
+			var when := wet.coda*wet.duration
+			cg.update(when-.084)
+			if not shot._placement.is_empty():
+				check(wet.last.visible and wet.last.position.y>.26 and wet.pool.visible,
+					"the final falling drop enters the physical still above the pool")
+				cg.update(when+.08)
+				check(not wet.last.visible and wet.splash.multimesh.visible_instance_count>0
+					and absf(wet.puddle.get_shader_parameter("age")-.08)<.001,
+					"the recorded impact starts a crown of droplets and the expanding ring")
+				cg.update(when+.475)
+				check(wet.splash.multimesh.visible_instance_count==0,"the moving crown falls below the pool")
+				cg.update(when-.084)
+				check(wet.last.visible and wet.splash.multimesh.visible_instance_count==0,
+					"scrubbing before impact restores the last drop without leaving a splash")
+			cg.update(.7)
+			check(wet.optics.visible and wet.rain.visible,"rewinding recovers the original downpour")
+		"trash":
+			var bin := shot.waste
+			check(bin.lid.get_parent()==bin.mouth and bin.knock_times.size()==3,
+				"one hinged lid and one moving liner listen to the three impacts")
+			var joint := bin.lid.global_position
+			var last := 2.
+			var safe := true
+			for frame in 96:
+				var seconds := float(frame)*.05
+				cg.update(seconds)
+				safe = safe and bin.angle<=last+.00001 and bin.angle>=0.
+				safe = safe and joint.is_equal_approx(bin.lid.global_position)
+				safe = safe and is_equal_approx(bin.lid.transform.basis.z.y,sin(bin.angle))
+				last = bin.angle
+			check(safe,"the lid revolves about its pin without clipping below the seat")
+			cg.update(4.78)
+			check(bin.angle>.01,"the pin has enough travel left just before the latch")
+			cg.update(4.8)
+			check(is_zero_approx(bin.angle) and is_zero_approx(bin.exposure)
+				and not bin.mouth.has_node("UtilityCeiling"),"closure uses the real service ceiling and cuts off its light")
+			var taps: Array[Vector3] = []
+			for i in 3:
+				cg.update(bin.knock_times[i]+.029)
+				var age: Vector3 = bin.lining.get_shader_parameter("age")
+				taps.append(shot.sound_position())
+				check(absf(age[i]-.029)<.001,"the film deforms when the matching knock sounds")
+			check(taps[0].distance_to(taps[1])>.018 and taps[1].distance_to(taps[2])>.018,
+				"the three knocks come from different sides of the liner")
+			cg.update(.43)
+			check(bin.angle>1.45 and bin.exposure>.98,"scrubbing reopens the mouth after the latch")
 		"garage":
 			var set_up := shot.garage
 			cg.update(.71)

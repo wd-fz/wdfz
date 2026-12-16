@@ -57,6 +57,19 @@
 | 追车与护栏 | 雨水、扫痕和裂口贴合原挡风玻璃的三角面。追车时方向盘先消失，护栏镜头保留方向盘和警示灯。 | 在车窗曲面取样，检查雨刷、裂纹、车内手部、指针和时钟。减少闪光时让警示灯缓慢亮起，保持低亮度直到镜头淡出。 |
 | 回校 | 岔路原有的封闭校门属于公路合批，演出期间切换到单独的校门引道。路灯逐对亮起，前窗通过门楼，后视镜里闸杆落下。 | 检查前后视角只出现一座校门，教学楼始终留在前方。结束和取消时检查公路显隐、相机、仪表、驾驶手和后视镜复原。 |
 
+## 第六轮画面复核
+
+[后勤间与暴雨的前后对照](../../pictures/CG精修/README.md#第六轮--后勤间)以 `baedde2` 为基线。两段的实况和档案保留原地点。独立预览中的荧光灯、课桌和雨窗只用于复查布景。
+
+| 镜头 | 看哪里 | 如何复核 |
+| --- | --- | --- |
+| 桶口 | 从桶口看见原后勤间的天花板。盖子绕固定轴下落，薄膜随第一声敲击和后两次敲击分别起伏。纸角夹在盖边，扣紧后仍能从外侧看见。 | 逐帧检查转轴、角度和三处声源。4.78 秒尚有间隙，4.8 秒与卡扣声同时闭合。反拍复用现有桶，镜头沿六条候选路径检查净空。 |
+| 固定视角 | 向前的视线本来会穿过桶口看到桶的外立面。固定视角在入镜时从同一位置拍一次房顶，主相机保持原朝向。 | 对照 [横屏固定视角](../../pictures/CG精修/README.md#第六轮--横屏固定视角)。房顶视口低画质为 272 × 272，其他画质为 480 × 480。 |
+| 暴雨 | 镜头上的水珠滑落。地面水波和水下区域共用一排顶点，雨丝在波面处截断。气泡接近水面时收缩，最后一次呼气从近处上浮。 | 水位在原声表的下潜点过零，倒拖时恢复雨丝和水珠。教室预览中，练习本和笔袋的位置、倾角与各自下方的波面一致。 |
+| 最后一滴 | 落水声在音频开头，反拍在声音前 0.134 秒开始。水滴在 5.2 秒接触地面，水花落回水面，波纹推开树影。 | 从水边沿反射方向拍一次真实场景，低画质为 176 × 176，其他画质为 352 × 352。近地取景受阻时改用原有候选机位，全部受阻则沿用黑场。 |
+
+实况取帧会在专用目录新建测试档。第一天课间到达后勤间或花园后，先让游戏刷新地点、提示和光照。后勤间走原路线操作，花园从淋雨累计值 8.99 开始跨过判定点。脚本检查了演出中的视口归属和结束时的镜头还原。它只覆盖指定片段，未完整游玩这一日。
+
 ## 复核方式
 
 使用 Godot 4.7.2，先导入项目。横屏回放的编号取当前档案顺序，脚本默认覆盖全部死亡条目和独立敲门条目。自选取帧比例为 0 到 1 的小数，画质设置取 0 到 4。用 `--character=lin`、`qiao`、`shen` 或 `xu` 固定演出角色，省略该参数时按条目轮换。`--size=960x540` 指定输出分辨率，`--steady` 关闭晃动、镜头动态和扭曲，`--reduced` 选择减少闪光。省略自选比例时，桌面输出五帧，`--mobile` 或 `--reduced` 单取 72% 帧。图像输出在 `build/previews/death-direction/`。
@@ -76,6 +89,11 @@ godot --path . --rendering-method mobile --script res://tools/capture/capture_de
 godot --path . --rendering-method mobile --script res://tools/capture/capture_death_direction.gd -- --only=3,4,5,32,33,34 --quality=2 --size=960x540 --samples=.02,.11,.18,.24,.31,.37,.42,.48,.54,.59,.65,.69,.74,.78,.82,.86,.90,.94,.98
 godot --path . --rendering-method gl_compatibility --script res://tools/capture/capture_death_direction.gd -- --only=3,4,5,32,33,34 --quality=0 --mobile --steady --reduced --character=qiao --samples=.11,.37,.54,.65,.74,.82,.9,.94
 godot --path . --rendering-method mobile --script res://tools/capture/capture_death_direction.gd -- --only=3,4,5,32,33,34 --quality=0 --verify-flash
+godot --path . --rendering-method mobile --script res://tools/capture/capture_death_direction.gd -- --only=8,10 --quality=2 --size=960x540 --samples=.02,.11,.18,.24,.31,.37,.42,.48,.54,.59,.65,.69,.74,.78,.82,.86,.90,.94,.98
+godot --path . --rendering-method gl_compatibility --script res://tools/capture/capture_death_direction.gd -- --only=8,10 --quality=0 --mobile --steady --reduced --character=qiao --samples=.11,.24,.37,.48,.57,.64,.715,.79,.84,.88,.92,.965
+godot --path . --rendering-method mobile --script res://tools/capture/capture_death_direction.gd -- --only=8,10 --quality=0 --verify-flash
+godot --path . --rendering-method mobile --script res://tools/capture/capture_death_onsite.gd -- --site=trash
+godot --path . --rendering-method mobile --script res://tools/capture/capture_death_onsite.gd -- --site=drown
 ```
 
 驾驶实况用隔离存档将车放到判定点前，由一次驾驶输入触发。输出在 `build/previews/death-onsite/`，分别检查出事前、演出中九个进度和结算时的相机归属。这个步骤没有经过完整驾驶路线。

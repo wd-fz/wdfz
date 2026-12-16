@@ -5,6 +5,8 @@ extends RefCounted
 ## Props are authored relative to the captured eye, independent of floors or sitting.
 
 const Furniture := preload("res://game/presentation/cinematics/cut_furniture.gd")
+const CutFlood := preload("res://game/presentation/cinematics/cut_flood.gd")
+const CutBin := preload("res://game/presentation/cinematics/cut_bin.gd")
 const CutGarage := preload("res://game/presentation/cinematics/cut_garage.gd")
 const CutBackseat := preload("res://game/presentation/cinematics/cut_backseat.gd")
 const CutSedan := preload("res://game/presentation/cinematics/cut_sedan.gd")
@@ -42,6 +44,8 @@ var root: Node3D
 var layout := ""
 var knock: CutKnock
 var lift_car: CutLift
+var flood: CutFlood
+var waste: CutBin
 var garage: CutGarage
 var backseat: CutBackseat
 var wrong_turn: CutReturn
@@ -63,6 +67,8 @@ func _init(stage: DeathStage) -> void:
 
 func restore() -> void:
 	if _glass!=null: _glass.restore()
+	if waste!=null: waste.restore()
+	if flood!=null: flood.restore()
 	if windshield!=null: windshield.restore()
 	if garage!=null: garage.restore()
 	if backseat!=null: backseat.restore()
@@ -128,7 +134,7 @@ func _pose(t: float, pitch: float = 0, yaw: float = 0, lift: float = 0, roll: fl
 ## The default rig: a cold key from just above and behind the eye that lights what comes close, the
 ## distance left to the stage dark. Sets may add motivated lights (tubes, headlights) of their own.
 func _light_set() -> void:
-	if windshield!=null or wrong_turn!=null: return
+	if windshield!=null or wrong_turn!=null or waste!=null: return
 	if backseat!=null or climb!=null or school_exit!=null or snowman!=null or lift_car!=null or knock!=null:
 		c.key_light(Vector3(-.56,.61,-.45),Vector3(0,-.156,.559),Color("cdd9df"),1.12,3.9,67.,root)
 		return
@@ -1280,16 +1286,22 @@ void fragment() {
 	p["water"]=c.mesh(surface,_env_shader("water",ENV_WATER,{"rain":1.0 if c.fx=="drown" else .25,"stranger":1.0 if c.fx=="water" else 0.0},1),0,-1.5,5,root)
 	# Exercise books and a pencil case afloat: silhouettes against the surface once you are under it.
 	p["floats"]=[]
-	var sheet := _env_lit(Color("b9b29a"),.9,0,.2,-1,true)
+	var book := Furniture.exercise_book()
+	var pouch := Furniture.pencil_case()
+	var cloth := Furniture.material()
 	for i in 5:
-		var page := _env_box(Vector3(.3,.008,.42),Vector3.ZERO,sheet)
-		p["floats"].append(page)
+		p["floats"].append(c.mesh(pouch if i==1 else book,cloth,0.,0.,0.,root))
+	for cue: Array in DeathCueSheet.script_for(c.fx):
+		if cue[1]=="death.drown": p["crossing"] = float(cue[0])
 	var bead := SphereMesh.new()
 	bead.radius = .5
 	bead.height = 1
 	bead.radial_segments = 10
 	bead.rings = 6
-	p["bubbles"]=c.inst(bead,_env_lit(Color(.7,.85,.86),.05,0,1.0,.32),44)
+	var film := ShaderMaterial.new()
+	film.shader = CutFlood.SPRAY
+	film.render_priority = 6
+	p["bubbles"]=c.inst(bead,film,44)
 	p["bubbles"].reparent(root,false)
 	p["under"]=_env_screen("underwater","""
 uniform float under = 0.0;
@@ -1313,8 +1325,12 @@ void fragment() {
 
 func _show_flood(t: float) -> void:
 	var time := t*c.dur
-	var level := lerpf(-1.4,.55,c.ss(t,.05,.86))
-	var sink := -.35*c.ss(t,.66,1)
+	var crossing: float = p["crossing"]
+	var reach := crossing+.211
+	var level := -1.4*(1.-c.ss(t,.021,reach))
+	level += 1.4*(1.-c.ss(crossing,.021,reach))*c.ss(t,.021,crossing)
+	level += .277*c.ss(t,crossing,.876)
+	var sink := -.35*c.ss(t,.66,1)*c.shk
 	var water: MeshInstance3D = p["water"]
 	water.position.y = level
 	_env_param(water,"time",time)
@@ -1329,16 +1345,25 @@ func _show_flood(t: float) -> void:
 	_env_param(water,"win_y",frame.basis.y.normalized()*1.15)
 	_env_param(water,"win_n",frame.basis.z.normalized())
 	_env_param(water,"below_k",1.0-.6*c.ss(t,.75,1))
-	_env_param(water,"ring_k",1.0-c.ss(level-c.ss(t,.66,1)*-.35,-.5,-.1))
+	_env_param(water,"ring_k",1.0-c.ss(level-sink,-.5,-.1))
 	for i: int in p["floats"].size():
 		var page: MeshInstance3D = p["floats"][i]
-		var x := sin(i*2.7+time*.15)*1.6
-		var z := 1.6+i*1.1+cos(i*1.9+time*.11)*.4
-		page.position = Vector3(x,level+.012+.02*sin(x*2.3+time*1.7),z)
-		page.rotation = Vector3(.06*sin(time*1.3+i),i*1.3+time*.05,.05*cos(time*1.1+i))
+		var x := sin(i*2.7+time*.15)*1.24
+		var z := 1.12+i*.96+cos(i*1.9+time*.11)*.249
+		# The plane is centred at Z=5. Its shader evaluates the three
+		# waves in mesh coordinates. Tilt each object with the local slope.
+		var a := x*2.3+time*1.7
+		var b := (z-5.)*3.1-time*1.3
+		var phase := (x+z-5.)*5.7+time*2.9
+		var y := level+.02*sin(a)+.015*sin(b)+.007*sin(phase)
+		var dx := .046*cos(a)+.0399*cos(phase)
+		var dz := .0465*cos(b)+.0399*cos(phase)
+		page.position = Vector3(x,y+(.012 if i==1 else .003),z)
+		page.basis = Basis(Quaternion(Vector3.UP,Vector3(-dx,1.,-dz).normalized()))*Basis(Vector3.UP,i*1.3+time*.05)
 	# Bubbles: drifting up from the floor once the room is flooded, then the last breath, large and close.
 	var under := c.ss(level-sink,-.01,.06)
 	var bubbles: MultiMeshInstance3D = p["bubbles"]
+	var count := 0
 	for i in 44:
 		var at: Vector3
 		var size: float
@@ -1350,12 +1375,17 @@ func _show_flood(t: float) -> void:
 			if t<.3: size = 0
 		else:
 			var k := i-34
-			var rise := c.seg(t,.64+k*.012,.8+k*.012)
-			size = (.02+.035*_env_h(k+20.0))*(1 if rise>0 and rise<1 else 0)
-			at = Vector3(.12*sin(k*2.1)+.05*sin(time*9+k),lerpf(-.35,.5,rise*rise)+sink,.35+.08*k)
-		if at.y>level: size = 0
-		bubbles.multimesh.set_instance_transform(i,Transform3D(Basis.from_scale(Vector3(1,.85,1)*size*2),at))
-	var look := c.ss(t,.6,.86)
+			var life := time-(crossing*c.dur+.194+k*.054)
+			if life<0. or life>1.18: continue
+			size = .009+.014*_env_h(k+20.0)
+			at = Vector3(.132*sin(k*2.1)+.031*sin(time*8.+k),-.312+.54*life+.43*life*life,.37+.051*k)
+		if at.y>=level or size<=0.: continue
+		size = minf(size,(level-at.y)*1.24)
+		var shape := Basis.from_scale(Vector3(1,.85+.096*sin(time*6.+i),1)*size*2)
+		bubbles.multimesh.set_instance_transform(count,Transform3D(shape,at))
+		count += 1
+	bubbles.multimesh.visible_instance_count = count
+	var look := c.ss(t,.6,.86)*c.shk
 	_pose(t,.5*look,0,sink,.02*sin(t*8)*look)
 	# The water line on the lens, then the underwater colour and a short, dense, green-black fog.
 	var forward := -c.cam.global_transform.basis.z
@@ -2306,93 +2336,20 @@ func _show_fall(t: float) -> void:
 
 
 func _build_trash() -> void:
-	c.stage_dark(DARK,.03,Color(.27,.26,.24),.6)
-	# Inside a school's galvanised bin (1.2 x 1.0 x 1.1 m), looking up through the mouth at a lamp post, the
-	# eave of the teaching block and the night sky. The lid hangs on a hinge behind the eye and swings shut.
-	var steel := _env_textured(Color("4a4842"),"grime",.9,.65)
-	steel.metallic = .35
-	var lid_steel := _env_textured(Color("6a675f"),"grime",.9,.6)
-	var rib := _env_lit(Color("3a3833"),.6,.4)
-	_env_box(Vector3(1.2,.04,1.0),Vector3(0,-.35,0),_env_lit(Color("2c2b28"),.8))
-	_env_box(Vector3(1.2,1.1,.04),Vector3(0,.2,.4),steel)
-	_env_box(Vector3(1.2,1.1,.04),Vector3(0,.2,-.6),steel)
-	for side in [-1,1]:
-		_env_box(Vector3(.04,1.1,1.0),Vector3(side*.6,.2,-.1),steel)
-		for y in [-.1,.2,.5]: _env_box(Vector3(.06,.05,1.0),Vector3(side*.58,y,-.1),rib)
-	for y in [-.1,.2,.5]: _env_box(Vector3(1.2,.05,.06),Vector3(0,y,.37),rib)
-	# The rim: a folded lip all round the mouth.
-	_env_box(Vector3(1.28,.05,.07),Vector3(0,.76,.4),rib)
-	_env_box(Vector3(1.28,.05,.07),Vector3(0,.76,-.6),rib)
-	for side in [-1,1]: _env_box(Vector3(.07,.05,1.0),Vector3(side*.6,.76,-.1),rib)
-	var spray := _text("可回收",Vector3(0,.35,.36),.15,Color(.79,.75,.64,.6))
-	spray.shaded = true
-	# Rubbish heaped against the back wall: bin bags, balled paper, the milk carton and a test paper.
-	var bag_a := _env_lit(Color("1d2530"),.45,0,.25)
-	var bag_b := _env_lit(Color("26303b"),.45,0,.25)
-	var heap := [[Vector3(-.45,-.1,.22),.26,bag_a],[Vector3(.3,-.08,.26),.3,bag_b],[Vector3(0,-.2,.3),.26,bag_a],[Vector3(.4,-.25,-.05),.22,bag_b],[Vector3(-.42,-.25,-.05),.22,bag_b],[Vector3(0,-.27,-.12),.18,bag_a]]
-	for entry in heap:
-		var sack := _env_ball(entry[0],entry[1],entry[2],null,12)
-		sack.scale = Vector3(1.15,.8,.55)
-	var wad := _env_lit(Color("6f6955"),1.0,0,0)
-	for i in 2: _env_ball(Vector3(-.1+i*.3,.12-i*.1,.3-i*.04),.06,wad,null,8)
-	var carton := _env_box(Vector3(.09,.16,.09),Vector3(.28,.2,.3),_env_lit(Color("6c7072"),.9,0,0))
-	carton.rotation = Vector3(.3,.6,.4)
-	var test_paper := _env_box(Vector3(.26,.32,.004),Vector3(.38,.12,.355),_env_lit(Color("6f6955"),1.0,0,0,-1,true))
-	test_paper.rotation = Vector3(-.1,.08,.12)
-	p["scrap"]=_env_box(Vector3(.13,.004,.17),Vector3(.1,.6,.2),_env_lit(Color("6f6955"),1.0,0,0,-1,true))
-	# The lid: the same steel, hinged along the front edge behind the eye; angle 90 is open, 0 is shut.
-	p["lid"]=_anchor(Vector3(0,.8,-.6))
-	_env_box(Vector3(1.32,.04,1.34),Vector3(0,0,.67),lid_steel,p["lid"])
-	for x in [-.4,0,.4]: _env_box(Vector3(.06,.05,1.3),Vector3(x,-.04,.67),rib,p["lid"])
-	_env_box(Vector3(1.32,.07,.05),Vector3(0,-.03,1.31),rib,p["lid"])
-	for x in [-.45,.45]: _env_box(Vector3(.1,.08,.1),Vector3(x,0,.0),rib,p["lid"])
-	# The hand over the free edge of the lid, fingers curled round it; it arrives as the lid starts to come down.
-	p["lidhand"]=_fig_hand({"long":1.15,"thin":.6,"arm":.25,"tone":Color(.36,.33,.3)},p["lid"])
-	p["lidhand"].position=Vector3(.05,.05,1.2)
-	p["lidhand"].scale=Vector3.ONE*2.8   # any larger and the fingers read as sausages
-	p["lidhand"].rotation=Vector3(0,0,0)
-	HorrorKit.pose_hand(p["lidhand"],.9,.15)
-	p["lidhand"].visible=false
-	# The night outside: a sky with a faint glow behind the block, the block's eave and windows, a lamp post.
-	var sky_mat := _env_flat(Color("34445a"),-1,false)
-	_env_box(Vector3(30,.04,30),Vector3(0,7,3),sky_mat)
-	var wall_mat := _env_lit(Color("55575a"),.9)
-	_env_box(Vector3(16,3.2,.3),Vector3(0,3.4,4.6),wall_mat)
-	_env_box(Vector3(16,.22,1.0),Vector3(0,5.1,4.2),_env_lit(Color("6d6e6c"),.8))
-	for i in 7:
-		_env_box(Vector3(.8,.9,.04),Vector3(-4.5+i*1.5,3.4,4.42),_env_flat(Color(.45,.4,.27) if i%3!=1 else Color(.1,.12,.15),-1,false))
-	_env_rod(Vector3(1.8,-1.6,1.6),Vector3(1.8,3.3,1.6),.1,_env_lit(Color("3b3e41"),.6))
-	_env_rod(Vector3(1.8,3.3,1.6),Vector3(.25,3.1,1.0),.07,_env_lit(Color("3b3e41"),.6))
-	_env_box(Vector3(.5,.07,.22),Vector3(.2,3.05,1.0),_env_flat(Color("d9a066"),-1,false))
-	p["lampglow"]=_env_glow(Vector3(.2,3.0,1.0),2.2,Color(.85,.6,.32,.85))
-	p["lamp"]=c.key_light(Vector3(.0,2.8,.3),Vector3(0,-.2,.0),Color("d9a066"),3.0,6.0,70,root)
-	p["lamp"].spot_attenuation = .6
-	p["spill"]=c.motive_light(Vector3(0,.25,-.1),Color("d9a066"),2.0,3.0,root)
-	p["sliver"]=_box(Vector3(1.2,.015,.02),Vector3(0,.85,.4),LIGHT)
-	focus=_anchor(Vector3(0,.78,.35))
+	if not c.live_scene:
+		c.stage_dark(DARK,.03,Color(.25,.28,.26),.34)
+		root.global_transform = c.cam.global_transform*Transform3D(Basis(Vector3.UP,PI),Vector3.ZERO)
+	waste = CutBin.new(root,c)
+	focus = waste.focus
+
 
 func _show_trash(t: float) -> void:
-	# 90 open to 50 (.25-.5), held (.5-.6), 20 (.8), 6 (.88).
-	var open := 90.0
-	open = lerpf(open,50.0,c.ss(t,.25,.5))
-	open = lerpf(open,20.0,c.ss(t,.6,.8))
-	open = lerpf(open,6.0,c.ss(t,.8,.88))
-	p["lid"].rotation.x=-deg_to_rad(open)
-	var arrive:=c.ss(t,.6,.68)
-	p["lidhand"].visible=false   # a hand hooked over the lid floats in the middle of the frame; the closing lid tells this death
-	p["lidhand"].position=Vector3(.05,.05+.5*(1-arrive),1.2)
-	var lamp: SpotLight3D = p["lamp"]
-	lamp.light_energy=lerpf(3.0,1.6,c.ss(t,.25,.88))
-	lamp.spot_angle=lerpf(70,25,c.ss(t,.25,.88))
-	p["spill"].light_energy=lerpf(2.0,1.6,c.ss(t,.25,.88))
-	p["lampglow"].visible=open>25
-	p["scrap"].visible=t>.48 and t<.64
-	var fall:=c.ss(t,.5,.62)
-	p["scrap"].position=Vector3(.1+.12*sin(fall*5),lerpf(.7,.3,fall),.4)
-	p["scrap"].rotation=Vector3(fall*4,fall*3,fall*2)
-	p["sliver"].visible=false
-	_pose(t,1.05+.25*c.ss(t,.25,.58)-.05*c.ss(t,.6,.88),0,0,.02*sin(t*22)*c.ss(t,.6,.8))
-	c.cue("knock",t,.72,func() -> void: c.snd("foley.door"))
+	waste.sample(t)
+	if not c.live_scene:
+		c.cam.transform = c._camera_transform
+		if c.shk==0.: c.cam.rotation.z = 0.
+		c.cue("lid",t,DeathSceneCatalog.BEATS.trash.coda[0],func() -> void: c.snd("ui.click"))
+
 
 func _build_lift() -> void:
 	c.cam.near = minf(c.cam.near,.003)

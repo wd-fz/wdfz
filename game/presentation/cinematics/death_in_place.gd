@@ -36,6 +36,7 @@ var _gaze: WindowGazeView
 func build() -> void:
 	layout = DeathSceneCatalog.layout(c.fx)
 	_eye = c.cam.global_transform
+	if c.fx=="trash": _eye = CutBin.gaze(_eye,c.shk)
 	clearance = _clearance()
 	if c._world is CampusWorld and (c._world as CampusWorld).archive_view == CampusWorld.ArchiveView.SITE:
 		_archive_physics_frame = Engine.get_physics_frames()+1
@@ -110,6 +111,9 @@ func _pose(_t: float, pitch: float = 0, yaw: float = 0, lift: float = 0, roll: f
 
 
 func sound_position() -> Vector3:
+	if flood!=null and is_instance_valid(_coda) and _coda.visible:
+		return flood.last.global_position
+	if waste!=null and (not is_instance_valid(_coda) or not _coda.visible): return waste.sound_position()
 	if lift_car!=null and is_instance_valid(_coda) and _coda.visible:
 		return lift_car.landing.sill.to_global(Vector3(0,2.191,-.145))
 	if laughter!=null:
@@ -224,6 +228,11 @@ func _light_subject(t: float) -> void:
 	var rise := c.ss(t,.17,.55)
 	var fall := c.ss(t,.69,.86)
 	match layout:
+		"trash":
+			side = Vector3(-.215,.178,.142)
+			target = Vector3(0,.053,waste.depth)
+			tint = Color("d3d9ca")
+			energy = .044+.862*waste.exposure
 		"garage":
 			tint = Color("d0ddd6")
 			energy = (2.7+5.1*rise-5.7*fall)*(1.27 if c.low_detail else 1.)
@@ -311,6 +320,7 @@ func _light_subject(t: float) -> void:
 	if _edge != null:
 		_edge.light_energy = (.27+.18*rise)*pow(scale,_edge.omni_attenuation)
 		_edge.omni_range = 2.9*scale
+		if waste!=null: _edge.light_energy *= waste.exposure
 		if garage!=null:
 			_edge.global_position = aim+c.cam.global_basis*Vector3(-.384,.301,-.323)*scale
 			_edge.light_color = Color("a2c6cc")
@@ -822,22 +832,14 @@ func _show_crash_here(t: float) -> void:
 
 
 func _build_flood_here() -> void:
-	# The water: a tinted volume rising from the floor with a bright line where the surface meets the eye.
-	p["water"] = _box(Vector3(2.8,2,.8),Vector3(0,-1.1,.9),Color("1f3a40"),null,.4)
-	p["surface"] = _box(Vector3(2.8,.006,.8),Vector3(0,-.1,.9),Color("8fb3b6"),null,.35)
-	for i in 26: pieces.append(_sphere(Vector3.ZERO,.003+i%3*.0025,Color("b3cfd2")))
-	for bubble in pieces: (bubble.material_override as StandardMaterial3D).roughness = .1
-	focus = _anchor(Vector3(0,0,.6))
+	flood = CutFlood.new(root,c)
+	focus = flood.focus
 
 
 func _show_flood_here(t: float) -> void:
-	var level := lerpf(-1.1,.32,c.ss(t,.08,.84))
-	p["water"].position.y = level-1.0
-	p["surface"].position.y = level
-	for i in pieces.size():
-		pieces[i].position = Vector3(sin(i*7)*.45,level-1.0+fposmod(i*.13+t*1.6,1.0),.35+i%5*.12)
-		pieces[i].visible = t>.35 and pieces[i].position.y<level
-	_pose(t,.025*sin(t*8),0,0,.018*sin(t*7)*c.ss(t,.4,.8))
+	var pitch := .114*c.ss(t,.46,.81) + .014*sin(t*8.)*c.ss(t,.16,.51)
+	flood.sample(t,pitch*c.shk)
+	_pose(t,pitch,0,0,.012*sin(t*8.)*c.ss(t,.39,.83))
 
 
 const _FROST := """
@@ -1204,28 +1206,12 @@ func _show_fall_here(t: float) -> void:
 
 
 func _build_trash_here() -> void:
-	# Inside the bin: its dark rim round the view, rubbish at the bottom, and the lid coming down.
-	var rim := _anchor(Vector3(0,0,.42))
-	p["rim"] = rim
-	var plastic := Color("23352c")
-	_box(Vector3(1.0,.12,.4),Vector3(0,-.42,.2),plastic,rim)
-	for side in [-1,1]: _box(Vector3(.12,1.0,.4),Vector3(side*.56,0,.2),plastic,rim)
-	for i in 6:
-		var bag := _sphere(Vector3(sin(i*1.7)*.4,-.38,.25+i%3*.08),.12,Color("101213"),rim)
-		bag.scale = Vector3(1.2,.6,1)
-	p["lid"] = _anchor(Vector3(0,.42,.62))
-	_box(Vector3(1.1,.04,.75),Vector3(0,0,-.37),Color("2d4436"),p["lid"])
-	_box(Vector3(1.1,.06,.02),Vector3(0,-.02,-.74),Color("22332a"),p["lid"])
-	p["gap"] = _soft("disc",Vector2(1.4,.25),Color(.85,.88,.82,.3),Vector3(0,.4,.7))
-	focus = _anchor(Vector3(0,0,.8))
+	_build_trash()
 
 
 func _show_trash_here(t: float) -> void:
-	var close := c.ss(t,.18,.8)
-	p["lid"].rotation.x = lerpf(1.35,0.0,close)
-	p["gap"].scale = Vector3(1,1.0-close,1)
-	p["gap"].visible = close<.98
-	c.cue("lid",t,.72,func() -> void: c.snd("foley.door"))
+	c.cam.global_transform = _eye
+	_show_trash(t)
 
 
 func _build_swarm_here() -> void:
@@ -1370,10 +1356,6 @@ func _show_details(t: float) -> void:
 			p.seated_double.rotation.y = PI*(1-.84*turn)
 			p.seated_double.sample("sit",t*6.4,-.46*turn)
 			_pose(t,-.06*c.ss(t,.35,.65),0,-.58*c.ss(t,.30,.70))
-		"trash":
-			_pose(t,0,0,-.6*c.ss(t,0,.3))
-		"drown":
-			_pose(t,.20*c.ss(t,.58,.83),0,-.30*c.ss(t,.45,.75))
 
 
 func _build_aftermath() -> void:
@@ -1389,16 +1371,37 @@ func _build_aftermath() -> void:
 	var aim := ground + Vector3.UP*height
 	var reverse := _subject in ["window","lift"] or (_subject=="prints" and c.distortion<2)
 	var bay := CutSedan.nearby(c._world,_eye) if c.fx=="car_entry" else {}
-	if not bay.is_empty():
+	var station := CutBin.station(c._world) if waste!=null else Transform3D.IDENTITY
+	var service := station!=Transform3D.IDENTITY
+	if service:
+		var angles: Array[Vector3] = []
+		for back: float in [2.46,2.97,1.83]:
+			for side: float in [-1.,1.]:
+				angles.append(station.basis*Vector3(1.374*side,.53,back))
+		aim = station*Vector3(0,.738,.467)
+		_placement = Aftermath.choose(_eye.origin,aim,angles,space,exclude)
+	elif flood!=null:
+		# A grazing angle lets the last wave cross the reflection of the
+		# original skyline. Tight spaces retain the tested overhead angles.
+		var away := _eye.basis.z.slide(Vector3.UP).normalized()
+		var side := Vector3.UP.cross(away)
+		var angles: Array[Vector3] = []
+		for lift: float in [.674,1.071]:
+			for sign_x: float in [1.,-1.]:
+				angles.append(away*1.61+side*(1.329*sign_x)+Vector3.UP*lift)
+		aim = ground+Vector3.UP*.062
+		_placement = Aftermath.choose(_eye.origin,aim,angles,space,exclude)
+		if _placement.is_empty(): _placement = Aftermath.place(_eye,aim,space,exclude,true)
+	elif not bay.is_empty():
 		_placement = Aftermath.place(bay.site,bay.focus,space,exclude,false,true,2.27)
 	else:
-		_placement = Aftermath.place(_eye,aim,space,exclude,_subject in ["paper","cup","puddle","circle"],
+		_placement = Aftermath.place(_eye,aim,space,exclude,_subject in ["paper","cup","circle"],
 			reverse,2.084 if _subject=="lift" else 1.62)
 	if _placement.is_empty():
 		if is_instance_valid(_coda): _coda.hide()
 		return
 	var heading := _eye.basis.get_euler().y if c._world is CarChaseView else c._player.global_rotation.y
-	var subject_pose := Transform3D(Basis(Vector3.UP,heading),ground)
+	var subject_pose := station if service else Transform3D(Basis(Vector3.UP,heading),ground)
 	if _subject in ["window","prints","lift"]:
 		var toward := (Vector3(_placement.camera.origin)-ground).slide(Vector3.UP)
 		if _subject=="lift":
@@ -1419,17 +1422,14 @@ func _build_aftermath() -> void:
 			_box(Vector3(.43,.30,.17),Vector3(0,1,0),Color("483e32"),_coda)
 			for i in 10: _box(Vector3(.37,.012,.02),Vector3(0,.89+i*.024,.095),INK,_coda)
 		"bin":
-			_box(Vector3(.64,.82,.55),Vector3(0,.41,0),Color("30473b"),_coda)
-			_box(Vector3(.70,.07,.61),Vector3(0,.855,0),Color("283a31"),_coda)
+			waste.outside(_coda,service)
 		"lift":
 			lift_car.outside(_coda)
 		"stairs":
 			for i in 2: _box(Vector3(.51,1.94,.05),Vector3((i-.5)*.52,.97,0),STEEL,_coda)
 			_ink("一",Vector3(0,1.74,-.04),.09,Color("b09b6e"),_coda)
 		"puddle":
-			for i in 7:
-				var drop := _sphere(Vector3(.18*sin(i*2.4),.014,.12*(i-3)),.14 if i != 6 else .12,Color("506366"),_coda)
-				drop.scale = Vector3(1.1,.038,1.28)
+			flood.outside(_coda,c)
 		"seat":
 			var desk := _desk(Vector3.ZERO)
 			desk.reparent(_coda,false)
@@ -1500,6 +1500,9 @@ func _build_aftermath() -> void:
 func present_aftermath(t: float, full: bool) -> bool:
 	if _subject == "": return false
 	var start: float = minf(DeathSceneCatalog.BEATS[c.fx].coda[0],1.0-.8/float(DeathSceneCatalog.SCENES[c.fx][2]))
+	# See the final drop fall for a few frames before its immediate
+	# recorded attack. The sound, impact and crown all share one cue.
+	if flood!=null: start = flood.coda-.134/flood.duration
 	var active := full and t >= start and _archive_physics_frame<0 and not _placement.is_empty()
 	root.visible = not active
 	if is_instance_valid(_coda): _coda.visible = active
@@ -1513,6 +1516,11 @@ func present_aftermath(t: float, full: bool) -> bool:
 		if _sedan!=null:
 			_sedan.sample(inverse_lerp(start,1.,t))
 			if c.distortion>=2: c.cam.fov = minf(c._camera_fov,76.)
+		if flood!=null:
+			if c._world is CampusWorld: flood.reflect_site(c.cam)
+			flood.drip((t-flood.coda)*flood.duration)
+			if c.distortion>=2: c.cam.fov = minf(c._camera_fov,29.)
+		if _subject=="bin" and c.distortion>=2: c.cam.fov = minf(c._camera_fov,34.)
 		if _subject=="lift":
 			lift_car.landing.empty_at(inverse_lerp(start,1.,t))
 			if c.distortion>=2:
@@ -1541,8 +1549,8 @@ func present_aftermath(t: float, full: bool) -> bool:
 func subjective_mask(t: float) -> Vector2:
 	match c.fx:
 		"san","assimilation": return Vector2(6,.77*c.ss(t,.62,.87))
-		"trash": return Vector2(7,c.ss(t,.33,.61))
-		"drown": return Vector2(1,.36*c.ss(t,.25,.72))
+		"trash": return Vector2(0,.83*c.ss(t,.737,.858))
+		"drown": return Vector2(0,.174*c.ss(t,.61,.84))
 		"floor": return Vector2(7,.42*(c.ss(t,.45,.563)-c.ss(t,.58,.7)))
 		"campus_fall": return Vector2(3,c.ss(t,.72,.82))
 		"window_gaze": return Vector2(5,.74*c.ss(t,.70,.86))

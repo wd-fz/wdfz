@@ -4,6 +4,8 @@ extends SceneTree
 ## Output: build/previews/death-onsite/<world>-<cause>-<phase>.png
 ## Add -- --drive=drive_crash, --drive=drive_caught or --drive=drive_return_school
 ## to enter through one simulated chase step on the dedicated capture profile.
+## -- --site=trash or --site=drown starts at a campus landmark, then
+## takes the route action or crosses the rain exposure threshold.
 
 
 func _initialize() -> void:
@@ -26,21 +28,37 @@ func _shot(name: String) -> bool:
 
 func _run() -> void:
 	var drive := ""
+	var site := ""
 	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--site="):
+			site = arg.trim_prefix("--site=")
+			if site not in ["trash","drown"]:
+				push_error("Unknown campus shot "+site)
+				quit(1)
+				return
 		if arg.begins_with("--drive="):
 			drive = arg.trim_prefix("--drive=")
 			if drive not in CarChaseRules.DEATHS:
 				push_error("Unknown road death "+drive)
 				quit(1)
 				return
-	root.size = Vector2i(1280,720) if drive.is_empty() else Vector2i(960,540)
-	if not drive.is_empty(): root.content_scale_size = root.size
+	if not drive.is_empty() and not site.is_empty():
+		push_error("Choose one of --drive or --site")
+		quit(1)
+		return
+	var directed := not drive.is_empty() or not site.is_empty()
+	root.size = Vector2i(960,540) if directed else Vector2i(1280,720)
+	if directed: root.content_scale_size = root.size
 	DirAccess.make_dir_recursive_absolute("res://build/previews/death-onsite")
 	var app: GameApp = preload("res://game/app/app.tscn").instantiate()
-	app.saves = SaveStore.new("user://death-onsite-capture/unused.json")
+	# A third death normally selects a short cut. Every directed capture
+	# uses a fresh profile, without deleting a previous run's log.
+	var base := "user://death-onsite-capture"
+	if directed: base = base.path_join("take-%d-%d"%[OS.get_process_id(),Time.get_ticks_usec()])
+	app.saves = SaveStore.new(base.path_join("unused.json"))
 	app.settings = GameSettings.new(app.saves.side_path("settings.json"))
-	app.settings.set_value("quality",0 if drive.is_empty() else 1)
-	if not drive.is_empty(): app.settings.set_value("reduce_flash",0)
+	app.settings.set_value("quality",1 if directed else 0)
+	if directed: app.settings.set_value("reduce_flash",0)
 	app.settings.save_file()
 	root.add_child(app)
 	await _frames()
@@ -54,8 +72,9 @@ func _run() -> void:
 	app.set_physics_process(false)
 	app.player.set_physics_process(false)
 	var ok := true
-	if drive.is_empty(): ok = await _sites(app)
-	else: ok = await _drive(app,drive)
+	if not site.is_empty(): ok = await _campus_shot(app,site)
+	elif not drive.is_empty(): ok = await _drive(app,drive)
+	else: ok = await _sites(app)
 	app.return_to_menu()
 	app.queue_free()
 	await _frames()
@@ -101,6 +120,66 @@ func _sites(app: GameApp) -> bool:
 		world.show_garage_shadow(false,Vector2.ZERO,0)
 		await _frames()
 		print("ONSITE CAPTURED: "+world_id+" / "+cause)
+	return true
+
+
+func _campus_shot(app: GameApp, cause: String) -> bool:
+	var source := "trash" if cause=="trash" else "an:rain"
+	var room := "trash1" if cause=="trash" else "out"
+	# Use a class break before the assembly warning. During that
+	# warning the normal scheduler deliberately suspends anomalies.
+	app.school().tsec = 677.
+	var pose: Dictionary
+	if room=="out":
+		pose = ArchiveStage._outside_pose(source)
+	else:
+		var cell: Vector3 = ArchiveStage.ROOM_SITES[source]
+		var layout: Dictionary = app.campus().room(room)
+		var at := CampusGeometry.to_scene(layout,Vector2(layout.ox+cell.x*layout.tw,layout.oy+cell.y*layout.th))
+		pose = {"position":[at.x,0.,at.y],"yaw":deg_to_rad(cell.z),"pitch":0.}
+	var why := app.travel(room,pose,false)
+	if not why.is_empty():
+		push_error(why)
+		return false
+	app.player.enabled = false
+	app.player.set_physics_process(false)
+	await _frames(6)
+	var world := app._campus_world()
+	var eye := app.player.camera
+	var target := room+"-"+cause
+	var event := app.anomaly()
+	if cause=="drown": event.an.merge({"pre":"rain","locked":true,"next":0.},true)
+	# Physics is frozen. Run one normal game step to refresh location,
+	# period, prompt, lighting and rain in the new world before capture.
+	app._campus_step(.05)
+	var original := eye.transform
+	var angle := eye.fov
+	if cause=="drown":
+		if event.active_id()!="rain":
+			push_error("Expected the garden rain forecast, got "+event.active_id())
+			return false
+		if event.under_cover():
+			push_error("The garden must be exposed to the downpour")
+			return false
+		event.an.acc = 8.99
+	if not await _shot(target+"-before"): return false
+	if cause=="trash": app._route_hint("trash")
+	else: app._anomaly_step(.1,app.school(),null,app.player.capture_pose())
+	var cut := app._death_cg
+	if not app.story().dead or app.story().death_source!=source or not is_instance_valid(cut) or cut.variant!="full":
+		push_error("The campus did not produce "+source)
+		return false
+	for percent in [12,25,43,51,59,69,78,85,87,90,94]:
+		cut.update(cut.dur*percent/100.)
+		if cut.cam!=eye or not eye.current or world!=app._campus_world():
+			push_error("The campus camera was lost in "+cause)
+			return false
+		if not await _shot("%s-%02d"%[target,percent]): return false
+	app._finish_death()
+	if not eye.current or not eye.transform.is_equal_approx(original) or not is_equal_approx(eye.fov,angle):
+		push_error("The original campus projection was not restored for "+cause)
+		return false
+	print("ONSITE CAPTURED: "+room+" / "+cause)
 	return true
 
 

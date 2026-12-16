@@ -106,3 +106,28 @@ static func meal() -> ArrayMesh:
 		kit.part(Vector3(-.016,.014,-.123+i*.012),Vector3(.29,.009,.009),Color("b79763"))
 		kit.part(Vector3(-.126,.014,-.123+i*.012),Vector3(.017,.0095,.0095),Color("632d22"))
 	return kit.finish()
+
+
+## Common vertex-colour material on both faces, so the player can
+## recognise the same stationery after the water has gone overhead.
+static func exercise_book() -> ArrayMesh:
+	var book := new()
+	book.part(Vector3.ZERO,Vector3(.203,.008,.277),Color("dfdccb"))
+	for sign_y: float in [-1.,1.]:
+		book.part(Vector3(0,.0042*sign_y,0),Vector3(.211,.001,.285),Color("72a39c"))
+		book.part(Vector3(.013,.005*sign_y,-.048),Vector3(.135,.0009,.067),Color("ece2c2"))
+		for j in 3:
+			book.part(Vector3(.011,.0056*sign_y,-.063+j*.018),Vector3(.106,.0006,.003),Color("705d4f"))
+	book.part(Vector3(-.099,0,0),Vector3(.014,.011,.285),Color("3b726e"))
+	return book.finish()
+
+
+static func pencil_case() -> ArrayMesh:
+	var pouch := new()
+	var denim := Color("475473")
+	pouch.part(Vector3.ZERO,Vector3(.249,.064,.092),denim,Vector3.ZERO,true)
+	pouch.part(Vector3(0,.001,0),Vector3(.187,.042,.067),denim)
+	pouch.part(Vector3(0,.025,0),Vector3(.181,.009,.009),Color("dcd1b9"))
+	pouch.part(Vector3(-.08,.034,.01),Vector3(.018,.004,.029),Color("ab8957"),Vector3(-.31,.12,0))
+	pouch.part(Vector3(.044,.002,.035),Vector3(.048,.018,.005),Color("d99461"))
+	return pouch.finish()
