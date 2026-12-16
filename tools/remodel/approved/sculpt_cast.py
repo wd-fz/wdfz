@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 
 from finish_mesh import Finish, ease, unit
-from portrait import lin
+from portrait import lin, shen
 from portrait.landmarks import landmarks
 from rotation_fit import budget_save
 
@@ -23,6 +23,11 @@ HERE = Path(__file__).resolve().parent
 CAST = Path("assets/characters/approved")
 # Reject accidental second passes, and guide files from a different rig.
 ROLES = {
+    "shen": (
+        shen,
+        "2a4679c3afb4e6c03061b93851ec44026d7af5d619272386e40d6596dd62803d",
+        "5e853c16bf22f65fc9537299ebe6eb9cdb3411f079601ba88228fce0e7a04699",
+    ),
     "lin": (
         lin,
         "5a79af085deff101a4c1e8947c2c7f0f478403ef7144a2be92ded0c71f21180e",
@@ -55,7 +60,8 @@ def build(role, source, guides, target, work):
         * (1 - pinna) ** 2
     )
     job = work / (role + ".work.npz")
-    np.savez(job, v=v, t=t, goal=goal, soften=soften)
+    extra = module.prepare(actor, goal, t) if hasattr(module, "prepare") else {}
+    np.savez(job, v=v, t=t, goal=goal, soften=soften, **extra)
     subprocess.run(
         [
             "blender",
@@ -79,9 +85,23 @@ def build(role, source, guides, target, work):
         if "TANGENT" in part:
             tan = part["TANGENT"][keep, :3]
             part["TANGENT"][keep, :3] = unit(tan - n * (tan * n).sum(1, keepdims=True))
-        fringe.lift_hair(actor)
+        if role == "lin":
+            fringe.lift_hair(actor)
+        if role == "shen":
+            shen.relief(actor, result["shell"])
         mask = module.ear_mask(p, paired, result["v"], t)
         skin.material(actor, back, mask, result)
+    if role == "shen":
+        from portrait import frame
+
+        frame.fit(actor)
+        from portrait import uniform
+
+        uniform.lay_lapel(actor)
+        uniform.tailor(actor)
+        from portrait import satchel
+
+        satchel.sling(actor)
     if role == "lin":
         collar.raise_collar(actor)
         camera.fastening(actor)

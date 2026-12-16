@@ -130,14 +130,27 @@ def shader(P, src):
 def material(actor, b, ear, res):
     from .collar import shape_polo
 
-    tags = shape_polo(actor)
+    if actor.role == "lin":
+        tags = shape_polo(actor)
+        bake = shader
+    if actor.role == "shen":
+        from . import shen
+
+        tags = shen.tags(actor)
+        bake = shen.complexion
     part = actor.by_name("Skin")
     index = actor.source(part)
     original = actor.g.image_bytes(index)
     img = Image.open(BytesIO(original))
     w, h = img.size
+    if actor.role == "shen":
+        from . import bridge
+
+        under = bridge.surface(actor, np.asarray(img))
     f = part["indices"]
     top = part["POSITION"][:, 1] > 1.37
+    if actor.role != "lin":
+        top &= (b >= 0) | (tags[:, 0] > 0.5)
     f = f[np.all(top[f], axis=1)]
     attrib = np.column_stack(
         [
@@ -156,7 +169,10 @@ def material(actor, b, ear, res):
         if not valid.any():
             continue
         xyz = np.einsum("ij,ijk->ik", bary[band][valid], attrib[f[ids[band][valid]]])
-        surface[band][valid] = shader(xyz, surface[band][valid].astype(float))
+        src = surface[band][valid].astype(float)
+        if actor.role == "shen":
+            under(xyz, src)
+        surface[band][valid] = bake(xyz, src)
     # Avoid touching neighbouring eyes and hands on the shared atlas.
     protect = []
     for surf in actor.parts:
@@ -208,8 +224,14 @@ def material(actor, b, ear, res):
     )
     line = data[:, :, 1][take].astype(float)
     data[:, :, 1][take] = np.where(strength > 0.2, 225.0, line).astype(np.uint8)
+    if actor.role == "shen":
+        seam = bell(y, 1533.0, 4.8) * ease((-z - 104.0) / 10.0) * ease((30.0 - abs(x + 5.5)) / 10.0)
+        line = data[:, :, 1][take].astype(float)
+        data[:, :, 1][take] = np.maximum(line, np.where(seam > 0.11, 243.0, 0.0)).astype(np.uint8)
     output = BytesIO()
     Image.fromarray(data).save(output, "PNG", optimize=True)
     print("roughness", len(original), output.tell())
     if output.tell() <= len(original):
         actor.changes[actor.doc["images"][idx]["bufferView"]] = output.getvalue()
+    elif actor.role == "shen":
+        raise ValueError("R02 roughness budget")

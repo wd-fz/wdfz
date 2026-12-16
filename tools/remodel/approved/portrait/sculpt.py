@@ -5,6 +5,9 @@ import bpy
 import numpy as np
 from scipy import sparse
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from condition import constrain, unit
+
 
 def occlusion(v, t, n):
     # Cosine-weighted near-field occlusion. The bake lives in the skin atlas,
@@ -48,13 +51,6 @@ def sculpt(source):
     A = A + A.T
     A = sparse.diags(1.0 / np.maximum(A.sum(1).A1, 1)) @ A
 
-    def unit(a):
-        return a / np.maximum(np.linalg.norm(a, axis=-1, keepdims=True), 1e-12)
-
-    def area(q):
-        a, b, c = q[t].transpose(1, 0, 2)
-        return np.cross(b - a, c - a)
-
     def normals(q):
         mesh.vertices.foreach_set("co", np.ascontiguousarray(q, dtype=np.float32).ravel())
         mesh.update()
@@ -71,32 +67,19 @@ def sculpt(source):
     for _ in range(3):
         shift += 0.45 * (A @ shift - shift)
     q += shift * mask[:, None]
-    initial = area(v)
-    ref = unit(initial)
-    sz = np.linalg.norm(initial, axis=1)
-    start = q.copy()
-    for step in range(250):
-        current = area(q)
-        area_old = (ref * current).sum(1)
-        bound = np.maximum(sz * 0.25, 0.25 * np.linalg.norm(current, axis=1))
-        bad = (sz > 1e-10) & (area_old < bound * 0.999)
-        if step == 0:
-            print("sculpted", len(v), "vertices, constraining", bad.sum(), "faces")
-        if not bad.any():
-            break
-        faces = t[bad]
-        opposite = q[faces[:, [1, 2, 0]]] - q[faces[:, [2, 0, 1]]]
-        grad = np.cross(opposite, ref[bad, None, :])
-        delta = ((bound[bad] * 1.02 - area_old[bad]) / np.maximum(1e-15, (grad * grad).sum((1, 2))))[
-            :, None, None
-        ] * grad
-        offset = np.zeros_like(q)
-        np.add.at(offset, faces, delta)
-        offset /= np.maximum(1, np.bincount(faces.ravel(), minlength=n))[:, None]
-        q += offset + 0.25 * (A @ offset)
-    else:
-        raise ValueError("unable to preserve triangle orientation")
-    print("projected after", step, "iterations, peak correction", np.linalg.norm(q - start, axis=1).max())
+    constrain(v, t, q, A)
+    extra = {}
+    if "lip" in job:
+        from self_contact import separate
+
+        separate(v, t, q, float(job["lip"]))
+    if "shell_v" in job:
+        from self_contact import separate
+
+        old, faces, cap = (job[k] for k in ("shell_v", "shell_t", "shell_q"))
+        constrain(old, faces, cap)
+        separate(old, faces, cap, 0.0)
+        extra["shell"] = cap
     vn = normals(q)
     for _ in range(3):
         vn += 0.4 * mask[:, None] * (A @ vn - vn)
@@ -105,7 +88,7 @@ def sculpt(source):
         local = A @ ao
         ao = np.minimum(ao, local * 1.42 + 0.022)
         ao = 0.8 * ao + 0.2 * local
-    np.savez(source.with_suffix(".finish.npz"), v=q, normal=unit(vn), occlusion=ao)
+    np.savez(source.with_suffix(".finish.npz"), v=q, normal=unit(vn), occlusion=ao, **extra)
     bpy.data.meshes.remove(mesh)
 
 

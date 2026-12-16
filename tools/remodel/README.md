@@ -330,14 +330,14 @@ godot --path . --script res://tools/remodel/approved/inspect_imports.gd -- "$src
 
 ## v0.8.3 之后的角色近景精修
 
-用上面的 Python 建模环境、C 编译器、Blender 4.3（含 NumPy、SciPy）和 Godot 4.7.2。命令在完整仓库根目录运行。输出会覆盖工作树中的对应 GLB，请保留源目录。每次从相同的发行版生成，脚本校验输入哈希，防止反复叠加形变。历史文件只用于离线查找耳轮等部位的拓扑对应点，不进入游戏。
+用上面的 Python 建模环境、C 编译器、Blender 4.3（含 NumPy、SciPy）和 Godot 4.7.2。角色动作的三角面测距还需在建模环境中安装 `python-fcl==0.7.0.11`。命令在完整仓库根目录运行。输出会覆盖工作树中的对应 GLB，请保留源目录。每次从相同的发行版生成，脚本校验输入哈希，防止反复叠加形变。历史文件只用于离线查找耳轮等部位的拓扑对应点，不进入游戏。
 
 ```bash
 src=$(mktemp -d)
 mkdir -p "$src/guides"
 git archive c91f44e30269bebfa2bf694db50df43236997eee assets/characters/approved \
     assets/campus/{figures,hands,props,architecture,anomalies/falling,fx} | tar -x -C "$src"
-for id in lin; do
+for id in lin shen; do
     git show "beea4205258baaf1241b3acf7c4378975cea4b80:assets/characters/$id.glb" > "$src/guides/$id.glb"
 done
 python3 tools/remodel/approved/sculpt_cast.py "$src" "$src/guides" .
@@ -350,3 +350,7 @@ godot --path . --script res://tools/remodel/approved/inspect_angles.gd -- "$src/
 - `portrait/` 在毫米坐标中处理侧脸，Blender 在焊接后的表面做局部约束平滑与遮蔽采样，随后恢复原 UV 接缝。皮肤与衣料的明暗沿模型表面重算。游戏不加载离线工具。
 - 林澈的白衬衣两片领子和相机带需要随动作改变受力。检查程序以原骨架独立重算并限定这两处允许变化的权重，再用原有 `check_rotations.compare` 逐文件检查拓扑、文件体积及其余数据。旧版 `check_rotations.py` 单独运行只适用于原转面阶段。
 - 每段动作按归一化时间均匀采样，计算相机局部坐标中两端的最近距离及外露带子到校服表面的有向距离。末端 9 排收入翻领，不计入外露部分。测距和边长变化用于发现可疑帧，仍须在 Godot 中看斜侧、低头、坐姿和转身的效果。
+
+- 沈墨的颈部、眼镜、衣领、斜挎包、鬓角和发束均在现有网格上精修。衬衫上沿贴合颈部切面，下沿逐点跟随外套领圈。眼镜保持刚性。包体和背带两端共享腰、胸两处的受力比例，背带其余部分沿肩、背和侧腰渐变。衬衫、外套领圈、包身与背带重新计算原有权重通道，关节编号与动画数据不变。
+- R02 的原始跨肩带在第 77 至 80 排两边互换，造成 8 个三角面反折。检查器先核对方向变化只能发生在第 153 至 160 号面，再对临时基线交换这四排的两端坐标，复用原三角面检查。以上编号从 0 开始。贴图分辨率、材质表、UV、索引和每份 GLB 的字节上限沿用发行版。
+- `check_sculpt.py` 逐姿态测量镜框和头发、领口和颈部、带子和外套、包与手及衣裤等 16 组表面的最近距离。埋进包盖的两端单独检查固定位置和绑定，检查包体与背带净距时只量两端之外的部分。同时检查相邻带面的夹角和形变后的边长及带宽。有限的采样只代表被测动作和部位。
