@@ -106,7 +106,7 @@ def card():
     return v, f, np.vstack(maps) / [2048.0, 1024.0], *bind.trunk(v)
 
 
-def seat(v, f, X, Y):
+def seat(v, f, X, Y, *, support=False):
     # Intersect the negative-Z line with the garment's actual triangles,
     # so that the stud is normal to its own side of a fold.
     tri = v[f]
@@ -122,6 +122,8 @@ def seat(v, f, X, Y):
     n = normal[i] / np.linalg.norm(normal[i])
     if n[2] > 0.0:
         n = -n
+    if support:
+        return points[i], f[keep][i], np.r_[1.0 - d[i].sum(), d[i]]
     return points[i], n
 
 

@@ -59,7 +59,7 @@ def tube(count, n):
     return np.vstack([tri(a[:-1], b[:-1], a[1:]), tri(b[:-1], b[1:], a[1:])])[:, ::-1]
 
 
-def clump(guide, style, rng, mesh, attempt):
+def clump(guide, style, rng, mesh, attempt, soften=None):
     width, lift, *path = guide
     n, spokes, spread, radius, height = style
     t = np.linspace(0.0, 1.0, n)
@@ -103,6 +103,8 @@ def clump(guide, style, rng, mesh, attempt):
     q = C + axis * rad[:, None]
     if np.abs(q[:, 0]).max() > 116.0 or q[:, 1].max() > 197.0:
         return
+    if soften is not None:
+        q, depth = soften(q, depth, spokes)
     psi = np.sin(5.0 * t + phi) * rng.uniform(0.13, 0.43)
     side, up = frame(q, axis, psi)
     angle = np.arange(spokes) * np.pi * 2.0 / spokes
@@ -124,11 +126,14 @@ def clearance(v, t, spokes):
 
 
 def dress(mesh, panels, v, t):
+    return layers(mesh, panels, v, t, guides(), 121625, (48, 78, 169, 110))
+
+
+def layers(mesh, panels, v, t, paths, seed, limits, weight=(1.,1.,1.,1.), soften=None):
     hair, faces = mesh[:2]
     heads = [bvh(hair, faces), bvh(v, t)] + [bvh(p.reshape(-1, 3), f) for p, f in panels]
     blocks = heads.copy()
-    paths = guides()
-    rng = np.random.default_rng(121625)
+    rng = np.random.default_rng(seed)
     out = []
     for style in [
         (11, 4, 6.0, 0.62, -2.7),
@@ -136,6 +141,7 @@ def dress(mesh, panels, v, t):
         (8, 3, 15.0, 0.109, 4.9),
         (7, 3, 21.0, 0.063, 8.4),
     ]:
+        style = (*style[:3], style[3] * weight[len(out)], style[4])
         verts = []
         tris = []
         vis = []
@@ -144,13 +150,13 @@ def dress(mesh, panels, v, t):
             order = rng.permutation(order)
         if len(out) >= 2:
             order = np.r_[order, rng.permutation(order), rng.permutation(order)]
-        limit = [48, 78, 169, 110][len(out)]
+        limit = limits[len(out)]
         for idx in order:
             g = paths[idx]
             if len(vis) >= limit:
                 break
             for hit in range(14):
-                data = clump(g, style, rng, heads, hit)
+                data = clump(g, style, rng, heads, hit, soften)
                 if data is None:
                     continue
                 u, f = data

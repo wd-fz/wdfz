@@ -173,8 +173,10 @@ def unwrap(v, t, w, h, uv, caps):
     return np.vstack(V), np.vstack(F), np.vstack(U), np.vstack(N)
 
 
-def shoe():
+def shoe(shape=None):
     v, t = core()
+    if shape is not None:
+        shape(v)
     a = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(profile(), axis=0), axis=2).mean(1))]
     dx = np.array(
         [0.0, 6.0, 12.0, 18.0, 24.0, 30.0, 35.0, 39.0, 43.0, 47.0, 52.0, 57.0, 61.0, 73.0]
@@ -203,14 +205,14 @@ def weights(v):
     return j, np.c_[ankle, (1.0 - ankle) * (1.0 - toe), (1.0 - ankle) * toe, np.zeros(len(v))]
 
 
-def install(p):
+def install(p, shape=None):
     from . import chart
 
     V = []
     T = []
     N = []
     U = []
-    for q, f, tex, n in shoe():
+    for q, f, tex, n in shoe(shape):
         T.append(f + sum(map(len, V)))
         V.append(q)
         U.append(tex)

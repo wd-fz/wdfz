@@ -8,8 +8,6 @@ from .linen import grid
 
 
 def pins(a, panels, edges):
-    from clearance import Rig
-
     coat = a.parts[1]
     v = coat["POSITION"].astype(float) * 1000.0
     ids = []
@@ -17,6 +15,13 @@ def pins(a, panels, edges):
         ids.append([np.argmin(np.linalg.norm(v - q, axis=1)) for q in obj[0][ring]])
     hem = panels[0][0][: 65 * 69].reshape(65, 69, 3)[62]
     ids.append([np.argmin(np.linalg.norm(v - q, axis=1)) for q in hem])
+    return motion(a, ids, edges, (1, 6, 7))
+
+
+def motion(a, ids, edges, obstacles):
+    from clearance import Rig
+
+    coat = a.parts[1]
     rig = Rig(a.g)
     clip = a.doc["animations"][1]
     # The tie follows the skinned rim exactly. For wisps less than a palm
@@ -25,7 +30,7 @@ def pins(a, panels, edges):
     pose.extend(rig.pose(clip, t) for t in np.arange(16) / 16.0)
     pos = []
     tris = []
-    for i in [1, 6, 7]:
+    for i in obstacles:
         p = a.parts[i]
         tris.append(p["indices"].astype(int) + sum(x.shape[1] for x in pos))
         pos.append(np.array([Rig.skin(p, m) * 1000.0 for m in pose]))
@@ -63,6 +68,23 @@ def whisker(axis, length, width, drift, lean, n, rng):
     spread[0] = 0.084
     d = tangent * spread[:, None]
     return np.stack([paths - d, paths + d], axis=1).reshape(-1, 3), grid(n, 1)
+
+
+def test(v, t, pin, j, frames, rot, stage):
+    if np.min((unit(vertex_normals(v, t)[t].mean(1)) * normal(v, t)).sum(1)) < 0.46:
+        return None
+    if len(self_hits(v, t)):
+        return None
+    moving = frames[:, pin, None, :] + np.einsum("tij,nj->tni", rot[:, j], v)
+    trees = []
+    for w, cloth in zip(moving, stage):
+        tree = bvh(w, t)
+        if any(tree.overlap(sheet) for sheet in cloth):
+            return None
+        trees.append(tree)
+    for q, tree in zip(stage, trees):
+        q.append(tree)
+    return moving
 
 
 def strands(d):
@@ -121,20 +143,8 @@ def strands(d):
                 count,
                 rng,
             )
-            if np.min((unit(vertex_normals(v, t)[t].mean(1)) * normal(v, t)).sum(1)) < 0.46:
-                continue
-            if len(self_hits(v, t)):
-                continue
-            moving = frames[:, pin, None, :] + np.einsum("tij,nj->tni", rot[:, j], v)
-            trees = []
-            for w, cloth in zip(moving, stage):
-                tree = bvh(w, t)
-                if any(tree.overlap(sheet) for sheet in cloth):
-                    break
-                trees.append(tree)
-            else:
-                for q, tree in zip(stage, trees):
-                    q.append(tree)
+            moving = test(v, t, pin, j, frames, rot, stage)
+            if moving is not None:
                 V.extend(moving[0])
                 I.extend([pin] * len(v))
                 T.append(t + size)

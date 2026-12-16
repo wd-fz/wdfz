@@ -71,8 +71,9 @@ def warp(theta, y):
     return drape, rag
 
 
-def shell():
-    table = panel_profile()
+def shell(table=None):
+    if table is None:
+        table = panel_profile()
     cols = 68
     k = np.arange(cols + 1)[None, :]
     u = np.minimum(k, cols - k)

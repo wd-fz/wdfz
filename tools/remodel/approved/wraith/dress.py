@@ -34,12 +34,12 @@ def outfit(a):
     return dict(wool=marker[sel], hands=hands), panels, edges
 
 
-def uniform(a):
+def uniform(a, end=8):
     v = []
     f = []
     n = []
     ids = []
-    for k, p in enumerate(a.parts[1:8], 1):
+    for k, p in enumerate(a.parts[1:end], 1):
         f.append(p["indices"].astype(int) + sum(map(len, v)))
         v.append(p["POSITION"].astype(float) * 1000.0)
         n.append(p["NORMAL"].astype(float))

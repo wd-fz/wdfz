@@ -170,13 +170,13 @@ def finger(palm, k):
     return xyz, p(1.014)
 
 
-def hand():
+def hand(shape=finger):
     v, t, roots, outline = root()
     points = [v]
     tris = [t]
     cylinders = []
     for k, edge in enumerate(roots):
-        xyz, tip = finger(v[edge], k)
+        xyz, tip = shape(v[edge], k)
         start = sum(map(len, points))
         verts = xyz.reshape(-1, 3)
         ids = np.arange(start, start + len(verts)).reshape(-1, 14)
@@ -221,8 +221,8 @@ def weights(v):
     return j, np.c_[wrist, 1.0 - wrist - knuckle, knuckle, np.zeros(len(v))]
 
 
-def charts():
-    v, t, cylinders, outline = hand()
+def charts(shape=finger):
+    v, t, cylinders, outline = hand(shape)
     groups = []
     angle = np.empty(len(v))
     along = np.empty(len(v))

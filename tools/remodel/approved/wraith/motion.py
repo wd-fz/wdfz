@@ -1,4 +1,4 @@
-"""Blender BVH audit of the shipped or imported X01 vertex, index and weight arrays."""
+"""Blender BVH audit of the shipped or imported X01/X02 vertex, index and weight arrays."""
 
 import sys
 from pathlib import Path
@@ -52,7 +52,22 @@ def matrices(m, v, j, w):
     return np.einsum("vij,vj->vi", np.einsum("vk,vkij->vij", w, m[j]), v)[:, :3]
 
 
+def garage(scenes):
+    # Local YXZ. The idle look is also held during the highway pursuit.
+    yield (0.0, 0.0, 0.0)
+    yield (0.2, -0.28, -0.24)
+    if not scenes:
+        return
+    for h in np.linspace(0.0, 1.0, 29):
+        # In-place death, rush to the camera, head emerging past the door.
+        yield (0.2, -0.28, 0.12 * h)
+        yield (0.2 * h, -0.15, -0.25 * h)
+        yield (0.2 - 0.15 * h, -0.15 + 0.2 * h, -0.25)
+        yield (0.0, -0.3 * h, -0.2 * h)
+
+
 def test(data):
+    actor = str(data["actor"])
     head, head_t = data["head"], data["head_t"]
     check_mesh(head, head_t, "portrait")
     body, body_t = data["body"], data["body_t"]
@@ -60,7 +75,7 @@ def test(data):
     bind = np.c_[body, np.full(len(body), 1000.0)]
     rotations = 0
     poses = 0
-    for name in ("idle", "walk", "blends"):
+    for name in ("idle", "walk", "blends", "chase"):
         if name not in data:
             continue
         frames = data[name]
@@ -68,7 +83,9 @@ def test(data):
             q = matrices(m, bind, j, w)
             check_mesh(q, body_t, f"{name} pose {i}")
             poses += 1
-            if name != "blends" and i in (
+            if actor == "roam":
+                angles = garage(name == "idle" and i == 0)
+            elif name != "blends" and i in (
                 {0} if name == "idle" else {0, len(frames) // 4, 3 * len(frames) // 4}
             ):
                 angles = turns(name == "idle")
@@ -85,7 +102,7 @@ def test(data):
                 if outfit.overlap(face):
                     raise ValueError(f"{name} pose {i} at {abc}: head into uniform")
                 rotations += 1
-    print(f"patroller: {poses} body samples and {rotations} head placements clear", flush=True)
+    print(f"{actor}: {poses} body samples and {rotations} head placements clear", flush=True)
 
 
 if __name__ == "__main__":

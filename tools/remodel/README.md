@@ -527,3 +527,21 @@ python3 tools/remodel/approved/sculpt_patroller.py "$src" . --check --frames 65 
 - `--check` 逐字节复建文件，检查网格预算、蒙皮权重、拼缝、投影宽度和步态。Blender 检查三角形是否相交或翻折，转头覆盖巡逻、追逐、搜索、点名贴近和侧倾。`--godot` 另取引擎实际导入的 16 个表面与骨骼变换重做检查。每段动画至少取 257 次脚底高度，另按 12、15、24、30、45、60、90、120 Hz 和四种速度模拟反复起停，取 4,752 个姿态核对最低点。采样数不能代表运行帧率。上述检查不覆盖全部剧情、设备与插值组合。
 
 [头部 16 个角度](../../review/evidence/portrait-1216/patroller.jpg) · [全身](../../review/evidence/portrait-1216/patroller-coat.jpg) · [近景](../../review/evidence/portrait-1216/patroller-close.jpg) · [步态](../../review/evidence/portrait-1216/patroller-walk.jpg)
+
+### 车库黑影
+
+X02 与巡察者共用离线装配和动作检查工具。源文件用 v0.8.3 的 `roam.glb`。沿用上面的 Python 环境、Blender 4.3.2 和 Godot 4.7.2。核对现有交付文件时跳过生成命令，保留导入与检查。
+
+```bash
+src=$(mktemp -d)
+git archive c91f44e30269bebfa2bf694db50df43236997eee assets/campus/figures/otherworld/approved/roam.glb | tar -x -C "$src"
+python3 tools/remodel/approved/sculpt_garage_shadow.py "$src" .
+godot --headless --editor --path . --import
+python3 tools/remodel/approved/sculpt_garage_shadow.py "$src" . --check --frames 65 --godot
+```
+
+- `hollow/` 按 X02 正面、侧面、背面和歪头近景调整眼眶、耳廓、鼻翼、颧颊和嘴角。沿原骨架安装 16 颗牙、裂缝边缘、下巴水滴和 410 束头发。眼睛和牙齿分用原图集的不同区域。切换黑脸和白脸时，白色沿下颌渐隐。难度、SAN、白脸停留时间和减少闪烁的开关照旧。
+- 风衣包括卷起的内领、肩袢、袖袢、斜袋和十颗独立扣子。左侧裂口有内衬、翻边和随衣摆移动的断线。衣袖、衣身袖窿共用边界权重。手、脸两份网格的材质名称相同，取图时按材质索引区分。
+- `--check` 从源文件重新生成并逐字节对照，核查每个表面和嵌入图片的预算、蒙皮接缝、法线、投影宽度及鞋底位置。Blender 逐姿势检查三角形相交和翻面。转头覆盖车库、贴脸、门口来客等姿势。`--godot` 另读实际导入的 12 个表面、23 个关节和牙齿的单独挂点，检查静立和追车前倾 5°、10°、15°。两段动画各取至少 257 次鞋底高度。动作与灯光均有采样范围，不能代替各端实机验证。
+
+[头部 16 个角度](../../review/evidence/portrait-1216/roam.jpg) · [风衣与站姿](../../review/evidence/portrait-1216/roam-coat.jpg) · [近景](../../review/evidence/portrait-1216/roam-close.jpg) · [黑白切换](../../review/evidence/portrait-1216/roam-phase.jpg)

@@ -58,7 +58,7 @@ def contacts(sole):
     return (sole[support] * 0.001).round(6).tolist()
 
 
-def fit(a):
+def fit(a, shoe_index=6, height=926.0, scale=1.12):
     g = a.g
     rig = Rig(g)
     rest = np.linalg.inv(rig.ibm)[:, :3, 3].astype(float) * 1000.0
@@ -79,12 +79,12 @@ def fit(a):
     raw = g.accessor(keys[0, "translation"]).astype(float) * 1000.0
     phase = np.arange(17) * np.pi / 8.0
     raw[:, 0] = -14.0 * np.cos(phase)
-    raw[:, 1] = 926.0 + 17.0 * np.cos(2.0 * phase)
+    raw[:, 1] = height + 17.0 * np.cos(2.0 * phase)
     raw[-1] = raw[0]
     a.stream(keys[0, "translation"], raw * 0.001)
     hip = Rotation.from_quat(g.accessor(keys[0, "rotation"]))
-    shoes = a.parts[6]["POSITION"].astype(float) * 1000.0
-    stride = time[-1] * 1250.0 / 1.12
+    shoes = a.parts[shoe_index]["POSITION"].astype(float) * 1000.0
+    stride = time[-1] * 1250.0 / scale
     for sign, j, start in [(1, 10, 4), (-1, 19, 12)]:
         thigh = rest[j + 1] - rest[j]
         calf = rest[j + 2] - rest[j + 1]

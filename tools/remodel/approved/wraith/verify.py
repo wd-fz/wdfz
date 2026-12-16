@@ -1,6 +1,7 @@
-"""Verify X01 budgets, seams, both animation cycles and swept head clearance."""
+"""Verify X01/X02 budgets, seams, both animation cycles and swept head clearance."""
 
 import subprocess
+from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path
 
@@ -13,13 +14,28 @@ from PIL import Image
 from pupils.shape import normal, unit
 from sculpt_cast import checked
 
-from .build import SOURCE
+from .build import MODEL, SOURCE
 
 
-def layout(before, after):
+@dataclass(frozen=True)
+class Layout:
+    model: Path
+    source: str
+    head: int
+    shoe: int
+
+    @property
+    def actor(self):
+        return self.model.stem
+
+
+X01 = Layout(MODEL, SOURCE, 8, 6)
+
+
+def layout(before, after, spec=X01):
     for key in ("skins", "animations", "scenes", "textures", "images"):
         if before.doc[key] != after.doc[key]:
-            raise ValueError(f"patroller: changed {key} layout")
+            raise ValueError(f"{spec.actor}: changed {key} layout")
     for i, (a, b) in enumerate(zip(before.doc["nodes"], after.doc["nodes"], strict=True)):
         if a != b and i not in (0, 5, 25):
             raise ValueError(f"changed joint or attachment {i}")
@@ -34,28 +50,28 @@ def layout(before, after):
             if (src.size, src.mode, src.format) != (dest.size, dest.mode, dest.format) or len(
                 b
             ) > len(a):
-                raise ValueError(f"patroller image {i}")
+                raise ValueError(f"{spec.actor} image {i}")
     for j, (p, q) in enumerate(zip(before.parts, after.parts, strict=True)):
         if p["material"] != q["material"] or set(p) != set(q):
-            raise ValueError(f"patroller surface {j}")
+            raise ValueError(f"{spec.actor} surface {j}")
         if any(len(q[k]) > len(p[k]) for k in ("POSITION", "indices")):
             raise ValueError(f"surface {j} exceeds geometry budget")
         if any(not np.isfinite(a).all() for k, a in q.items() if k != "material"):
             raise ValueError(f"non-finite values in surface {j}")
         if np.linalg.norm(area(q), axis=1).min() <= 1.0e-12:
             raise ValueError(f"collapsed triangle in surface {j}")
-    body = np.min(widths(after.parts[:8]) / widths(before.parts[:8]))
-    face = np.min(widths(after.parts[8:]) / widths(before.parts[8:]))
+    body = np.min(widths(after.parts[: spec.head]) / widths(before.parts[: spec.head]))
+    face = np.min(widths(after.parts[spec.head :]) / widths(before.parts[spec.head :]))
     if min(body, face) < 0.95:
         raise ValueError(f"projected width regression: {body}, {face}")
-    print(f"patroller: projected minimum body {body:.4f}, head {face:.4f}")
+    print(f"{spec.actor}: projected minimum body {body:.4f}, head {face:.4f}")
 
 
-def geometry(parts):
+def geometry(parts, spec=X01):
     data = {}
     joints = []
     weights = []
-    for label, items in [("body", parts[:8]), ("head", parts[8:])]:
+    for label, items in [("body", parts[: spec.head]), ("head", parts[spec.head :])]:
         v = []
         t = []
         for p in items:
@@ -91,14 +107,20 @@ def geometry(parts):
     return data
 
 
-def test(parts, poses, work, frames):
-    data = geometry(parts)
+def test(parts, poses, work, frames, spec=X01):
+    data = geometry(parts, spec)
+    data["actor"] = spec.actor
     for name, sequence in poses.items():
+        if name == "chase":
+            data[name] = sequence
+            continue
         # More frequent sampling for clearance than for the full BVH pass.
-        sole = np.array([Rig.skin(parts[6], m)[:, 1].min() * 1000.0 for m in sequence])
+        sole = np.array([Rig.skin(parts[spec.shoe], m)[:, 1].min() * 1000.0 for m in sequence])
         if sole.min() < 0 or sole.max() > 1.4:
             raise ValueError(f"{name} sole out of range, {sole.min()}, {sole.max()}")
-        print(f"patroller: {name} sole {sole.min():.3f}–{sole.max():.3f} mm, {len(sole)} samples")
+        print(
+            f"{spec.actor}: {name} sole {sole.min():.3f}–{sole.max():.3f} mm, {len(sole)} samples"
+        )
         data[name] = sequence[np.rint(np.linspace(0, len(sequence) - 1, frames)).astype(int)]
     path = work / "motion.npz"
     np.savez(path, **data)
@@ -120,10 +142,10 @@ def test(parts, poses, work, frames):
     )
 
 
-def inspect_model(source, target, work, frames):
-    before = checked(source, SOURCE)
+def inspect_model(source, target, work, frames, spec=X01):
+    before = checked(source, spec.source)
     after = Finish(target)
-    layout(before, after)
+    layout(before, after, spec)
     rig = Rig(after.g)
     poses = {}
     for clip in after.doc["animations"]:
@@ -131,9 +153,9 @@ def inspect_model(source, target, work, frames):
         m = np.stack([rig.pose(clip, t) for t in np.linspace(0.0, 1.0, max(257, frames))])
         anchor = m[:, 4] @ np.linalg.inv(rig.ibm[4].astype(float))
         poses[key] = np.concatenate((m, anchor[:, None]), axis=1)
-    test(after.parts, poses, work, frames)
+    test(after.parts, poses, work, frames, spec)
     print(
-        f"patroller: {sum(len(p['POSITION']) for p in after.parts)} vertices, "
+        f"{spec.actor}: {sum(len(p['POSITION']) for p in after.parts)} vertices, "
         f"{sum(len(p['indices']) for p in after.parts)} triangles, "
         f"{source.stat().st_size} → {target.stat().st_size} bytes"
     )

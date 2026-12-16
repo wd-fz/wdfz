@@ -20,7 +20,7 @@ def neck(v):
     return q
 
 
-def pivot(a):
+def pivot(a, first=8):
     import numpy as np
 
     # Move the unused head bind and rigid portrait origin together.
@@ -33,7 +33,7 @@ def pivot(a):
     origin = nodes[0]["extras"]
     for key in ["eye_midpoint", "lip_midpoint"]:
         origin[key] = (np.array(origin[key]) - offset).tolist()
-    for p in a.parts[8:]:
+    for p in a.parts[first:]:
         p["POSITION"] = (p["POSITION"] - offset).astype("f")
     skin = a.doc["skins"][0]
     index = skin["inverseBindMatrices"]

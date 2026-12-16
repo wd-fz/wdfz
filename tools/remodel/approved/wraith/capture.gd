@@ -1,6 +1,6 @@
 extends SceneTree
-## Read the live X01 after importer quantization and animation mixing.
-## Temporary arrays only, used by sculpt_patroller.py --check --godot.
+## Read the live X01 or X02 after importer quantization and animation mixing.
+## Temporary arrays only, used by the offline builds --check --godot.
 
 var actor: OtherworldFigure
 var model: Node3D
@@ -67,23 +67,34 @@ func _crossfades() -> void:
 
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
-	if args.size() != 2:
+	if args.size() != 3 or args[2] not in ["patroller", "roam"]:
 		quit(2)
 		return
 	output = args[0]
 	var samples := int(args[1])
-	actor = OtherworldFigure.make("patroller")
+	actor = OtherworldFigure.make(args[2])
 	root.add_child(actor)
 	model = actor.get_child(0)
 	rig = model.find_child("Skeleton3D", true, false)
 	var uniform := model.find_child("Uniform", true, false) as MeshInstance3D
 	if not rig or not uniform or not actor.animation or not (actor.face.get_parent() is BoneAttachment3D):
-		push_error("Import the approved patrol model first")
+		push_error("Import the approved figure first")
 		quit(1)
 		return
 	skin = uniform.skin
 	_mesh(uniform, 0)
 	_mesh(actor.face, uniform.mesh.get_surface_count())
+	if args[2] == "roam":
+		var enamel := actor.face.get_node("LuminousGrin/Enamel") as MeshInstance3D
+		assert(enamel.transform.is_equal_approx(Transform3D.IDENTITY))
+		assert(enamel.get_parent().transform.is_equal_approx(Transform3D.IDENTITY))
+		_mesh(enamel, uniform.mesh.get_surface_count() + actor.face.mesh.get_surface_count())
+		var pursuit := FileAccess.open(output.path_join("chase.bin"), FileAccess.WRITE)
+		for lean: float in [0., -5., -10., -15.]:
+			actor.set_limb("Spine", Vector3(lean, 0., 0.))
+			_frame(pursuit)
+		pursuit.close()
+		actor.set_limb("Spine", Vector3.ZERO)
 	for key: String in ["idle", "walk"]:
 		var file := FileAccess.open(output.path_join(key+".bin"), FileAccess.WRITE)
 		var seconds := actor.animation.get_animation(key).length
@@ -92,6 +103,6 @@ func _run() -> void:
 			actor.animation.advance(0.)
 			_frame(file)
 		file.close()
-	_crossfades()
+	if args[2] == "patroller": _crossfades()
 	actor.free()
 	quit()

@@ -105,8 +105,12 @@ def undercut(v, t):
     r += 1.03 * side * top * np.sin(a * 15.0 + g * 8.0)
     xyz = np.stack([r * np.sin(a), y, 6.0 - r * np.cos(a)], axis=-1)
     xyz[:, :, 0] += 3.5 * (1.0 - top)
+    return surface(xyz, u, [3.5, 175.43, 6.0])
+
+
+def surface(xyz, u, pole):
     points = np.vstack(
-        [np.concatenate([xyz, xyz[:, :1]], axis=1).reshape(-1, 3), [3.5, 175.43, 6.0]]
+        [np.concatenate([xyz, xyz[:, :1]], axis=1).reshape(-1, 3), pole]
     )
     uv = np.vstack(
         [np.stack(np.meshgrid(np.arange(73.0) / 72.0, u), axis=-1).reshape(-1, 2), [0.5, 0.0]]

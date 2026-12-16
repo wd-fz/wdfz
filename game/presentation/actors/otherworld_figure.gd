@@ -86,6 +86,10 @@ static func garage_shadow() -> OtherworldFigure:
 	if enamel != null:
 		var glow := ShaderMaterial.new()
 		glow.shader = GRIN_SHADER
+		if enamel.mesh != null and enamel.mesh.get_surface_count() > 0:
+			var tooth := enamel.mesh.surface_get_material(0) as BaseMaterial3D
+			if tooth != null and tooth.albedo_texture != null:
+				glow.set_shader_parameter(&"enamel", tooth.albedo_texture)
 		RenderMaterials.set_override(enamel, glow)
 	actor.face.rotation = Vector3(-.28, .20, -.24)
 	return actor

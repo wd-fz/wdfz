@@ -6,11 +6,10 @@ import subprocess
 import numpy as np
 from finish_mesh import Finish
 
-from .build import MODEL
-from .verify import test
+from .verify import X01, test
 
 
-def capture(root, work, frames):
+def capture(root, work, frames, spec=X01):
     samples = max(257, frames)
     subprocess.run(
         [
@@ -23,12 +22,16 @@ def capture(root, work, frames):
             "--",
             str(work),
             str(samples),
+            spec.actor,
         ],
         check=True,
     )
-    original = Finish(root / MODEL)
+    original = Finish(root / spec.model)
     tags = []
-    for offset in (0, 8):
+    offsets = [0, spec.head]
+    if spec.actor == "roam":
+        offsets.append(11)
+    for offset in offsets:
         tags.extend(json.loads((work / f"{offset}.json").read_text()))
     parts = []
     for i, (tag, p) in enumerate(zip(tags, original.parts, strict=True)):
@@ -39,12 +42,13 @@ def capture(root, work, frames):
         # Godot uses clockwise triangles.
         part = dict(material=tag, POSITION=read(0), NORMAL=read(1), indices=read(12, "i")[:, ::-1])
         if tag != p["material"] or len(part["indices"]) != len(p["indices"]):
-            raise ValueError(f"stale imported patrol surface {i}")
-        if i < 8:
+            raise ValueError(f"stale imported {spec.actor} surface {i}")
+        if i < spec.head:
             part.update(JOINTS_0=read(10, "i", 4), WEIGHTS_0=read(11, "f", 4))
         parts.append(part)
     clips = {}
-    for name, count in [("idle", samples), ("walk", samples), ("blends", 4752)]:
+    live = ("chase", 4) if spec.actor == "roam" else ("blends", 4752)
+    for name, count in [("idle", samples), ("walk", samples), live]:
         # 23 skin matrices plus the final head attachment, including the AI look.
         cols = np.fromfile(work / (name + ".bin"), dtype="f").reshape(count, 24, 4, 3)
         seq = np.broadcast_to(np.eye(4), (count, 24, 4, 4)).copy()
@@ -52,4 +56,4 @@ def capture(root, work, frames):
         if not np.isfinite(seq).all():
             raise ValueError(f"non-finite {name} pose")
         clips[name] = seq
-    test(parts, clips, work, frames)
+    test(parts, clips, work, frames, spec)

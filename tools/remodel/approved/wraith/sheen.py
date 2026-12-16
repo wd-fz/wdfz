@@ -58,7 +58,7 @@ def lane(v, group):
     return np.stack([x, y / 384.0], axis=-1).reshape(-1, 2)
 
 
-def hair(a, top, sets):
+def hair(a, top, sets, start=13, roughness=(0.81, 0.615, 0.55), pigment=(0.53, 0.29, 0.17)):
     q, f, uv = top
     u, t, b = weld(q, f, tol=0.0001)
     norm = vertex_normals(u, t)[b]
@@ -70,8 +70,8 @@ def hair(a, top, sets):
     var = 0.107 * np.sin(14.0 * phi + 22.0 * row)
     fields = side * twist[:, None] + along * var[:, None]
     shaded = unit(norm + fields * ease((row - 0.04) / 0.20)[:, None])
-    install(a.parts[13], q, f, uv * [1.0, 289.0 / 384.0] + [0.0, 1.0 / 384.0], shaded)
-    for index, jobs in [(14, [0, 1, 2]), (15, [3])]:
+    install(a.parts[start], q, f, uv * [1.0, 289.0 / 384.0] + [0.0, 1.0 / 384.0], shaded)
+    for index, jobs in [(start + 1, [0, 1, 2]), (start + 2, [3])]:
         V = []
         F = []
         U = []
@@ -81,12 +81,12 @@ def hair(a, top, sets):
             V.append(v)
             U.append(lane(v, j))
         install(a.parts[index], np.vstack(V), np.vstack(F), np.vstack(U))
-    for j, rough in [(13, 0.81), (14, 0.615), (15, 0.55)]:
+    for j, rough in enumerate(roughness, start):
         pbr = a.doc["materials"][a.specs[j]["material"]]["pbrMetallicRoughness"]
         pbr.update(
             baseColorTexture={"index": 3},
             baseColorFactor=[1.0, 1.0, 1.0, 1.0],
             roughnessFactor=rough,
         )
-        pbr["metallicFactor"] = {13: 0.53, 14: 0.29, 15: 0.17}[j]
+        pbr["metallicFactor"] = pigment[j - start]
     encode(a, 3, atlas())
