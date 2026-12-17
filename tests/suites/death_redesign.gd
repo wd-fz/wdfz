@@ -70,6 +70,36 @@ func test_scenes() -> void:
 				var screen:=view.unproject_position(point)
 				var rectangle:=view.get_viewport().get_visible_rect()
 				check(not view.is_position_behind(point) and rectangle.has_point(screen),"key subject stays in frame at contact: "+id+" "+str(screen))
+				if id=="follow":
+					var drill := cg.shots.drill
+					var student := drill.team[2]
+					var rig := student.rig
+					var foot := student.right[2]
+					cg.update(4.127)
+					var planted := rig.to_global(rig.get_bone_global_pose(foot).origin)
+					cg.update(4.31)
+					check(planted.distance_to(rig.to_global(rig.get_bone_global_pose(foot).origin))<.002,
+						"the student leaving the square pivots over a planted shoe")
+					var knee := rig.get_bone_global_pose(student.left[1])
+					cg.update(5.66)
+					cg.update(4.31)
+					check(knee.is_equal_approx(rig.get_bone_global_pose(student.left[1])),
+						"the walking knee returns to the same bend on a seek")
+					cg.update(cg.dur*.58)
+				if id in ["drown","water"]:
+					var set_up := cg.shots.p
+					var items: Array = set_up.floats
+					check(items.size()==5 and items[0].mesh!=items[1].mesh and items[0].mesh==items[2].mesh,
+						"the classroom floats a pencil case and exercise books on the same current")
+					cg.update(float(set_up.crossing)*cg.dur)
+					check(is_zero_approx(set_up.water.position.y) and set_up.bubbles.multimesh.visible_instance_count>0,
+						"water passes the eye with the muffled cue, bubbles below it")
+					var crest := (items[0] as MeshInstance3D).transform
+					cg.update(.85*cg.dur)
+					cg.update(float(set_up.crossing)*cg.dur)
+					check(crest.is_equal_approx(items[0].transform) and items[0].basis.is_conformal(),
+						"the floating book tilts on the local wave without drifting after a rewind")
+					cg.update(cg.dur*.58)
 				if id=="bell":
 					var mesh: MeshInstance3D=cg.shots.p["bell_model"].find_children("*","MeshInstance3D",true,false)[0]
 					var center: Vector3=mesh.global_transform*mesh.mesh.get_aabb().get_center()

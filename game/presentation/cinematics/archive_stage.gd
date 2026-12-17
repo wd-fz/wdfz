@@ -21,6 +21,7 @@ var _clock := 700.0
 var _paper_file: Dictionary = {}
 var _reading_paper := false
 var _previous_camera: Camera3D
+var _road: CarChaseView
 var _previous_mode := ""
 
 # Map cells, measured from the room's own origin. The third value is the
@@ -29,11 +30,11 @@ const ROOM_SITES := {
 	"misread":Vector3(28.4,4.5,20), "patrol":Vector3(25.5,17.5,90),
 	"garage":Vector3(42.5,13.5,90), "car_entry":Vector3(35.9,6.55,0),
 	"san":Vector3(13.5,13.5,0), "assimilation":Vector3(15.7,13.5,0),
-	"trash":Vector3(5.5,8.4,0), "liftdoor":Vector3(12.5,18.2,180),
-	"an:rite":Vector3(18.5,7.5,30), "an:twin":Vector3(16.5,10.5,0),
+	"trash":Vector3(5.5,8.4,0),
+	"an:rite":Vector3(25.65,11.35,0), "an:twin":Vector3(13.27,15.18,0),
 	"campus_fall":Vector3(24.5,3.5,-40), "paper_sender":Vector3(15.5,4.5,0),
 	"window_gaze":Vector3(36.5,6.5,0), "mirror":Vector3(59.3,18.4,-90),
-	"laugh":Vector3(26.5,17.4,90), "x.rules.knock":Vector3(12.4,7.4,0),
+	"laugh":Vector3(26.5,17.4,90), "x.rules.knock":Vector3(12.5,4.41,180),
 }
 
 static func _outside_pose(id: String) -> Dictionary:
@@ -46,14 +47,27 @@ static func _outside_pose(id: String) -> Dictionary:
 		"an:exercise":
 			at = CampusLandmarks.point(outside,campus,"playground")
 			heading = PI
+		"snow_weather":
+			at = CampusLandmarks.on_plot(outside,"teach",Vector2(.32,0),Vector2(.7,-9.4))
+			heading = PI*.61
+		"frost_weather":
+			at = CampusLandmarks.point(outside,campus,"eastroad")+Vector2(2.33,0.)
+			heading = -1.875
+		"fog_weather":
+			at = CampusLandmarks.point(outside,campus,"terrace_top")+Vector2(0,2.62)
+			heading = PI*.462
 		"an:rain": at = CampusLandmarks.point(outside,campus,"garden")
 		"an:moth": at = CampusLandmarks.on_plot(outside,"plaza",Vector2(.5,.5))
 		"an:cup": at = CampusLandmarks.on_plot(outside,"teach",Vector2(.63,1),Vector2(0,1.9))
 		"car_chase": at = CampusLandmarks.on_plot(outside,"garage",Vector2(.5,1),Vector2(0,1.7))
-		"trap_out","an:necker","trap_wall":
-			at = CampusLandmarks.point(outside,campus,"northgate")
-			if id=="an:necker": at.x -= 6
-			if id=="trap_wall": at.x += 6
+		"an:necker":
+			at = CampusLandmarks.point(outside,campus,"eastwall")+Vector2(-6.9,2.0)
+			heading = 0.
+		"trap_out":
+			at = CampusLandmarks.point(outside,campus,"northgate")+Vector2(0,12.4)
+		"trap_wall":
+			at = CampusLandmarks.on_plot(outside,"shed",Vector2(.375,0.),Vector2(0,-2.))
+			heading = 0.
 		"trap_beg":
 			at = CampusLandmarks.point(outside,campus,"westgate")
 			heading = PI
@@ -101,7 +115,8 @@ func begin(entry: Dictionary, worlds: Array[WorldDefinition], view: GameUI, opti
 	player = PLAYER.instantiate()
 	add_child(player)
 	player.enabled = false
-	player.view_motion.shake_enabled = settings.get_int("shake") == 1
+	player.view_motion.shake_enabled = settings.get_int("shake") == 1 and settings.get_int("camera_motion") > 0
+	player.view_motion.shake_strength = float(settings.get_int("camera_motion")) / 100.0
 	player.set_physics_process(false)
 	RenderQuality.apply_torch(player.camera.get_node("Torch"),settings.get_int("lighting_detail"),settings.graphics())
 	player.camera.make_current()
@@ -112,8 +127,13 @@ func begin(entry: Dictionary, worlds: Array[WorldDefinition], view: GameUI, opti
 	audio.ambience = false
 	_clock = float(entry.get("hour",700.0/60.0))*60.0
 	var pose: Dictionary
-	if kind in ["opening", "false_normal"]:
-		pose = CampusData.rules().start_pose()
+	# The exported start pose is in the aisle, one row away from the
+	# desk. Use the same seated anchor as a fresh run, in replay only.
+	var desk: SchoolModule
+	if kind in ["opening", "false_normal"] or source == EntranceExam.CAUGHT_SOURCE:
+		desk = SchoolModule.new(CampusData.rooms(),{},CampusData.campus())
+		pose = desk.start_seated(stage)
+		if pose.is_empty(): pose = CampusData.rules().start_pose()
 		player.seated = true
 	elif stage == "out":
 		pose = _outside_pose(source)
@@ -126,21 +146,33 @@ func begin(entry: Dictionary, worlds: Array[WorldDefinition], view: GameUI, opti
 		var at: Dictionary = entry["at"]
 		var p := CampusGeometry.to_scene(room,Vector2(room["ox"]+at["c"]*room["tw"],room["oy"]+at["r"]*room["th"]))
 		pose = {"position":[p.x,0,p.y],"yaw":CampusGeometry.yaw_from_ang(at["ang"]),"pitch":0.0}
+	elif source=="liftdoor" and not CampusData.lift_geometry().frame(stage).is_empty():
+		# Stand just outside the real sill, facing out along its normal.
+		var lift := CampusData.lift_geometry()
+		var outward: Vector2 = lift.frame(stage).out
+		var at := CampusGeometry.to_scene(CampusData.rules().room(stage),lift.world(stage,.961,0))
+		pose = {"position":[at.x,0,at.y],"yaw":CampusGeometry.yaw_from_ang(outward.angle()),"pitch":0.}
 	elif source in ["window_gaze","paper_sender"]:
 		var room: Dictionary = CampusData.rules().room(stage)
-		var windows := WindowGazeModule.new(CampusData.rooms()).windows(stage)
+		var gaze := WindowGazeModule.new(CampusData.rooms())
 		pose = CampusData.rules().default_spawn(stage)
-		for window: Dictionary in windows:
+		for window: Dictionary in gaze.windows(stage):
 			# The archive uses the same outside-wall window and obstruction rule
 			# as the live gaze and paper modules, including the current map origin.
-			var position: Vector2 = window.p + Vector2(0,window.nz)*room.th*2.2
+			var position: Vector2 = window.p + Vector2(0,window.nz)*room.th*2.8
 			if CampusGeometry.tile_at(room,position) != ".": continue
+			gaze.set_context({"x":position.x,"y":position.y})
+			if not gaze._clear(stage,window): continue
 			var p := CampusGeometry.to_scene(room,position)
 			pose = {"position":[p.x,0,p.y],"yaw":0.0 if window.nz==1 else PI,"pitch":0.0}
+			if source=="window_gaze":
+				var figure := WindowGazeView.new()
+				var point := CampusGeometry.to_scene(room,window.p)
+				figure.build(float(window.nz))
+				router.world_instance().add_child(figure)
+				figure.position = Vector3(point.x,0,point.y)
+				figure.track(figure.get_parent_node_3d().to_global(Vector3(p.x,CameraMotion.EYE,p.y)))
 			break
-	elif source == EntranceExam.CAUGHT_SOURCE:
-		pose = CampusData.rules().start_pose()
-		player.seated = true
 	elif kind.is_empty() and ROOM_SITES.has(source):
 		var cell: Vector3 = ROOM_SITES[source]
 		var room: Dictionary = CampusData.rules().room(stage)
@@ -149,6 +181,11 @@ func begin(entry: Dictionary, worlds: Array[WorldDefinition], view: GameUI, opti
 	else:
 		pose = CampusData.rules().default_spawn(stage)
 	player.restore_pose(pose)
+	if scene=="snow_weather":
+		# The archive owns this yard. Only add the existing ground
+		# cover here. The cut drives its own snowfall as time is scrubbed.
+		var yard := router.world_instance() as CampusWorld
+		if yard!=null: yard.display_snow(player.camera.global_position,Vector2(0,.774),settings.get_int("quality"))
 	on = true
 	ui.set_mode("replay")
 	ui.cut_mode(true)
@@ -159,10 +196,12 @@ func begin(entry: Dictionary, worlds: Array[WorldDefinition], view: GameUI, opti
 		var mates := ClassmatesModule.new(CampusData.rooms())
 		mates.set_seed("archive")
 		classroom.build(CampusData.rules().room(stage),mates.layout(stage)["seats"])
+		classroom.show_name_card(desk.name_card_seat(),character,desk.seat_card)
 		var opening := OpeningCut.new()
 		cut = opening
 		add_child(opening)
 		opening.audio = audio
+		opening.reduce_flash = settings.get_int("reduce_flash")!=0
 		opening.finished.connect(func(_skipped: bool) -> void: _done())
 		opening.begin(router.world_instance(),CampusData.rules().room(stage),player,ui,false,character)
 	elif kind in ["void_in","void_out"]:
@@ -193,6 +232,7 @@ func begin(entry: Dictionary, worlds: Array[WorldDefinition], view: GameUI, opti
 		ending.finished.connect(func(_skipped: bool) -> void: _done())
 		if kind == "portal": (router.world_instance() as CampusWorld).show_portal(true)
 		var opts := {"tsec":_clock, "paper_exit":entry.get("end") == "facePaper", "character":character,
+			"ambience":settings.get_int("amb") != 0,
 			"reduce_flash":settings.get_int("reduce_flash") == 1}
 		if opts["paper_exit"]:
 			opts["card_backdrop"] = true
@@ -206,7 +246,15 @@ func begin(entry: Dictionary, worlds: Array[WorldDefinition], view: GameUI, opti
 		death.character = character
 		death.options = settings
 		duration = shot_duration*float(DeathSceneCatalog.BEATS[scene].omen[1]) if omen_only else shot_duration
-		death.begin_live(scene,player,router.world_instance(),ui,shot_duration,settings.get_int("reduce_flash") != 0)
+		var site := router.world_instance()
+		var eye: Camera3D
+		if scene=="car_chase" or scene in CarChaseRules.DEATHS:
+			site.hide()
+			_road = _parked_road(scene)
+			site = _road
+			eye = _road.camera
+			eye.make_current()
+		death.begin_live(scene,player,site,ui,shot_duration,settings.get_int("reduce_flash") != 0,"full",eye)
 	if is_instance_valid(cut):
 		cut.set_process_input(false)
 		cut.set_process_unhandled_input(false)
@@ -232,6 +280,35 @@ func begin(entry: Dictionary, worlds: Array[WorldDefinition], view: GameUI, opti
 	_stop.pressed.connect(_done)
 	_skip.add_child(_stop)
 	return ""
+
+## Saved records identify a cause, not the road seed or an exact position.
+## Stage one stationary frame of the existing road, without starting a chase.
+func _parked_road(cause: String) -> CarChaseView:
+	var view := CarChaseView.new()
+	view.name = "ArchiveRoad"
+	view.position = CarChaseView.STAGE_ORIGIN
+	add_child(view)
+	view.set_process(false)
+	view.shake_enabled = false
+	var state := CarChaseRules.new_state()
+	var fork := float(CarChaseRules.FORKS[0][0])
+	match cause:
+		"drive_caught":
+			state.merge({"distance":89.,"pursuit":CarChaseRules.PURSUIT_LIMIT-2.7},true)
+		"drive_return_school":
+			state.merge({"distance":fork+CarChaseRules.FORK_CLEAR-.3,"speed":20.,
+				"branch":-int(CarChaseRules.FORKS[0][1])},true)
+		"drive_crash":
+			state.merge({"distance":fork-.1,"speed":24.,"steering":.34},true)
+		_:
+			var obstacle: Array = CarChaseRules.OBSTACLES[0]
+			state.merge({"distance":float(obstacle[0])-7.5,"speed":22.,"x":obstacle[1],
+				"pursuit":CarChaseRules.PURSUIT_LIMIT-5.8},true)
+	view.update(state)
+	view.camera.rotation.y = CarChaseView.heading(state)
+	view._process(0.)
+	return view
+
 
 func _light() -> void:
 	var world := router.world_instance() as CampusWorld
@@ -303,9 +380,10 @@ func cancel() -> void:
 	if is_instance_valid(audio): audio.stop_all()
 	if is_instance_valid(_film): _film.hide()
 	if is_instance_valid(_skip): _skip.hide()
-	if is_instance_valid(player) and is_instance_valid(player.camera) and player.camera.current:
+	var eye := _road.camera if is_instance_valid(_road) else (player.camera if is_instance_valid(player) else null)
+	if is_instance_valid(eye) and eye.current:
 		if is_instance_valid(_previous_camera) and _previous_camera.is_inside_tree(): _previous_camera.make_current()
-		else: player.camera.clear_current(false)
+		else: eye.clear_current(false)
 	_previous_camera = null
 	if is_instance_valid(ui):
 		ui.cut_mode(false)

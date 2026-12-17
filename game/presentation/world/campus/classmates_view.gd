@@ -97,6 +97,17 @@ func show_name_card(seat: String, person: String, state: RollcallCard) -> void:
 		_card.name = "SeatNameCard"
 		_card.rotation.y = PI/2
 		add_child(_card)
+		# A narrow edge of the copy is visible under the name slip.
+		var copy := MeshInstance3D.new()
+		copy.name = "Counterfoil"
+		var stub := QuadMesh.new()
+		stub.size = Vector2(.251,.132)
+		stub.material = FigureModel.material(Color("aab9bb"))
+		copy.mesh = stub
+		copy.rotation = Vector3(-PI/2,.054,0.)
+		copy.position = Vector3(-.024,-.001,0.)
+		copy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_card.add_child(copy)
 		_card_face = MeshInstance3D.new()
 		var paper := QuadMesh.new()
 		paper.size = Vector2(.26, .15)
@@ -128,8 +139,9 @@ func show_name_card(seat: String, person: String, state: RollcallCard) -> void:
 		_card_face.add_child(_card_header)
 	var point := CampusGeometry.tile_center(room, seat.get_slice(":", 1).to_int(), seat.get_slice(":", 2).to_int())
 	var xy := CampusGeometry.to_scene(room, point)
-	# Keep the fold on the tabletop in both postures.
-	_card.position = Vector3(xy.x - .10 - CampusArchitecture.DESK_SETBACK, .761, xy.y - .11)
+	# Fit the paper between the pen at the near edge and the upright
+	# class sign. The original coplanar sheet flickered at seated height.
+	_card.position = Vector3(xy.x-CampusArchitecture.DESK_SETBACK,CampusGeometry.CLASSROOM_DESK_TOP+.0018,xy.y-.235)
 	_card_face.rotation.x = -PI/2 if fold == 0 else -.58
 	_card_face.position.y = .075 * cos(_card_face.rotation.x)
 	_card_back.visible = fold > 0

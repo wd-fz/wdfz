@@ -232,7 +232,13 @@ func test_live() -> void:
 	check(app.opening_busy() and not app.player.enabled, "score hands off to falling asleep")
 	if app.ui.opening_on(): app.ui._end_opening(true)
 	elif is_instance_valid(app._opening_cut):
-		app._opening_cut.tick(OpeningCut.DUR_SHORT)
+		var cut := app._opening_cut
+		var clock := app.school().tsec
+		check(cut.short and cut.show_waking and cut._signature==null,"live exams go straight to the seated close-up")
+		cut.end(true)
+		cut.tick(.1)
+		check(cut.on and not app.player.enabled and clock==app.school().tsec,"early skip preserves the blink and school time")
+		cut.tick(OpeningCut.DUR_SHORT)
 	check(app.exam_flow.paper().phase == "done" and not paused and app.player.enabled, "waking returns control and starts the school")
 	app.return_to_menu()
 	app.load_game()
@@ -294,6 +300,16 @@ func test_cheating_live() -> void:
 	check(app.phone().device.battery == 95.0 and exam.peeked_option(0) == revealed
 		and absf(exam.attention(float(first_peek.attention_at) + 5.0) - 5.0) < 0.001 and panel.visible,
 		"the saved exam restores its hint, battery and running cooldown")
+	# Loading the whole campus can take longer than the ten-second cooldown.
+	# Check the saved clock above, then model a one-second gap for the death
+	# sequence. Keep the paper, attempts, phone and detection roll unchanged.
+	var resumed := exam.capture()
+	var resumed_at := Time.get_unix_time_from_system()
+	check(not exam.consecutive_peek(1, float(resumed.attention_at) + 10.0),
+		"after a slow reload the original attention can expire before a second attempt")
+	resumed.attention_at = resumed_at - 1.0
+	exam.restore(resumed)
+	app.exam_flow._present(exam.deadline - resumed_at)
 	panel._go(1)
 	var deadline_ms := panel._until_ms
 	panel._until_ms -= 15000
