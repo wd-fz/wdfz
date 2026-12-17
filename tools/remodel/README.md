@@ -632,3 +632,19 @@ python3 tools/remodel/approved/sculpt_pane.py "$src" . --check --frames 65 --god
 - `pane/` 用第一份原件的颅面、发束和衣裤建立两人共用的比例。近影唇缘收紧，后影单独重排口腔和牙列。破损、衣褶和发丝离线写进现有几何与图集。两份输出分别受各自原件的表面、顶点、三角形和文件预算限制。
 - `OtherworldFigure.raise_palm` 的六个关键姿势依次给出左上臂、前臂和手腕的局部旋转向量，单位为弧度。零向量表示原姿势。窗玻璃在人物局部前方 270 毫米，变更手形、人物位置或窗户厚度后需重新确定接触位置。
 - `--check` 逐字节核对复建结果，采样头部、手臂、衣物与步态。`--godot` 另测导入网格及抬放过程，核对整只手至玻璃的最小距离和贴窗时的五指与掌根。镜中两人用正交相机，身后的人沿深度轴后移以避让衣物。镜面与窗外的摆位不同。
+
+### X08 演出头脸与手部，X09 身高
+
+使用 X07 同一套依赖，另需 xatlas 0.0.11。原件目录 `src` 为独立检出的 v0.8.3。先生成，再让 Godot 导入，最后重新生成到临时目录复核。
+
+```bash
+python3 tools/remodel/approved/sculpt_closeup.py "$src" .
+godot --headless --editor --path . --import
+python3 tools/remodel/approved/sculpt_closeup.py "$src" . --check --frames 65 --godot
+```
+
+- `closeup/` 共用 X07 颅面和头发。无口、裂笑、偏眼各自调整口腔、下颌和眼窝。偏头围绕颈根转动，眼球随头骨，躯干保持原位。手部补齐腕部开口，重排虎口折线、指甲和袖口。最低档演出手沿用程序几何，用相连的指节轮廓代替重叠的球。
+- 检查原件和复建件的逐表面预算、权重、面积、投影和文件尺寸。复建结果逐字节比较。通过 `--godot` 实例化 HorrorKit 后采集导入网格，在 Blender 内检查普通手和多指手及三种偏斜下的张口。重复帧只检查产生相对运动的表面。最低档程序手另外用正面和斜面实渲复查。
+- X09 复用 X01、X02。四个模型档位分别生成原高和拉高的实体，检查同一份网格以及三轴统一的 1.12、1.15 倍缩放。图中另放同班男生作为身高参照。
+
+[三种表情](../../review/evidence/portrait-1216/closeup.jpg) · [转面](../../review/evidence/portrait-1216/closeup-turns.jpg) · [下颌](../../review/evidence/portrait-1216/closeup-jaw.jpg) · [手掌](../../review/evidence/portrait-1216/closeup-palm.jpg) · [侧握](../../review/evidence/portrait-1216/closeup-side.jpg) · [程序手](../../review/evidence/portrait-1216/closeup-low.jpg) · [身高](../../review/evidence/portrait-1216/closeup-height.jpg)
