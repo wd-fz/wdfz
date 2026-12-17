@@ -88,7 +88,8 @@ func run() -> void:
 		hands.update(0.,true,false,true,true,false,false)
 		for side in ["L","R"]:
 			var hand: Variant = hands.hand_node(side)
-			if hand.projected != (tier == 2) or hand._poses.size() < 12 or hand.skeleton.get_bone_count() != 18:
+			# Every tier uses the approved projected hands since aa04fa3b; only the finish changes per tier.
+			if not hand.projected or hand._poses.size() < 12 or hand.skeleton.get_bone_count() != 18:
 				push_error("Hand import or quality switch failed on tier %d, side %s" % [tier,side])
 		if hands._lens.size() != 2: push_error("Missing light surfaces on tier %d" % tier)
 		print("Hand quality ",tier," projected ",hands.hand_node("R").projected)

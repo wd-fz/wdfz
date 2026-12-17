@@ -83,7 +83,10 @@ def mini(root):
         MATERIALS,
         "game/presentation/actors/otherworld_figure.gd",
         "game/presentation/actors/figure_gait.gd",
+        "game/presentation/actors/patrol_footing.gd",
+        "game/presentation/actors/garage_face_cycle.gd",
         "game/presentation/world/campus/garage_grin.gdshader",
+        "game/presentation/world/campus/garage_face.gdshader",
     ]:
         (root / f).parent.mkdir(exist_ok=True, parents=True)
         shutil.copyfile(ROOT / f, root / f)
@@ -154,7 +157,7 @@ def main():
         ],
         env=env,
         check=True,
-        timeout=460,
+        timeout=int(os.getenv("WDFZ_STAGE_TIMEOUT", "460")),  # software renderers need longer
     )
 
 
