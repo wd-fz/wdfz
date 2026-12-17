@@ -1,0 +1,284 @@
+{
+ "class_boy": {
+  "clips": [
+   "back",
+   "bandage",
+   "collapse",
+   "crouch",
+   "down",
+   "drive",
+   "fall",
+   "idle",
+   "interact",
+   "left",
+   "limp",
+   "read",
+   "ride",
+   "right",
+   "run",
+   "search",
+   "sit",
+   "sit_down",
+   "speak",
+   "stand_up",
+   "torch",
+   "turn_left",
+   "turn_right",
+   "type",
+   "vault",
+   "walk"
+  ],
+  "depth_m": 0.339,
+  "height_m": 1.725,
+  "width_m": 0.562
+ },
+ "class_girl": {
+  "clips": [
+   "back",
+   "bandage",
+   "collapse",
+   "crouch",
+   "down",
+   "drive",
+   "fall",
+   "idle",
+   "interact",
+   "left",
+   "limp",
+   "read",
+   "ride",
+   "right",
+   "run",
+   "search",
+   "sit",
+   "sit_down",
+   "speak",
+   "stand_up",
+   "torch",
+   "turn_left",
+   "turn_right",
+   "type",
+   "vault",
+   "walk"
+  ],
+  "depth_m": 0.289,
+  "height_m": 1.708,
+  "width_m": 0.502
+ },
+ "lin": {
+  "clips": [
+   "back",
+   "bandage",
+   "collapse",
+   "crouch",
+   "down",
+   "drive",
+   "fall",
+   "idle",
+   "interact",
+   "left",
+   "limp",
+   "read",
+   "ride",
+   "right",
+   "run",
+   "search",
+   "sit",
+   "sit_down",
+   "speak",
+   "stand_up",
+   "torch",
+   "turn_left",
+   "turn_right",
+   "type",
+   "vault",
+   "walk"
+  ],
+  "depth_m": 0.333,
+  "height_m": 1.74,
+  "width_m": 0.529
+ },
+ "qiao": {
+  "clips": [
+   "back",
+   "bandage",
+   "collapse",
+   "crouch",
+   "down",
+   "drive",
+   "fall",
+   "idle",
+   "interact",
+   "left",
+   "limp",
+   "read",
+   "ride",
+   "right",
+   "run",
+   "search",
+   "sit",
+   "sit_down",
+   "speak",
+   "stand_up",
+   "torch",
+   "turn_left",
+   "turn_right",
+   "type",
+   "vault",
+   "walk"
+  ],
+  "depth_m": 0.341,
+  "height_m": 1.725,
+  "width_m": 0.458
+ },
+ "shen": {
+  "clips": [
+   "back",
+   "bandage",
+   "collapse",
+   "crouch",
+   "down",
+   "drive",
+   "fall",
+   "idle",
+   "interact",
+   "left",
+   "limp",
+   "read",
+   "ride",
+   "right",
+   "run",
+   "search",
+   "sit",
+   "sit_down",
+   "speak",
+   "stand_up",
+   "torch",
+   "turn_left",
+   "turn_right",
+   "type",
+   "vault",
+   "walk"
+  ],
+  "depth_m": 0.472,
+  "height_m": 1.726,
+  "width_m": 0.5
+ },
+ "teacher": {
+  "clips": [
+   "read",
+   "speak"
+  ],
+  "depth_m": 0.309,
+  "height_m": 1.747,
+  "width_m": 0.511
+ },
+ "x01_patroller": {
+  "clips": [
+   "idle",
+   "walk"
+  ],
+  "depth_m": 0.424,
+  "height_m": 1.835,
+  "width_m": 0.543
+ },
+ "x02_roam": {
+  "clips": [
+   "idle",
+   "walk"
+  ],
+  "depth_m": 0.378,
+  "height_m": 1.818,
+  "width_m": 0.583
+ },
+ "x03_corridor": {
+  "clips": [
+   "idle",
+   "walk"
+  ],
+  "depth_m": 0.335,
+  "height_m": 1.771,
+  "width_m": 0.491
+ },
+ "x04_teacher": {
+  "clips": [
+   "idle",
+   "walk"
+  ],
+  "depth_m": 0.331,
+  "height_m": 1.777,
+  "width_m": 0.525
+ },
+ "x05_person": {
+  "clips": [
+   "drill",
+   "idle",
+   "walk"
+  ],
+  "depth_m": 0.408,
+  "height_m": 1.683,
+  "width_m": 0.495
+ },
+ "x06_perimeter": {
+  "clips": [
+   "idle",
+   "walk"
+  ],
+  "depth_m": 0.333,
+  "height_m": 1.78,
+  "width_m": 0.535
+ },
+ "x07": {
+  "clips": [
+   "drill",
+   "idle",
+   "walk"
+  ],
+  "depth_m": 0.396,
+  "height_m": 1.689,
+  "width_m": 0.495
+ },
+ "x07b": {
+  "clips": [
+   "drill",
+   "idle",
+   "walk"
+  ],
+  "depth_m": 0.396,
+  "height_m": 1.689,
+  "width_m": 0.495
+ },
+ "xu": {
+  "clips": [
+   "back",
+   "bandage",
+   "collapse",
+   "crouch",
+   "down",
+   "drive",
+   "fall",
+   "idle",
+   "interact",
+   "left",
+   "limp",
+   "read",
+   "ride",
+   "right",
+   "run",
+   "search",
+   "sit",
+   "sit_down",
+   "speak",
+   "stand_up",
+   "torch",
+   "turn_left",
+   "turn_right",
+   "type",
+   "vault",
+   "walk"
+  ],
+  "depth_m": 0.34,
+  "height_m": 1.703,
+  "width_m": 0.472
+ }
+}

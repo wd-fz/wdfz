@@ -648,3 +648,9 @@ python3 tools/remodel/approved/sculpt_closeup.py "$src" . --check --frames 65 --
 - X09 复用 X01、X02。四个模型档位分别生成原高和拉高的实体，检查同一份网格以及三轴统一的 1.12、1.15 倍缩放。图中另放同班男生作为身高参照。
 
 [三种表情](../../review/evidence/portrait-1216/closeup.jpg) · [转面](../../review/evidence/portrait-1216/closeup-turns.jpg) · [下颌](../../review/evidence/portrait-1216/closeup-jaw.jpg) · [手掌](../../review/evidence/portrait-1216/closeup-palm.jpg) · [侧握](../../review/evidence/portrait-1216/closeup-side.jpg) · [程序手](../../review/evidence/portrait-1216/closeup-low.jpg) · [身高](../../review/evidence/portrait-1216/closeup-height.jpg)
+
+### 原图轮廓差异与全员转面
+
+`approved/mismatch_marks.py` 把 R01–R06、X01–X07 的 Godot 同机位帧与审定原图窗口并排，框出两条轮廓只有一方覆盖的区域：红框为原图有而模型缺，青框为模型多出。输入为 `pdfimages -j` 取出的图册页面、`capture_people.py` 的 `R/` 帧和 `entities/capture.py`（`WDFZ_NATIVE_CELLS=1`）的 `X/shots/` 帧，输出逐窗口对照图、`marks.csv` 与 `summary.json`。它只比较轮廓，不判断颜色和五官。`approved/turnaround.gd` 拍摄全员及 X01–X07 左右各 15°–75°、正侧、正面、背面的全身与头部，以及每段动作的四个相位。命令、结果和逐项标注见 [建模与原图差异标注](../../docs/建模与原图差异标注.md)。
+
+`entities/capture.py` 的独立工程现在一并复制 `garage_face_cycle.gd`、`patrol_footing.gd` 和 `garage_face.gdshader`；此前缺这几个文件时 `otherworld_figure.gd` 解析失败，`stage.gd` 停住直至超时。软件渲染可设 `WDFZ_STAGE_TIMEOUT`（秒）延长单次拍摄时限。
