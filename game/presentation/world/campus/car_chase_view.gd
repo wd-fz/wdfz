@@ -8,7 +8,8 @@ const EYE := 1.25
 const MIRROR_INTERVAL := 1.0 / 30.0
 const URGENT_GAP := 20.0
 const CABIN_LAYER := 18
-const PURSUIT_LAYER := 19
+## The cut inserts use 19. Only the rear camera may see pursuers.
+const PURSUIT_LAYER := 16
 const SHADE_OFFSETS := [-.55, .50, -.96, .95, .18, -.36]
 const NIGHT_AIR := Color("#373e44")
 const OUTSIDE_AIR := Color("#5e6565")
@@ -184,8 +185,8 @@ func _build_dash() -> void:
 	dash.name = "Dash"
 	camera.add_child(dash)
 	_wheel = build_cabin(dash, true)
-	_speed_needle = _gauge_needle(dash, -.057)
-	_tach_needle = _gauge_needle(dash, .067)
+	_speed_needle = gauge_needle(dash, -.057)
+	_tach_needle = gauge_needle(dash, .067)
 	_mirror.name = "RearView"
 	_mirror.size = Vector2i(296, 116)
 	_mirror.world_3d = get_world_3d()
@@ -197,6 +198,7 @@ func _build_dash() -> void:
 	_rear.far = 125.0
 	_rear.environment = camera.environment
 	_rear.set_cull_mask_value(CABIN_LAYER, false)
+	_rear.cull_mask &= ~(CampusLighting.CUT_LAYER | CampusLighting.HAND_LAYER)
 	_mirror.add_child(_rear)
 	_rear.make_current()
 
@@ -220,7 +222,7 @@ func _build_dash() -> void:
 	dash.add_child(cabin_light)
 
 
-func _gauge_needle(dash: Node3D, x: float) -> Node3D:
+static func gauge_needle(dash: Node3D, x: float) -> Node3D:
 	var dial := MeshInstance3D.new()
 	var face := CylinderMesh.new()
 	face.top_radius = .0466

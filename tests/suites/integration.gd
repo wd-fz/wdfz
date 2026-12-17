@@ -652,6 +652,10 @@ func _test_car_route(app: GameApp) -> void:
 	app.school().day = 2
 	_drive_app_until(app, 3500, 2)
 	check(app.story().dead and app.story().death_source == "drive_return_school" and app.story().death_msg.contains("闸门"), "the wrong ramp drives back toward school before the fatal result")
+	if DisplayServer.get_name()!="headless":
+		check(is_instance_valid(app._death_cg) and app._death_cg.cam==app._drive_view.camera
+			and app._death_cg.cam.current and not app._drive_view.is_processing(),
+			"the wrong ramp enters the cinematic without handing the view to the walking camera")
 	check(not app.audio._pool.any(func(voice: AudioStreamPlayer) -> bool:
 		return voice.playing and voice.get_meta("sound_owner", "") == "car_engine"), "a fatal route stops the looping engine during the death scene")
 	app._finish_death()
@@ -668,6 +672,10 @@ func _test_car_route(app: GameApp) -> void:
 	Input.action_release("move_back")
 	check(app.story().dead and app.story().wake_pending and app.story().death_msg.contains("黑影追上"),
 		"stopping lets the shadow group catch the car and triggers the first-day dream wake (%s)" % app.story().death_msg)
+	if DisplayServer.get_name()!="headless":
+		check(is_instance_valid(app._death_cg) and app._death_cg.cam==app._drive_view.camera
+			and app._death_cg.cam.current and not app._drive_view.is_processing(),
+			"being caught before a dream wake still uses the road and the active camera")
 	app._finish_death()
 	if is_instance_valid(app._dream_wake):
 		app._dream_wake.finish()

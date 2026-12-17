@@ -21,6 +21,12 @@ var _skip_layer: CanvasLayer
 var _skip_button: Button
 var _skip_mouse_mode := Input.MOUSE_MODE_VISIBLE
 var _owns_mouse := false
+var _road: CarChaseView
+var _was_running := false
+var _was_focused := false
+var _dash: Node3D
+var _dash_pose := Transform3D.IDENTITY
+var _dash_visible := false
 
 static func has(cause: String) -> bool:
 	return DeathSceneCatalog.SCENES.has(cause)
@@ -39,15 +45,35 @@ func begin_live(cause: String, player: PlayerController, world: Node3D, ui: Game
 	var seconds := DeathSceneCatalog.SHORT_SECONDS if version == "short" else duration
 	begin(cause,player,world,ui,seconds,reduced,camera_override,true)
 
+func _hold_road(road: CarChaseView) -> void:
+	_road = road
+	_was_running = road.is_processing()
+	_was_focused = road._focus.visible
+	road.set_process(false)
+	road._focus.hide()
+	_dash = cam.get_node("Dash")
+	_dash_visible = _dash.visible
+	_dash_pose = _dash.transform
+	# The road has its own elevation and heading. Keep the frame outside
+	# its subtree so an impossible-space cut can hide the highway safely.
+	F.global_transform = Transform3D(Basis(Vector3.UP,cam.global_rotation.y+PI),
+		cam.global_position-Vector3.UP*CarChaseView.EYE)
+
+
 func _build_scene() -> void:
-	if live_scene:
-		if is_instance_valid(_ui):
-			_prior_cut = _ui._cut_active
-			_ui.cut_mode(true)
+	# Standalone previews also tie the sounds of the weather to the
+	# foot plants and breaths. The caller still owns the rest of the mix.
+	if live_scene or fx in CueSheet.WEATHER:
 		_cue_rows = CueSheet.script_for(fx)
 		_furthest = -1.0
 		_quiet = false
 		_voice_owner = "death_%d" % get_instance_id()
+	if live_scene:
+		if _world is CarChaseView and cam == (_world as CarChaseView).camera:
+			_hold_road(_world)
+		if is_instance_valid(_ui):
+			_prior_cut = _ui._cut_active
+			_ui.cut_mode(true)
 		if is_instance_valid(audio):
 			_saved_duck = audio._duck_until
 			audio.duck(dur)
@@ -90,6 +116,7 @@ func _present_scene(time: float) -> void:
 				if _ui != null: _ui.cut_flash(0 if reduced_flash else .14*ss(t,.79,.83)*(1-ss(t,.84,.90)))
 		_:
 			if shots != null: shots.present(t)
+	if not live_scene and fx in CueSheet.WEATHER: _direct_audio(t,time)
 	if live_scene:
 		var sheet: Dictionary = DeathSceneCatalog.BEATS[fx]
 		var coda: bool = t >= sheet.coda[0]
@@ -113,10 +140,22 @@ func _present_scene(time: float) -> void:
 			_ui.show_death_scene(fx,close,style,reduced_flash)
 		_direct_audio(t,time)
 		if distortion == 0: cam.fov = _camera_fov
-		if shk == 0: cam.rotation.z = 0
+		if shk == 0:
+			# A fixed lens keeps the exact heading and bank it inherited.
+			# Levelling just the camera would rock the entire dashboard once.
+			if is_instance_valid(_road) and not has_still: cam.transform = _camera_transform
+			else: cam.rotation.z = 0
 		if options == null and reduced_flash and shots is DeathInPlace:
-			cam.transform = _camera_transform
+			# The roof has two locked viewpoints on opposite sides of a
+			# cut. Reapplying the first one here leaves the actor behind us.
+			if fx!="twin" or not shots.twin.reverse: cam.transform = _camera_transform
 			cam.fov = _camera_fov
+
+		if is_instance_valid(_dash):
+			# The dash normally rides the camera. Hold it in the original
+			# car frame, even while the eye pitches, lunges or cuts outside.
+			_dash.transform = cam.transform.affine_inverse()*_camera_transform*_dash_pose
+			_dash.visible = _dash_visible and not has_still
 
 	if is_instance_valid(_skip_button):
 		_skip_button.visible = time >= .6
@@ -182,32 +221,42 @@ func _direct_lost(t: float) -> void:
 
 func _direct_audio(t: float, seconds: float) -> void:
 	var newest := -1
-	# Seeking skips intervening cues. Rewinding never re-arms already heard ones.
+	# Vector4 beat times may round a fraction above the double-precision
+	# playhead. Consume the very same interval we tested, including the
+	# tolerance, so an exact beat followed by another tick cannot play twice.
+	var through := t+.00001
 	for i in _cue_rows.size():
 		var at := float(_cue_rows[i][0])
-		if at > _furthest and at <= t+.00001: newest = i
-	_furthest = maxf(t,_furthest)
+		if at > _furthest and at <= through: newest = i
+	var contact := float(DeathSceneCatalog.BEATS[fx].contact[0])
+	var crossed := _furthest<contact and through>=contact
+	_furthest = maxf(through,_furthest)
 	if newest >= 0 and seconds < dur-.3:
 		var row: Array = _cue_rows[newest]
 		var opts: Dictionary = row[2].duplicate()
 		if ambience_enabled or not opts.get("ambient",false):
 			opts["owner"] = _voice_owner
 			if shots is DeathInPlace:
-				opts["pos"] = shots.sound_position()
+				opts["pos"] = shots.sound_position(String(row[1]))
+				if fx=="garage" and row[1]=="step.garage":
+					opts["pos"] = cam.global_position-Vector3.UP*1.4
+				opts["world_pos"] = true
+			elif not live_scene and shots!=null:
+				opts["pos"] = shots.mist.sound_position(row[1]) if shots.mist!=null else shots.focus.global_position
 				opts["world_pos"] = true
 			else: opts["pan"] = -.22 if newest < 2 else .12
-			_cued["sheet_%d" % newest] = true
+			_cued["contact" if not live_scene and crossed else "sheet_%d" % newest] = true
 			snd(String(row[1]),opts)
 	var caption := ""
 	for row: Array in _cue_rows:
-		if row[2].has("subtitle") and t >= float(row[0]) and (t-float(row[0]))*float(LENGTH[fx]) <= 1.25:
+		if row[2].has("subtitle") and through >= float(row[0]) and (t-float(row[0]))*float(LENGTH[fx]) <= 1.25:
 			caption = String(row[2].get("subtitle",""))
 	if seconds >= dur-.3:
 		caption = ""
 		if not _quiet:
 			_quiet = true
 			if is_instance_valid(audio): audio.stop_owned(_voice_owner)
-	if _ui != null and subtitles and caption != _caption:
+	if live_scene and _ui != null and subtitles and caption != _caption:
 		_ui.cut_caption(caption)
 		_caption = caption
 
@@ -232,17 +281,25 @@ func offer_skip(callback: Callable) -> void:
 	_skip_layer.add_child(_skip_button)
 
 func _restore() -> void:
-	if not _restored and live_scene:
-		if is_instance_valid(_ui):
+	if not _restored and (live_scene or fx in CueSheet.WEATHER):
+		if live_scene and is_instance_valid(_ui):
 			_ui.show_death_scene(fx,0)
 			_ui.cut_mode(_prior_cut)
 			if _caption != "": _ui.cut_caption("")
 		_caption = ""
 		if is_instance_valid(audio):
 			audio.stop_owned(_voice_owner)
-			if is_equal_approx(audio._duck_until,_duck_end): audio._duck_until = _saved_duck
+			if live_scene and is_equal_approx(audio._duck_until,_duck_end): audio._duck_until = _saved_duck
 	if shots != null: shots.restore()
 	super._restore()
+	if is_instance_valid(_dash):
+		_dash.transform = _dash_pose
+		_dash.visible = _dash_visible
+	_dash = null
+	if is_instance_valid(_road):
+		_road.set_process(_was_running)
+		_road._focus.visible = _was_focused
+	_road = null
 	if _owns_mouse:
 		Input.mouse_mode = _skip_mouse_mode
 		_owns_mouse = false

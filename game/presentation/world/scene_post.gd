@@ -21,6 +21,13 @@ var _direct_scene: bool
 var _signal_grain: Texture2D
 var _signal_overlay: ColorRect
 var _weather_overlay: ColorRect
+# These channels bypass the ordinary world_normal blend. A daylight
+# insert masks them while the live world can still submit new values.
+const DAYLIGHT := {"exposure":1.0,"hurt":0.0,"red":0.0,"gaze":0.0,"night_vision":0.0,
+	"atmos_signal":0.0,"atmos_light":0.0,"atmos_ripple":0.0}
+var _daylight := false
+var _weather_live := false
+var _noise_live := false
 
 func _init(direct_scene: bool = OS.has_feature("android")) -> void:
 	_direct_scene = direct_scene
@@ -36,7 +43,7 @@ func _init(direct_scene: bool = OS.has_feature("android")) -> void:
 func parameter(key: String, value: Variant) -> void:
 	if _parameters.has(key) and _parameters[key] == value: return
 	_parameters[key] = value
-	(material as ShaderMaterial).set_shader_parameter(key,value)
+	_display(key,value)
 	if not _direct_scene and key in ["blur", "focus", "normal"]:
 		var radius := (13.0 * float(_parameters.get("blur",0.0)) + 4.5 * float(_parameters.get("focus",0.0))) * (1.0-float(_parameters.get("normal",0.0)))
 		var needs_mips := radius >= .3
@@ -44,9 +51,20 @@ func parameter(key: String, value: Variant) -> void:
 			_mipmaps = needs_mips
 			var mat := material as ShaderMaterial
 			mat.shader = BLUR_SHADER if _mipmaps else GRADE_SHADER
-			for name: String in _parameters: mat.set_shader_parameter(name,_parameters[name])
+			for name: String in _parameters: _display(name,_parameters[name])
+
+func _display(key: String, value: Variant) -> void:
+	(material as ShaderMaterial).set_shader_parameter(key,DAYLIGHT.get(key,value) if _daylight else value)
+
+func daylight_insert(active: bool) -> void:
+	if active==_daylight: return
+	_daylight = active
+	for key: String in DAYLIGHT: _display(key,_parameters.get(key,DAYLIGHT[key]))
+	if is_instance_valid(_weather_overlay): _weather_overlay.visible = _weather_live and not active
+	if is_instance_valid(_signal_overlay): _signal_overlay.visible = _noise_live and not active
 
 func reset() -> void:
+	daylight_insert(false)
 	world_normal = 0.0
 	fake_normal = 0.0
 	clock = 0.0
@@ -72,7 +90,8 @@ func weather(frost: float, mist: float) -> void:
 		add_child(_weather_overlay)
 		_weather_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	if not is_instance_valid(_weather_overlay): return
-	_weather_overlay.visible = live
+	_weather_live = live
+	_weather_overlay.visible = live and not _daylight
 	if live:
 		var shader := _weather_overlay.material as ShaderMaterial
 		shader.set_shader_parameter("frost", frost)
@@ -100,7 +119,8 @@ func signal_disturbance(amount: float, side: float, distortion: bool, reduced: b
 		_signal_overlay.material = shader
 		add_child(_signal_overlay)
 	if is_instance_valid(_signal_overlay):
-		_signal_overlay.visible = approx
+		_noise_live = approx
+		_signal_overlay.visible = approx and not _daylight
 		if approx:
 			var mat := _signal_overlay.material as ShaderMaterial
 			mat.set_shader_parameter("amount", amount * (.38 if reduced else 1.0))

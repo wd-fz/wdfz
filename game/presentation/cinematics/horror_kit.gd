@@ -271,11 +271,28 @@ static func hand(opts: Dictionary = {}) -> Node3D:
 	var flesh := 1.0 - .2 * thin
 	var root := Node3D.new()
 	root.name = "HorrorHand"
-	_part(root, "Forearm", _forearm(float(opts.get("arm", .26)), flesh, side, q, opts.get("fade", Vector2(.35, 1.0))), mat)
 	var wrist := Node3D.new()
 	wrist.name = "Wrist"
+	var arm := float(opts.get("arm", .26))
+	var bridge: Skeleton3D
+	if bool(opts.get("jointed_wrist",false)) and arm>0.:
+		# The sleeve stops short of the flexing wrist. Join forearm and
+		# palm across it without exposing intersecting end caps.
+		bridge = Skeleton3D.new()
+		bridge.name = "WristSkin"
+		root.add_child(bridge)
+		bridge.add_bone("Arm")
+		bridge.add_bone("Palm")
+		bridge.set_bone_parent(1,0)
+		bridge.reset_bone_poses()
+		var palm := _part(bridge,"Palm",_palm(flesh,thin,side,q,arm),mat)
+		if not _skins.has("wrist"): _skins["wrist"] = bridge.create_skin_from_rest_transforms()
+		palm.skin = _skins["wrist"]
+		palm.skeleton = NodePath("..")
+	else:
+		_part(root,"Forearm",_forearm(arm,flesh,side,q,opts.get("fade",Vector2(.35,1.0))),mat)
+		_part(wrist,"Palm",_palm(flesh,thin,side,q),mat)
 	root.add_child(wrist)
-	_part(wrist, "Palm", _palm(flesh, thin, side, q), mat)
 	var fingers: Array = []
 	for i in 4:
 		var lens: Array = FINGER_LEN[i]
@@ -297,7 +314,10 @@ static func hand(opts: Dictionary = {}) -> Node3D:
 	# On the lowest tier keep only the articulated procedural mesh. Loading
 	# the skinned hand as well costs more than all five low-detail chains.
 	var packed: PackedScene
-	if q > 0:
+	# A changing phalanx length needs the jointed geometry throughout
+	# the shot. The imported skin has fixed distances between knuckles.
+	if bridge!=null: controls["wrist_rig"] = bridge
+	elif q > 0:
 		packed = CampusData.actor_scene(OtherworldFigure.DIRECTORY % "hand", q >= CampusData.EXTENDED_MIN_DETAIL)
 	if packed != null:
 		var anatomical := packed.instantiate() as Node3D
@@ -346,6 +366,8 @@ static func pose_hand(hand_node: Node3D, curl: float, spread: float, per_finger:
 	var rig: Dictionary = hand_node.get_meta("horror_hand")
 	var side: float = rig["side"]
 	(rig["wrist"] as Node3D).rotation = Vector3(-wrist.x, wrist.y * side, 0)
+	if rig.has("wrist_rig"):
+		(rig.wrist_rig as Skeleton3D).set_bone_pose_rotation(1,(rig.wrist as Node3D).quaternion)
 	var chains: Array = hand_joints(hand_node)
 	for f in chains.size():
 		var chain: Array = chains[f]
@@ -543,26 +565,33 @@ static func _nail(length: float, r0: float, r1: float, q: int) -> Mesh:
 	return _meshes[key]
 
 
-static func _palm(flesh: float, thin: float, side: float, q: int) -> Mesh:
-	var key := "palm|%.3f|%.3f|%d|%d" % [flesh, thin, side, q]
+static func _palm(flesh: float, thin: float, side: float, q: int, arm := 0.) -> Mesh:
+	var key := "palm|%.3f|%.3f|%d|%d|%.4f" % [flesh,thin,side,q,arm]
 	if _meshes.has(key): return _meshes[key]
 	var seg: int = [14, 14, 18, 22, 26][q]
 	var body: int = [5, 5, 7, 9, 10][q]
 	var cap: int = [2, 2, 3, 3, 4][q]
-	var rows := body + cap * 2
+	var extra := cap+5 if arm>0. else 0
+	var rows := body+cap*2+extra
 	var length := .084
 	var f := func(u: float, v: float) -> Array:
-		var i := u * rows
+		var i := u*rows-extra
 		var t: float
 		var z: float
 		var k := 1.0
-		if i <= cap:
+		var span := 0.
+		if arm>0. and i<=cap:
+			span = (cap-i)/(cap+extra)
+			z = arm*span*span
+			t = 0.
+			k = 1.-smoothstep(.971,1.,span)
+		elif i <= cap:
 			var a := i / cap * PI * .5
 			t = 0.0
 			z = .013 * cos(a)
 			k = sin(a)
-		elif i >= rows - cap:
-			var a := (rows - i) / cap * PI * .5
+		elif i >= rows-extra-cap:
+			var a := (rows-extra-i)/cap * PI * .5
 			t = 1.0
 			z = -length - .011 * cos(a)
 			k = sin(a)
@@ -571,6 +600,9 @@ static func _palm(flesh: float, thin: float, side: float, q: int) -> Mesh:
 			z = -t * length
 		var w := lerpf(.024, .041, smoothstep(0.0, .55, t)) * flesh * k
 		var h := lerpf(.0165, .0125, t) * (1.0 - .12 * thin) * k
+		if span>0.:
+			w += .013*flesh*span*k
+			h += .012*flesh*span*k
 		var th := v * TAU
 		var c := cos(th)
 		var s := sin(th)
@@ -594,7 +626,13 @@ static func _palm(flesh: float, thin: float, side: float, q: int) -> Mesh:
 		var shade := 1.0 - .12 * maxf(0.0, -s) - .1 * smoothstep(.3, 0.0, t)
 		if q == 0: shade *= .9
 		return [Vector3(x, y, z), shade]
-	_meshes[key] = _sweep(rows, seg, f)
+	if arm>0.:
+		var weights := func(u: float,_v: float) -> Array:
+			var row := u*rows-extra-cap
+			return [0,1,smoothstep(-2.5,2.,row)]
+		_meshes[key] = _sweep(rows,seg,f,true,weights)
+	else:
+		_meshes[key] = _sweep(rows,seg,f)
 	return _meshes[key]
 
 

@@ -2,10 +2,18 @@ class_name DeathCueSheet
 extends RefCounted
 ## Omen, contact, loss, last subjective sound, clean tail. The catalogue supplies
 ## their actual scene-specific timecodes. Captions belong to the sound, not a HUD notice.
+const TWIN_DEPART := 4.453
+const TWIN_STEP := .211
+const WEATHER := ["fog_weather","snow_weather","frost_weather"]
+const FOG_STEPS := [0.,.457,.93,1.423,1.941,2.553]
+# Cue onset and duration of each visible puff in seconds. The breath
+# recordings swell for 550 ms before the peak of the exhale.
+const BREATH_PEAK := .55
+const BREATHS := [Vector2(.0,.577),Vector2(.76,.421),Vector2(1.91,.284)]
 const SOUNDS := {
 	"misread": ["dread.radio","death.misread","world.crackle","dread.whisper","ui.click"],
 	"patrol": ["threat.precursor","dread.steps","death.grip","threat.breath","dread.call"],
-	"garage": ["scene.hum","step.garage","step.garage","threat.breath","world.lampFlicker"],
+	"garage": ["scene.hum","step.garage","death.shadow","threat.breath","world.lampFlicker"],
 	"car_entry": ["foley.door","world.creak","death.hand","threat.breath","foley.door"],
 	"drive_caught": ["scene.engine","dread.knock","death.hand","threat.breath","foley.door"],
 	"drive_crash": ["scene.engine","step.squeak","death.shatter","distant.tinnitus","ui.click"],
@@ -37,8 +45,8 @@ const SOUNDS := {
 	"exam_caught": ["scene.hum", "dread.steps", "dread.whisper", "dread.chair", "ui.click"],
 	"snowman": ["void.gust", "world.chalkScratch", "threat.breath", "void.gust", "distant.tinnitus"],
 	"snow_weather": ["void.gust", "threat.breath", "distant.tinnitus", "void.gust", "world.chalkScratch"],
-	"frost_weather": ["scene.hum", "threat.breath", "dread.whisper", "distant.tinnitus", "scene.hum"],
-	"fog_weather": ["void.gust", "dread.steps", "dread.whisper", "distant.tinnitus", "void.gust"],
+	"frost_weather": ["threat.breath", "threat.breath", "dread.whisper", "distant.tinnitus", "scene.hum"],
+	"fog_weather": ["void.gust", "step.road", "dread.whisper", "distant.tinnitus", "void.gust"],
 	"freeze": ["world.creak","anomaly.cold","death.freeze","threat.breath","world.creak"],
 	"deep": ["dread.chair","anomaly.feast","death.deep","dread.hum","foley.cupHit"],
 	"bell": ["distant.ball","event.bigBell","death.bell","distant.tinnitus","event.bell"],
@@ -51,7 +59,7 @@ const CAPTIONS := {
 	"frost_weather":["［呼吸一下比一下浅］", "最后一口白气留在眼前。", "［听不见呼吸了］"],
 	"fog_weather":["［雾里有很轻的脚步声］", "那个人停在了和我一样的位置。", "［脚步声在雾里停下］"],
 	"patrol":["［灯闪了三下，走廊里有脚步］","［有人点到你的名字］","到。"],
-	"garage":["［车库里只剩下灯管的嗡鸣］","［脚步又近了一步］","［车灯熄灭］"],
+	"garage":["［车库里只剩下灯管的嗡鸣］","［脚步停了。头顶传来低响］","［车灯亮了一下］"],
 	"car_entry":["［车顶灯亮了］","［后座响了一声］","［车门关上］"],
 	"drive_caught":["［一双手按在后窗上］","［后座的车门打开了］","［车门又轻轻关上］"],
 	"drive_crash":["［轮胎在护栏边尖叫］","［挡风玻璃碎了］","［双闪还亮着］"],
@@ -102,7 +110,10 @@ const ACTIONS := {
 	"follow":[[1.66,"step.track",.42],[2.06,"step.track",.42],[3.74,"world.chant",.37]],
 	"ring":[[1.55,"step.tile",.36],[2.32,"foley.chalk",.4]],
 	"neck":[[1.82,"world.creak",.38],[3.30,"world.creak",.32]],
-	"twin":[[.42,"step.roof",.35],[1.77,"step.roof",.37],[3.62,"foley.door",.26]],
+	"twin":[[.42,"step.roof",.35],[1.77,"step.roof",.37],[3.62,"foley.door",.26],
+		[TWIN_DEPART+TWIN_STEP,"step.roof",.38],
+		[TWIN_DEPART+2.*TWIN_STEP,"step.roof",.296],
+		[TWIN_DEPART+3.*TWIN_STEP,"step.roof",.207]],
 	"floor":[[2.54,"foley.cupHit",.35],[4.15,"world.drip",.24]],
 	"campus_fall":[[1.72,"void.gust",.3],[2.95,"distant.aah",.25]],
 	"paper_sender":[[.40,"dread.knock",.46],[2.69,"foley.door",.34],[3.34,"world.crackle",.26]],
@@ -111,6 +122,9 @@ const ACTIONS := {
 	"laugh":[[1.61,"distant.giggle",.33],[2.68,"distant.giggle",.32]],
 	"trap_out":[[1.90,"foley.door",.35],[3.52,"foley.door",.31]],
 	"trap_wall":[[1.50,"step.road",.36],[2.42,"step.road",.35]],
+	"fog_weather":[[FOG_STEPS[1],"step.road",.31],[FOG_STEPS[3],"step.road",.43],
+		[FOG_STEPS[4],"step.road",.48],[FOG_STEPS[5],"step.road",.51]],
+	"frost_weather":[[BREATHS[2].x,"threat.breath",.247]],
 	"trap_beg":[[2.11,"dread.whisper",.36]],
 	"void":[[2.83,"void.ping",.3]],
 	"crowd":[[.42,"event.liftOverload",.34],[2.23,"threat.breath",.41]],
@@ -133,6 +147,9 @@ static func script_for(id: String) -> Array:
 		[b.coda[0],sounds[4],{"k":.43,"subtitle":captions[2]}],
 	]
 
+	if family=="frost_weather":
+		rows[0][2].k = .414
+		rows[1][2].k = .319
 	for extra: Array in ACTIONS.get(family,[]):
 		var time := float(extra[0])/float(DeathSceneCatalog.SCENES[family][2])
 		var opts := {"k":extra[2],"ambient":extra[1] != "death2.patrol.strike"}

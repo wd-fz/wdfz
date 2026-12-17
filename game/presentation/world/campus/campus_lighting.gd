@@ -13,7 +13,10 @@ const MOON_DIR := Vector3(-0.42, 0.80, 0.43)
 const ENERGY_POINT := 1.0 / 14.0
 ## Render layer of the first-person hands: they are lit by the ambient and their own fill light only (hands.js drew them in a separate scene).
 const HAND_LAYER := 1 << 19
-const WORLD_LIGHT_MASK := 0xFFFFF & ~HAND_LAYER
+## Eye-relative inserts can be only a few centimetres from the camera fill.
+## Keep those under the cut's scaled key. Real actors stay on the world layer.
+const CUT_LAYER := 1 << 18
+const WORLD_LIGHT_MASK := 0xFFFFF & ~(HAND_LAYER | CUT_LAYER)
 const ENERGY_AMBIENT := 0.9
 const ENERGY_DIR := 0.8
 const LAMP_POOL := 4

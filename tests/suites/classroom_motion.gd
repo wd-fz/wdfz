@@ -111,6 +111,218 @@ func test_original_motion() -> void:
 		view.queue_free()
 		await _frames(2)
 
+func test_opening_desk() -> void:
+	var room: Dictionary = CampusData.rules().room("teach1")
+	var ui: GameUI = preload("res://game/presentation/ui/game_ui.tscn").instantiate()
+	root.add_child(ui)
+	var player: PlayerController = ArchiveStage.PLAYER.instantiate()
+	root.add_child(player)
+	player.enabled = false
+	player.seated = true
+	player.set_physics_process(false)
+	var world := Node3D.new()
+	root.add_child(world)
+	world.position = Vector3(-5,0,3)
+	var view := ClassmatesView.new()
+	world.add_child(view)
+	view.build(room,[Vector2i(47,11),Vector2i(48,8),Vector2i(12,8)])
+	var school := SchoolModule.new(CampusData.rooms(),{},CampusData.campus())
+	player.reparent(world)
+	var audio := AudioFx.new()
+	root.add_child(audio)
+	audio.enabled = false
+	for slot in StudentCast.IDS.size():
+		var id: String = StudentCast.IDS[slot]
+		var key := "teach1:%d:11"%(48+slot)
+		check(school.assign_own_seat(key),"the opening can follow any assigned desk")
+		player.restore_pose(school.start_seated("teach1"))
+		player.view_motion.shake_enabled = slot%2==0
+		var seated := player.camera.global_transform
+		view.show_name_card(key,id,school.seat_card)
+		var card := view._card.position-Vector3(player.position.x,0,player.position.z)
+		check(card.x>-.76 and card.x<-.32 and card.y>CampusGeometry.CLASSROOM_DESK_TOP and absf(card.z)<.39 and view._card_text.text==OpeningStory.student_name(id),
+			id+" has a readable name card on this desk")
+		for brief in [false,true]:
+			view.teacher.visible = not brief
+			view.set_normal(brief)
+			var seat: Node3D = view.figures[0].node
+			var face: Node3D = view.figures[0].actor.face
+			var other: Node3D = view.figures[2].actor.face
+			var before := seat.transform
+			var look := face.transform
+			var heard: Array = []
+			audio.played.clear()
+			var cut := OpeningCut.new()
+			root.add_child(cut)
+			cut.audio = audio
+			cut.show_waking = brief
+			cut.reduce_flash = slot>=2
+			cut.finished.connect(func(skipped: bool) -> void: heard.append(skipped))
+			cut.begin(world,room,player,ui,brief,id)
+			cut.set_process(false)
+			check(not view.teacher.visible and cut._teacher._reading_book.visible and cut._teacher.visible and not cut._other_teacher.visible,
+				"only the teacher reading from the book is present before the blink")
+			check(cut._seat_pose.is_equal_approx(player.scene_camera_transform()) and cut._me.character==id,
+				"the selected student and local camera share the seated anchor")
+			if brief:
+				check(cut._signature==null and audio.played.is_empty(),"the signed paper and preceding sounds do not replay after the exam")
+				cut.end(true)
+				check(cut.on and heard.is_empty() and is_equal_approx(OpeningCut.story_time(cut.k,true),.72),"early skip keeps the wake-up")
+			else:
+				_test_signature(cut,id)
+			_test_desk_sleep(cut,id,brief)
+			cut._apply(.86)
+			check(not cut._me.visible and cut._other_teacher.visible and not cut._teacher.visible and not view.normal,
+				"the ordinary teacher and sleeping pupil leave before the first-person view")
+			check(seat.transform.is_equal_approx(before) and not face.transform.is_equal_approx(look) and other.rotation.is_zero_approx(),
+				"only classmates in the same room turn their faces, without moving their chairs")
+			check(audio.played.count("foley.wake")==1 and audio.played.count("ui.blink")==1 and audio.played.count("dread.chair")==1 and audio.played.count("scene.page")==int(not brief)*4 and audio.played.count("campus.whistle")==int(not brief),
+				"each sound is played once at its own cue, even after seeking")
+			cut._apply(.96)
+			check(face.transform.is_equal_approx(look) and cut.cam.global_transform.is_equal_approx(seated) and cut.cam.fov==player.camera.fov and cut.cam.near==player.camera.near,
+				"the gaze releases and field of view, clipping, pitch and eye height match gameplay")
+			cut.k = .96
+			if brief: cut.end(true)
+			else: cut.tick(2.)
+			check(not cut.on and heard==[brief] and player.camera.current and view.normal==brief and view.teacher.visible!=brief and player.camera.global_transform.is_equal_approx(seated),
+				"completion and late skip restore the prior teacher, classroom and camera exactly once")
+			cut.queue_free()
+			await _frames(1)
+	world.queue_free()
+	ui.queue_free()
+	audio.queue_free()
+	await _frames(2)
+
+
+func _test_nib(cut: OpeningCut) -> void:
+	var writing := cut._signature
+	var ink := writing.ink
+	check(writing.nib==null,"disabled playback does not allocate the paper track")
+	writing.prepare_sound(OpeningCut.DUR_FULL)
+	var track := writing.nib.stream as AudioStreamWAV
+	var duration := (writing.LAST-writing.FIRST)*OpeningCut.DUR_FULL
+	check(writing.nib.bus==&"Sfx" and absf(track.get_length()-duration)<.0001,"contact audio follows the writing time and master volume")
+	var pcm := track.data
+	var samples := pcm.size()/2
+	var silence := true
+	var audible := true
+	var previous := 0
+	for stroke in ink.strokes:
+		var start := roundi(samples*stroke.x/ink.distance)
+		var stop := roundi(samples*stroke.y/ink.distance)
+		var peak := 0
+		for i in range(previous,start): silence = silence and pcm.decode_s16(i*2)==0
+		for i in range(start,stop): peak = maxi(peak,absi(pcm.decode_s16(i*2)))
+		audible = audible and peak>80 and peak<32766
+		previous = stop
+	check(silence and audible and previous==samples,"every stroke has a sound and every lift leaves a gap")
+
+
+func _test_signature(cut: OpeningCut, id: String) -> void:
+	_test_nib(cut)
+	for k in [.065,.17,.246,.328]: cut._apply(k)
+	var cloud := cut._dust.multimesh
+	var moving := cut._flow
+	var drift := cloud.get_instance_transform(7)
+	cut._apply(.417)
+	cut._apply(.456)
+	var stopped := cut._flow
+	var frozen := cloud.get_instance_transform(7)
+	cut._apply(.47)
+	var entering := cut._ui._cut_fade.modulate.a
+	var writing := cut._signature
+	var tip := writing.pen
+	var ink := writing.ink
+	var sheet := writing.paper
+	check(moving<stopped and is_equal_approx(stopped,cut._flow),"airborne chalk slows to rest before the insert")
+	if DisplayServer.get_name()!="headless":
+		check(not drift.is_equal_approx(frozen) and frozen.is_equal_approx(cloud.get_instance_transform(7)),
+			"the renderer receives the same chalk position throughout the insert")
+	check(not cut._me.visible and writing.desk.visible and ink.mark.mesh!=null and is_zero_approx(ink.material.get_shader_parameter("written")) and tip.position.y>sheet.position.y,
+		id+" begins above a blank line")
+	var complete := true
+	for letter in OpeningStory.student_name(id):
+		complete = complete and ink.GLYPHS.has(letter)
+	for i in range(1,ink.times.size()):
+		complete = complete and ink.times[i]>ink.times[i-1] and ink.path[i].distance_to(ink.path[i-1])<.011
+	check(complete and ink.path.size()>100 and ink.distance>.09,"every stroke has an ordered, continuous path")
+	cut.audio.enabled = true
+	cut._apply(.519)
+	check(writing.nib.playing,"a seek into the signature starts inside the paper track")
+	cut._apply(writing.LAST-.0001)
+	check(writing.nib.playing,"the last stroke continues to the end of the same path")
+	cut._apply(writing.LAST)
+	check(not writing.nib.playing,"the ballpoint goes quiet before it leaves the frame")
+	cut.audio.enabled = false
+	cut._apply(.519)
+	var hand := cut._pose._palms[0]
+	var wrist := hand.model.transform
+	var middle := cut._ui._cut_fade.modulate.a
+	var rotations: Array[Quaternion] = []
+	for bone in hand.joints: rotations.append(hand.model.skeleton.get_bone_pose_rotation(bone))
+	var half := float(ink.material.get_shader_parameter("written"))
+	var on_page := sheet.position+ink.write(half/ink.distance)
+	check(half>0. and half<ink.distance and tip.position.is_equal_approx(on_page) and (wrist*writing._tip).is_equal_approx(tip.position),
+		"the writing hand, ballpoint and ink share one moving endpoint")
+	cut._apply(.578)
+	check(entering>.4 and cut._ui._cut_fade.modulate.a>.53 and middle<.2 and (middle>.1)==cut.reduce_flash,
+		"the paper approaches the surrounding brightness at both cuts and stays dimmer with reduced flashes")
+	check(is_equal_approx(ink.material.get_shader_parameter("written"),ink.distance) and tip.position.y>sheet.position.y+.02,
+		"the full signature is left behind as the pen lifts")
+	cut._pose.brace(.817)
+	cut._apply(.519)
+	var restored := true
+	for i in hand.joints.size():
+		restored = restored and rotations[i].is_equal_approx(hand.model.skeleton.get_bone_pose_rotation(hand.joints[i]))
+	check(restored and rotations.size()==15 and wrist.is_equal_approx(hand.model.transform) and is_equal_approx(half,ink.material.get_shader_parameter("written")),
+		"seeking from a flat palm to the signature restores the whole grip and rewinds the ink")
+
+
+func _head_height(cut: OpeningCut) -> float:
+	var pose := cut._pose
+	var head := pose.rig.get_bone_global_pose(pose.puppet.joints.Head)
+	var local := cut.cam.to_local(pose.rig.to_global(head.origin))
+	return .5+.5*local.y/(local.z*tan(deg_to_rad(cut.cam.fov)*.5))
+
+
+func _test_desk_sleep(cut: OpeningCut, id: String, brief: bool) -> void:
+	var pose := cut._pose
+	pose.has_pack = brief
+	cut._apply(.58)
+	var sitting := pose.head
+	var seat_view := cut.cam.global_transform
+	var initial_height := _head_height(cut)
+	cut._apply(.70)
+	var folded := pose.head
+	if cut._steady:
+		check(seat_view.is_equal_approx(cut.cam.global_transform) and initial_height>.136 and _head_height(cut)<.64,
+			id+" fits between the top edge and the captions throughout the fixed shot")
+	var wrist := pose.rig.find_bone("HandR")
+	var rest := pose.rig.get_bone_global_pose(wrist)
+	var y := rest.origin.y*pose._scale
+	check(pose.close==1. and folded.y>.86 and folded.y<.96 and folded.y<sitting.y-.14 and folded.z<sitting.z-.15,
+		id+" settles on the sleeve and closes both eyes")
+	check((y<.7 if brief else y>.76),"the second arm stays clear of the backpack")
+	cut._apply(.65)
+	cut._apply(.70)
+	check(folded.is_equal_approx(pose.head) and rest.is_equal_approx(pose.rig.get_bone_global_pose(wrist)),
+		"the neck, spine and both sleeves use the current frame without accumulating rotations")
+	cut._apply(.76)
+	cut._apply(.775)
+	check(not cut._me.visible and cut.audio.ducking() and not cut.audio.played.has("foley.wake"),
+		"the pause after the blink lasts at least four tenths of a second")
+	cut._apply(.776)
+	check(cut.audio.played.has("world.crackle") and cut.audio.played.has("foley.wake"),
+		"the wake sound and room tone return together in both edits")
+	cut._apply(.8)
+	var first := pose._palms[0].model
+	var second := pose._palms[1].model
+	check(pose.hands.visible and first.visible and second.visible!=brief and first.position.x>.29 and first.position.y>CampusGeometry.CLASSROOM_DESK_TOP,
+		"the waking hand uncovers the name card, and the other hand avoids the desk bag")
+	cut._apply(.853)
+	check(not pose.hands.visible,"desk hands are clear before control returns")
+
+
 func test_departure_navigation() -> void:
 	var nav := CampusData.patrol_nav()
 	var mates := ClassmatesModule.new(CampusData.rooms())
