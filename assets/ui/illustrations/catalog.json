@@ -139,7 +139,9 @@
     "n.fog_weather": "res://assets/ui/illustrations/achievements/n_fog_weather.tres",
     "h.jump": "res://assets/ui/illustrations/achievements/h_jump.tres",
     "h.boss_true": "res://assets/ui/illustrations/achievements/h_boss_true.tres",
-    "h.rain_moth": "res://assets/ui/illustrations/achievements/h_rain_moth.tres"
+    "h.rain_moth": "res://assets/ui/illustrations/achievements/h_rain_moth.tres",
+    "n.snowman": "res://assets/ui/illustrations/achievements/n_snowman.tres",
+    "n.snowman_break": "res://assets/ui/illustrations/achievements/n_snowman_break.tres"
   },
   "memories": {
     "misread": "res://assets/ui/illustrations/memories/misread.tres",
@@ -192,7 +194,8 @@
     "frost_weather": "res://assets/ui/illustrations/memories/frost_weather.tres",
     "fog_weather": "res://assets/ui/illustrations/memories/fog_weather.tres",
     "end:jump": "res://assets/ui/illustrations/memories/end_jump.tres",
-    "end:boss_true": "res://assets/ui/illustrations/memories/end_boss_true.tres"
+    "end:boss_true": "res://assets/ui/illustrations/memories/end_boss_true.tres",
+    "snowman": "res://assets/ui/illustrations/memories/snowman.tres"
   },
   "grades": {
     "F": "res://assets/ui/illustrations/grades/F.tres",

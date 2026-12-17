@@ -58,6 +58,9 @@ func _run() -> void:
 
 
 func _run_features() -> void:
+	var snowman := preload("res://tests/suites/snowman_patrol.gd").new(self)
+	snowman.test_rules()
+	await snowman.test_authority()
 	var updates := preload("res://tests/suites/route_update.gd").new(self)
 	print("CASE: routes")
 	updates.test_itinerary()

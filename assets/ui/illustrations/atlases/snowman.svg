@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1152" height="384" viewBox="0 0 1152 384">
+<defs>
+<linearGradient id="night" x2="0" y2="1"><stop stop-color="#233238"/><stop offset="1" stop-color="#596462"/></linearGradient>
+<radialGradient id="snow"><stop stop-color="#efeee2"/><stop offset=".76" stop-color="#c9d0ca"/><stop offset="1" stop-color="#929f9d"/></radialGradient>
+<radialGradient id="soot"><stop stop-color="#10181b"/><stop offset=".65" stop-color="#283137"/><stop offset="1" stop-color="#a1aaa5"/></radialGradient>
+<g id="figure">
+<path d="M-76 0 Q-98-20-83-66 Q-90-97-50-112 Q-24-130 13-117 Q55-123 72-90 Q99-73 82-33 Q91-1 56 10 Q2 25-53 12Z" fill="url(#snow)"/>
+<path d="M-52-109 Q-77-130-66-164 Q-73-188-43-210 Q-4-230 24-211 Q62-208 65-174 Q82-138 48-114 Q3-96-52-109Z" fill="url(#snow)"/>
+<path d="M-48-184 Q-26-201-17-183 Q-10-163-28-153 Q-52-151-48-184M10-188 Q37-202 45-181 Q56-152 30-149 Q5-150 10-188M-31-140 Q-7-157 18-143 Q47-134 26-120 Q-6-109-31-140" fill="url(#soot)"/>
+<path d="M-7-96 Q13-108 23-87 L19-58 Q-8-46-13-65ZM-5-43 Q15-53 18-31 L9-13 Q-12-13-5-43Z" fill="url(#soot)"/>
+</g>
+<g id="flakes" fill="#e7e9dc" opacity=".55"><circle cx="36" cy="42" r="2"/><circle cx="92" cy="102" r="3"/><circle cx="170" cy="30" r="2"/><circle cx="263" cy="76" r="2"/><circle cx="329" cy="28" r="3"/><circle cx="350" cy="183" r="2"/><circle cx="57" cy="206" r="2"/><circle cx="300" cy="251" r="3"/></g>
+</defs>
+<!-- Each cell is authored independently; no readable text or shared crop. -->
+<g><path d="M0 0H384V384H0Z" fill="url(#night)"/><path d="M18 34H366V233H18Z" fill="#77817b"/><path d="M18 147H366M115 34V233M275 34V233" stroke="#303d3d" stroke-width="15"/><path d="M0 310 Q110 280 227 313T384 311V384H0Z" fill="#d4dbd1"/><ellipse cx="196" cy="337" rx="96" ry="19" fill="#788a8b"/><use href="#figure" transform="translate(194 327)"/><use href="#flakes"/></g>
+<g transform="translate(384)"><path d="M0 0H384V384H0Z" fill="url(#night)"/><path d="M0 257 Q145 229 384 270V384H0Z" fill="#ccd4cd"/><path d="M190 135L246 171L229 258L267 285L260 307L208 302L185 258Z" fill="#202c32"/><path d="M122 282 Q85 271 77 303L58 320Q71 354 118 342L151 329L177 344L203 324L192 298L157 291Z" fill="url(#snow)"/><path d="M91 310L111 297L128 309L118 323L97 325M142 301L155 295L166 311L151 320Z" fill="#253137"/><path d="M223 342L243 325L258 340L248 352M38 288L56 278L66 295L47 304M168 264L184 254L195 270L173 279" fill="#f0eee2"/><path d="M155 90L153 164M118 127L189 127M128 101L178 152M128 152L179 102" stroke="#e2e5d9" stroke-width="5" opacity=".6"/><use href="#flakes"/></g>
+<g transform="translate(768)"><path d="M0 0H384V384H0Z" fill="url(#night)"/><path d="M20 15H364V288H20Z" fill="#677571"/><path d="M20 92H364M130 15V288M281 15V288" stroke="#2b3839" stroke-width="14"/><use href="#figure" transform="translate(195 445) scale(1.65)"/><path d="M0 359Q59 344 97 365T181 361T276 365T384 351V384H0Z" fill="#dce0d7" opacity=".65"/><use href="#flakes"/></g>
+</svg>

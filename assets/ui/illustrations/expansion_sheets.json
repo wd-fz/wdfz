@@ -378,5 +378,27 @@
       null,
       null
     ]
+  ],
+  [
+    "snowman.svg",
+    "achievements",
+    3,
+    1,
+    [
+      "n.snowman",
+      "n.snowman_break",
+      null
+    ]
+  ],
+  [
+    "snowman.svg",
+    "memories",
+    3,
+    1,
+    [
+      null,
+      null,
+      "snowman"
+    ]
   ]
 ]
