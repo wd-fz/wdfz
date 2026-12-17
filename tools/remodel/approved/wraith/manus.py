@@ -137,9 +137,9 @@ def frames(p, t, k):
     return a, b
 
 
-def finger(palm, k):
+def finger(palm, k, path=pose):
     o = palm.mean(0)
-    p = pose(k, o)
+    p = path(k, o)
     t = np.array(
         [0.08, 0.19, 0.321, 0.399, 0.467, 0.565, 0.656, 0.722, 0.786, 0.846, 0.91, 0.962, 0.991]
     )

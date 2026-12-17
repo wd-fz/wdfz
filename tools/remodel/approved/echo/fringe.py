@@ -188,7 +188,7 @@ def strand(guide, style, rng, mesh, iteration):
     return delivered(sections.reshape(-1, 3)), locks.tube(n, m)
 
 
-def sweep_bangs(top, v, t, panels):
+def sweep_bangs(top, v, t, panels, fore=FORE, loose=LOOSE):
     cap = bvh(*top[:2])
     skin = bvh(v, t)
     rng = np.random.default_rng(90411)
@@ -197,7 +197,7 @@ def sweep_bangs(top, v, t, panels):
     for layer, style in enumerate(STYLES):
         vs = []
         fs = []
-        paths = FORE if layer == 0 else LOOSE + FORE
+        paths = fore if layer == 0 else loose + fore
         order = np.arange(len(paths))
         if layer == 2:
             order = np.r_[order, rng.permutation(order), rng.permutation(order)]

@@ -1,4 +1,4 @@
-"""Verify X01–X05 budgets, seams, both animation cycles and swept head clearance."""
+"""Verify X01–X07 budgets, seams, both animation cycles and swept head clearance."""
 
 import subprocess
 from dataclasses import dataclass
@@ -38,6 +38,16 @@ def layout(before, after, spec=X01, pendant=None):
             raise ValueError(f"{spec.actor}: changed {key} layout")
     nodes = after.doc["nodes"]
     moving = (0, 5, 25)
+    if spec.actor in ("x07", "x07b"):
+        # Only the three calibrated L-arm pivots may move. The inverse
+        # bind must undo the new rest pose at each of these pivots.
+        from pane.touch import anchors
+        anchors(before)
+        rig = Rig(after.g)
+        for i in (8, 9, 10):
+            origin = -rig.ibm[rig.joints.index(i), :3, 3]
+            if not np.allclose(origin, -rig.ibm[rig.joints.index(i-1), :3, 3] + nodes[i]["translation"], atol=1e-7):
+                raise ValueError(f"incorrect pane pivot {i}")
     if pendant is not None:
         # X05 moves its last primitive to a single child below Visage.
         parent = 2 if spec.actor == "sit" else 25
@@ -127,12 +137,14 @@ def test(parts, poses, work, frames, spec=X01):
     data = geometry(parts, spec)
     data["actor"] = spec.actor
     for name, sequence in poses.items():
-        if name == "chase":
+        if name in ("press","chase"):
             data[name] = sequence
             continue
         # More frequent sampling for clearance than for the full BVH pass.
         sole = np.array([Rig.skin(parts[spec.shoe], m)[:, 1].min() * 1000.0 for m in sequence])
-        if sole.min() < 0 or sole.max() > 1.4:
+        # A rest-only leg can pick up sub-micron float error in inverse binds.
+        low = -0.0001 if name in ("drill", "press") else 0.0
+        if sole.min() < low or sole.max() > 1.4:
             raise ValueError(f"{name} sole out of range, {sole.min()}, {sole.max()}")
         print(
             f"{spec.actor}: {name} sole {sole.min():.3f}–{sole.max():.3f} mm, {len(sole)} samples"

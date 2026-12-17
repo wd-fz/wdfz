@@ -12,6 +12,10 @@ from .verify import X01, test
 def capture(root, work, frames, spec=X01):
     parts, clips = read_capture(root, work, frames, spec)
     test(parts, clips, work, frames, spec)
+    if spec.actor == "x07":
+        from pane.contact import check
+
+        check(parts, clips["press"])
     if spec.actor == "perimeter":
         from ledge import survey
 
@@ -64,8 +68,10 @@ def read_capture(root, work, frames, spec):
     sequences = [("idle", samples), ("walk", samples), ("blends", 4752)]
     if spec.actor == "roam":
         sequences.append(("chase", 4))
-    if spec.actor == "person":
+    if spec.actor in ("person", "x07", "x07b"):
         sequences.append(("drill", samples))
+    if spec.actor == "x07":
+        sequences.append(("press", 129))
     for name, count in sequences:
         # 23 skin matrices plus the final head attachment, including the AI look.
         cols = np.fromfile(work / (name + ".bin"), dtype="f").reshape(count, 24, 4, 3)

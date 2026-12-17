@@ -165,9 +165,11 @@ func _prepare_reflection() -> void:
 	_echo = OtherworldFigure.make("x07b", null, 1)
 	_pair.add_child(_pupil)
 	_pair.add_child(_echo)
-	_pupil.position.x = .049
-	_echo.position = Vector3(-.086, -.021, .22)
-	_echo.face.rotation = Vector3(-.065, -.13, -.085)
+	# Orthographic depth keeps the two jackets, hair and lifting hand
+	# separated both when facing the glass and when facing away.
+	_pupil.position.x = .063
+	_echo.position = Vector3(-.103, -.019, .66)
+	_echo.face.rotation = Vector3(-.106, .011, -.055)
 	for part: MeshInstance3D in _echo.find_children("*", "MeshInstance3D", true, false):
 		for i in part.mesh.get_surface_count():
 			var base := part.mesh.surface_get_material(i) as BaseMaterial3D
@@ -175,7 +177,7 @@ func _prepare_reflection() -> void:
 			var shadow := base.duplicate() as BaseMaterial3D
 			shadow.albedo_color *= Color("929994")
 			part.set_surface_override_material(i, shadow)
-	_echo.rotation.y = -.14
+	_echo.rotation.y = -.12
 	var silver := StandardMaterial3D.new()
 	silver.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	silver.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA

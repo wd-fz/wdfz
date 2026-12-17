@@ -618,3 +618,17 @@ python3 tools/remodel/approved/sculpt_perimeter_watcher.py "$src" . --check --fr
 - `--check` 逐字节对照复建文件，并检查每张图、每个表面、骨架、动画时序、投影宽度和静动姿势。`--godot` 使用导入后的顶点和骨骼，复测待机、行走和走停混合。`ledge/survey.gd` 通过游戏中的 `AnomalyProps` 生成并推进伏影，在低墙、高台和拐角处采样。Blender 对五份室外场景的墙体和实例检查穿插，同时检查脚台、指尖和抬臂后的法线。该检查不覆盖连续时间中的每个位置，现场复拍也没有测量移动端帧率。
 
 [转面](../../review/evidence/portrait-1216/perimeter.jpg) · [站姿](../../review/evidence/portrait-1216/perimeter-body.jpg) · [衣摆、手指和鞋](../../review/evidence/portrait-1216/perimeter-trim.jpg) · [支撑](../../review/evidence/portrait-1216/perimeter-brace.jpg) · [抓墙](../../review/evidence/portrait-1216/perimeter-grip.jpg) · [校园站立视角](../../review/evidence/portrait-1216/perimeter-campus.jpg)
+
+### X07 窗后剪影与镜中双影
+
+在独立的 v0.8.3 原件目录和当前工作树之间重建两份文件。环境与 X06 相同。
+
+```bash
+python3 tools/remodel/approved/sculpt_pane.py "$src" .
+godot --headless --editor --path . --import
+python3 tools/remodel/approved/sculpt_pane.py "$src" . --check --frames 65 --godot
+```
+
+- `pane/` 用第一份原件的颅面、发束和衣裤建立两人共用的比例。近影唇缘收紧，后影单独重排口腔和牙列。破损、衣褶和发丝离线写进现有几何与图集。两份输出分别受各自原件的表面、顶点、三角形和文件预算限制。
+- `OtherworldFigure.raise_palm` 的六个关键姿势依次给出左上臂、前臂和手腕的局部旋转向量，单位为弧度。零向量表示原姿势。窗玻璃在人物局部前方 270 毫米，变更手形、人物位置或窗户厚度后需重新确定接触位置。
+- `--check` 逐字节核对复建结果，采样头部、手臂、衣物与步态。`--godot` 另测导入网格及抬放过程，核对整只手至玻璃的最小距离和贴窗时的五指与掌根。镜中两人用正交相机，身后的人沿深度轴后移以避让衣物。镜面与窗外的摆位不同。

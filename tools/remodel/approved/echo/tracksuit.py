@@ -138,8 +138,8 @@ def trousers():
         yield v, t, stitch.island(q, u, u + 260.0, 502.0, 1016.0), *worsted.weights(v, side)
 
 
-def hands(p):
-    fields = fingers.fit(p)
+def hands(p, raised=None):
+    fields = fingers.fit(p,raised)
     v = p["POSITION"].astype(float) * 1000.0
     x, y, z = v.T
     side = np.sign(x)

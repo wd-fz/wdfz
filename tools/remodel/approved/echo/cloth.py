@@ -141,15 +141,15 @@ def trims(data, noise):
     return base
 
 
-def weather(data):
+def weather(data, upper=body, lower=pants):
     x, y, z, _nx, _ny, _nz, ao, _depth, _edge, k, u, v = data.T
     k[:] = k.round()
     noise = mottle(x, y, z)
     fg, m, b = noise
     rgb = np.zeros((len(x), 3))
     for active, brush in [
-        (k < 2.5, body),
-        ((k > 6.5) & (k < 8.5), pants),
+        (k < 2.5, upper),
+        ((k > 6.5) & (k < 8.5), lower),
         ((((k > 2.5) & (k < 6.5)) | (k > 8.5)), trims),
     ]:
         if active.any():
@@ -171,8 +171,8 @@ def weather(data):
     return np.maximum(2.0, color * np.clip(1.0 - 1.17 * ao, 0.21, 1.0)[:, None])
 
 
-def bake(a, labels, ao):
-    p = a.parts[1]
+def bake(a, labels, ao, index=1, paint=weather):
+    p = a.parts[index]
     data = np.c_[
         p["POSITION"].astype(float) * 1000.0,
         p["NORMAL"],
@@ -180,9 +180,9 @@ def bake(a, labels, ao):
         labels,
         p["TEXCOORD_0"] * [2048.0, 1024.0],
     ]
-    rgb = ink.raster(p, data, 2048, 1024, weather)
+    rgb = ink.raster(p, data, 2048, 1024, paint)
     ink.encode(a, 4, rgb)
     gain = np.full((1024, 2048), 0.026)
     gain[864:, 1650:] = 0.013
     ink.encode(a, 5, ink.bump(rgb, gain))
-    material(a, 1)["roughnessFactor"] = 0.883
+    material(a, index)["roughnessFactor"] = 0.883

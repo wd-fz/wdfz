@@ -67,7 +67,7 @@ static func make(kind: String, packed: PackedScene = null, variant: int = 0, app
 		actor.face.reparent(mount, false)
 		actor.face.transform = Transform3D.IDENTITY
 		FigureGait.attach(actor)
-		if kind in ["patroller", "corridor", "roam", "teacher", "person", "perimeter"]:
+		if kind in ["patroller", "corridor", "roam", "teacher", "person", "perimeter", "x07", "x07b"]:
 			FigureGait.fit_shoes(actor.animation, model, rig)
 	return actor
 
@@ -211,17 +211,56 @@ func follow_wall(time: float, terrace_z: float) -> void:
 	set_face_pose(Vector3(deg_to_rad(23.), look, -.18 - .12 * sin(time * .75) + rotation.z))
 
 
+# Baked local rotation vectors for X07, in radians. The elbow first
+# comes back and out, leaving the palm on the far side of the glass
+# through the whole lift. The same keys work before the rig enters
+# the tree and while the mirror is being scrubbed in either direction.
+const PRESS := [
+	[Vector3.ZERO, Vector3.ZERO, Vector3.ZERO],
+	[
+		Vector3(-0.27616362, 0.15545585, 0.17246373),
+		Vector3(0.84356183, 0.26472061, -0.07067493),
+		Vector3(0.08284859, 0.47489977, 0.05109950),
+	],
+	[
+		Vector3(-0.35434066, 0.23675089, 0.52506585),
+		Vector3(1.69978448, 0.75401113, 0.16254443),
+		Vector3(0.12810706, 1.31050236, 0.60541928),
+	],
+	[
+		Vector3(0.00925222, 0.22747281, 0.58391587),
+		Vector3(2.10663439, 0.63206567, 0.13250085),
+		Vector3(0.27574732, 1.19420762, 0.71275800),
+	],
+	[
+		Vector3(0.32279759, -0.05292017, 0.46412613),
+		Vector3(2.31723968, 0.37692708, 0.15748334),
+		Vector3(0.12183355, 0.93216098, 0.62276467),
+	],
+	[
+		Vector3(0.64799941, 0.01600274, 0.26488624),
+		Vector3(1.99315684, 0.20092762, 0.19956359),
+		Vector3(0.09118643, 1.18403391, 0.59519049),
+	],
+]
+const PRESS_BONES := [&"ArmL", &"ElbowL", &"HandL"]
+
+
 func raise_palm(amount: float) -> void:
-	set_limb("ArmR", Vector3.ZERO)
-	set_limb("ElbowR", Vector3.ZERO)
-	set_limb("HandR", Vector3.ZERO)
-	if amount < .005: return
-	var reach := Vector3(-.138,1.367,-.246)
 	var rig := find_child("Skeleton3D", true, false) as Skeleton3D
 	if rig == null: return
-	var wrist := rig.get_bone_global_pose(rig.find_bone("HandR"))
-	var press := Basis(Vector3.UP,-PI*.5)*Basis(Vector3.FORWARD,PI-.14)
-	_reach("R",wrist.origin.lerp(reach,amount),Vector3(-.34,1.15,-.02),wrist.basis.orthonormalized().slerp(press,amount))
+	var phase := clampf(amount, 0.0, 1.0) * (PRESS.size() - 1)
+	var index := mini(floori(phase), PRESS.size() - 2)
+	for j in PRESS_BONES.size():
+		var start: Vector3 = PRESS[index][j]
+		var turn := start.cubic_interpolate(
+			PRESS[index + 1][j], PRESS[maxi(index - 1, 0)][j],
+			PRESS[mini(index + 2, PRESS.size() - 1)][j], phase - index
+		)
+		var pose := Quaternion.IDENTITY
+		if not turn.is_zero_approx():
+			pose = Quaternion(turn.normalized(), turn.length())
+		rig.set_bone_pose_rotation(rig.find_bone(PRESS_BONES[j]), pose)
 
 
 func turn_face(yaw: float, pitch: float, cant: float, dt: float) -> void:

@@ -1,4 +1,4 @@
-"""Blender BVH audit of the shipped or imported X01–X06 vertex, index and weight arrays."""
+"""Blender BVH audit of the shipped or imported X01–X07 vertex, index and weight arrays."""
 
 import sys
 from pathlib import Path
@@ -91,7 +91,7 @@ def test(data):
     bind = np.c_[body, np.full(len(body), 1000.0)]
     rotations = 0
     poses = 0
-    for name in ("idle", "walk", "blends", "chase"):
+    for name in ("idle", "walk", "blends", "chase", "drill", "press"):
         if name not in data:
             continue
         frames = data[name]
@@ -103,7 +103,13 @@ def test(data):
                 angles = garage(name == "idle" and i == 0)
             elif actor == "teacher":
                 angles = lectern(i == 0 and name == "idle", name == "idle")
-            elif actor == "perimeter":
+            elif actor == "x07" and name == "press":
+                angles = [(0.,0.,0.)]
+                if i == len(frames)-1:
+                    angles = [(a, 0., 0.) for a in np.linspace(-.36,.36,73)]
+            elif actor == "x07b":
+                angles = [(.011,-.106,-.055)]
+            elif actor in ("perimeter", "x07"):
                 # The raised, tracking pose is sampled separately at the wall.
                 angles = [(0.0, 0.0, 0.0)]
             elif actor == "corridor":

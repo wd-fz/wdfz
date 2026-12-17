@@ -7,10 +7,10 @@ from wraith.chart import divide, fit, orient, planar
 from .grimace import SEGMENTS
 
 
-def sections(v, t, n):
+def sections(v, t, n, last):
     # Avoid running a cheek seam through the corner of the mouth.
     start = n + 2 * SEGMENTS
-    end = n + 15 * SEGMENTS
+    end = n + last * SEGMENTS
     for side, ids, p, f, target in divide(v, t, start + SEGMENTS):
         q = planar(p, f, target, 0.0035)
         if np.any(orient(q, f) <= 0.0):
@@ -44,15 +44,15 @@ def sections(v, t, n):
     yield end + np.arange(len(p)), f, fit(uv, 177.0, 8.0, 644.0, 759.0)
 
 
-def maps(v, t, n):
+def maps(v, t, n, layers=24, last=15):
     normal = vertex_normals(v, t)
     ring = np.zeros(len(v))
-    ring[n:-1] = np.repeat(np.arange(1.0, 25.0), SEGMENTS)
-    ring[-1] = 25.0
+    ring[n:-1] = np.repeat(np.arange(1.0, layers+1.0), SEGMENTS)
+    ring[-1] = layers+1.0
     ids = []
     tris = []
     uv = []
-    for sample, f, coords in sections(v, t, n):
+    for sample, f, coords in sections(v, t, n, last):
         tris.append(f + sum(map(len, ids)))
         ids.append(sample)
         uv.append(coords)

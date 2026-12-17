@@ -25,10 +25,10 @@ def finger(palm, k, side):
     return q + curve[:-1, None, :], tip + curve[-1]
 
 
-def fit(p):
+def fit(p, raised=None):
     models = []
     for side in [1, -1]:
-        q, t, uv, n, fields = manus.charts(lambda palm, k: finger(palm, k, side))
+        q, t, uv, n, fields = manus.charts(raised if raised and side > 0 else lambda palm, k: finger(palm, k, side))
         j, w = manus.weights(q * [side, 1.0, 1.0])
         x, y, z = q.T
         low = ease((950.0 - y) / 101.0)

@@ -9,15 +9,15 @@ from wraith.ink import encode, raster, tint
 from . import grimace, shape
 
 
-def cornea(d):
+def cornea(d, glance=8.94, elevation=39.27):
     x, y, _z = d.T
     side = np.sign(x)
     u = x - 31.48 * side
     h = y - shape.lid(x)
     # The near pupil sits just under the outer lash. Both pupils
     # slide the same way across the cornea, with a little convergence.
-    dx = (u - 8.94 + side * 0.43) * 1.19
-    dy = y - 39.27 - 0.36 * side
+    dx = (u - glance + side * 0.43) * 1.19
+    dy = y - elevation - 0.36 * side
     radius = np.hypot(dx, dy)
     theta = np.arctan2(dy, dx)
     threads = np.sin(theta * 55.0 + 0.41 * radius + np.sin(theta * 21.0))

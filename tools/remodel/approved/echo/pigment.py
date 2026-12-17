@@ -55,9 +55,9 @@ def eyelids(base, x, y, z, noise):
     return base
 
 
-def lips(base, x, y, z, noise, ring):
+def lips(base, x, y, z, noise, ring, seam=grimace.seam):
     fine, mid, large = noise
-    h = y - grimace.seam(x)
+    h = y - seam(x)
     low = ease((1.14 - h) / 3.18)
     a = abs(x)
     lines = np.cos(3.41 * x + 0.38 * h + 0.39 * fine) + 0.61 * np.sin(
@@ -93,7 +93,7 @@ def glaze(base, x, y, z, noise, ring, maps):
     return base
 
 
-def skin(data, maps, pores):
+def skin(data, maps, pores, seam=grimace.seam):
     x, y, z, _nx, _ny, _nz, ao, ring, shade = data.T
     noise = mottle(x, y, z)
     fine, mid, large = noise
@@ -128,7 +128,7 @@ def skin(data, maps, pores):
         + corner * 0.28
     )
     color *= 1.0 - np.minimum(0.87, dim * front)[:, None]
-    color = lips(color, x, y, z, noise, ring)
+    color = lips(color, x, y, z, noise, ring, seam)
     color = glaze(color, x, y, z, noise, ring, maps)
     neck = ease((-y - 39.0) / 42.0) * ease((z + 71.0) / 41.0)
     collar = ease((-y - 73.0) / 48.0)

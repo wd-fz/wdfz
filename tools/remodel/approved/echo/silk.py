@@ -42,7 +42,7 @@ def comb():
     return pix
 
 
-def crown(a, q, f, uv):
+def crown(a, q, f, uv, first=8):
     p, g, b = weld(q, f, tol=0.0001)
     n = vertex_normals(p, g)[b]
     s, d = uv.T
@@ -50,9 +50,9 @@ def crown(a, q, f, uv):
     weight = ease((s - 0.01) / 0.18) * ease((0.91 - s) / 0.21)
     norm = unit(n + (0.099 * ripple * weight)[:, None] * np.cross(n, [1.0, 0.0, 0.0]))
     u = uv * [0.781, 288.0 / 384.0] + [0.133, 3.0 / 384.0]
-    chart.install(a.parts[8], q, f, u, norm)
+    chart.install(a.parts[first], q, f, u, norm)
     for i, r, m in [(8, 0.914, 0.884), (9, 0.862, 0.777), (10, 0.832, 0.74)]:
-        material(a, i).update(
+        material(a, first+i-8).update(
             baseColorTexture={"index": 3},
             baseColorFactor=[1.0, 1.0, 1.0, 1.0],
             roughnessFactor=r,
@@ -74,7 +74,7 @@ def fringe_uv(v, j):
     return np.stack([u, (306.0 + 12.0 * lane + 3.9 * dv) / 384.0], axis=-1).reshape(-1, 2)
 
 
-def locks(a, pieces, loose=()):
+def locks(a, pieces, loose=(), index=9):
     vs = []
     fs = []
     us = []
@@ -83,4 +83,4 @@ def locks(a, pieces, loose=()):
             fs.append(t + sum(map(len, vs)))
             vs.append(v)
             us.append(lanes(v, j))
-    chart.install(a.parts[9], np.vstack(vs), np.vstack(fs), np.vstack(us))
+    chart.install(a.parts[index], np.vstack(vs), np.vstack(fs), np.vstack(us))

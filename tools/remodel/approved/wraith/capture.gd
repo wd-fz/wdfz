@@ -1,5 +1,5 @@
 extends SceneTree
-## Read the live X01–X06 figures after importer quantization and animation mixing.
+## Read the live X01–X07 figures after importer quantization and animation mixing.
 ## Temporary arrays only, used by the offline builds --check --godot.
 
 var actor: OtherworldFigure
@@ -74,7 +74,7 @@ func _crossfades(patrol: bool) -> void:
 
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
-	if args.size() != 3 or args[2] not in ["patroller", "roam", "corridor", "teacher", "person", "sit", "perimeter"]:
+	if args.size() != 3 or args[2] not in ["patroller", "roam", "corridor", "teacher", "person", "sit", "perimeter", "x07", "x07b"]:
 		quit(2)
 		return
 	output = args[0]
@@ -114,6 +114,13 @@ func _run() -> void:
 	skin = uniform.skin
 	_mesh(uniform, 0)
 	_mesh(actor.face, uniform.mesh.get_surface_count())
+	if args[2] == "x07":
+		var press := FileAccess.open(output.path_join("press.bin"), FileAccess.WRITE)
+		for i in 129:
+			actor.raise_palm(i / 128.0)
+			_frame(press)
+		press.close()
+		actor.raise_palm(0.0)
 	if args[2] == "roam":
 		var enamel := actor.face.get_node("LuminousGrin/Enamel") as MeshInstance3D
 		assert(enamel.transform.is_equal_approx(Transform3D.IDENTITY))
@@ -126,7 +133,7 @@ func _run() -> void:
 		pursuit.close()
 		actor.set_limb("Spine", Vector3.ZERO)
 	# Sample floor exercise before walk. It only keys the four arm tracks.
-	var takes := ["drill", "idle", "walk"] if args[2] == "person" else ["idle", "walk"]
+	var takes := ["drill", "idle", "walk"] if args[2] in ["person", "x07", "x07b"] else ["idle", "walk"]
 	for key: String in takes:
 		var file := FileAccess.open(output.path_join(key+".bin"), FileAccess.WRITE)
 		var seconds := actor.animation.get_animation(key).length
