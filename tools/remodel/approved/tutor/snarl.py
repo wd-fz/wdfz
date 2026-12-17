@@ -115,7 +115,7 @@ def curve(i, theta):
     return q
 
 
-def carve(points, faces):
+def carve(points, faces, profile=curve):
     v, t, loop = cut(points, faces)
     phase = ease_boundary(v, t, loop)
     theta = phase[0] + np.linspace(0.0, 2.0 * np.pi, STEPS, endpoint=False)
@@ -133,7 +133,7 @@ def carve(points, faces):
                     np.c_[ring, np.roll(ring, -1), np.roll(loop, -1)],
                 ]
             )
-        parts.append(curve(i, theta))
+        parts.append(profile(i, theta))
         loop = ring
         start += STEPS
     tris.append(np.c_[np.roll(loop, -1), loop, np.full(STEPS, start)])

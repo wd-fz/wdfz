@@ -231,7 +231,7 @@ NAPE = [
 ]
 
 
-def wisps(top, v, t):
+def wisps(top, v, t, avoid_glasses=True):
     q, f, uv = top
     rng = np.random.default_rng(4715)
     i = 23 * 73 + np.arange(72)
@@ -247,7 +247,9 @@ def wisps(top, v, t):
     end += outward * (rng.uniform(0.1, 3.7, (72, 1)) + 1.84 * (1.0 - back[:, None]))
     from . import specs
 
-    blocks = [bvh(v, t), bvh(*specs.join(specs.groups()[0]))]
+    blocks = [bvh(v, t)]
+    if avoid_glasses:
+        blocks.append(bvh(*specs.join(specs.groups()[0])))
     for j in range(len(i)):
         v0 = q[i[j] : i[j] + 2]
         target = end[j].copy()

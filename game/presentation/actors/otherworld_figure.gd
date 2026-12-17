@@ -67,7 +67,7 @@ static func make(kind: String, packed: PackedScene = null, variant: int = 0, app
 		actor.face.reparent(mount, false)
 		actor.face.transform = Transform3D.IDENTITY
 		FigureGait.attach(actor)
-		if kind in ["patroller", "corridor", "roam", "teacher", "person"]:
+		if kind in ["patroller", "corridor", "roam", "teacher", "person", "perimeter"]:
 			FigureGait.fit_shoes(actor.animation, model, rig)
 	return actor
 
@@ -113,7 +113,7 @@ func _global_bone_basis(rig: Skeleton3D, index: int, orientation: Basis) -> void
 	rig.set_bone_pose_rotation(index, (parent.inverse() * orientation).get_rotation_quaternion())
 
 
-func _reach(side: String, target: Vector3, elbow_hint: Vector3, palm: Basis) -> void:
+func _reach(side: String, target: Vector3, elbow_hint: Vector3, palm: Basis, twist := Vector2.ZERO) -> void:
 	var rig := find_child("Skeleton3D", true, false) as Skeleton3D
 	if rig == null: return
 	var arm := rig.find_bone("Arm" + side)
@@ -134,36 +134,81 @@ func _reach(side: String, target: Vector3, elbow_hint: Vector3, palm: Basis) -> 
 	joint = rig.get_bone_global_pose(elbow)
 	var end := rig.get_bone_global_pose(hand).origin
 	_global_bone_basis(rig, elbow, Basis(Quaternion((end-joint.origin).normalized(),(target-joint.origin).normalized()))*joint.basis.orthonormalized())
+	if twist != Vector2.ZERO:
+		# Rotate about the solved bone axes. Keep the elbow and palm on
+		# their marks while letting the sleeve and wrist share the turn.
+		var forearm := rig.get_bone_global_pose(elbow)
+		var wrist := rig.get_bone_global_pose(hand).origin
+		var shoulder := Basis((forearm.origin - a).normalized(), twist.x)
+		var pronation := Basis((wrist - forearm.origin).normalized(), twist.y)
+		_global_bone_basis(rig, arm, shoulder * rig.get_bone_global_pose(arm).basis.orthonormalized())
+		_global_bone_basis(rig, elbow, pronation * forearm.basis.orthonormalized())
 	_global_bone_basis(rig, hand, palm)
 
 
 func at_wall() -> void:
-	# He braces on the exterior masonry footing; knees, wrists and neck keep their natural lengths.
+	# X06 braces on the exterior of the wall. Dimensions are local metres.
+	# The two ankle angles cancel the bend and keep both soles flat.
 	var model := get_child(0) as Node3D
-	model.position.y = .12
+	model.position = Vector3(0, .180, .626)
 	if not has_node("WallFooting"):
 		var footing := MeshInstance3D.new()
 		footing.name = "WallFooting"
 		var stone := BoxMesh.new()
-		stone.size = Vector3(.58,.12,.31)
+		stone.size = Vector3(.53, .2334, .724)
 		footing.mesh = stone
-		footing.position = Vector3(0,.06,0)
+		footing.position = Vector3(0, .1167, .542)
 		var masonry := StandardMaterial3D.new()
 		masonry.albedo_color = Color("535650")
 		masonry.roughness = .94
 		footing.material_override = masonry
 		add_child(footing)
-	set_limb("Spine", Vector3(-11, -3, 0))
-	set_limb("ThighL", Vector3(23, 0, -5))
-	set_limb("KneeL", Vector3(-33, 0, 0))
-	set_limb("ThighR", Vector3(13, 0, 4))
-	set_limb("KneeR", Vector3(-19, 0, 0))
+	face.position = Vector3(0, .026, .020)
+	face.rotation = Vector3(deg_to_rad(23.), -.10, -.18)
+	# Before tree entry a skeleton can read the bind pose between the
+	# two IK solves. Apply the stance only after its hierarchy is active.
+	if is_inside_tree():
+		_brace_wall()
+	elif not ready.is_connected(_brace_wall):
+		ready.connect(_brace_wall, CONNECT_ONE_SHOT)
+
+
+func _brace_wall() -> void:
+	set_limb("Hips", Vector3(-15, 0, 0))
+	set_limb("Spine", Vector3(-16, 0, 0))
+	set_limb("Chest", Vector3(-4, 0, 0))
 	for side: String in ["L", "R"]:
 		var sign_x := 1.0 if side == "L" else -1.0
-		# The boundary has a 1.50 m plinth and a 12 cm cap; the fingertips curl over that ledge.
-		_reach(side, Vector3(sign_x*.153,1.542,-.310),Vector3(sign_x*.37,1.25,-.02),Basis(Vector3.RIGHT,1.29)*Basis(Vector3.UP,sign_x*.36))
-		set_limb("Fingers" + side, Vector3(-23, 0, 0))
-	face.rotation = Vector3(.04, -.10, -.14)
+		set_limb("Clavicle" + side, Vector3(41, 25 * sign_x, 35 * sign_x))
+		set_limb("Thigh" + side, Vector3(35, 0, 0))
+		set_limb("Knee" + side, Vector3(-32, 0, 0))
+		set_limb("Foot" + side, Vector3(12, 0, 0))
+		for bone: String in ["Arm", "Elbow", "Hand", "Fingers"]:
+			set_limb(bone + side, Vector3.ZERO)
+		# Local +X points out of the right hand. Lay the finger pads
+		# on the 1.62 m coping with the thumbs pointing towards each other.
+		var palm := Basis(Vector3.UP * sign_x, Vector3.BACK, Vector3.RIGHT * sign_x)
+		var tilt := Basis.from_euler(Vector3(-5, -4 * sign_x, -sign_x) * PI / 180.)
+		_reach(side, Vector3(sign_x * .168, 1.487, -.672), Vector3(sign_x * .252, 1.127, -.156),
+				tilt * palm, Vector2(-16, -4) * (-sign_x * PI / 180.))
+
+
+func follow_wall(time: float, terrace_z: float) -> void:
+	# The anomaly marker keeps its original trajectory and looks at the
+	# player. Stabilize the planted feet in the east wall's coordinate system.
+	var across := basis.transposed() * Basis(Vector3.UP, PI * .5)
+	var model := get_child(0) as Node3D
+	var footing := get_node("WallFooting") as Node3D
+	# The surveyed east fence has 63 bays below the terrace and 43 above.
+	# Draw both hands back behind the pier before passing the wider cap.
+	var bay := (terrace_z - 10.57) / 63. if position.z < terrace_z else (434.43 - terrace_z) / 43.
+	var gap := absf(wrapf(position.z - terrace_z, -bay * .5, bay * .5))
+	gap = minf(gap, maxf(0., minf(position.z - 10.57, 434.43 - position.z)))
+	var retreat := .191 * (1. - smoothstep(.51, .83, gap))
+	model.transform = Transform3D(across, across * Vector3(0, .180, .626 + retreat))
+	footing.transform = Transform3D(across, across * Vector3(0, .1167, .542))
+	var look := clampf(wrapf(rotation.y - PI * .5, -PI, PI), -.30, .30)
+	set_face_pose(Vector3(deg_to_rad(23.), look, -.18 - .12 * sin(time * .75) + rotation.z))
 
 
 func raise_palm(amount: float) -> void:

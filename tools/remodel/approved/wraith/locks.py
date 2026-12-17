@@ -129,7 +129,7 @@ def dress(mesh, panels, v, t):
     return layers(mesh, panels, v, t, guides(), 121625, (48, 78, 169, 110))
 
 
-def layers(mesh, panels, v, t, paths, seed, limits, weight=(1.,1.,1.,1.), soften=None):
+def layers(mesh, panels, v, t, paths, seed, limits, weight=(1.,1.,1.,1.), soften=None, style_lock=None):
     hair, faces = mesh[:2]
     heads = [bvh(hair, faces), bvh(v, t)] + [bvh(p.reshape(-1, 3), f) for p, f in panels]
     blocks = heads.copy()
@@ -160,6 +160,8 @@ def layers(mesh, panels, v, t, paths, seed, limits, weight=(1.,1.,1.,1.), soften
                 if data is None:
                     continue
                 u, f = data
+                if style_lock is not None:
+                    style_lock(u, len(out), len(vis))
                 obj = bvh(u, f)
                 padding = clearance(u, f, style[1])
                 if any(b.overlap(obj) or b.overlap(padding) for b in blocks):

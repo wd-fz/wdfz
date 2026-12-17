@@ -1,5 +1,5 @@
 extends SceneTree
-## Read the live X01–X05 figures after importer quantization and animation mixing.
+## Read the live X01–X06 figures after importer quantization and animation mixing.
 ## Temporary arrays only, used by the offline builds --check --godot.
 
 var actor: OtherworldFigure
@@ -37,9 +37,13 @@ func _write(file: FileAccess, pose: Transform3D) -> void:
 
 
 func _frame(file: FileAccess) -> void:
-	rig.force_update_all_bone_transforms()
 	var shift := Transform3D.IDENTITY
 	shift.origin.y = model.position.y / model.scale.y
+	_pose(file, shift)
+
+
+func _pose(file: FileAccess, shift: Transform3D) -> void:
+	rig.force_update_all_bone_transforms()
 	for i in skin.get_bind_count():
 		var index := rig.find_bone(skin.get_bind_name(i))
 		_write(file, shift * rig.get_bone_global_pose(index) * skin.get_bind_pose(i))
@@ -70,7 +74,7 @@ func _crossfades(patrol: bool) -> void:
 
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
-	if args.size() != 3 or args[2] not in ["patroller", "roam", "corridor", "teacher", "person", "sit"]:
+	if args.size() != 3 or args[2] not in ["patroller", "roam", "corridor", "teacher", "person", "sit", "perimeter"]:
 		quit(2)
 		return
 	output = args[0]

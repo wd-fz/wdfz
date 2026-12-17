@@ -12,6 +12,10 @@ from .verify import X01, test
 def capture(root, work, frames, spec=X01):
     parts, clips = read_capture(root, work, frames, spec)
     test(parts, clips, work, frames, spec)
+    if spec.actor == "perimeter":
+        from ledge import survey
+
+        survey.check(parts, spec, root, work)
 
 
 def read_capture(root, work, frames, spec):

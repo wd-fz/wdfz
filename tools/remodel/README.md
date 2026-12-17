@@ -604,3 +604,17 @@ python3 tools/remodel/approved/sculpt_other_pupil.py "$src" . --check --frames 6
 - `--godot` 再读取引擎导入的网格与骨骼变换，对照发圈位置和四种头部姿势下马尾的旋转。对三个动作各检查至少 257 个鞋底位置，另取 4,752 个走停混合样本检查脚底，再按 `--frames` 抽样检查全身。抽样无法覆盖所有连续姿势或实机画面。
 
 [头部 16 个角度](../../review/evidence/portrait-1216/echo.jpg) · [站姿](../../review/evidence/portrait-1216/echo-body.jpg) · [近景与转头](../../review/evidence/portrait-1216/echo-look.jpg) · [坐姿](../../review/evidence/portrait-1216/echo-sit.jpg) · [桌椅](../../review/evidence/portrait-1216/echo-desk.jpg) · [做操](../../review/evidence/portrait-1216/echo-drill.jpg) · [行走](../../review/evidence/portrait-1216/echo-walk.jpg) · [侧身回望与手腕](../../review/evidence/portrait-1216/echo-arms.jpg)
+
+### X06 围墙伏影
+
+```bash
+python3 tools/remodel/approved/sculpt_perimeter_watcher.py "$src" .
+godot --headless --editor --path . --import
+python3 tools/remodel/approved/sculpt_perimeter_watcher.py "$src" . --check --frames 65 --godot
+```
+
+- `ledge/` 从原始头部重算眼窝、眼睑、嘴角与颧颊，布置眉间湿发、下巴薄片与耳后碎发。夹克的条带随袖子弯曲。肘部和后摆是带内层的真实缺口，29 根散线与布边共用关节权重。衣物、手指与鞋面沿用原图集的尺寸和字节上限。
+- `OtherworldFigure.at_wall` 在模型进树后确定锁骨、肩肘与腕部的位置。肘部求解后沿骨轴调整袖口旋转，保持指尖落点。`follow_wall` 保留原有异象标记的跟随与朝向。人物与支撑台保持朝向墙面，头部转向玩家。经过东墙立柱时先向外退，再回到墙沿。两段墙的间距、墙顶高度和转角取自当前室外场景，改建东墙后需要重新检查。
+- `--check` 逐字节对照复建文件，并检查每张图、每个表面、骨架、动画时序、投影宽度和静动姿势。`--godot` 使用导入后的顶点和骨骼，复测待机、行走和走停混合。`ledge/survey.gd` 通过游戏中的 `AnomalyProps` 生成并推进伏影，在低墙、高台和拐角处采样。Blender 对五份室外场景的墙体和实例检查穿插，同时检查脚台、指尖和抬臂后的法线。该检查不覆盖连续时间中的每个位置，现场复拍也没有测量移动端帧率。
+
+[转面](../../review/evidence/portrait-1216/perimeter.jpg) · [站姿](../../review/evidence/portrait-1216/perimeter-body.jpg) · [衣摆、手指和鞋](../../review/evidence/portrait-1216/perimeter-trim.jpg) · [支撑](../../review/evidence/portrait-1216/perimeter-brace.jpg) · [抓墙](../../review/evidence/portrait-1216/perimeter-grip.jpg) · [校园站立视角](../../review/evidence/portrait-1216/perimeter-campus.jpg)

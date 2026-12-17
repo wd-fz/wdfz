@@ -1,4 +1,4 @@
-"""Blender BVH audit of the shipped or imported X01–X04 vertex, index and weight arrays."""
+"""Blender BVH audit of the shipped or imported X01–X06 vertex, index and weight arrays."""
 
 import sys
 from pathlib import Path
@@ -103,6 +103,9 @@ def test(data):
                 angles = garage(name == "idle" and i == 0)
             elif actor == "teacher":
                 angles = lectern(i == 0 and name == "idle", name == "idle")
+            elif actor == "perimeter":
+                # The raised, tracking pose is sampled separately at the wall.
+                angles = [(0.0, 0.0, 0.0)]
             elif actor == "corridor":
                 # No patrol or chase overlay. In addition to the real
                 # attachment, stress the free space inside the collar.
