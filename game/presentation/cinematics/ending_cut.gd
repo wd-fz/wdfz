@@ -1204,7 +1204,7 @@ func _apply_portal(kk: float) -> void:
 		_root.add_child(_portal_figures)
 		for i in 9:
 			var pupil := _other(_portal_figures,"sit",_device_at+Vector3(-4.6+i%3*.95,0,3.4+floori(i/3.)*.84),PI/2,i)
-			pupil.face.rotation.x = -.28
+			pupil.set_face_pose(Vector3(-.28, pupil.face.rotation.y, pupil.face.rotation.z))
 	var yaw := PI*.83*turn
 	var look := (target-eye).rotated(Vector3.UP,yaw)
 	_look(eye,eye+look)

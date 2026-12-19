@@ -187,7 +187,9 @@ static func seated_pupil(index: int) -> MeshInstance3D:
 	if _uniforms.is_empty(): return null
 	var pupil := MeshInstance3D.new()
 	pupil.mesh = _uniforms[index % _uniforms.size()]
-	pupil.scale = Vector3.ONE * (.96 + .016 * float(index * 7 % 6))
+	# Soles, hips and fingertips share fixed floor, chair and desktop heights.
+	var breadth := .96 + .016 * float(index * 7 % 6)
+	pupil.scale = Vector3(breadth, 1.0, breadth)
 	return pupil
 
 
@@ -225,7 +227,7 @@ func set_normal(on: bool) -> void:
 	_listening = false
 	_sound_wait = 3.0
 	for data: Dictionary in figures:
-		(data.actor as OtherworldFigure).face.rotation = Vector3.ZERO
+		(data.actor as OtherworldFigure).set_face_pose(Vector3.ZERO)
 		_show_mode(data)
 
 

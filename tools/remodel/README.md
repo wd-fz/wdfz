@@ -327,3 +327,350 @@ godot --path . --script res://tools/remodel/approved/inspect_imports.gd -- "$src
 - 站姿依每人测量的眼高、鼻梁、耳根和颧弓位置调整。Blender 在颞部、颊部与下颌限制平滑位移，保留眼睑、发际、耳轮及 UV 边界。坐姿同学从原坐姿骨架传递位移。手部固定腕口和抓握点。实体保留原有的非人比例。
 - 以实际选取的资源为准。低、标准、精细和高共用新版人物。普通道具和拓展道具分别修整，不将高档资源拷到低档。平面按键板保留原形。建筑构件只处理曲面法线，保留场景、碰撞与接口。
 - 对每个文件分别比较体积、顶点和索引、材质表、内嵌纹理尺寸、动画、骨架、UV 与各三角面方向。投影宽度只用来发现大范围塌缩。检查局部凹陷时再看双侧 15°、30°、45°、60°、75° 和正侧面。脸部正交图还包括背面。转面条自 −90° 起，每 15° 一格，共 24 格。
+
+## v0.8.3 之后的角色近景精修
+
+用上面的 Python 建模环境、C 编译器、Blender 4.3（含 NumPy、SciPy）和 Godot 4.7.2。角色动作的三角面测距还需在建模环境中安装 `python-fcl==0.7.0.11`。命令在完整仓库根目录运行。输出会覆盖工作树中的对应 GLB，请保留源目录。每次从相同的发行版生成，脚本校验输入哈希，防止反复叠加形变。历史文件只用于离线查找耳轮等部位的拓扑对应点，不进入游戏。
+
+```bash
+src=$(mktemp -d)
+mkdir -p "$src/guides"
+git archive c91f44e30269bebfa2bf694db50df43236997eee assets/characters/approved \
+    assets/campus/{figures,hands,props,architecture,anomalies/falling,fx} | tar -x -C "$src"
+for id in lin shen qiao xu class_girl teacher; do
+    git show "beea4205258baaf1241b3acf7c4378975cea4b80:assets/characters/$id.glb" > "$src/guides/$id.glb"
+done
+python3 tools/remodel/approved/sculpt_cast.py "$src" "$src/guides" .
+python3 tools/remodel/approved/sculpt_pupils.py "$src" . --only class_boy class_girl
+python3 tools/remodel/approved/sculpt_seated.py "$src" .
+python3 tools/remodel/approved/sculpt_teacher.py "$src" .
+python3 tools/remodel/approved/check_sculpt.py "$src" . --frames 41
+godot --headless --editor --path . --import
+godot --headless --path . --script res://tools/remodel/approved/check_delivery.gd
+godot --path . --script res://tools/remodel/approved/inspect_angles.gd -- "$src/portraits"
+```
+
+- `portrait/` 在毫米坐标中处理侧脸，Blender 在焊接后的表面做局部约束平滑与遮蔽采样，随后恢复原 UV 接缝。皮肤与衣料的明暗沿模型表面重算。游戏不加载离线工具。
+- 林澈的白衬衣两片领子和相机带需要随动作改变受力。检查程序以原骨架独立重算并限定这两处允许变化的权重，再用原有 `check_rotations.compare` 逐文件检查拓扑、文件体积及其余数据。旧版 `check_rotations.py` 单独运行只适用于原转面阶段。
+- 每段动作按归一化时间均匀采样，计算相机局部坐标中两端的最近距离及外露带子到校服表面的有向距离。末端 9 排收入翻领，不计入外露部分。测距和边长变化用于发现可疑帧，仍须在 Godot 中看斜侧、低头、坐姿和转身的效果。
+
+- 沈墨的颈部、眼镜、衣领、斜挎包、鬓角和发束均在现有网格上精修。衬衫上沿贴合颈部切面，下沿逐点跟随外套领圈。眼镜保持刚性。包体和背带两端共享腰、胸两处的受力比例，背带其余部分沿肩、背和侧腰渐变。衬衫、外套领圈、包身与背带重新计算原有权重通道，关节编号与动画数据不变。
+- R02 的原始跨肩带在第 77 至 80 排两边互换，造成 8 个三角面反折。检查器先核对方向变化只能发生在第 153 至 160 号面，再对临时基线交换这四排的两端坐标，复用原三角面检查。以上编号从 0 开始。贴图分辨率、材质表、UV、索引和每份 GLB 的字节上限沿用发行版。
+- `check_sculpt.py` 逐姿态测量镜框和头发、领口和颈部、带子和外套、包与手及衣裤等 16 组表面的最近距离。埋进包盖的两端单独检查固定位置和绑定，检查包体与背带净距时只量两端之外的部分。同时检查相邻带面的夹角和形变后的边长及带宽。有限的采样只代表被测动作和部位。
+
+### 乔禾的领口、马尾与动作
+
+- `portrait/crew.py` 将原有 64 × 5 针织领边接到颈口的 82 点和衣身的 40 点。两条折线各自对齐，接边使用相同的胸颈权重。马尾从原有 310 条发片中分出 54 条，按发圈到发梢的截面绑定。发根六圈跟随头部，之后在 36 个截面间逐渐过渡至颈、胸，避免玩家抬头时发梢折回发根。衣裤滚边、手表、鞋底、鞋带和鞋眼都在原模型与原尺寸图集中制作。
+- 手表原有的两个实心端盖横穿手腕。保留表带侧面，将两端的 52 个面用在表底和倒角上。`watch.py` 重排第 56 至 299 号面，共用 341 个顶点和 392 个三角面。其余部位保留原索引。检查器单独重建手表，所有属性必须逐项相同。
+- 乔禾保留原来的 23 个关节、26 段动作、每个通道的时刻与帧数。仅调整手指弯曲轴、部分动作的上臂、侧移和转身时的大腿、跑步时的踝关节，共 88 条局部旋转曲线。没有改动位移曲线或玩家移动参数。
+- `check_sculpt.py` 从发行版独立重算上述曲线、手表、衣裤、发梢和皮肤的绑定。逐姿态检查 16 组表面距离及各发束根部的埋入深度，另用 Blender 排查头部、领边、马尾主体、上衣、长裤、双臂、鞋子和袜子内部的非邻接自交。发片沿主发束交叠、领口共边等设计接触不计为穿插。检查数据来自离散样本，不能覆盖所有混合动作。
+- 右侧移动画在 38% 至 39.5% 时可能漏检指尖接触。即便其他动作只采 41 点，`check_sculpt.py` 也会单独采 201 点复核这段。另可运行下列命令验证过渡。先重新导入，确保导入结果来自本次构建的 GLB。
+
+```sh
+godot --headless --editor --path . --import
+python3 tools/remodel/approved/check_blends.py . qiao
+```
+
+- 追加 `--take clips` 仅对 26 段源动作逐段采样 201 点。`--take transitions` 通过游戏的 `StudentAvatar.advance` 计算 130 毫秒切换、移动或坐下时的上身动作以及抬低头、左右转头，合计 7,345 个姿势。两种检查都在 Blender 中测 19 组部位。`--take fine` 以 4 或 8 毫秒间隔重查 4,706 个姿势中手臂与衣裤、手表与裤腿、裤腿自身四组的交叠。后两组计数包含半周期待机的对照姿态。无参数时依次执行三组。游戏脚本、HUD、动作播放速度和运行时开销不因这些离线检查而改变。
+
+### 许棠的短发、服装与持物
+
+1. 按上方命令准备发行版原件和四人的参考网格。只重建许棠时运行 `python3 tools/remodel/approved/sculpt_cast.py "$src" "$src/guides" . --only xu`。输入和输出必须分开。
+2. `portrait/xu*.py` 在原网格中调整鼻唇、下颌、眼睑、耳边发梢和后脑曲面。修正发际线原先挤在同一像素的 UV，重排耳罩和头带的 UV。使用原图集重绘发丝、V 领、针织纹和裙褶，去掉肩上的耳机残影和裙子上的手掌轮廓。颈部与领口的 97 点和 64 点边界贴合同一条折线。
+3. 在原有 59 个关节上重分配袖口、拇指、裙片、鞋袜等区域的权重。坐下和站起时调整已有的髋、膝、裙片和手臂关键帧。打字时双手轮流下落。保留原片段的采样时间、索引、表面数和三角面数。用 `portrait/check_xu.py` 从原件重算允许变化的通道，检查发根、睫毛、颈缝、各区域最小距离，并把课桌和蓝椅放到 0.96 倍角色的坐标系内检查四段动作。
+4. `StudentAvatar` 使用游戏实际导入的动画轨道处理过渡、坐姿上半身交互和转头。许棠的手电、伞和手机按道具档位和左右手定握点。检查前重新导入，避免用旧缓存看新模型。
+
+```sh
+godot --headless --editor --path . --import
+godot --headless --path . --script res://tools/remodel/approved/check_grips.gd
+python3 tools/remodel/approved/check_blends.py . xu --take transitions
+godot --path . --script res://tools/remodel/approved/prop_check.gd -- \
+    assets/characters/approved/xu.glb "$src/xu-props" 2
+```
+
+- `check_grips.gd` 在同一名角色上切换 2、0、3、1 档，检查持物显示、握持手、道具版本、手电方向、手机正反和上下、伞杆方向及坐姿道具相对桌面的包围盒。该检查不代表任意动作中都没有穿插。
+- `check_blends.py` 的许棠分支测 23 组表面，包含手与袖口、两手互碰、裙褶自交、发梢到耳机、鞋与裤袜等。缝入针织背心的袖山和共边的领口不计为两个独立的表面。持物复拍最后一项为画质档位，后面可加角色 ID 来检查临时文件名的 GLB。图中手部使用和联机相同的挂点及关节控制。
+
+### 低档持物模型
+
+`StudentAvatar` 的第三人称远端手电、雨伞和手机使用三个共享的单表面 ArrayMesh。模型原点与握点分开，换档可沿用同一条手电中轴和伞杆中轴。手机按机身厚度与姿态分别校准。手电筒头、伞片、八根细撑杆与弯柄在建模阶段完成，不在每帧生成网格。只有伞布与细撑杆所在的表面需双面显示。顶点颜色来自离线配色，不加载新贴图。
+
+| 物件 | 顶点，旧 → 新 | 三角面，旧 → 新 | 表面，旧 → 新 |
+| --- | ---: | ---: | ---: |
+| 手电 | 106 → 92 | 144 → 140 | 1 → 1 |
+| 雨伞 | 165 → 154 | 240 → 238 | 2 → 1 |
+| 手机 | 24 → 24 | 12 → 12 | 1 → 1 |
+
+从项目根目录执行。Blender 4.3.2 在建网时检查面方向、退化面及几何预算。Godot 4.7.2 把网格保存为原生资源，第三步与提交的三件资产逐字节比较。
+
+```sh
+work=$(mktemp -d)
+blender --background --factory-startup --python-exit-code 1 \
+    --python tools/remodel/approved/compact_gear.py -- "$work/shapes"
+godot --headless --path . --script res://tools/remodel/approved/pack_gear.gd \
+    -- "$work/shapes" "$work/compact"
+for item in phone torch umbrella; do
+    cmp "$work/compact/$item.tres" "assets/campus/hands/compact/$item.tres"
+done
+godot --headless --path . --script res://tools/remodel/approved/check_grips.gd
+```
+
+### 三人坐姿与持物
+
+林澈、沈墨、乔禾共用上面的角色生成入口。只重做这三人时，可在
+`sculpt_cast.py` 命令末尾加 `--only lin shen qiao`。生成后重新导入再取样。
+
+```bash
+godot --headless --editor --path . --import
+godot --headless --path . --script res://tools/remodel/approved/check_grips.gd
+for who in lin shen qiao; do
+    for sweep in transitions starts; do
+        python3 tools/remodel/approved/check_blends.py . "$who" --take "$sweep"
+    done
+done
+```
+
+- `grasp.py` 与 `cuffs.py` 共同调整拇指、掌根、指节与屈肘处的受力。乔禾的短袖露出前臂，左右臂单独校准，避开腕表和衣摆。`handtone.py` 在成形后用 Blender 对每个手部顶点作 96 次近距离遮蔽采样。使用原有皮肤图集，编码后检查其他有效区域的像素与本次手部修改前一致。
+- `seat.py`、`stride.py` 与 `posture.py` 直接调整原有关键帧。相机带两端跟随各自下面的布料，挎包放入椅背与身体之间。四名角色的握点随持物和左右手切换。联机人物在课桌前失去行动能力时保留坐姿，收起道具。已在座位上倒下的角色进入其他人视野时也用该姿态。
+- `check_posture.py` 从原件重建手臂、关节、动作和衣物折缝。两件校服的袖窿、两条裤子的裆缝原本有反折，限定原区域和面数，逐点复算折缝，并检查修整后的朝向与面积。其余表面继续用原始朝向检查。
+- `transitions` 每人从导入模型记录 7,345 个姿态，检查手、衣裤、鞋袜及个人配件等。单独运行 `starts` 可在起跑和下蹲之间取 30 个起始相位、6 种速度和双向各 15 帧，另有 1 帧静止校验。低速动作在两次普通采样之间也可能发生手膝接触。
+- 坐姿对照图位于 [审查证据](../../review/evidence/portrait-1216/)。每张图上排为本轮修改前，下排为导入成品。文件名以 `-sit` 结尾的图从侧面看手脚和桌椅，以 `-both` 结尾的图从斜前方看双手和持物。复拍使用校园课桌与蓝椅网格和中性照明。有限采样不覆盖每种装备、视角与联机时序。
+
+### 同班男生
+
+使用前面准备的 v0.8.3 原件。单独重做男生时可运行以下命令。检查命令同时验证已导出的主角，需保留其原件与参考网格。
+
+```bash
+python3 tools/remodel/approved/sculpt_pupils.py "$src" . --only class_boy
+python3 tools/remodel/approved/check_sculpt.py "$src" . --frames 19
+godot --headless --editor --path . --import
+godot --headless --path . --script res://tools/remodel/approved/check_delivery.gd
+```
+
+- `pupils/` 在 Blender 中逐个处理头面、两只眼、十四颗牙、头发和衣物。重新展开原先压扁的耳尖，在眼睑后调整球面及虹膜朝向。368 束短发逐束校正根部、弯曲方向和尖端。校服肩部拼片和两道袖线沿原网格重新绘入 2048 图集。在整套校服的原接缝与原 UV 上调整衣领、拉链、裤腿和鞋口。
+- `pupils/verify.py` 从原件重算允许改动的坐标、法线、关节权重与关键帧，复核原始索引、UV、三角面面积和局部朝向。发束的棱角按各自中心线核对。额外检查 26 段动作中 16 组表面的最小距离，坐下、坐稳、起身和打字各至少取 33 帧，逐帧检查手、校服、裤子和鞋与课桌椅的接触。有限采样无法覆盖所有过渡与视角。
+- [对照图](../../review/evidence/portrait-1216/) 中 `class_boy.jpg` 为双侧每隔 15° 及背面，`class_boy-idle.jpg` 为待机五视图，`class_boy-motion.jpg` 依次为跑步、落座、坐稳和搜索。上排为发行版，下排为本次结果。多人共用的静态坐姿另行检查。
+
+### 同班女生
+
+准备好本节开头的原件及 `$src/guides/class_girl.glb` 后，可只重建女生。以下测距覆盖原骨架的全部 26 段片段。另用 Godot 复拍，检查模型近景和完整动作。
+
+```bash
+python3 tools/remodel/approved/sculpt_pupils.py "$src" . --only class_girl
+python3 tools/remodel/approved/girl/braid_check.py assets/characters/approved/class_girl.glb --frames 9
+python3 tools/remodel/approved/check_sculpt.py "$src" . --frames 21
+godot --headless --editor --path . --import
+godot --headless --path . --script res://tools/remodel/approved/check_delivery.gd
+```
+
+- `pupils/schoolgirl.py` 用旧网格的对应点找回耳廓、颧颊和嘴角的深度。Blender 在焊接的表面上处理侧脸、眼睑、上下唇与 13 颗牙齿。头部与领口缝合处保留各自的纹理边界，共用位置和骨骼权重。局部柔化鼻翼和耳轮的反光后，复查法线和面朝向。
+- `combing.py`、`temple.py` 处理 112 段发际线、128 束主发和 84 束碎发。长辫从后脑绕过左肩，采用原图正面和特写中靠胸前的走向。背面参考中的垂直长辫与此走向有差异。由三股编发、发绳与尾部共同跟随原动画。
+- 重做校服肩片、滚边、内衫、袖口破损和拉链。只给牙列、发底与主发、破袖重排 UV，在破袖处校正 32 个三角面的绕序。校验程序从发行版重算网格、纹理坐标与动画，检查面数、文件大小及 32 组部位的间距。坐下、坐稳、起身和打字另与课桌椅对照，检查原尺寸的动态人物。成排同学的独立简化模型另计。
+- [对照图](../../review/evidence/portrait-1216/) 中 `class_girl.jpg` 为两侧转面和背面，`class_girl-idle.jpg` 为全身五视图，`class_girl-motion.jpg` 为跑步、落座、坐稳和搜索。上排为 v0.8.3，下排为本轮。有限采样不能排除任意动画混合、设备和帧率下的穿插。
+
+### 教室简化坐姿
+
+`classmates.glb` 是四个可选模型档位共用的静态资源。先按上方两节生成同班男、女生，再用这两份动态模型和 `$src` 里的 v0.8.3 静态原件重做教室坐姿。使用 Blender 4.3.2、Python 3.12、meshoptimizer 0.2.30a0 和上述人物构建依赖。请从仓库根目录运行。
+
+```bash
+srcdir=tools/remodel/approved
+python3 "$srcdir/sculpt_seated.py" "$src" .
+python3 "$srcdir/sculpt_seated.py" "$src" . --check
+blender -b --factory-startup --python-exit-code 1 --python "$srcdir/pupils/row_desks.py"
+godot --headless --editor --path . --import
+godot --headless --path . --script res://tools/remodel/approved/check_delivery.gd
+godot --path . --script res://tools/capture/capture_approved_classroom.gd -- --seats-only
+```
+
+- 以 `sit_loop` 为起点，按前臂和上臂原长解算肘部。根据课桌上笔记本和立书的位置调整手腕，固定袖口，分别放松十根手指。学生锚点比椅心靠后 20 毫米，差额已计入网格。座位只在水平面保留六种宽度变化，避免不同身高使鞋底、坐骨和手指偏离接触面。
+- 在坐姿中简化网格，保留眼睑和唇部轮廓、发束弧线、袖口内衬和拉链，单独裁剪男生的罗纹领口和双层翻领。男、女生各用一个不透明表面及一张 2048 × 1024 图集。生成器分别限制顶点、三角面、JPEG 字节数和文件总长。按 15° 步进检查水平投影。校验模式重新生成整个文件再逐字节核对。
+- Blender 复查简化后的折面、指定部件穿插、缝合的袖口和领围，并把两种坐姿按六种体型分别与桌椅网格相交测试。发根、麻花辫互绕及拉链连接等预期接合不当作穿插。另在五份场景资源目录读取教学楼一至五楼的桌上摆件，包括重复摆放的杯子、立书和烘入房间的笔纸。21 组有摆件的场景 × 两人 × 六种体型，合计 252 组。范围不含玩家后来丢弃的物品。
+- [教室实拍](../../review/evidence/portrait-1216/classmates-room.jpg) · [男同学](../../review/evidence/portrait-1216/classmates-boy.jpg) · [女同学](../../review/evidence/portrait-1216/classmates-girl.jpg)。每图上排为 v0.8.3，下排为本轮。教室实拍左列看正面、右列看桌边。转面图在统一光照下依次为 −90° 到 +90°、135°、180°、−135°。
+
+### 现实教师
+
+R06 使用原始发行文件 `c91f44e`、`beea420` 的对应点和本仓库的 `content/fonts/campus-sc.res`。按上方近景精修步骤准备 `$src`，包括 `$src/guides/teacher.glb`。在完整项目根目录单独制作或检查教师时运行以下命令。检查会逐字节复建 GLB，请使用相同版本的 Blender 4.3.2、Godot 4.7.2 及 Python 依赖。
+
+```bash
+python3 tools/remodel/approved/sculpt_teacher.py "$src" .
+python3 tools/remodel/approved/sculpt_teacher.py "$src" . --check --frames 49
+godot --headless --editor --path . --import
+godot --headless --path . --script res://tools/remodel/approved/check_delivery.gd
+godot --path . --script res://tools/remodel/approved/inspect_angles.gd -- "$src/portraits"
+```
+
+- `faculty/` 依耳根和颧弓调整面部，贴合眼睑、镜框与鼻托。701 束头发保留根部嵌入，发梢避开皮肤和底层头发。领口 40 个连接点在头和衣服上使用一致的骨骼权重。保留 23 个关节和两段动画的采样、时序及逆绑定矩阵。
+- 西装前片重排在现有图集里，去除重复顶点。皮肤、眼睛、衣服、鞋和书共用原来的 7 个表面和 6 张贴图。逐表面检查顶点和三角面数，逐张核对贴图尺寸、通道和文件体积。检查投影宽度时隐藏读本。
+- `faculty/motion.py` 在 Blender 中按实际导出权重测试两段动作。检查领口、袖口、双手、裤腿、镜架、头发和书的指定表面组合。按书封下表面的三角形计算左右拇指、食指和中指的支撑间隙。手掌和书本只在朗读动作中检测，其他动作隐藏读本。有限次采样无法保证任何插值、镜头或硬件上都没有穿插。
+- 游戏从动画开始信号同步读本和视线。眼睛材质在每位教师上单独设置偏移，共享原有图集。开场直接定位、入树前的课堂姿态和讲话后的恢复均由 `check_delivery.gd` 检查。书页文字使用现有中文字库离线排版，《雨过长廊》是为该道具撰写的短文。
+
+[正侧与背面](../../review/evidence/portrait-1216/teacher.jpg) · [站姿](../../review/evidence/portrait-1216/teacher-suit.jpg) · [课堂动作](../../review/evidence/portrait-1216/teacher-reader.jpg)
+
+### 巡察者
+
+本轮 X01 使用 v0.8.3 已发布的独立实体。用 Blender 4.3.2、Godot 4.7.2 和上方近景精修的 Python 依赖。要核查工作树已有文件，可略过第二段的第一条命令。
+
+```bash
+src=$(mktemp -d)
+git archive c91f44e30269bebfa2bf694db50df43236997eee assets/campus/figures/otherworld/approved/patroller.glb | tar -x -C "$src"
+```
+
+```bash
+python3 tools/remodel/approved/sculpt_patroller.py "$src" .
+godot --headless --editor --path . --import
+python3 tools/remodel/approved/sculpt_patroller.py "$src" . --check --frames 65 --godot
+```
+
+- `wraith/` 按原画中的正面、侧面、背面和斜侧近景重塑了眉弓、眼睑、颧骨、耳廓和口腔。四层纱布和两条撕开的布带避让皮肤，破口可以看到唇缘和十二颗牙。发束末端及脸颊裂纹留出导入压缩余量。
+- 衣摆内外分层，翻领、后摆、袖口和破边按各自的骨骼权重摆动。双手分出五指与指甲。每只皮鞋使用 27 个横截面、七段鞋带。保留原来的 23 个关节和动画时序，调整头部挂点及其逆绑定矩阵、站姿和步幅。每个表面的顶点、面数和每张内嵌图片均受原版上限约束。
+- 急停时膝盖沿圆弧伸直，髋部高度按直线插值，原本会压低脚底。建模时从鞋底选出 26 个支撑点，存到 `Figure` 节点。巡察动作切换时，`patrol_footing.gd` 用双脚骨骼变换求最低点，只补偿模型子节点高度。脚部落稳后停止计算。位置同步、碰撞、巡察判断和层级选择保持原状。
+- `--check` 逐字节复建文件，检查网格预算、蒙皮权重、拼缝、投影宽度和步态。Blender 检查三角形是否相交或翻折，转头覆盖巡逻、追逐、搜索、点名贴近和侧倾。`--godot` 另取引擎实际导入的 16 个表面与骨骼变换重做检查。每段动画至少取 257 次脚底高度，另按 12、15、24、30、45、60、90、120 Hz 和四种速度模拟反复起停，取 4,752 个姿态核对最低点。采样数不能代表运行帧率。上述检查不覆盖全部剧情、设备与插值组合。
+
+[头部 16 个角度](../../review/evidence/portrait-1216/patroller.jpg) · [全身](../../review/evidence/portrait-1216/patroller-coat.jpg) · [近景](../../review/evidence/portrait-1216/patroller-close.jpg) · [步态](../../review/evidence/portrait-1216/patroller-walk.jpg)
+
+### 车库黑影
+
+X02 与巡察者共用离线装配和动作检查工具。源文件用 v0.8.3 的 `roam.glb`。沿用上面的 Python 环境、Blender 4.3.2 和 Godot 4.7.2。核对现有交付文件时跳过生成命令，保留导入与检查。
+
+```bash
+src=$(mktemp -d)
+git archive c91f44e30269bebfa2bf694db50df43236997eee assets/campus/figures/otherworld/approved/roam.glb | tar -x -C "$src"
+python3 tools/remodel/approved/sculpt_garage_shadow.py "$src" .
+godot --headless --editor --path . --import
+python3 tools/remodel/approved/sculpt_garage_shadow.py "$src" . --check --frames 65 --godot
+```
+
+- `hollow/` 按 X02 正面、侧面、背面和歪头近景调整眼眶、耳廓、鼻翼、颧颊和嘴角。沿原骨架安装 16 颗牙、裂缝边缘、下巴水滴和 410 束头发。眼睛和牙齿分用原图集的不同区域。切换黑脸和白脸时，白色沿下颌渐隐。难度、SAN、白脸停留时间和减少闪烁的开关照旧。
+- 风衣包括卷起的内领、肩袢、袖袢、斜袋和十颗独立扣子。左侧裂口有内衬、翻边和随衣摆移动的断线。衣袖、衣身袖窿共用边界权重。手、脸两份网格的材质名称相同，取图时按材质索引区分。
+- `--check` 从源文件重新生成并逐字节对照，核查每个表面和嵌入图片的预算、蒙皮接缝、法线、投影宽度及鞋底位置。Blender 逐姿势检查三角形相交和翻面。转头覆盖车库、贴脸、门口来客等姿势。`--godot` 另读实际导入的 12 个表面、23 个关节和牙齿的单独挂点，检查静立和追车前倾 5°、10°、15°。两段动画各取至少 257 次鞋底高度。动作与灯光均有采样范围，不能代替各端实机验证。
+
+[头部 16 个角度](../../review/evidence/portrait-1216/roam.jpg) · [风衣与站姿](../../review/evidence/portrait-1216/roam-coat.jpg) · [近景](../../review/evidence/portrait-1216/roam-close.jpg) · [黑白切换](../../review/evidence/portrait-1216/roam-phase.jpg)
+
+### 走廊黑影
+
+X03 的参考图为《走廊黑影》。`blank/` 用毫米建模，输出沿用原 GLB 的十个表面、九张内嵌图像和两条动画。使用上文安装的 Blender 4.3.2、Godot 4.7.2 与 Python 环境。只复核现有文件时跳过生成命令。
+
+```bash
+src=$(mktemp -d)
+git archive c91f44e30269bebfa2bf694db50df43236997eee assets/campus/figures/otherworld/approved/corridor.glb | tar -x -C "$src"
+python3 tools/remodel/approved/sculpt_corridor_shadow.py "$src" .
+godot --headless --editor --path . --import
+python3 tools/remodel/approved/sculpt_corridor_shadow.py "$src" . --check --frames 65 --godot
+```
+
+- 颈根、下颌和无面轮廓使用相连的环线。额角有两处层叠翘边和八块碎片。399 束头发分组避开裂片、头皮与耳廓。角色的轻微低头直接体现在头部网格中。
+- 开衫与衬衣分别保留翻边。肩部裂口沿袖窿向后延伸，松线跟随破口和袖口上的顶点。裤脚向鞋跟下垂，收边时借用踝部的运动。织纹、袖口、扣眼和裤腿的磨损共用原服装图集。
+- `--check` 在待机和行走的各个采样时刻检查原头部位置，并额外模拟 12 种小角度转头、点头与侧倾的组合。额外转角仅用于检查余量。每个表面的顶点、三角面和每张图像的编码体积分别和原版比较。
+- `--godot` 检查导入后的网格、法线、蒙皮、鞋底和头部挂点。以八种帧间隔、四种速度交替走停，检查 4,752 次过渡中的鞋底高度，并抽取指定帧数检查网格相交。X01、X02 和 X03 经由同一个动画播放器处理落脚，避免脚步补偿在外层剪影与内层人物重复应用。直接定位演出时间时清除上一帧的补偿。
+
+[头部 16 个角度](../../review/evidence/portrait-1216/corridor.jpg) · [全身](../../review/evidence/portrait-1216/corridor-body.jpg) · [衣物与手部](../../review/evidence/portrait-1216/corridor-close.jpg) · [行走](../../review/evidence/portrait-1216/corridor-walk.jpg)
+
+### 里世界教师
+
+X04 对照《里世界教师》修整讲台上的站姿、开场转头和行走。使用上文的 Blender 4.3.2、Godot 4.7.2 和 Python 环境。只比对当前文件时跳过不带 `--check` 的生成命令。
+
+```bash
+src=$(mktemp -d)
+git archive c91f44e30269bebfa2bf694db50df43236997eee assets/campus/figures/otherworld/approved/teacher.glb | tar -x -C "$src"
+python3 tools/remodel/approved/sculpt_other_teacher.py "$src" .
+godot --headless --editor --path . --import
+python3 tools/remodel/approved/sculpt_other_teacher.py "$src" . --check --frames 65 --godot
+```
+
+- `tutor/` 保留 23 个关节、14 个表面、10 张内嵌图像和原有的两段动作。头脸雕刻围绕皱眉、鼻翼上提和一侧嘴角扯开。眼皮贴合眼球，镜框、鼻梁架、镜腿和两片镜片各有轮廓。鬓角与前额的发束避开镜腿，脸侧翘起的碎片对应底层的裂纹。
+- 衣服沿用一个颜色图集和一张法线图。肩头、肘部的破口和袖口上的散线跟随边沿。领带结、衬领、翻领、四颗扣子和两只口袋都有立体结构。裤线向脚背折叠，裤腰与裆部保留共用边线和相同的蒙皮权重。
+- `--check` 逐字节复建，在每个表面和图像上单独核算预算。按讲台注视、转回正面和开场转头的角度检查头脸与服装间隙。讲台左右转动上限 1.38 弧度，侧倾取两端及中间值。开场回头从正前方转至 0.7 弧度。
+- `--godot` 再读取实际导入的三角面、法线、蒙皮和头部挂点。X04 也使用前述落脚修正。检查两个动作循环，以及 4,752 个走停混合样本的鞋底高度。姿势抽样无法覆盖连续时间的每一瞬间。
+
+[头部 16 个角度](../../review/evidence/portrait-1216/tutor.jpg) · [全身](../../review/evidence/portrait-1216/tutor-body.jpg) · [近景与转头](../../review/evidence/portrait-1216/tutor-look.jpg) · [衣物与手脚](../../review/evidence/portrait-1216/tutor-close.jpg) · [行走](../../review/evidence/portrait-1216/tutor-walk.jpg)
+
+### 里世界同学
+
+X05 有站姿和坐姿两份文件，共用面部、校服和鞋子的设计。教室里的坐姿要配合实际课桌、两种椅子和桌面小物。复建环境同上，检查时还需要目标目录内五档教学楼场景、楼层布局和家具。只核对文件时跳过不带 `--check` 的生成命令。
+
+```bash
+src=$(mktemp -d)
+git archive c91f44e30269bebfa2bf694db50df43236997eee \
+  assets/campus/figures/otherworld/approved/person.glb \
+  assets/campus/figures/otherworld/approved/sit.glb | tar -x -C "$src"
+python3 tools/remodel/approved/sculpt_other_pupil.py "$src" .
+godot --headless --editor --path . --import
+python3 tools/remodel/approved/sculpt_other_pupil.py "$src" . --check --frames 65 --godot
+```
+
+- `echo/` 将视线压向一侧，保留左右眼睑、口角和咬合的不对称。额头的裂纹延伸到面颊，翘起的薄片与裂纹位置相接。发缝、湿发、发圈和低马尾各自成形。把第 11 个表面移到脸部下面的 `Ponytail` 子节点，转头时绕发圈调整方向，沿用原有材质。两份模型各有 11 个表面和 10 张内嵌图像。
+- 校服在平展状态烘焙一次。站姿沿用 23 个关节及待机、行走和做操三段动作。坐姿没有骨架，按椅面、桌沿和地面的位置弯折同一套衣片。两边袖口分别贴合手腕，袖底绕开桌面的笔。两份姿势都在肩部和前胸破口处保留散线。
+- `--check` 逐字节比较两份复建文件，分别检查各表面、图像、时间轴与投影宽度。Blender 检查服装、颈部与马尾在回头、抬臂、点名和演出时的间隙。静坐时按座位坐标检查书桌、两种座椅及各档教学楼内实际存在的书本、纸笔等三角面。桌面检查针对静态家具与杂物，不包含动态掉落物。
+- `--godot` 再读取引擎导入的网格与骨骼变换，对照发圈位置和四种头部姿势下马尾的旋转。对三个动作各检查至少 257 个鞋底位置，另取 4,752 个走停混合样本检查脚底，再按 `--frames` 抽样检查全身。抽样无法覆盖所有连续姿势或实机画面。
+
+[头部 16 个角度](../../review/evidence/portrait-1216/echo.jpg) · [站姿](../../review/evidence/portrait-1216/echo-body.jpg) · [近景与转头](../../review/evidence/portrait-1216/echo-look.jpg) · [坐姿](../../review/evidence/portrait-1216/echo-sit.jpg) · [桌椅](../../review/evidence/portrait-1216/echo-desk.jpg) · [做操](../../review/evidence/portrait-1216/echo-drill.jpg) · [行走](../../review/evidence/portrait-1216/echo-walk.jpg) · [侧身回望与手腕](../../review/evidence/portrait-1216/echo-arms.jpg)
+
+### X06 围墙伏影
+
+```bash
+python3 tools/remodel/approved/sculpt_perimeter_watcher.py "$src" .
+godot --headless --editor --path . --import
+python3 tools/remodel/approved/sculpt_perimeter_watcher.py "$src" . --check --frames 65 --godot
+```
+
+- `ledge/` 从原始头部重算眼窝、眼睑、嘴角与颧颊，布置眉间湿发、下巴薄片与耳后碎发。夹克的条带随袖子弯曲。肘部和后摆是带内层的真实缺口，29 根散线与布边共用关节权重。衣物、手指与鞋面沿用原图集的尺寸和字节上限。
+- `OtherworldFigure.at_wall` 在模型进树后确定锁骨、肩肘与腕部的位置。肘部求解后沿骨轴调整袖口旋转，保持指尖落点。`follow_wall` 保留原有异象标记的跟随与朝向。人物与支撑台保持朝向墙面，头部转向玩家。经过东墙立柱时先向外退，再回到墙沿。两段墙的间距、墙顶高度和转角取自当前室外场景，改建东墙后需要重新检查。
+- `--check` 逐字节对照复建文件，并检查每张图、每个表面、骨架、动画时序、投影宽度和静动姿势。`--godot` 使用导入后的顶点和骨骼，复测待机、行走和走停混合。`ledge/survey.gd` 通过游戏中的 `AnomalyProps` 生成并推进伏影，在低墙、高台和拐角处采样。Blender 对五份室外场景的墙体和实例检查穿插，同时检查脚台、指尖和抬臂后的法线。该检查不覆盖连续时间中的每个位置，现场复拍也没有测量移动端帧率。
+
+[转面](../../review/evidence/portrait-1216/perimeter.jpg) · [站姿](../../review/evidence/portrait-1216/perimeter-body.jpg) · [衣摆、手指和鞋](../../review/evidence/portrait-1216/perimeter-trim.jpg) · [支撑](../../review/evidence/portrait-1216/perimeter-brace.jpg) · [抓墙](../../review/evidence/portrait-1216/perimeter-grip.jpg) · [校园站立视角](../../review/evidence/portrait-1216/perimeter-campus.jpg)
+
+### X07 窗后剪影与镜中双影
+
+在独立的 v0.8.3 原件目录和当前工作树之间重建两份文件。环境与 X06 相同。
+
+```bash
+python3 tools/remodel/approved/sculpt_pane.py "$src" .
+godot --headless --editor --path . --import
+python3 tools/remodel/approved/sculpt_pane.py "$src" . --check --frames 65 --godot
+```
+
+- `pane/` 用第一份原件的颅面、发束和衣裤建立两人共用的比例。近影唇缘收紧，后影单独重排口腔和牙列。破损、衣褶和发丝离线写进现有几何与图集。两份输出分别受各自原件的表面、顶点、三角形和文件预算限制。
+- `OtherworldFigure.raise_palm` 的六个关键姿势依次给出左上臂、前臂和手腕的局部旋转向量，单位为弧度。零向量表示原姿势。窗玻璃在人物局部前方 270 毫米，变更手形、人物位置或窗户厚度后需重新确定接触位置。
+- `--check` 逐字节核对复建结果，采样头部、手臂、衣物与步态。`--godot` 另测导入网格及抬放过程，核对整只手至玻璃的最小距离和贴窗时的五指与掌根。镜中两人用正交相机，身后的人沿深度轴后移以避让衣物。镜面与窗外的摆位不同。
+
+### X08 演出头脸与手部，X09 身高
+
+使用 X07 同一套依赖，另需 xatlas 0.0.11。原件目录 `src` 为独立检出的 v0.8.3。先生成，再让 Godot 导入，最后重新生成到临时目录复核。
+
+```bash
+python3 tools/remodel/approved/sculpt_closeup.py "$src" .
+godot --headless --editor --path . --import
+python3 tools/remodel/approved/sculpt_closeup.py "$src" . --check --frames 65 --godot
+```
+
+- `closeup/` 共用 X07 颅面和头发。无口、裂笑、偏眼各自调整口腔、下颌和眼窝。偏头围绕颈根转动，眼球随头骨，躯干保持原位。手部补齐腕部开口，重排虎口折线、指甲和袖口。最低档演出手沿用程序几何，用相连的指节轮廓代替重叠的球。
+- 检查原件和复建件的逐表面预算、权重、面积、投影和文件尺寸。复建结果逐字节比较。通过 `--godot` 实例化 HorrorKit 后采集导入网格，在 Blender 内检查普通手和多指手及三种偏斜下的张口。重复帧只检查产生相对运动的表面。最低档程序手另外用正面和斜面实渲复查。
+- X09 复用 X01、X02。四个模型档位分别生成原高和拉高的实体，检查同一份网格以及三轴统一的 1.12、1.15 倍缩放。图中另放同班男生作为身高参照。
+
+[三种表情](../../review/evidence/portrait-1216/closeup.jpg) · [转面](../../review/evidence/portrait-1216/closeup-turns.jpg) · [下颌](../../review/evidence/portrait-1216/closeup-jaw.jpg) · [手掌](../../review/evidence/portrait-1216/closeup-palm.jpg) · [侧握](../../review/evidence/portrait-1216/closeup-side.jpg) · [程序手](../../review/evidence/portrait-1216/closeup-low.jpg) · [身高](../../review/evidence/portrait-1216/closeup-height.jpg)
+
+### 原图轮廓差异与全员转面
+
+`approved/mismatch_marks.py` 把 R01–R06、X01–X07 的 Godot 同机位帧与审定原图窗口并排，框出两条轮廓只有一方覆盖的区域：红框为原图有而模型缺，青框为模型多出。输入为 `pdfimages -j` 取出的图册页面、`capture_people.py` 的 `R/` 帧和 `entities/capture.py`（`WDFZ_NATIVE_CELLS=1`）的 `X/shots/` 帧，输出逐窗口对照图、`marks.csv` 与 `summary.json`。它只比较轮廓，不判断颜色和五官。`approved/turnaround.gd` 拍摄全员及 X01–X07 左右各 15°–75°、正侧、正面、背面的全身与头部，以及每段动作的四个相位。命令、结果和逐项标注见 [建模与原图差异标注](../../docs/建模与原图差异标注.md)。
+
+`entities/capture.py` 的独立工程现在一并复制 `garage_face_cycle.gd`、`patrol_footing.gd` 和 `garage_face.gdshader`；此前缺这几个文件时 `otherworld_figure.gd` 解析失败，`stage.gd` 停住直至超时。软件渲染可设 `WDFZ_STAGE_TIMEOUT`（秒）延长单次拍摄时限。
+
+### 按差异标注修正（2026-12-19）
+
+`approved/mismatch/` 按 [差异标注](../../docs/建模与原图差异标注.md#2026-12-19-修正结果) 修改已发布的 GLB。三个脚本都只改现有数据：顶点数、索引、UV、蒙皮、骨架和其余动作不变。每个键记录输入和输出的 SHA-256，输入不符时拒绝运行，已修正的文件直接跳过。后一个键以前一个键的输出为输入，`textures.py` 接在 `figures.py` 之后。
+
+```bash
+src=tools/remodel/approved
+python3 $src/mismatch/idle_arms.py            # 待机上臂内收；8 个相位上留 3 mm，且不比原关键帧多陷入；--from REV 先恢复该版本的上臂关键帧
+python3 $src/mismatch/figures.py              # 局部修形；--dry 只打印位移，--only 选键
+python3 $src/mismatch/textures.py             # R01 袖口重着色；--out 写到别处预览
+python3 $src/hands/fingertips.py              # 八只手远节指骨暗斑提亮
+godot --headless --editor --path . --import
+```
+
+- `gltf.py`：读写访问器（同时更新 min/max）、按图层替换贴图后重新打包、骨骼世界矩阵、动作采样与蒙皮。`carry_normals` 让移动过的顶点法线跟随面的转动。
+- `figures.py`：每处修形写明对应的窗口和框号，移动后检查与所贴衣物或皮肤的净空，低于阈值即失败。马尾修形用二分法取不使任何顶点净空低于 4 mm（或原有净空）的最大前收量。X01、X05、X06 收肩的尝试已删除，原因写在文件里。
+- `textures.py`：在绑定空间选出三角形，栅格化到它们的 UV 上并羽化，只改被覆盖的像素。
+- `hands/studio.gd`：V02a、V08a、V08b 机位按原图取景；V05f 改为从左上方看机箱侧面；V07 拍实际驾驶座舱（`CarChaseView.build_cabin` 加 `car_chase_cabin.gd` 外壳）。
+- `entities/capture.py`：扒墙窗口按 `at_wall()` 后的身体位置取景。
+- `turnaround.gd`：`WDFZ_TURN_QUICK=1` 只拍正面、两侧、−45° 和背面，正面播放 `idle_loop`，不拍动作，用于快速复核修形。

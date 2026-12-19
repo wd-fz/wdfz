@@ -51,6 +51,8 @@ func _run() -> void:
 	for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		ActorMaterials.apply_character_palette(mi.mesh)
 	player = model.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	# Hold the sampled time through every rendered view, including slow software rendering.
+	player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	camera = Camera3D.new()
 	world.add_child(camera)
 	camera.current = true

@@ -4,6 +4,8 @@ extends Node3D
 
 const MIRROR_ORIGIN := Vector3(-.652, -.142, -.732)
 const MIRROR_YAW := .53
+## The driver-side stereo dial (V07c/d). The hands reach for it when tuning.
+const RADIO_DIAL := Vector3(.274, -.319, -.479)
 const GLASS := preload("res://game/presentation/world/campus/car_chase_windscreen.gdshader")
 
 var _leather: StandardMaterial3D
@@ -15,8 +17,10 @@ var _bodywork: StandardMaterial3D
 
 
 func build(reflection: Material) -> void:
-	_leather = _finish("N02", "#87908c", .38)
-	_lower = _finish("N03", "#616b6c", .28)
+	# V07 and the cockpit comparison show black soft-touch plastic. The
+	# instrument light still picks out the grain at night.
+	_leather = _finish("N02", "#4c5251", .30)
+	_lower = _finish("N03", "#3d4344", .24)
 	_headliner = _finish("N02", "#626565", .25)
 	_rubber = _solid("#1d2424", .89)
 	_satin = _solid("#767d79", .42, .28)
@@ -60,8 +64,8 @@ func _dashboard() -> void:
 	_vent(Vector3(.807, -.264, -.639), .122, .043)
 	_box("StereoBezel", Vector3(.377, -.303, -.509), Vector3(.264, .086, .028), _rubber)
 	_box("RadioDisplay", Vector3(.362, -.291, -.492), Vector3(.167, .021, .004), _solid("#354744", .47))
-	for x: float in [.274, .476]:
-		var knob := _box("RadioDial", Vector3(x, -.319, -.479), Vector3(.022, .022, .012), _satin)
+	for x: float in [RADIO_DIAL.x, .476]:
+		var knob := _box("RadioDial", Vector3(x, RADIO_DIAL.y, RADIO_DIAL.z), Vector3(.022, .022, .012), _satin)
 		knob.rotation.z = .785
 	_box("HazardSwitch", Vector3(.393, -.244, -.489), Vector3(.024, .016, .009), _solid("#6b3834", .48))
 	_box("GloveBoxSeam", Vector3(.681, -.326, -.588), Vector3(.27, .005, .007), _rubber).rotation.y = .44
@@ -235,7 +239,8 @@ static func _finish(id: String, tint: String, energy: float) -> StandardMaterial
 	var material := ReferenceFinishes.material(id, CampusData.tier).duplicate() as StandardMaterial3D
 	material.albedo_color = Color(tint)
 	material.roughness = .76
-	material.uv1_scale = Vector3(3.0, 2.6, 1.0)
+	# A fine pebble grain, as on the V07 fascia, rather than broad blotches.
+	material.uv1_scale = Vector3(9.0, 7.8, 1.0)
 	material.normal_scale = .34
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	material.emission_enabled = true

@@ -165,8 +165,12 @@ static func reaching(action: String, t: float, item: String, target: Vector3, le
 	var goal := Vector3(.015,-.017,-.46)
 	match action:
 		"door", "drawer":
-			var grasp := window(t,.21,.4,.64,.81)
-			p.blend = grasp
+			# V05a-c: the fingers stay open on the approach and on the way back,
+			# closing round the lever only while it is pressed. V05d hooks four
+			# fingers under the drawer pull rather than making a fist.
+			var grasp := window(t,.30,.45,.62,.74)
+			p["from"] = "open"
+			p.blend = grasp if action == "door" else .58*window(t,.21,.4,.64,.81)
 			goal = looked_at(target, goal)
 			if action == "door":
 				goal.y -= .027 * window(t,.38,.57,.65,.82)
@@ -181,6 +185,7 @@ static func reaching(action: String, t: float, item: String, target: Vector3, le
 			local_pad = Vector3(-.032,.158,-.046)*ratio
 		"usb", "key", "chalk", "card":
 			p = pose(Vector3(.15,-.12,-.37),"pinch","pinch","press",.06,false)
+			if action == "chalk": p.basis = p.basis * Basis(Vector3.UP, .70)
 			goal = looked_at(target,Vector3(.027,.008,-.46))
 			var carried := item if not item.is_empty() else action
 			held_small(p,carried,ratio,false)
@@ -193,7 +198,9 @@ static func reaching(action: String, t: float, item: String, target: Vector3, le
 					held_at = Vector3(-.029,.005,0)
 					tip = Vector3(.041,.005,0)
 				elif action=="chalk":
-					instrument = axes(Vector3.LEFT,Vector3(0,.88,.48))
+					# V06d: held like a pen, the tip going into the board and a
+					# little left, the knuckles towards the eye.
+					instrument = axes(Vector3(-.834,0,.552),Vector3(.066,.99,.10))
 					held_at = Vector3(0,.005,.003)
 					tip = Vector3(0,.005,.034)
 				put(p,carried,Vector3(-.029,.113,-.056)*ratio,(p.basis as Basis).inverse()*instrument,held_at)
@@ -240,14 +247,16 @@ static func together(action: String, t: float, left: bool, ratio: float, charact
 			p = pose(Vector3(.123,-.143,-.35),"palm","relax","open",.65*smoothstep(.04,.59,t),left)
 			p.basis = Basis(Vector3.RIGHT,.13*cos(t*PI*2)) * p.basis
 		"cover":
-			p = pose(Vector3(.145,-.101,-.342),"shield","open","spread",1.,left)
+			# V08d: both hands raised against the glare, fingers close together and a little curled.
+			p = pose(Vector3(.138,-.072,-.352),"shield","open","spread",.22,left)
 			if projected:
 				p.basis = Basis(Vector3.BACK,s*.47) * p.basis
 			p.position.y += (.023 if not left else -.023) + .036*window(t,.11,.35,.66,.93)
 			p.position.x += s*.012*sin(PI*t)
 		"watch":
 			if not left: return {}
-			p = pose(Vector3(.042,-.097,-.322),"watch","reach","cylinder",.41,true)
+			# V03d: a loose fist, the back of the hand up beside the dial.
+			p = pose(Vector3(.042,-.097,-.322),"watch","reach","cylinder",.82,true)
 			if character != "qiao": held_small(p,"strap_watch",ratio,true)
 		"map":
 			p = pose(Vector3(.146,-.152,-.36),"page","relax","pinch",.87,left)

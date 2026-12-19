@@ -1,0 +1,338 @@
+[
+ {
+  "sheet": "R01",
+  "view": "lin-front",
+  "iou": 0.9388,
+  "marks": 12
+ },
+ {
+  "sheet": "R01",
+  "view": "lin-side",
+  "iou": 0.9168,
+  "marks": 9
+ },
+ {
+  "sheet": "R01",
+  "view": "lin-back",
+  "iou": 0.9149,
+  "marks": 15
+ },
+ {
+  "sheet": "R01",
+  "view": "lin-close",
+  "iou": 0.943,
+  "marks": 10
+ },
+ {
+  "sheet": "R02",
+  "view": "shen-front",
+  "iou": 0.8856,
+  "marks": 15
+ },
+ {
+  "sheet": "R02",
+  "view": "shen-side",
+  "iou": 0.7832,
+  "marks": 15
+ },
+ {
+  "sheet": "R02",
+  "view": "shen-back",
+  "iou": 0.8439,
+  "marks": 16
+ },
+ {
+  "sheet": "R02",
+  "view": "shen-close",
+  "iou": 0.9547,
+  "marks": 10
+ },
+ {
+  "sheet": "R03",
+  "view": "qiao-front",
+  "iou": 0.9077,
+  "marks": 17
+ },
+ {
+  "sheet": "R03",
+  "view": "qiao-side",
+  "iou": 0.9332,
+  "marks": 7
+ },
+ {
+  "sheet": "R03",
+  "view": "qiao-back",
+  "iou": 0.9359,
+  "marks": 10
+ },
+ {
+  "sheet": "R03",
+  "view": "qiao-close",
+  "iou": 0.9532,
+  "marks": 11
+ },
+ {
+  "sheet": "R04",
+  "view": "xu-front",
+  "iou": 0.9506,
+  "marks": 4
+ },
+ {
+  "sheet": "R04",
+  "view": "xu-side",
+  "iou": 0.8524,
+  "marks": 14
+ },
+ {
+  "sheet": "R04",
+  "view": "xu-back",
+  "iou": 0.9132,
+  "marks": 14
+ },
+ {
+  "sheet": "R04",
+  "view": "xu-close",
+  "iou": 0.9368,
+  "marks": 13
+ },
+ {
+  "sheet": "R06",
+  "view": "teacher-front",
+  "iou": 0.9223,
+  "marks": 5
+ },
+ {
+  "sheet": "R06",
+  "view": "teacher-side",
+  "iou": 0.9397,
+  "marks": 7
+ },
+ {
+  "sheet": "R06",
+  "view": "teacher-back",
+  "iou": 0.9122,
+  "marks": 10
+ },
+ {
+  "sheet": "R06",
+  "view": "teacher-close",
+  "iou": 0.9693,
+  "marks": 11
+ },
+ {
+  "sheet": "R05",
+  "view": "class_boy-front",
+  "iou": 0.8615,
+  "marks": 6
+ },
+ {
+  "sheet": "R05",
+  "view": "class_boy-side",
+  "iou": 0.9014,
+  "marks": 3
+ },
+ {
+  "sheet": "R05",
+  "view": "class_boy-back",
+  "iou": 0.8746,
+  "marks": 5
+ },
+ {
+  "sheet": "R05",
+  "view": "class_boy-close",
+  "iou": 0.9683,
+  "marks": 6
+ },
+ {
+  "sheet": "R05",
+  "view": "class_girl-front",
+  "iou": 0.8844,
+  "marks": 6
+ },
+ {
+  "sheet": "R05",
+  "view": "class_girl-side",
+  "iou": 0.8888,
+  "marks": 2
+ },
+ {
+  "sheet": "R05",
+  "view": "class_girl-back",
+  "iou": 0.9158,
+  "marks": 2
+ },
+ {
+  "sheet": "R05",
+  "view": "class_girl-close",
+  "iou": 0.9371,
+  "marks": 6
+ },
+ {
+  "sheet": "X01",
+  "view": "patroller-front",
+  "iou": 0.8731,
+  "marks": 21
+ },
+ {
+  "sheet": "X01",
+  "view": "patroller-side",
+  "iou": 0.851,
+  "marks": 11
+ },
+ {
+  "sheet": "X01",
+  "view": "patroller-back",
+  "iou": 0.8971,
+  "marks": 25
+ },
+ {
+  "sheet": "X01",
+  "view": "patroller-angled",
+  "iou": 0.8927,
+  "marks": 10
+ },
+ {
+  "sheet": "X02",
+  "view": "roam-front",
+  "iou": 0.8554,
+  "marks": 19
+ },
+ {
+  "sheet": "X02",
+  "view": "roam-side",
+  "iou": 0.8294,
+  "marks": 10
+ },
+ {
+  "sheet": "X02",
+  "view": "roam-back",
+  "iou": 0.8372,
+  "marks": 25
+ },
+ {
+  "sheet": "X02",
+  "view": "roam-angled",
+  "iou": 0.9418,
+  "marks": 9
+ },
+ {
+  "sheet": "X03",
+  "view": "corridor-front",
+  "iou": 0.7847,
+  "marks": 15
+ },
+ {
+  "sheet": "X03",
+  "view": "corridor-side",
+  "iou": 0.7791,
+  "marks": 14
+ },
+ {
+  "sheet": "X03",
+  "view": "corridor-back",
+  "iou": 0.8061,
+  "marks": 20
+ },
+ {
+  "sheet": "X03",
+  "view": "corridor-angled",
+  "iou": 0.7959,
+  "marks": 7
+ },
+ {
+  "sheet": "X04",
+  "view": "teacher-front",
+  "iou": 0.8429,
+  "marks": 28
+ },
+ {
+  "sheet": "X04",
+  "view": "teacher-side",
+  "iou": 0.7518,
+  "marks": 10
+ },
+ {
+  "sheet": "X04",
+  "view": "teacher-back",
+  "iou": 0.8074,
+  "marks": 19
+ },
+ {
+  "sheet": "X04",
+  "view": "teacher-angled",
+  "iou": 0.9167,
+  "marks": 19
+ },
+ {
+  "sheet": "X05",
+  "view": "person-front",
+  "iou": 0.7973,
+  "marks": 20
+ },
+ {
+  "sheet": "X05",
+  "view": "sit-side",
+  "iou": 0.5418,
+  "marks": 9
+ },
+ {
+  "sheet": "X05",
+  "view": "person-back",
+  "iou": 0.8345,
+  "marks": 20
+ },
+ {
+  "sheet": "X05",
+  "view": "person-angled",
+  "iou": 0.9527,
+  "marks": 8
+ },
+ {
+  "sheet": "X06",
+  "view": "perimeter-front",
+  "iou": 0.8194,
+  "marks": 22
+ },
+ {
+  "sheet": "X06",
+  "view": "perimeter-wall",
+  "iou": 0.274,
+  "marks": 7
+ },
+ {
+  "sheet": "X06",
+  "view": "perimeter-back",
+  "iou": 0.8268,
+  "marks": 13
+ },
+ {
+  "sheet": "X06",
+  "view": "perimeter-angled",
+  "iou": 0.8555,
+  "marks": 25
+ },
+ {
+  "sheet": "X07",
+  "view": "x07-palm",
+  "iou": 0.5922,
+  "marks": 16
+ },
+ {
+  "sheet": "X07",
+  "view": "x07-side",
+  "iou": 0.6972,
+  "marks": 11
+ },
+ {
+  "sheet": "X07",
+  "view": "x07-front",
+  "iou": 0.8405,
+  "marks": 4
+ },
+ {
+  "sheet": "X07",
+  "view": "x07b-front",
+  "iou": 0.8353,
+  "marks": 6
+ }
+]

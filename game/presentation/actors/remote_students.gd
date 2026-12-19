@@ -125,7 +125,10 @@ func _process(dt: float) -> void:
 		var pace := 1.0
 		if moving and velocity.length() > .01:
 			pace = Vector2(velocity.x,velocity.z).length() / (CharacterMotor.RUN if state["running"] else CharacterMotor.WALK)
-		avatar.advance(action, dt, pace, int(state.get("gear", 0)), lerpf(float(a["pose"].get("pitch", 0)), float(b["pose"].get("pitch", 0)), t), upper, wrapf(look_yaw - body.rotation.y, -PI, PI))
+		# A newly visible peer can already be motionless at a desk.
+		var pitch := lerpf(float(a["pose"].get("pitch", 0)), float(b["pose"].get("pitch", 0)), t)
+		avatar.advance(action, dt, pace, int(state.get("gear", 0)), pitch, upper,
+				wrapf(look_yaw - body.rotation.y, -PI, PI), state["seated"])
 		if moving and not state["seated"] and not state["dead"]:
 			_steps[id] = float(_steps[id]) - dt
 			if _steps[id] <= 0.0:
