@@ -362,7 +362,8 @@ def audit_package(path, build=None):
     if build is not None:
         report["build"] = {key: build[key] for key in (
             "revision", "engine", "platform", "abi", "architecture", "debug", "release", "signed", "version",
-            "modeled_finishes_revision", "package_optimization", "variant", "signing_certificate_sha256", "logical_sha256",
+            "modeled_finishes_revision", "package_optimization", "signing_certificate_sha256", "fallback",
+            "fallback_glb_zip_bytes", "indexed_assets", "variant", "logical_sha256",
         ) if key in build}
         declared = build.get("package_optimization", {})
         bundles = report.get("nested_packs") or {path.name: report}

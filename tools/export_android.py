@@ -11,7 +11,7 @@ import subprocess
 import sys
 import tempfile
 import zipfile
-from ci import android_variants, fallback_sources, quality, package_budget
+from ci import android_pack, fallback_sources, quality, package_budget
 from ci.common import ENGINE, ROOT, check_version, file_digest, run
 from ci import terracotta_android
 import terracotta
@@ -37,14 +37,16 @@ def verify_campus_assets(archive):
         if info.filename.startswith("assets/") and info.filename.endswith((".scn", ".ctex")):
             if info.compress_type != zipfile.ZIP_STORED:
                 raise RuntimeError(f"Android cannot directly map {info.filename}")
-    mobile = ROOT / "assets/campus_q0"
-    sources = [*fallback_sources.model_paths(ROOT), *(mobile / "textures").glob("*.png"),
+    sources = [*fallback_sources.model_paths(ROOT), *fallback_sources.external_images(ROOT),
                ROOT / "assets/ui/menu_panorama.jpg"]
     shared_models = 0
+    chunks = set()
 
     def read_chunk(name):
         try:
-            return archive.read(f"assets/{fallback_sources.CHUNKS}/{name}")
+            path = f"assets/{fallback_sources.CHUNKS}/{name}"
+            chunks.add(path)
+            return archive.read(path)
         except KeyError as error:
             raise ValueError(f"APK is missing a shared fallback chunk: {name}") from error
 
@@ -53,11 +55,14 @@ def verify_campus_assets(archive):
         if source.suffix in {".glb", ".jpg"}:
             name += ".source"
         packed = archive.read(name)
-        if source.suffix == ".glb" and packed.startswith(fallback_sources.MAGIC):
+        if source.suffix == ".glb":
+            shared_models += fallback_sources.is_shared(packed)
             packed = fallback_sources.restore_original(packed, read_chunk)
-            shared_models += 1
         if packed != source.read_bytes():
             raise RuntimeError(f"Android source asset differs from the original: {name}")
+    if chunks != {name for name in archive.namelist() if name.startswith(f"assets/{fallback_sources.CHUNKS}/")
+                  and not name.endswith("/")}:
+        raise RuntimeError("APK contains unused fallback data")
     model_manifest = "assets/campus/room_models.json"
     model_aliases = {}
     if (ROOT / model_manifest).is_file():
@@ -204,7 +209,7 @@ def sign_apk(source, apk, reports, build_tools, keystore, env):
     aligned.unlink()
 
 
-def verify_apk(apk, reports, build_tools, release, summary):
+def verify_apk(apk, reports, build_tools, release, summary, scenes):
     signer = build_tools / "apksigner"
     signature = run("signature", [str(signer), "verify", "--verbose", "--print-certs", str(apk)], reports)
     match = re.search(r"Signer #1 certificate SHA-256 digest: ([0-9a-fA-F]{64})", signature)
@@ -220,11 +225,10 @@ def verify_apk(apk, reports, build_tools, release, summary):
     summary["launch_orientation"] = verify_launcher_orientation(manifest_tree)
     summary.update(verify_vulkan_manifest(manifest_tree))
     with zipfile.ZipFile(apk) as archive:
-        summary["compressed_entries"] = android_variants.verify_storage(archive, summary["variant"])
-        summary["logical_sha256"] = android_variants.logical_digest(archive)
+        summary["indexed_assets"] = android_pack.verify_index(archive, scenes)
         package_budget.verify_apk(archive)
         shared_models = verify_campus_assets(archive)
-        if shared_models != summary.get("shared_fallback_images", {}).get("models_shared", 0):
+        if shared_models != summary["fallback"]["models_shared"]:
             raise RuntimeError("Android exported shared fallback count differs from staging")
         source_entries = [entry for entry in archive.infolist() if entry.filename.endswith(".glb.source")
                           or entry.filename.startswith(f"assets/{fallback_sources.CHUNKS}/")]
@@ -293,41 +297,20 @@ def verify_apk(apk, reports, build_tools, release, summary):
     print(f"ANDROID {'RELEASE' if release else 'DEBUG'}: verified {apk.relative_to(ROOT)} ({apk.stat().st_size / 1024 / 1024:.1f} MiB)", flush=True)
 
 
-def package_variants(base, prefix, reports, build_tools, keystore, env, release, summary):
-    summary["base_apk_sha256"] = file_digest(base)
-    if not release:
-        env = {**env, "ANDROID_KEY_ALIAS": "androiddebugkey", "ANDROID_KEY_PASSWORD": "android"}
-    results = []
-    with tempfile.TemporaryDirectory(prefix="android-apks-", dir=ROOT / "build") as directory:
-        work = Path(directory)
-        for variant in android_variants.PROFILES:
-            report = reports / variant
-            info = dict(summary, variant=variant)
-            apk = work / f"{prefix}-{variant}.apk"
-            source = base
-            if variant != "Normal":
-                staged = None
-                if variant == "Low":
-                    staged = work / "fallback"
-                    # Preserve the existing report key and allow image-only staging for comparison.
-                    info["shared_fallback_images"] = fallback_sources.stage(
-                        ROOT, staged, include_buffers=env.get("WDFZ_FALLBACK_IMAGES_ONLY") != "1")
-                source = work / "unsigned.apk"
-                info["scene_bytes_saved"] = android_variants.repack(base, source, variant, staged)
-            if variant == "Normal" and not release:
-                # Gradle already signed and aligned the debug base with the same key.
-                os.link(base, apk)
-            else:
-                sign_apk(source, apk, report, build_tools, keystore, env)
-            if source != base:
-                source.unlink()
-            verify_apk(apk, report, build_tools, release, info)
-            results.append(info)
-        android_variants.verify_set(results)
-        for apk in work.glob("*.apk"):
-            for path in (apk, apk.with_suffix(".apk.sha256"), apk.with_suffix(".build.json")):
-                path.replace(base.parent / path.name)
-    summary.update(passed=True, variants=results)
+def prepare_assets(stage, reports, env, summary):
+    # Hand all optimized files to Godot before Gradle packaging. This keeps
+    # assets.sparsepck in sync and lets the engine index shared GLB blocks.
+    exterior = stage / "exterior"
+    exterior.mkdir()
+    run("bake-exterior", [ENGINE, "--headless", "--path", str(ROOT), "--script",
+        "res://addons/package_optimizer/bake_exterior.gd", "--", str(exterior)], reports, env=env)
+    summary["fallback"] = fallback_sources.stage(ROOT, stage, compact=True)
+    images = [path.name for path in fallback_sources.external_images(ROOT)]
+    (stage / "images.json").write_text(json.dumps(images))
+    summary["fallback"]["external_images"] = len(images)
+    scenes = android_pack.stage_scenes(ROOT, stage)
+    print(f"Android assets: {len(scenes)} scenes, {summary['fallback']['models_shared']} shared models", flush=True)
+    return scenes
 
 
 def main():
@@ -397,8 +380,6 @@ def main():
         packages = ROOT / "build/packages"
         packages.mkdir(parents=True, exist_ok=True)
         prefix = f"wdfz-{RELEASE_VERSION}-android-arm64" if args.release else "wdfz-android-debug-arm64"
-        unsigned = packages / ".android-base.apk"
-        unsigned.unlink(missing_ok=True)
         # The 4.6.3 non-Gradle exporter writes Vulkan feature booleans/versions as
         # strings. Use Android's manifest compiler rather than weaken validation.
         template = ROOT / "build/android-project"
@@ -413,16 +394,23 @@ def main():
         terracotta_android.install(ROOT, template, terracotta.prepare('android'))
         configure_streamed_assets(template / "build/build.gradle")
         summary['terracotta'] = terracotta.VERSION
-        package_budget.clear_report(ROOT, unsigned)
-        export_args = [ENGINE, "--headless", "--path", str(ROOT), "--export-release" if args.release else "--export-debug",
-                       "Android Release" if args.release else "Android Debug", str(unsigned)]
-        env.pop("WDFZ_STAGED_FALLBACK", None)
-        run("export-android", export_args, reports, timeout=900, env=env)
-        summary['package_optimization'] = package_budget.read_report(ROOT, unsigned)
-        try:
-            package_variants(unsigned, prefix, reports, build_tools, keystore, env, args.release, summary)
-        finally:
-            unsigned.unlink(missing_ok=True)
+        with tempfile.TemporaryDirectory(prefix="android-apk-", dir=ROOT / "build") as directory:
+            stage = Path(directory)
+            scenes = prepare_assets(stage, reports, env, summary)
+            apk = stage / f"{prefix}.apk"
+            output = stage / "unsigned.apk" if args.release else apk
+            package_budget.clear_report(ROOT, output)
+            export_args = [ENGINE, "--headless", "--path", str(ROOT),
+                           "--export-release" if args.release else "--export-debug",
+                           "Android Release" if args.release else "Android Debug", str(output)]
+            run("export-android", export_args, reports, timeout=900, env={**env, "WDFZ_ANDROID_STAGE": str(stage)})
+            summary["package_optimization"] = package_budget.read_report(ROOT, output)
+            # Gradle has already aligned and signed the debug APK.
+            if args.release:
+                sign_apk(output, apk, reports, build_tools, keystore, env)
+            verify_apk(apk, reports, build_tools, args.release, summary, scenes)
+            for path in (apk, apk.with_suffix(".apk.sha256"), apk.with_suffix(".build.json")):
+                path.replace(packages / path.name)
     finally:
         (reports / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
 

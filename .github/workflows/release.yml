@@ -15,7 +15,7 @@ on:
         default: v0.8.3
         type: string
       draft:
-        description: Stop at a verified draft release after uploading all eighteen assets
+        description: Stop at a verified draft release after uploading all twelve assets
         required: true
         default: true
         type: boolean
@@ -115,7 +115,7 @@ jobs:
           retention-days: 14
 
   build:
-    name: Verify and sign Low, Normal and Ultra release APKs
+    name: Verify and sign ARM64 release APK
     needs: version
     runs-on: ubuntu-24.04
     timeout-minutes: 95
@@ -148,7 +148,7 @@ jobs:
               path.chmod(0o600)
               f.write(base64.b64decode(data, validate=True))
           PY
-      - name: Export, sign and verify Low, Normal and Ultra release APKs
+      - name: Export, sign and verify ARM64 release APK
         env:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
@@ -160,9 +160,9 @@ jobs:
         with:
           name: android-public-release-${{ github.sha }}
           path: |
-            build/packages/wdfz-${{ needs.version.outputs.version }}-android-arm64-*.apk
-            build/packages/wdfz-${{ needs.version.outputs.version }}-android-arm64-*.apk.sha256
-            build/packages/wdfz-${{ needs.version.outputs.version }}-android-arm64-*.build.json
+            build/packages/wdfz-${{ needs.version.outputs.version }}-android-arm64.apk
+            build/packages/wdfz-${{ needs.version.outputs.version }}-android-arm64.apk.sha256
+            build/packages/wdfz-${{ needs.version.outputs.version }}-android-arm64.build.json
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
@@ -172,10 +172,10 @@ jobs:
           name: reports-android-release-${{ github.sha }}
           path: |
             build/reports/android-release/summary.json
-            build/reports/android-release/*/*.size.json
-            build/reports/android-release/*/manifest*.log
-            build/reports/android-release/*/signature.log
-            build/reports/android-release/*/alignment.log
+            build/reports/android-release/*.size.json
+            build/reports/android-release/manifest*.log
+            build/reports/android-release/signature.log
+            build/reports/android-release/alignment.log
           retention-days: 14
 
   ios:
@@ -204,7 +204,7 @@ jobs:
         with:
           name: ios-unsigned-${{ github.sha }}
           path: release-assets
-      - name: Verify all eighteen assets before publishing
+      - name: Verify all twelve assets before publishing
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ needs.version.outputs.tag }}

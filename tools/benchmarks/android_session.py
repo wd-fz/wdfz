@@ -108,7 +108,6 @@ def main():
     parser.add_argument("--adb", default="adb")
     parser.add_argument("--serial")
     parser.add_argument("--package", choices=PACKAGES, default=PACKAGES[0])
-    parser.add_argument("--variant", choices=("Low", "Normal", "Ultra"), required=True)
     parser.add_argument("--seconds", type=int, default=60)
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
@@ -132,7 +131,7 @@ def main():
     if not pid.isdecimal():
         parser.error("select one authorized Android device with the target game process already running")
     info = {"model": read("getprop", "ro.product.model"), "sdk": read("getprop", "ro.build.version.sdk"),
-            "package": args.package, "declared_variant": args.variant}
+            "package": args.package}
     timeline, memory = Timeline(), []
     start = next_memory = time.monotonic()
     info["process_changed"] = False

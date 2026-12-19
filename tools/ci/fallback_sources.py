@@ -1,15 +1,22 @@
 """Store repeated Android recovery buffer views while preserving the original GLBs."""
 
 from collections import Counter, defaultdict
+from functools import lru_cache
 import hashlib
 import json
 from pathlib import Path
 import struct
+import zlib
+from urllib.parse import unquote
 
 
 MAGIC = b"WDF1"
 HEADER = struct.Struct("<4sII")
 RECORD = struct.Struct("<II32s")
+ZSTD = b"WDZ1"
+# Identifier, original four-byte prefix, decoded length and SHA-256.
+FRAME = struct.Struct("<4s4sI32s")
+MAX_FRAME_BYTES = 64 * 1024 * 1024
 CHUNKS = "assets/packed_fallback"
 # Avoid hundreds of tiny ZIP members and extra file opens on the recovery path.
 MIN_BUFFER_BYTES = 4 * 1024
@@ -27,6 +34,27 @@ def model_paths(root):
     models = (path for directory in MODEL_DIRS for path in (root / directory).rglob("*.glb"))
     props = (root / prop for prop in ENTRY_PROPS)
     return sorted([*models, *(prop for prop in props if prop.is_file())])
+
+
+def external_images(root):
+    """Find raw images that GLTFDocument needs when the imported model fails."""
+    folder = (root / "assets/campus_q0/textures").resolve()
+    images = set()
+    for model in model_paths(root):
+        with model.open("rb") as stream:
+            magic, version, _, length, kind = struct.unpack("<4sIII4s", stream.read(20))
+            if (magic, version, kind) != (b"glTF", 2, b"JSON"):
+                raise ValueError(f"Invalid Android fallback model: {model}")
+            document = json.loads(stream.read(length))
+        for image in document.get("images", []):
+            uri = image.get("uri", "")
+            if not uri or uri.startswith("data:"):
+                continue
+            path = (model.parent / unquote(uri)).resolve()
+            if path.parent != folder or path.suffix != ".png" or not path.is_file():
+                raise ValueError(f"Missing or unsupported external image in {model}: {uri}")
+            images.add(path)
+    return sorted(images)
 
 
 def _spans(data, include_buffers):
@@ -91,10 +119,46 @@ def encode_original(data, records):
         result.extend(data[cursor:start])
         cursor = start + size
     result.extend(data[cursor:])
-    return result
+    return bytes(result)
+
+
+@lru_cache(maxsize=1)
+def _codec():
+    # Legacy GLBs and WDF1 containers don't need the Linux builder's libzstd.
+    from .android_pack import SceneCompressor
+    return SceneCompressor()
+
+
+def _compact(data):
+    if not FRAME.size < len(data) <= MAX_FRAME_BYTES:
+        return data
+    compressed = _codec().encode(data)
+    # ZIP uses raw DEFLATE, without zlib's two-byte header and four-byte trailer.
+    if FRAME.size + len(compressed) >= min(len(data), len(zlib.compress(data, 9)) - 6):
+        return data
+    return FRAME.pack(ZSTD, data[:4], len(data), hashlib.sha256(data).digest()) + compressed
+
+
+def _unpack(data):
+    if not data.startswith(ZSTD):
+        return data
+    if len(data) <= FRAME.size:
+        raise ValueError("Truncated compressed fallback frame")
+    _, prefix, length, digest = FRAME.unpack_from(data)
+    if not len(data) < length <= MAX_FRAME_BYTES:
+        raise ValueError("Invalid compressed fallback length")
+    raw = _codec().decode(data[FRAME.size:], length)
+    if raw[:4] != prefix or hashlib.sha256(raw).digest() != digest:
+        raise ValueError("Damaged compressed fallback frame")
+    return raw
+
+
+def is_shared(data):
+    return data.startswith((MAGIC, ZSTD + MAGIC))
 
 
 def restore_original(data, read_chunk):
+    data = _unpack(data)
     if not data.startswith(MAGIC):
         return data
     if len(data) < HEADER.size:
@@ -112,6 +176,9 @@ def restore_original(data, read_chunk):
         result.extend(data[packed_cursor:packed_cursor + kept])
         packed_cursor += kept
         chunk = read_chunk(digest.hex() + ".bin")
+        # Arbitrary raw buffers may start with WDZ1. A frame is always smaller.
+        if len(chunk) < size:
+            chunk = _unpack(chunk)
         if len(chunk) != size or hashlib.sha256(chunk).digest() != digest:
             raise ValueError("Shared fallback chunk is missing or damaged")
         result.extend(chunk)
@@ -149,12 +216,13 @@ def _join(data, records, linked):
         raise ValueError("Incomplete shared fallback span")
 
 
-def stage(root: Path, destination: Path, *, include_buffers=True):
-    """Write reversible Low source replacements and their content-addressed chunks."""
+def stage(root: Path, destination: Path, *, include_buffers=True, compact=False):
+    """Share identical views and optionally shrink each APK entry independently."""
     groups = defaultdict(list)
     image_keys = set()
     source_bytes = 0
-    for path in model_paths(root):
+    models = model_paths(root)
+    for path in models:
         data = path.read_bytes()
         source_bytes += len(data)
         for start, size, image in _spans(data, include_buffers):
@@ -173,31 +241,44 @@ def stage(root: Path, destination: Path, *, include_buffers=True):
     chunk_dir = destination / "chunks"
     chunk_dir.mkdir(parents=True)
     chunks = set()
-    wrapper_count = wrapper_bytes = replaced_bytes = 0
-    for path, records in sorted(by_path.items()):
+    wrapper_count = compressed_files = stored_bytes = replaced_bytes = 0
+    for path in models:
+        records = by_path.get(path, [])
         if any(start + size > following[0] for (start, size, _), following in zip(records, records[1:])):
+            records = []
+        if not records and not compact:
             continue
         data = path.read_bytes()
         records = list(_join(data, records, linked))
-        encoded = encode_original(data, records)
+        encoded = encode_original(data, records) if records else data
+        if compact:
+            encoded = _compact(encoded)
+            compressed_files += encoded.startswith(ZSTD)
+        if not records and encoded == data:
+            continue
         for start, size, digest in records:
             if digest in chunks:
                 continue
-            (chunk_dir / (digest.hex() + ".bin")).write_bytes(data[start:start + size])
+            chunk = data[start:start + size]
+            if compact:
+                chunk = _compact(chunk)
+                compressed_files += len(chunk) < size
+            (chunk_dir / (digest.hex() + ".bin")).write_bytes(chunk)
             chunks.add(digest)
         if restore_original(encoded, lambda name: (chunk_dir / name).read_bytes()) != data:
             raise ValueError(f"Shared fallback does not match {path.relative_to(root)}")
         target = (destination / path.relative_to(root)).with_suffix(".glb.source")
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(encoded)
-        wrapper_count += 1
-        wrapper_bytes += len(encoded)
+        wrapper_count += bool(records)
+        stored_bytes += len(encoded)
         replaced_bytes += len(data)
     shared_bytes = sum(path.stat().st_size for path in chunk_dir.iterdir())
     return {
         "models_shared": wrapper_count,
+        "compressed_files": compressed_files,
         "unique_images": len(chunks & image_keys),
         "unique_buffers": len(chunks - image_keys),
         "bytes_before": source_bytes,
-        "bytes_after": source_bytes - replaced_bytes + wrapper_bytes + shared_bytes,
+        "bytes_after": source_bytes - replaced_bytes + stored_bytes + shared_bytes,
     }

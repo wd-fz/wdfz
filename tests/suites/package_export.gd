@@ -3,6 +3,7 @@ const RSCC := preload("res://addons/package_optimizer/rscc.gd")
 
 
 func test_containers() -> void:
+	_test_android_fallback()
 	_test_native_ranges()
 	for length in [0, 1, 4095, 4096, 4097, RSCC.BLOCK, RSCC.BLOCK + 13]:
 		var raw := PackedByteArray()
@@ -25,6 +26,24 @@ func test_containers() -> void:
 	invalid = RSCC.pack("fixture".to_utf8_buffer())
 	invalid.encode_u32(12, RSCC.MAX_RESOURCE + 1)
 	check(RSCC.unpack(invalid).has("error"), "oversized advertised allocations are rejected before decoding")
+
+
+func _test_android_fallback() -> void:
+	const Fallback := preload("res://game/infrastructure/content/fallback_glb.gd")
+	var raw := ("glTF" + "geometry".repeat(2048)).to_ascii_buffer()
+	var frame := "WDZ1glTF".to_ascii_buffer()
+	frame.resize(12)
+	frame.encode_u32(8, raw.size())
+	frame.append_array(Fallback._sha256(raw))
+	frame.append_array(raw.compress(FileAccess.COMPRESSION_ZSTD))
+	check(Fallback._unpack(raw) == raw, "plain Android recovery sources remain readable")
+	check(Fallback._unpack(frame) == raw, "Android recovery sources retain all original bytes")
+	check(Fallback._unpack(frame.slice(0, 40)).is_empty(), "truncated recovery header is rejected")
+	frame[12] ^= 1
+	check(Fallback._unpack(frame).is_empty(), "recovery digest catches corruption after successful decoding")
+	frame[12] ^= 1
+	frame.encode_u32(8, 0xffffffff)
+	check(Fallback._unpack(frame).is_empty(), "invalid recovery length rejected before allocation")
 
 
 func test_native_resource() -> void:
