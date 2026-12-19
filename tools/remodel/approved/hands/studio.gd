@@ -33,17 +33,24 @@ func shot(id: String, role: String, action: String, t: float, item := "", yaw :=
 			if action=="crouch": hands.set_crouched(true,Vector3(-.14,-.16,-.37))
 			hands._phase = t
 			hands._sprint_grip = 1.0 if action == "run" else 0.0
+			hands._walk_grip = 1.0 if action in ["walk","run"] else 0.0
 			hands.update(0.,action in ["torch","both","phone_left","walk","run","crouch"],action in ["brolly","both","phone_right"],action in ["phone_left","phone_right"],true,action in ["walk","run"],action=="run")
 		"wheel", "radio":
 			var steer := t if action=="wheel" else .25
 			hands.set_driving(true,steer)
 			hands.update(0.,false,false,false,true,false,false)
 			if action=="radio": hands.pose_at(action,t)
-			var wheel := SchoolObjectModels.make("driver_rim",SchoolObjectModels.VEHICLE)
-			stage.add_child(wheel)
-			wheel.position = Vector3(0,-.218,-.45)
-			wheel.basis = Basis(Vector3.RIGHT,atan2(-.455,.89))*Basis(Vector3.BACK,hands.Gestures.wheel_rotation(steer))
-			stage.add_child(SchoolObjectModels.make("dashboard",SchoolObjectModels.VEHICLE))
+			# Film the cabin the escape actually drives: the shared rim and gauges
+			# plus the shell with its vents, hazard switch and stereo.
+			var wheel := CarChaseView.build_cabin(stage,true)
+			wheel.rotation.z = hands.Gestures.wheel_rotation(steer)
+			var shell := CarChaseView.CABIN.new()
+			stage.add_child(shell)
+			var glass := StandardMaterial3D.new()
+			glass.albedo_color = Color("#20262a")
+			shell.build(glass)
+			CarChaseView.gauge_needle(stage,-.057)
+			CarChaseView.gauge_needle(stage,.067)
 		_:
 			hands.pose_at(action,t,item)
 	hands.light(.16,Color("#e4e6ef"),hands.held("R")=="torch")
@@ -56,7 +63,13 @@ func shot(id: String, role: String, action: String, t: float, item := "", yaw :=
 		camera.position = Vector3(.04,.22,-.16)
 		camera.look_at(Vector3(.04,-.068,-.365),Vector3.UP)
 		camera.fov = 39.
-	if id == "V05f" or id == "V06d":
+	if id == "V05f":
+		# The stick goes into the side of the tower: look across the hand from
+		# the left and from above, so the arm enters from the lower right.
+		camera.position = Vector3(-.15,.20,-.20)
+		camera.look_at(Vector3(.045,-.045,-.34),Vector3.UP)
+		camera.fov = 36.
+	if id == "V06d":
 		camera.position = Vector3(-.178,.095,-.165)
 		camera.look_at(Vector3(.042,-.035,-.33),Vector3.UP)
 		camera.fov = 35.
@@ -114,7 +127,7 @@ func run() -> void:
 	await shot("V01b","shen","inspect",.5,"L",0,7,60)
 	await shot("V01c","qiao","inspect",.5,"L",0,7,66)
 	await shot("V01d","xu","inspect",.5,"L",0,7,60)
-	await shot("V02a","lin","torch",0.,"",19,19,42)
+	await shot("V02a","lin","torch",0.,"",6,17,42)
 	await shot("V02b","lin","brolly",0.,"",-18,0,74)
 	await shot("V02c","lin","both",0.,"",0,11,65)
 	await shot("V03a","lin","phone_left",0.,"",0,18,58)
@@ -143,8 +156,8 @@ func run() -> void:
 	await shot("V07b","lin","wheel",.54,"",0,20,56)
 	await shot("V07c","lin","radio",.34,"",0,20,56)
 	await shot("V07d","lin","radio",.58,"",0,20,56)
-	await shot("V08a","lin","walk",1.2,"",9,16,49)
-	await shot("V08b","lin","run",4.2,"",9,16,49)
+	await shot("V08a","lin","walk",1.2,"",3,6,49)
+	await shot("V08b","lin","run",4.2,"",4,5,49)
 	await shot("V08c","lin","crouch",2.,"",0,18,47)
 	await shot("V08d","lin","cover",.5,"",0,0,56)
 	hands.free()

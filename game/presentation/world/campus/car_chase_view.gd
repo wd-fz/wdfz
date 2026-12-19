@@ -165,6 +165,12 @@ static func _cabin_part(id: String, night_drive: bool) -> MeshInstance3D:
 			material.albedo_color = Color("#838b83") if finish == "N03" else Color("#787e78")
 			material.emission_energy_multiplier = .35 if night_drive else .32
 			if night_drive: material.albedo_color = Color("#656e69")
+		if finish == "K06" and id == "dashboard":
+			# V07 has a matt black gauge cowl, without a bright ring round each dial.
+			material.albedo_color = Color("#3a3f3d")
+			material.metallic = 0.0
+			material.roughness = .72
+			material.emission_energy_multiplier = .18
 		if luminous:
 			material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			material.albedo_color = Color("#493c32")

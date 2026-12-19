@@ -60,7 +60,10 @@ def shots(role, path, quick):
             add("base", 1.08, 0, 2.23, 0, 450, 960)
             add("scaled", 1.08, 0, 2.23, 0, 450, 960, scale=factors()[role])
         if role == "perimeter":
-            add("wall", 1.04, -0.12, 1.97, 89, 770, 1040, pose="at_wall")
+            # at_wall() moves the body to z +.626 on its footing. Frame the
+            # soles and back where the reference has them; the arms then
+            # show how far the hands reach past the reference's coping.
+            add("wall", 1.13, 0.37, 2.05, 89, 770, 1040, pose="at_wall")
         elif role in ("x07", "x07b"):
             add("palm", 1.332, -0.12, 0.90, -24, 710, 940, pose="palm")
         elif role == "person":

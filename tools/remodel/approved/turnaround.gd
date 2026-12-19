@@ -131,12 +131,22 @@ func _run() -> void:
 		var face_y := height - .13
 		report[id] = {"height_m": snappedf(height, .001), "width_m": snappedf(box.size.x, .001),
 			"depth_m": snappedf(box.size.z, .001), "clips": clips}
-		var turn := func(actor: Node3D, i: int) -> void: actor.rotation_degrees.y = 180 + ANGLES[i]
-		var body: Image = await _row(path, ANGLES.size(), CELL, height * 1.08, height * .5, turn)
+		# WDFZ_TURN_QUICK=1: front, both profiles, one oblique and the back, no motion.
+		var quick := OS.get_environment("WDFZ_TURN_QUICK") == "1"
+		var angles: Array = [0, -45, -90, 90, 180] if quick else ANGLES
+		var turn := func(actor: Node3D, i: int) -> void:
+			actor.rotation_degrees.y = 180 + angles[i]
+			# The quick sheet stands the actor in its idle clip instead of the bind pose.
+			var idle := actor.find_child("AnimationPlayer", true, false) as AnimationPlayer
+			if quick and idle and idle.has_animation("idle_loop"):
+				idle.play("idle_loop")
+				idle.seek(0., true)
+				idle.pause()
+		var body: Image = await _row(path, angles.size(), CELL, height * 1.08, height * .5, turn)
 		body.save_jpg(out.path_join(id + "-body.jpg"), .92)
-		var head: Image = await _row(path, ANGLES.size(), HEAD, .42, face_y, turn)
+		var head: Image = await _row(path, angles.size(), HEAD, .42, face_y, turn)
 		head.save_jpg(out.path_join(id + "-head.jpg"), .92)
-		if clips.is_empty():
+		if clips.is_empty() or quick:
 			continue
 		var sheet := Image.create_empty(MOTION.x * PHASES.size() * 2, MOTION.y * int(ceil(clips.size() / 2.0)),
 			false, Image.FORMAT_RGB8)

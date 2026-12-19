@@ -376,13 +376,6 @@ func _fig_head(opts: Dictionary, at: Vector3, size: float = 1.0, parent: Node3D 
 	head.position=at
 	return head
 
-func _pupil_look(student: Node3D, angle: Vector3) -> void:
-	var skull: Node3D = student.get_meta("head")
-	skull.rotation = angle
-	var body := student.get_node("Body") as OtherworldFigure
-	body.drape_hair((skull.basis * body.face.basis).get_euler())
-
-
 ## Cinematic actors face +Z. Keep the animated head pivot in that convention while using the
 ## classroom's actual clothing, expressions and body proportions in every camera cut.
 func _fig(at: Vector3, kind: String, scale: float, _tone: Variant, head: Dictionary = {}, _rim: float = .3, parent: Node3D = null) -> Node3D:

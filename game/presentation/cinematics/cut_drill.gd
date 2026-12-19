@@ -26,6 +26,7 @@ class Pupil:
 	var right: PackedInt32Array
 	var shade: ShaderMaterial
 	var joints: Dictionary[String, int] = {}
+	var _settled := Basis.IDENTITY
 
 
 	func _init(node: Node3D, animation: AnimationPlayer) -> void:
@@ -47,12 +48,33 @@ class Pupil:
 		for index: int in joints.values(): rig.reset_bone_pose(index)
 		FigureGait.sample_clip(clip,"drill",seconds)
 		plant(steps)
+		settle()
 		# The nearest student first glances over a shoulder. The body
 		# follows in stages, so the collar always carries the neck.
 		twist("Spine",Vector3(0.,turn*.128,0.))
 		twist("Chest",Vector3(.083*watch,turn*.238,.019*turn))
 		twist("Neck",Vector3(.057*watch,turn*.183,0.))
 		twist("Head",Vector3(-.155*watch,turn*.451,.144*watch))
+		drape()
+
+
+	# The low ponytail hangs from the visage, which follows the Head bone.
+	# Record the clip's neck and head before any extra turn, then hand the
+	# added turn to the same drape the classroom uses for its face turns.
+	func settle() -> void:
+		_settled = _neck_head()
+
+
+	func drape() -> void:
+		if rig==null or not body is OtherworldFigure: return
+		(body as OtherworldFigure).drape_hair((_settled.inverse()*_neck_head()).get_euler())
+
+
+	func _neck_head() -> Basis:
+		var b := Basis.IDENTITY
+		for bone: String in ["Neck","Head"]:
+			if joints.has(bone): b = b*Basis(rig.get_bone_pose_rotation(joints[bone]))
+		return b
 
 
 	func bow(amount: float) -> void:

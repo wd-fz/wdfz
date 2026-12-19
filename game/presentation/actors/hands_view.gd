@@ -12,6 +12,15 @@ const USB_PAD := {
 	"lin": Vector3(2.47,5.24,-9.65), "shen": Vector3(2.28,6.63,-7.81),
 	"qiao": Vector3(2.43,6.59,-9.39), "xu": Vector3(2.19,6.94,-9.04),
 }
+# V02a / V08a / V08b: the lens leads to where the camera's own spot light
+# falls, a little down for walking and across the body when running. Only
+# the held model turns; the beam stays the camera light.
+const TORCH_AIM := Vector3(-.03, .02, -1.)
+const TORCH_WALK_AIM := Vector3(-.07, -.07, -1.)
+const TORCH_RUN_AIM := Vector3(-.11, -.03, -1.)
+const TORCH_DROP := Vector3(-.008, -.012, 0.)
+const TORCH_ALONE_DROP := Vector3(-.052, -.036, .004)
+const TORCH_WALK_DROP := Vector3(-.030, -.034, .010)
 const PASS_PAD := {
 	"lin": Vector3(-9.43,-1.03,6.41), "shen": Vector3(-8.37,-.68,6.73),
 	"qiao": Vector3(-9.37,-.50,6.92), "xu": Vector3(-9.56,-.57,7.04),
@@ -22,6 +31,7 @@ var _holding := {"L":"", "R":""}
 var _character := StudentCast.DEFAULT
 var _phase := 0.
 var _sprint_grip := 0.
+var _walk_grip := 0.
 var _action := ""
 var _elapsed := 0.
 var _item := ""
@@ -174,6 +184,7 @@ func update(delta: float, torch_on: bool, brolly_up: bool, phone_open: bool, sho
 		_elapsed += delta
 		if _elapsed >= float(Gestures.LENGTH[_action]): cancel_action()
 	_sprint_grip = move_toward(_sprint_grip, 1.0 if running else 0.0, delta * 5.0)
+	_walk_grip = move_toward(_walk_grip, 1.0 if moving or running else 0.0, delta * 4.0)
 	_phase += delta * (9. if running else 6. if moving else 1.2)
 	_draw(_elapsed / float(Gestures.LENGTH[_action]) if not _action.is_empty() else 0., moving, running)
 
@@ -202,7 +213,8 @@ func _gesture(side: String, t: float, ratio: float, target: Vector3, held_item: 
 		"radio":
 			if left: return Gestures.wheel(true,_steering,ratio,_character) if _driving else base
 			var dial := Gestures.pose(Vector3(.16,-.16,-.37),"reach","reach","pinch",Gestures.window(t,.08,.36,.67,.95),false)
-			Gestures.anchored(dial,Vector3(.218,-.185,-.50),Vector3(-.029,.113,-.056)*ratio)
+			# V07c/d: thumb and index close on the stereo's tuning dial below the vents.
+			Gestures.anchored(dial,CarChaseView.CABIN.RADIO_DIAL+Vector3(0,.004,.012),Vector3(-.029,.113,-.056)*ratio)
 			var start := Gestures.wheel(false,_steering,ratio,_character) if _driving else Gestures.rest(false)
 			return Gestures.mix_pose(start,dial,Gestures.window(t,0,.4,.67,1))
 		"inspect", "wake", "cover", "watch", "map", "pill", "snack", "medkit":
@@ -305,6 +317,10 @@ func _draw(t: float, moving: bool, running: bool) -> void:
 			pos = state.position
 			b = state.basis
 			prop = state.prop
+		if state.object == "torch" and state.to == "cylinder" and not _driving:
+			_aim_torch(state,pos,b,prop)
+			pos = state.position
+			b = state.basis
 		# Away from a reachable world object, pull the complete rig toward the
 		# eye uniformly. Hands/props keep their natural mutual depth and outline.
 		var near_scale := 1. if _driving or braced or contact.is_finite() or (_action=="medkit" and _support.origin.is_finite()) else .82
@@ -325,6 +341,20 @@ func _draw(t: float, moving: bool, running: bool) -> void:
 			_last_held_pose = hand.global_transform * prop
 		if not hand.lens.is_empty(): _lens.assign(hand.lens)
 	if _fill: _fill.visible = visible_hands
+
+
+## Swing the hand and torch together about the grip so the lens follows the
+## reference aim, then lower the grip. Fingers keep their contact on the barrel.
+func _aim_torch(state: Dictionary, pos: Vector3, b: Basis, prop: Transform3D) -> void:
+	var grip := pos + b * (prop * Vector3(0, .04, .010))
+	var axis := (b * prop.basis * Vector3.FORWARD).normalized()
+	var aim := TORCH_AIM.lerp(TORCH_WALK_AIM, _walk_grip).lerp(TORCH_RUN_AIM, _sprint_grip).normalized()
+	var swing := Basis(Quaternion(axis, aim))
+	# Alone, the torch is carried in front of the body (V02a); beside the
+	# umbrella it stays on the right (V02c).
+	var drop := TORCH_ALONE_DROP if _holding.L == "" else TORCH_DROP
+	state.position = grip + swing * (pos - grip) + drop.lerp(TORCH_WALK_DROP, _walk_grip)
+	state.basis = swing * b
 
 
 static func fill_energy(camera_energy: float, torch_on: bool) -> float:
