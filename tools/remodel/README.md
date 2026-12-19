@@ -654,3 +654,23 @@ python3 tools/remodel/approved/sculpt_closeup.py "$src" . --check --frames 65 --
 `approved/mismatch_marks.py` 把 R01–R06、X01–X07 的 Godot 同机位帧与审定原图窗口并排，框出两条轮廓只有一方覆盖的区域：红框为原图有而模型缺，青框为模型多出。输入为 `pdfimages -j` 取出的图册页面、`capture_people.py` 的 `R/` 帧和 `entities/capture.py`（`WDFZ_NATIVE_CELLS=1`）的 `X/shots/` 帧，输出逐窗口对照图、`marks.csv` 与 `summary.json`。它只比较轮廓，不判断颜色和五官。`approved/turnaround.gd` 拍摄全员及 X01–X07 左右各 15°–75°、正侧、正面、背面的全身与头部，以及每段动作的四个相位。命令、结果和逐项标注见 [建模与原图差异标注](../../docs/建模与原图差异标注.md)。
 
 `entities/capture.py` 的独立工程现在一并复制 `garage_face_cycle.gd`、`patrol_footing.gd` 和 `garage_face.gdshader`；此前缺这几个文件时 `otherworld_figure.gd` 解析失败，`stage.gd` 停住直至超时。软件渲染可设 `WDFZ_STAGE_TIMEOUT`（秒）延长单次拍摄时限。
+
+### 按差异标注修正（2026-12-19）
+
+`approved/mismatch/` 按 [差异标注](../../docs/建模与原图差异标注.md#2026-12-19-修正结果) 修改已发布的 GLB。三个脚本都只改现有数据：顶点数、索引、UV、蒙皮、骨架和其余动作不变。每个键记录输入和输出的 SHA-256，输入不符时拒绝运行，已修正的文件直接跳过。后一个键以前一个键的输出为输入，`textures.py` 接在 `figures.py` 之后。
+
+```bash
+src=tools/remodel/approved
+python3 $src/mismatch/idle_arms.py            # 待机上臂内收；8 个相位上留 3 mm，且不比原关键帧多陷入；--from REV 先恢复该版本的上臂关键帧
+python3 $src/mismatch/figures.py              # 局部修形；--dry 只打印位移，--only 选键
+python3 $src/mismatch/textures.py             # R01 袖口重着色；--out 写到别处预览
+python3 $src/hands/fingertips.py              # 八只手远节指骨暗斑提亮
+godot --headless --editor --path . --import
+```
+
+- `gltf.py`：读写访问器（同时更新 min/max）、按图层替换贴图后重新打包、骨骼世界矩阵、动作采样与蒙皮。`carry_normals` 让移动过的顶点法线跟随面的转动。
+- `figures.py`：每处修形写明对应的窗口和框号，移动后检查与所贴衣物或皮肤的净空，低于阈值即失败。马尾修形用二分法取不使任何顶点净空低于 4 mm（或原有净空）的最大前收量。X01、X05、X06 收肩的尝试已删除，原因写在文件里。
+- `textures.py`：在绑定空间选出三角形，栅格化到它们的 UV 上并羽化，只改被覆盖的像素。
+- `hands/studio.gd`：V02a、V08a、V08b 机位按原图取景；V05f 改为从左上方看机箱侧面；V07 拍实际驾驶座舱（`CarChaseView.build_cabin` 加 `car_chase_cabin.gd` 外壳）。
+- `entities/capture.py`：扒墙窗口按 `at_wall()` 后的身体位置取景。
+- `turnaround.gd`：`WDFZ_TURN_QUICK=1` 只拍正面、两侧、−45° 和背面，正面播放 `idle_loop`，不拍动作，用于快速复核修形。

@@ -102,7 +102,7 @@ def lin(m, P):
     hair.pos[:, 1] += .006*smooth((y-1.695)/.04)*smooth((.05-np.abs(x))/.05)
     # Side 5–6: the camera hangs low and well clear of the chest. Raise it and
     # bring it in; the lower strap follows with a smooth falloff.
-    lift = np.array([0., .022, .009])
+    lift = np.array([0., .022, .005])
     cam.pos += lift
     c = cam.before.mean(0)
     d = np.linalg.norm(strap.pos-c, axis=1)
