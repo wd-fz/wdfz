@@ -8,55 +8,77 @@ const ENTRY_PROPS := ["res://assets/campus/props/school_objects.glb", "res://ass
 var _textures: Dictionary = {}
 var _report: Dictionary = {}
 var _output := ""
-var _staged_fallback := ""
+var _stage := ""
+var _images: Array = []
 
 
 func _get_name() -> String:
 	return "WdfzLosslessPackage"
 
 
-func _export_begin(features: PackedStringArray, debug: bool, path: String, _flags: int) -> void:
+func _export_begin(features: PackedStringArray, _debug: bool, path: String, _flags: int) -> void:
 	_textures.clear()
 	_output = path
-	_staged_fallback = OS.get_environment("WDFZ_STAGED_FALLBACK") if debug and "android" in features else ""
+	_stage = OS.get_environment("WDFZ_ANDROID_STAGE") if "android" in features else ""
 	_report = {"policy": POLICY, "output": path, "scenes": 0, "scene_bytes_before": 0, "scene_bytes_after": 0,
 		"textures": 0, "unique_textures": 0, "texture_bytes_before": 0, "texture_bytes_after": 0, "lossless_verified": 0}
 	add_file("res://assets/package_policy.json", JSON.stringify(POLICY).to_utf8_buffer(), false)
-	if not _staged_fallback.is_empty():
-		var chunks := _staged_fallback.path_join("chunks")
+	if not _stage.is_empty():
+		_images = JSON.parse_string(FileAccess.get_file_as_string(_stage.path_join("images.json")))
+		var chunks := _stage.path_join("chunks")
 		for name: String in DirAccess.get_files_at(chunks):
 			add_file("res://assets/packed_fallback/".path_join(name), FileAccess.get_file_as_bytes(chunks.path_join(name)), false)
 	_add_exteriors()
 
 
+func _compact(path: String) -> Dictionary:
+	var original := FileAccess.get_file_as_bytes(path)
+	if _stage.is_empty(): return RSCC.compact(original)
+	# Compare with the current import in Godot as well as checking the Python
+	# round trip. An editor reimport mid-build must never ship a stale scene.
+	var candidate := _stage.path_join("scenes").path_join(path.get_file())
+	if not FileAccess.file_exists(candidate):
+		return {"error": "Missing staged Android scene"}
+	var data := FileAccess.get_file_as_bytes(candidate)
+	var raw := RSCC.unpack(original)
+	var verified := RSCC.unpack(data)
+	if raw.has("error") or verified.has("error") or verified.data != raw.data or data.size() > original.size():
+		return {"error": "Staged Android scene differs from the import"}
+	return {"data": data}
+
+
 func _add_exteriors() -> void:
-	var directory := "res://.godot/resident-exterior-%d-%d" % [OS.get_process_id(), Time.get_ticks_usec()]
-	if DirAccess.make_dir_recursive_absolute(directory) != OK:
-		push_error("Cannot create temporary directory for the resident campus")
-		return
-	var output := []
-	var code := OS.execute(OS.get_executable_path(), [
-		"--headless", "--path", ProjectSettings.globalize_path("res://"),
-		"--script", "res://addons/package_optimizer/bake_exterior.gd", "--", directory,
-	], output, true)
+	# Android automation bakes these before compression, ahead of the export.
+	var directory := _stage.path_join("exterior")
+	if _stage.is_empty():
+		directory = "res://.godot/resident-exterior-%d-%d" % [OS.get_process_id(), Time.get_ticks_usec()]
+		if DirAccess.make_dir_recursive_absolute(directory) != OK:
+			push_error("Cannot create temporary directory for the resident campus")
+			return
+		var output := []
+		var code := OS.execute(OS.get_executable_path(), [
+			"--headless", "--path", ProjectSettings.globalize_path("res://"),
+			"--script", "res://addons/package_optimizer/bake_exterior.gd", "--", directory,
+		], output, true)
+		if code != 0:
+			push_error("Exterior bake failed (%d): %s" % [code, "\n".join(output)])
+			return
 	_report.exterior_bytes = 0
 	_report.exterior_tiers = []
-	if code != 0:
-		push_error("Exterior bake failed (%d): %s" % [code, "\n".join(output)])
-	else:
-		for tier: int in POLICY.model_tiers:
-			var destination := Exterior.PATH % tier
-			var path := directory.path_join(destination.get_file())
-			var result := RSCC.compact(FileAccess.get_file_as_bytes(path))
-			if result.has("error"):
-				push_error("Exterior bake: %s: %s" % [path, result.error])
-				break
-			add_file(destination, result.data, false)
-			_report.exterior_bytes += result.data.size()
-			_report.exterior_tiers.append(tier)
-	for file in DirAccess.get_files_at(directory):
-		DirAccess.remove_absolute(directory.path_join(file))
-	DirAccess.remove_absolute(directory)
+	for tier: int in POLICY.model_tiers:
+		var destination := Exterior.PATH % tier
+		var path := directory.path_join(destination.get_file())
+		var result := _compact(path)
+		if result.has("error"):
+			push_error("Exterior bake: %s: %s" % [path, result.error])
+			break
+		add_file(destination, result.data, false)
+		_report.exterior_bytes += result.data.size()
+		_report.exterior_tiers.append(tier)
+	if _stage.is_empty():
+		for file in DirAccess.get_files_at(directory):
+			DirAccess.remove_absolute(directory.path_join(file))
+		DirAccess.remove_absolute(directory)
 	print("RESIDENT EXTERIORS: %.1f MiB" % (_report.exterior_bytes / 1048576.0))
 
 
@@ -70,12 +92,13 @@ func _export_file(path: String, type: String, features: PackedStringArray) -> vo
 			or path in ENTRY_PROPS)
 		if entry_model and path.ends_with(".glb"):
 			var source := path
-			if not _staged_fallback.is_empty():
-				var staged := _staged_fallback.path_join(path.trim_prefix("res://") + ".source")
+			if not _stage.is_empty():
+				var staged := _stage.path_join(path.trim_prefix("res://") + ".source")
 				if FileAccess.file_exists(staged): source = staged
 			add_file(path + ".source", FileAccess.get_file_as_bytes(source), false)
 		elif path.begins_with("res://assets/campus_q0/textures/") and path.ends_with(".png"):
-			add_file(path, FileAccess.get_file_as_bytes(path), false)
+			if _stage.is_empty() or path.get_file() in _images:
+				add_file(path, FileAccess.get_file_as_bytes(path), false)
 		elif path == "res://assets/ui/menu_panorama.jpg":
 			add_file(path + ".source", FileAccess.get_file_as_bytes(path), false)
 	var config := ConfigFile.new()
@@ -86,16 +109,16 @@ func _export_file(path: String, type: String, features: PackedStringArray) -> vo
 	var imported := String(config.get_value("remap", "path", ""))
 	if imported.is_empty(): return
 	if type == "PackedScene" and imported.ends_with(".scn"):
-		var original := FileAccess.get_file_as_bytes(imported)
+		var file := FileAccess.open(imported, FileAccess.READ)
 		# Unsupported future import formats keep the engine's normal export path.
-		if original.size() < 4 or original.slice(0, 4) != RSCC.MAGIC: return
-		var result := RSCC.compact(original)
+		if file == null or file.get_buffer(4) != RSCC.MAGIC: return
+		var result := _compact(imported)
 		if result.has("error"):
 			push_error("Package optimizer: %s: %s" % [path, result.error])
 			return
 		add_file(path + ".packed.scn", result.data, true)
 		_report.scenes += 1
-		_report.scene_bytes_before += original.size()
+		_report.scene_bytes_before += file.get_length()
 		_report.scene_bytes_after += result.data.size()
 		_report.lossless_verified += 1
 	elif imported.ends_with(".ctex"):

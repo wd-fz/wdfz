@@ -85,7 +85,7 @@ class Counters(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "out.json"
-            argv = ["session", "--serial", "private", "--output", str(path), "--variant", "Low", "--seconds", "1"]
+            argv = ["session", "--serial", "private", "--output", str(path), "--seconds", "1"]
             with patch.object(sys, "argv", argv), patch.object(subprocess, "run", shell), \
                     patch.object(monitor.time, "monotonic", side_effect=[0, 0, 0.25, 0.5, 1, 1]), \
                     patch.object(monitor.time, "sleep"):

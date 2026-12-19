@@ -1,9 +1,11 @@
+import hashlib
 import json
 from pathlib import Path
 import struct
 import sys
 import tempfile
 import unittest
+import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 from ci import fallback_sources
@@ -33,6 +35,66 @@ def make_glb(binary, views, images):
 
 
 class FallbackSourcesTests(unittest.TestCase):
+    def test_raw_png_set_follows_actual_glb_references(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            scenes = root / "assets/campus_q0/scenes"
+            textures = scenes.parent / "textures"
+            scenes.mkdir(parents=True)
+            textures.mkdir()
+            (textures / "unused.png").touch()
+            room = scenes / "room.glb"
+            image = {"uri": "../textures/used%20map.png"}
+            room.write_bytes(make_glb(b"", [], [image, image]))
+            with self.assertRaisesRegex(ValueError, "external image"):
+                fallback_sources.external_images(root)
+            used = textures / "used map.png"
+            used.touch()
+            self.assertEqual(fallback_sources.external_images(root), [used])
+
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Android exporter uses Linux libzstd")
+    def test_compact_stages_verified_shared_and_standalone_models(self):
+        shared = b"WDZ1" + bytes(256 * 1024)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            folder = root / "assets/characters"
+            folder.mkdir(parents=True)
+            models = {
+                "a": fixture(shared, b"a" * 256000),
+                "b": fixture(shared, b"b" * 256000),
+                "c": fixture(b"unique", b"c" * 256000),
+            }
+            for name, raw in models.items():
+                (folder / f"{name}.glb").write_bytes(raw)
+            dest = root / "staged"
+            stats = fallback_sources.stage(root, dest, compact=True)
+            self.assertEqual((stats["models_shared"], stats["compressed_files"]), (2, 4))
+            self.assertEqual(stats["bytes_after"], sum(p.stat().st_size for p in dest.rglob("*") if p.is_file()))
+            for name, raw in models.items():
+                packed = (dest / "assets/characters" / f"{name}.glb.source").read_bytes()
+                self.assertEqual(fallback_sources.is_shared(packed), name != "c")
+                restored = fallback_sources.restore_original(packed, lambda key: (dest / "chunks" / key).read_bytes())
+                self.assertEqual(restored, raw)
+                # Legacy shared buffers are arbitrary binary, even when their prefix looks like a frame.
+                self.assertEqual(fallback_sources.restore_original(packed, lambda key: shared), raw)
+            chunk = next((dest / "chunks").iterdir()).read_bytes()
+            self.assertLess(len(chunk), len(zlib.compress(shared, 9)) - 6)
+            self.assertFalse(fallback_sources.is_shared(chunk))
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Android exporter uses Linux libzstd")
+    def test_compressed_fallback_limits_and_integrity(self):
+        small = hashlib.sha256(b"small").digest() * 8
+        self.assertEqual(fallback_sources._compact(small), small)
+        frame = fallback_sources._compact(b"glTF" + bytes(256000))
+        self.assertTrue(frame.startswith(fallback_sources.ZSTD))
+        with self.assertRaisesRegex(ValueError, "Truncated"):
+            fallback_sources.restore_original(frame[:20], None)
+        with self.assertRaisesRegex(ValueError, "length"):
+            fallback_sources.restore_original(frame[:8] + struct.pack("<I", 0xffffffff) + frame[12:], None)
+        with self.assertRaisesRegex(ValueError, "Damaged"):
+            fallback_sources.restore_original(frame[:12] + bytes(32) + frame[44:], None)
+
     def test_identical_adjacent_buffers_share_one_chunk_without_images(self):
         block = fallback_sources.MIN_BUFFER_BYTES
         a, b = b"a" * block, b"b" * block

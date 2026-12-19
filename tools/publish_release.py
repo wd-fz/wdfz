@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 import subprocess
 import zipfile
-from ci import android_variants, ios_bundle
+from ci import ios_bundle
 from ci.common import file_digest
 from export_android import RELEASE_PACKAGE, RELEASE_VERSION, RELEASE_VERSION_CODE
 import terracotta
@@ -16,37 +16,34 @@ import terracotta
 def validate_android(folder, revision):
     if not re.fullmatch(r"[0-9a-f]{40}", revision):
         raise ValueError("Expected a full source commit")
-    files, builds = [], []
-    for profile in android_variants.PROFILES:
-        package, build = validate_android_variant(folder, revision, profile)
-        files.extend(package)
-        builds.append(build)
-    android_variants.verify_set(builds)
-    return files
-
-
-def validate_android_variant(folder, revision, profile):
-    name = f"wdfz-{RELEASE_VERSION}-android-arm64-{profile}"
+    name = f"wdfz-{RELEASE_VERSION}-android-arm64"
     apk = folder / f"{name}.apk"
     checksum = folder / f"{name}.apk.sha256"
     metadata = folder / f"{name}.build.json"
     info = json.loads(metadata.read_text())
     expected = {"passed": True, "debug": False, "working_tree_dirty": False, "revision": revision,
-                "variant": profile, "package": RELEASE_PACKAGE, "version": RELEASE_VERSION, "version_code": RELEASE_VERSION_CODE,
+                "package": RELEASE_PACKAGE, "version": RELEASE_VERSION, "version_code": RELEASE_VERSION_CODE,
                 "abi": "arm64-v8a", "min_sdk": 24, "target_sdk": 36, "page_alignment": 16384,
-                "launch_orientation": "userLandscape", "file": apk.name,
+                "launch_orientation": "userLandscape", "file": apk.name, "bytes": apk.stat().st_size,
                 "rendering_driver": "vulkan", "rendering_method": "mobile", "vulkan_required": True,
                 "fullscreen_forced": True, "build_system": "gradle", "terracotta": terracotta.VERSION}
-    if any(info.get(key) != value for key, value in expected.items()):
+    if ("variant" in info or not expected["bytes"]
+            or any(info.get(key) != value for key, value in expected.items())):
         raise ValueError("Release bundle does not match the verified release build and source")
     if not re.fullmatch(r"[0-9a-f]{64}", info.get("signing_certificate_sha256", "")):
         raise ValueError("Release signing certificate fingerprint is missing")
+    optimization = info.get("package_optimization", {})
+    if not (optimization.get("scenes", 0) > 0
+            and optimization["scenes"] == optimization.get("lossless_verified")):
+        raise ValueError("Missing lossless package verification")
+    size = info.get("size_report", {})
+    if (size.get("container_bytes") != expected["bytes"]
+            or size.get("stored_bytes", 0) + size.get("overhead_bytes", 0) != expected["bytes"]):
+        raise ValueError("Android size report does not match the APK")
     digest = file_digest(apk)
-    if (digest != info.get("sha256") or apk.stat().st_size != info.get("bytes")
-            or checksum.read_text().strip() != f"{digest}  {apk.name}"):
+    if digest != info.get("sha256") or checksum.read_text().strip() != f"{digest}  {apk.name}":
         raise ValueError("APK, metadata and checksum do not agree")
-    return [apk, checksum, metadata], info
-
+    return [apk, checksum, metadata]
 
 
 def validate_desktop(folder, revision, platform):
