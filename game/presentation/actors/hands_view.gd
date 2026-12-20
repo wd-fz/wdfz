@@ -15,12 +15,12 @@ const USB_PAD := {
 # V02a / V08a / V08b: the lens leads to where the camera's own spot light
 # falls, a little down for walking and across the body when running. Only
 # the held model turns; the beam stays the camera light.
-const TORCH_AIM := Vector3(-.03, .02, -1.)
-const TORCH_WALK_AIM := Vector3(-.07, -.07, -1.)
-const TORCH_RUN_AIM := Vector3(-.11, -.03, -1.)
-const TORCH_DROP := Vector3(-.008, -.012, 0.)
-const TORCH_ALONE_DROP := Vector3(-.052, -.036, .004)
-const TORCH_WALK_DROP := Vector3(-.030, -.034, .010)
+const TORCH_AIM := Vector3(-.047, .112, -1.)
+const TORCH_WALK_AIM := Vector3(-.094, -.018, -1.)
+const TORCH_RUN_AIM := Vector3(-.142, .012, -1.)
+const TORCH_DROP := Vector3(-.002, -.023, .020)
+const TORCH_ALONE_DROP := Vector3(-.029, -.026, .013)
+const TORCH_WALK_DROP := Vector3(-.011, -.022, .016)
 const PASS_PAD := {
 	"lin": Vector3(-9.43,-1.03,6.41), "shen": Vector3(-8.37,-.68,6.73),
 	"qiao": Vector3(-9.37,-.50,6.92), "xu": Vector3(-9.56,-.57,7.04),
@@ -323,8 +323,8 @@ func _draw(t: float, moving: bool, running: bool) -> void:
 			# V02 shows the thumb on the switch. Roll the wrist about the grip,
 			# preserving the beam axis and centre of the equipped object.
 			var pivot := prop * Vector3(0, .04, .010)
-			var angle := 69.0 if _holding.L == "phone" else 99.0
-			var roll := Basis(Vector3.RIGHT, deg_to_rad(lerpf(angle, 50.0, _sprint_grip)))
+			var angle := 68.0 if _holding.L == "phone" else 76.0
+			var roll := Basis(Vector3.RIGHT, deg_to_rad(lerpf(angle, 58.0, _sprint_grip)))
 			pos += b * (pivot - roll * pivot)
 			b = b * roll
 		if hand.projected:
@@ -346,7 +346,7 @@ func _draw(t: float, moving: bool, running: bool) -> void:
 			# moving shaft, keeping the torch switch under the thumb.
 			var umbrella: bool = state.object == "open_umbrella"
 			var grip := prop.origin if umbrella else prop * Vector3(0,.04,.010)
-			var roll := deg_to_rad(52. if umbrella else lerpf(16.,25.,_sprint_grip))
+			var roll := deg_to_rad(43. if umbrella else lerpf(9.,16.,_sprint_grip))
 			state.position = pos
 			state.basis = b
 			Gestures.turn_at_grip(state,grip,Basis(Vector3.RIGHT,roll),umbrella)
@@ -391,7 +391,7 @@ func _aim_torch(state: Dictionary, pos: Vector3, b: Basis, prop: Transform3D) ->
 	# Alone, the torch is carried in front of the body (V02a); beside the
 	# umbrella it stays on the right (V02c).
 	var drop := TORCH_ALONE_DROP if _holding.L == "" else TORCH_DROP
-	if _holding.L == "phone": drop = Vector3(.006,-.098,0.)
+	if _holding.L == "phone": drop = Vector3(.019,-.064,-.01)
 	state.position = grip + swing * (pos - grip) + drop.lerp(TORCH_WALK_DROP, _walk_grip)
 	state.basis = swing * b
 

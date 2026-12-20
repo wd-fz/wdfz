@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from atelier import cast
+from atelier import cast, pigment, profiles
 from atelier.audit import CAST, PATTERN, READER, ROOT, SOURCE, original, validate
 from atelier.complexion import even
 from finish_mesh import Finish
@@ -49,12 +49,19 @@ def classroom(row, models, work):
     for p, r, limits in zip(
         row.parts,
         ("class_boy", "class_girl"),
-        ({**LIMITS, "head": 6412}, {**GIRL, "head": 7740}),
+        ({**LIMITS, "head": 6370}, {**GIRL, "head": 7680}),
         strict=True,
     ):
         actor = Finish(models / (r + ".glb"))
         pieces = solve(actor, props, work, limits=limits, fit_tips=tips)
-        pack(row, p, actor, pieces)
+        # Preserve each previous seated surface independently, including
+        # the UV-split vertices produced by the reduction.
+        vertices, triangles, atlas = (
+            (17084, 23100, 321909) if r == "class_boy" else (21007, 30578, 311086)
+        )
+        pack(row, p, actor, pieces, atlas_limit=atlas)
+        if len(p["POSITION"]) > vertices or len(p["indices"]) > triangles:
+            raise ValueError("Exceeded the last accepted seated budget: " + r)
 
 
 def motion(role, path, work, frames):
@@ -99,6 +106,9 @@ def motion(role, path, work, frames):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
+        "--unpainted", action="store_true", help="Export geometry before the RGB fit"
+    )
+    parser.add_argument(
         "--output",
         type=Path,
         help="Write into this model directory. Default: compare to the shipped assets.",
@@ -113,6 +123,8 @@ def main():
     )
     parser.add_argument("roles", nargs="*")
     args = parser.parse_args()
+    if args.unpainted and not args.output:
+        parser.error("--unpainted requires --output")
     roles = args.roles or (*ROLES, "classmates")
     if set(roles) - set(ROLES) - {"classmates"}:
         parser.error("Unknown role")
@@ -144,7 +156,10 @@ def main():
                         cast.webbing(actor, Finish(original(PATTERN, rel, work)))
                     getattr(cast, role)(actor)
                     even(actor)
+                    profiles.sculpt(actor)
                 budget_save(actor, target)
+                if role != "classmates" and not args.unpainted:
+                    pigment.apply(target, "R")
             validate(src, target)
             if (
                 args.output is None

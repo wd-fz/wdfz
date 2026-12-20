@@ -81,18 +81,18 @@ def cans(p, falling=False):
     # into the upper wall rather than flattening the whole circumference.
     mask = ease((y - 15) / 18) * ease((108 - y) / 12)
     crease = bell(y + z * 0.48, 79, 11) * bell(x, 18, 22) * bell(z, 18, 23)
-    dip = (5.6 if falling else 8.2) * mask * crease
+    dip = (6.2 if falling else 9.35) * mask * crease
     q = p.copy()
     q[:, 0] -= dip
     q[:, 2] -= dip * 0.74
     # Pinch the opposite wall into the crease without denting the foot.
     fold = bell(y - 0.32 * x, 73, 10) * mask
-    q[:, 0] *= 1.0 - 0.095 * fold
-    q[:, 2] *= 1.0 - 0.17 * fold
+    q[:, 0] *= 1.0 - 0.108 * fold
+    q[:, 2] *= 1.0 - 0.191 * fold
     # A knocked can has a tilted rim. Translate the pull tab with the lid.
     raised = ease((y - 57) / 51)
     q[:, 0] -= 3.8 * raised
-    q[:, 1] -= raised * (4.6 + 0.138 * x)
+    q[:, 1] -= raised * (5.2 + 0.158 * x)
     q[:, 2] += raised * 2.7
     return q
 
@@ -105,7 +105,7 @@ def goods(p, name):
     if name == "bottle":
         # Compress the band immediately above the moulded foot.
         band = bell(y, 34, 6) + 0.68 * bell(y, 51, 5) + 0.52 * bell(y, 70, 5)
-        q[:, [0, 2]] *= 1.0 - 0.045 * band[:, None]
+        q[:, [0, 2]] *= 1.0 - 0.052 * band[:, None]
     elif name in ("archivekey", "broadcastkey", "roomkey", "key"):
         q[:, 1] += 0.43 * bell(x, -33, 14) * ease((y - 4) / 2)
     elif name == "battery":
@@ -130,12 +130,12 @@ def fixture(p, name):
     x, y, z = p.T
     q = p.copy()
     if name == "clock_cover":
-        q[:, 2] += 2.35 * ease((186 - np.hypot(x, y)) / 152)
+        q[:, 2] += 2.52 * ease((186 - np.hypot(x, y)) / 152)
     elif name == "anniversary_cloth":
         # Hang from the upper eyelets. Let the bottom arc between fixings.
         end = ease((6470 - abs(x)) / 920) * ease((486 - y) / 920)
-        q[:, 2] += end * (18 * np.sin(0.0051 * x + 0.0008 * y) + 8 * np.cos(0.0082 * x - 0.002 * y))
-        q[:, 1] -= end * 23
+        q[:, 2] += end * (21 * np.sin(0.0051 * x + 0.0008 * y) + 8 * np.cos(0.0082 * x - 0.002 * y))
+        q[:, 1] -= end * 25
     elif name == "rain_ripple":
         q[:, 1] *= 1.0 + 0.14 * np.sin(0.15 * x + 0.09 * z)
     elif name.startswith("paper_sample"):
@@ -150,13 +150,13 @@ def falling(p, name):
         return cans(p, True)
     if name == "cup":
         dent = bell(x, -19, 20) * bell(y + z * 0.27, 104, 31) * bell(z, 32, 22)
-        q[:, 2] -= 2.4 * dent
+        q[:, 2] -= 2.82 * dent
         q[:, 0] += dent
     elif name == "lid":
         band = bell(np.hypot(x, z), 36, 6)
-        q[:, 1] += 1.12 * band * ease(y / 6)
+        q[:, 1] += 1.24 * band * ease(y / 6)
     elif name == "foam":
-        q[:, 0] += 1.65 * np.sin(0.054 * y + 0.035 * z)
+        q[:, 0] += 1.86 * np.sin(0.054 * y + 0.035 * z)
         q[:, 1] += 1.17 * np.sin(0.066 * x - 0.045 * z)
     return q
 
@@ -274,7 +274,7 @@ def shade(path):
                     continue
                 factor = np.ones_like(x)
                 if code == "K06":
-                    factor[zone] = 0.26
+                    factor[zone] = 0.15
                     for cx, cy, cz, a in [(1915, 621, 461, 0.107), (1854, 652, 690, 0.612)]:
                         dx = (r - cz) * np.cos(a) - (x - cx) * np.sin(a)
                         dy = y - cy
@@ -282,12 +282,14 @@ def shade(path):
                         depth = (r - cz) * np.sin(a) + (x - cx) * np.cos(a)
                         cup = zone & (d < 59) & (abs(depth) < 25)
                         angle = np.arctan2(dy, dx)
-                        bevel = 0.57 + 0.28 * np.sin(6 * angle + 0.78) + 0.23 * np.cos(3 * angle)
+                        bevel = 0.63 + 0.34 * np.sin(6 * angle + 0.78) + 0.23 * np.cos(3 * angle)
                         socket = 0.13 + 0.87 * ease((d - 9) / 22)
                         factor[cup] = (bevel * socket + 0.43 * bell(d, 51, 4))[cup]
                     # The backing plate and the polished perimeter do not
                     # receive the same amount of light as the faceted bowl.
                     n = part["NORMAL"]
+                    tint = (ease((r - 710.0) / 70.0) * ease((x - 1620.0) / 90.0))[zone, None]
+                    color[zone] *= 1.0 - tint * [0.0, 0.31, 0.74]
                     factor[zone] *= 0.84 + 0.36 * np.clip(n[zone, 1] + 0.36, 0, 1)
                 elif code == "N09":
                     factor[zone] = 0.58 + 0.26 * np.cos((r[zone] - 0.14 * y[zone]) * 0.15)
@@ -296,10 +298,10 @@ def shade(path):
                 color[:] = np.clip(color * factor[:, None], 0, 1)
             elif name == "can" and code == "K07":
                 # Dark cherry lacquer above the folded shoulder.
-                color[:] *= np.array([0.64, 0.30, 0.30], dtype=color.dtype)
+                color[:] *= np.array([0.48, 0.16, 0.19], dtype=color.dtype)
             elif name in ("battery", "bottle") and code in ("K03", "K08"):
                 color[:] *= np.array(
-                    [0.82, 0.68, 0.39] if name == "battery" else [0.64, 0.70, 0.74],
+                    [0.95, 0.67, 0.26] if name == "battery" else [0.45, 0.54, 0.63],
                     dtype=color.dtype,
                 )
             else:

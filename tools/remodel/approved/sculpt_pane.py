@@ -4,6 +4,7 @@ import argparse
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from atelier import pigment
 from pane.build import ROLES, generate
 from sculpt_cast import prepare_raster
 from wraith.imported import capture
@@ -32,6 +33,7 @@ def main():
         prepare_raster(work)
         files = generate(args.source, work)
         for spec, f in zip(specs, files, strict=True):
+            pigment.apply(f, "X")
             if f.stat().st_size > (args.source / spec.model).stat().st_size:
                 raise ValueError(f"{spec.actor} file budget exceeded")
             if args.check and f.read_bytes() != (args.target / spec.model).read_bytes():

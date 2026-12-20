@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "digest": "9303a02d65ee5858d5d7ee4f3edf68b846f84620add70cf4e31cd4a0085aa02b",
+  "digest": "4edbf89694073a725ce3e1a8b9cbad5117d2a336ef1bb3c0454d6512bd52314b",
   "files": {
     "assets/campus/architecture/courtyard_collision.tscn": "1bd06375b4157430215bc1826bb5c3f6572d5ee9b58aa00e30343c13687034a7",
     "assets/campus/archive.json": "fed4ab6f0975137feb9fd8d90c5bda76f8c862e6d1381e4a3f3a17b682ffa5d0",
@@ -206,8 +206,8 @@
     "game/presentation/actors/character_motor.gd": "6d3398e291b2cb6aa3b71cf43b3161ea2f7295ee7b257839a4fc9969638fe96e",
     "game/presentation/actors/figure_gait.gd": "7d0120da95dde0407e766d2b939188075593d04c5f5c8c870a9c43ced675e835",
     "game/presentation/actors/garage_face_cycle.gd": "9f4b66a41da9dc37e78d6828e273d6c6ddca7135ed55212fab10e9597e47b180",
-    "game/presentation/actors/hand_gestures.gd": "86dc8e21753e141c9b7844338ad3a15b26531addc123e27e0f7898cb34d1dec9",
-    "game/presentation/actors/hands_view.gd": "581280693c368c0852d53f691a3b833e4bda47ea29f05b3183f961f89a781c79",
+    "game/presentation/actors/hand_gestures.gd": "6e8f0611da3a4c3a49812b971d7af18f689258af96f4f9aebd0e0b7d7df0457c",
+    "game/presentation/actors/hands_view.gd": "79a6a588e61d10d173e46605b9dd21614868a051eb6384226cd6ada585ac3900",
     "game/presentation/actors/interactable.gd": "791bac13fe22459d1cbb50822f46fc0cdfdf30eec405c65ea4d3b8009230e3d9",
     "game/presentation/actors/lan_prediction.gd": "b96e28a8f594d952b70e9c55b1153314368ff886f5b080ed60717a8c2bdd8d5a",
     "game/presentation/actors/otherworld_figure.gd": "5d020163e5ad6d52db0cbfd5752a87ba51455ab6d398f862fc22a7a65dae40e7",
@@ -266,7 +266,7 @@
     "game/presentation/world/campus/phantoms.gd": "f785654db7c2d3342ab1d61857aee0a6b0902a4ea5e038a18a27a6d1e9471df3",
     "game/presentation/world/campus/portal_device.gd": "3235c724a39fe1c31fe25228869e3cb59d1b459512491fadebde580ddaa38b82",
     "game/presentation/world/campus/scene_materials.gd": "69a35853a08cc5f1455fc1d36bb1b8e60c60c752302d74bb1535f747d5234e54",
-    "game/presentation/world/campus/school_object_models.gd": "75a870e7cd8ba38adb37411dcef4d367130092ae3fa12adb9a27b5ddca07f057",
+    "game/presentation/world/campus/school_object_models.gd": "9d925e62c9387d62ef2b12741e34b6e174daeba7db008b89a330753eea7fb274",
     "game/presentation/world/campus/stair_lining.gd": "3b04d1c8197a851a35474e74179d9f41eb487a5f8e166ce4d8b1e022e292e94e",
     "game/presentation/world/campus/traces.gd": "f87f5306dda822373f5751158ae8a4095e5b6e518bcffda61ac53ffebf4030db",
     "game/presentation/world/campus/visual_ground.gd": "66139d9a308ff08dd2a6fb15d2813b17399159e8d585f8050872390142fdbd78",

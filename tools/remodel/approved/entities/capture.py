@@ -1,10 +1,15 @@
 """Render rebuilt X01–X09 in an isolated Godot 4.7.2 project."""
 
-import argparse, json, os, subprocess, shutil, re
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
 from pathlib import Path
-from core import ROOT, DIR, HERE, SHEETS
-from glbio import Glb
 
+from core import DIR, HERE, ROOT, SHEETS
+from glbio import Glb
 
 STAGE = (HERE / "stage.gd").relative_to(ROOT)
 MATERIALS = Path("game/presentation/world/render_materials.gd")
@@ -116,6 +121,7 @@ def main():
     parser.add_argument("work", type=Path)
     parser.add_argument("roles", nargs="*")
     parser.add_argument("--quick", action="store_true")
+    parser.add_argument("--models", type=Path, help="Use a separate directory of figure GLBs")
     args = parser.parse_args()
     work = args.work.resolve()
     proj = work / "project"
@@ -125,7 +131,9 @@ def main():
     data = dict(out=str(out), models=[])
     for role in args.roles or [*SHEETS, "class_boy"]:
         path = ROOT / DIR / "approved" / f"{role}.glb"
-        if role == "class_boy":
+        if args.models is not None:
+            path = (args.models / path.name).resolve(strict=True)
+        elif role == "class_boy":
             path = ROOT / "assets/characters/approved/class_boy.glb"
             if not path.exists():
                 path = ROOT / "assets/characters/class_boy.glb"

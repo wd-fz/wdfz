@@ -76,13 +76,15 @@ func _run() -> void:
 		for shot: Dictionary in spec["shots"]:
 			root.size = Vector2i(int(shot.w), int(shot.h))
 			cam.size = shot.size
-			var target := Vector3(0, shot.y, shot.z)
+			var target := Vector3(float(shot.get("lateral", 0)), shot.y, shot.z)
 			var yaw := deg_to_rad(float(shot.yaw))
 			var direction := Vector3(sin(yaw), 0, -cos(yaw))
 			if shot.has("top"):
-				cam.look_at_from_position(Vector3(0, 2, 0), Vector3.ZERO, Vector3.FORWARD)
+				cam.look_at_from_position(target + Vector3.UP * 2., target, Vector3.FORWARD)
 			else:
 				cam.look_at_from_position(target + direction * 3., target)
+			if shot.has("roll"):
+				cam.rotate_object_local(Vector3.FORWARD, deg_to_rad(float(shot.roll)))
 			if shot.has("pose"):
 				match String(shot.pose):
 					"at_wall": subject.call("at_wall")

@@ -7,6 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import numpy as np
+from atelier import pigment
 from check_rotations import area, widths
 from closeup.build import BASE, SOURCES, generate
 from finish_mesh import Finish
@@ -108,6 +109,7 @@ def main():
         generate(args.source, work)
         paths = [BASE / (name + ".glb") for name in SOURCES]
         for path in paths:
+            pigment.apply(work / path.name, "X")
             check(args.source / path, work / path.name)
             if args.check and (work / path.name).read_bytes() != (args.target / path).read_bytes():
                 raise ValueError(f"{path}: different rebuild")

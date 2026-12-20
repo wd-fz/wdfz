@@ -746,3 +746,70 @@ for mode in rotations details; do
 done
 WDFZ_NATIVE_CELLS=1 godot --path . --script res://tools/remodel/approved/surfaces/objects_preview.gd -- "$work/objects" N09 N09-detail N09-low N04-detail K07-detail K08-detail
 ```
+
+### 逐项复核与预算
+
+[本轮图册](../../pictures/逐项建模复核/README.md)的上一版是 `99ef11d`。重建脚本仍从各自锁定的原件起算。工具只在离线阶段使用 Python、Blender、C 栅格器和 SciPy。`atelier/fields` 内的 20 份压缩数组以表面编号为键，每个顶点三个有符号的颜色调整量。运行时使用既有网格和 UV，不加载这些数组。`atelier/occlusion.py` 在单个网格坐标系内从十对相反方向测遮挡，只修改已有顶点颜色的 RGB 分量。
+
+在本仓库根目录执行。需含 `v0.8.3` 及之前列出的提交对象，图形复拍另需可用显示器。`refine_*.py` 省略输出目录时会逐文件检查重建结果。
+
+```bash
+a=tools/remodel/approved
+work="$(mktemp -d)"
+git archive v0.8.3 assets/campus/figures/otherworld/approved | tar -xC "$work"
+python "$a/refine_cast.py"
+python "$a/refine_figures.py"
+python "$a/refine_hands.py"
+python "$a/refine_props.py"
+python "$a/check_model_budgets.py" --csv "$work/budget.csv"
+godot --headless --path . --import
+python "$a/sculpt_pane.py" "$work" . --check --frames 65 --godot
+python "$a/sculpt_closeup.py" "$work" . --check --frames 65 --godot
+python "$a/refine_cast.py" --audit-only --frames 7
+python "$a/refine_figures.py" --frames 8
+python "$a/refine_figures.py" --frames 65 person
+godot --path . --rendering-method gl_compatibility --audio-driver Dummy --windowed --script "res://$a/entities/contact_stage.gd" -- "$work/contact"
+```
+
+重新估计顶点色时，先用 `refine_cast.py --unpainted --output "$work/plainR"` 和 `refine_figures.py --unpainted --output "$work/plainX"` 生成几何体。X07 与 X08 可直接取 `99ef11d` 里的同名 GLB，X09 使用同班男生作比例基准。`refs` 是原件根目录，内含 `people`、`entities`、`materials` 和 `hands`。
+
+```bash
+for part in x07 x07b mouthless wide offset hand; do
+  git show "99ef11d:assets/campus/figures/otherworld/approved/$part.glb" > "$work/plainX/$part.glb"
+done
+cp "$work/plainR/class_boy.glb" "$work/plainX/"
+python "$a/capture_people.py" "$work/rawR" --models "$work/plainR"
+WDFZ_NATIVE_CELLS=1 python "$a/entities/capture.py" "$work/rawX" --models "$work/plainX"
+python "$a/fit_pigment.py" R "$refs/people" "$work/plainR" "$work/rawR" "$work/paintedR" lin shen qiao xu teacher class_boy class_girl --fields "$work/fields"
+python "$a/fit_pigment.py" X "$refs/entities" "$work/plainX" "$work/rawX" "$work/paintedX" patroller roam corridor teacher person sit perimeter x07 x07b mouthless wide offset hand --fields "$work/fields"
+```
+
+数值比较使用同一版拍摄工具分别载入两套资产。不要混用修正前的斜侧机位。人物输出在 `R/角色/视角.png`，实体在 `X/shots/角色-视角.png`，手势在 `V/编号.png`。V 的拍摄须在对应版本工程中进行，这样手部控制和道具姿势也会随版本切换。
+
+```bash
+for version in before after; do
+  folder="$work/$version"
+  mkdir -p "$folder/models"
+  if [ "$version" = before ]; then
+    git archive 99ef11d assets/characters/approved assets/campus/figures/otherworld/approved | tar -xC "$folder/models"
+    root="$folder/models"
+  else
+    root="$PWD"
+  fi
+  people="$root/assets/characters/approved"
+  figures="$root/assets/campus/figures/otherworld/approved"
+  mkdir -p "$folder/entities"
+  cp "$figures"/*.glb "$people/class_boy.glb" "$folder/entities/"
+  python "$a/capture_people.py" "$folder/R" --models "$people"
+  WDFZ_NATIVE_CELLS=1 python "$a/entities/capture.py" "$folder/X" --models "$folder/entities"
+done
+# old_project 指向已导入的 99ef11d 独立检出目录
+for version in before after; do
+  project="$PWD"
+  if [ "$version" = before ]; then project="$old_project"; fi
+  WDFZ_NATIVE_CELLS=1 godot --path "$project" --audio-driver Dummy --windowed --resolution 768x512 --script "res://$a/hands/studio.gd" -- "$work/$version/V"
+done
+python "$a/compare_match.py" "$refs" "$work/before" "$work/after" "$work/compare.csv"
+```
+
+颜色统计不设容差。逐像素判定使用整幅 RGB。用于局部诊断的主体遮罩只从基线图和审定图估计一次。拍摄工具无法从没有某个角度的原图推导该角度的实拍颜色，故连续转面只报告取景和几何检查。

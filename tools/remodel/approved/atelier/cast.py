@@ -68,6 +68,16 @@ def lin(actor):
 def shen(actor):
     lens = actor.by_name("R02Glasses")
     v = lens["POSITION"].astype(float) * 1000
+    # R02 has a fine lower rim and a darker top rail. Keep the two
+    # hinge and nose-bridge junctions seated on their existing welds.
+    for start in (0, 288):
+        rail = v[start : start + 288].reshape(4, 72, 3)
+        axis = rail.mean(0)
+        mid = abs(axis[:, 0] + 5.5)
+        free = ease((mid - 9.0) / 7.0) * ease((52.0 - mid) / 8.0)
+        upper = ease((axis[:, 1] - 1580.0) / 28.0)
+        shrink = free * (0.16 + 0.10 * upper)
+        rail[:, :, :2] += (axis[:, :2] - rail[:, :, :2]) * shrink[None, :, None]
     for start, side in ((620, 1), (732, -1)):
         strips = v[start : start + 112].reshape(4, 28, 3)
         axis = strips.mean(0)

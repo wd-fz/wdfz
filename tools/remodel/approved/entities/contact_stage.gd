@@ -68,4 +68,49 @@ func _run() -> void:
 	var base: Vector3 = props.items[0].position
 	await _shot("wall", base + Vector3(.275,1.075,0), Vector3(.205,.075,-1), 1.99)
 	await _shot("hands", base + Vector3(.045,1.636,0), Vector3(-1,.28,.49), .75)
+	props.free()
+	outside.free()
+	await _glass()
+	await _garage_and_gear()
 	quit()
+
+
+func _glass() -> void:
+	var pane := WindowGazeView.new()
+	root.add_child(pane)
+	pane.build(1.0)
+	pane.track(Vector3(.12, 1.56, 1.5))
+	await _shot("window", Vector3(0, 1.25, 0), Vector3.BACK, 1.30)
+	pane.free()
+
+	var mirror := MirrorView.new()
+	root.add_child(mirror)
+	mirror.build({"cx": 0, "cy": 0}, [{"w": Vector2.ZERO, "glass": Vector2.ZERO, "n": Vector2.DOWN}])
+	mirror.update(.2, Vector2.DOWN, PI, 0., 0., true)
+	await RenderingServer.frame_post_draw
+	await _shot("mirror", Vector3(0, TalesModule.MIRROR.height, 0), Vector3.BACK, 1.02)
+	mirror.free()
+
+
+func _garage_and_gear() -> void:
+	for tier in 4:
+		CampusData.selected_model_detail = tier
+		CampusData.tier = tier
+		var actor := OtherworldFigure.garage_shadow()
+		root.add_child(actor)
+		var eye := actor.face.global_position + Vector3.UP * .048
+		actor.advance_garage_face(.01, true, 15., false)
+		await _shot("garage-dark-%d" % tier, eye, Vector3.FORWARD, .52)
+		# Longer than any initial dark hold. The actual cycle clamps at white.
+		actor.advance_garage_face(3., true, 15., false)
+		await _shot("garage-light-%d" % tier, eye, Vector3.FORWARD, .52)
+		actor.free()
+	for bit: int in [1, 2, 4]:
+		var item := MeshInstance3D.new()
+		item.mesh = StudentAvatar.LIGHT[bit]
+		root.add_child(item)
+		var bounds := item.get_aabb()
+		for yaw: int in [0, 30, 60, 75]:
+			var ray := Vector3(.06, .25 if bit == 2 else -.26, 1.).rotated(Vector3.UP, deg_to_rad(yaw))
+			await _shot("compact-%d-%d" % [bit, yaw], bounds.get_center(), ray, bounds.size.length())
+		item.free()

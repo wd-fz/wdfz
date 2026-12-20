@@ -54,6 +54,9 @@ def coat(p, role, i):
     if role == "person":
         # The trailing sleeve seam collapses when the elbow folds during drill.
         shoulder *= 1.0 - ease((z + 24.0) / 50.0) * ease((abs(x) - 106.0) / 53.0)
+        # Preserve the skinned shoulder cap where the upper arm folds back
+        # across the torso midway through the drill.
+        shoulder *= 1.0 - ease((abs(x) - 102.0) / 46.0) * ease((y - 1270.0) / 55.0)
     side_bias = (
         0.70 + 0.30 * ease((-x + 28.0) / 65.0)
         if role in ("teacher", "roam", "person", "corridor", "sit")

@@ -67,13 +67,13 @@ static func equipped(item: String, left: bool, ratio: float) -> Dictionary:
 		"torch", "brolly":
 			var umbrella := item == "brolly"
 			var grip := "shaft" if umbrella else "cylinder"
-			p = pose(Vector3(.175,-.087,-.400) if umbrella else Vector3(.119,-.193,-.383), item, grip, grip, 1, left)
+			p = pose(Vector3(.168,-.153,-.295) if umbrella else Vector3(.119,-.193,-.383), item, grip, grip, 1, left)
 			var center := finger(ratio, left, Vector3(.003,.087,-.026) if umbrella else Vector3(.002,.084,-.023))
 			# School torch points down its native -Z; the canopy rises along +Y.
 			if umbrella: return put(p, "open_umbrella", center, Basis(Vector3.BACK, PI * .5 * s))
 			return put(p, "torch", center, Basis(Vector3.UP, PI * .5 * s), Vector3(0,.04,.010))
 		"phone":
-			p = pose(Vector3(.127,-.161,-.352), "phone", "phone", "phone", 1, left)
+			p = pose(Vector3(.135,-.189,-.354), "phone", "phone", "phone", 1, left)
 			# Normal of the glass is +Y on the flat world model and -Z at the palm.
 			var b := axes(Vector3(0,-s,0),Vector3.FORWARD)
 			var grip := finger(ratio,left,Vector3(-.023,.098,-.026))
@@ -240,8 +240,8 @@ static func together(action: String, t: float, left: bool, ratio: float, charact
 	var extent := window(t,0.,.24,.78,1.)
 	match action:
 		"inspect":
-			var wrist := Vector3(.039,-.066,-.247) if projected else Vector3(.039,-.052,-.287)
-			p = pose(wrist,"palm","open","relax",.49 if projected else .55,left)
+			var wrist := Vector3(.037,-.069,-.238) if projected else Vector3(.039,-.052,-.287)
+			p = pose(wrist,"palm","open","relax",.69 if projected else .55,left)
 			p.basis = Basis(Vector3.BACK,s*(.82 if projected else .62)) * p.basis
 			return p
 		"wake":
@@ -261,8 +261,8 @@ static func together(action: String, t: float, left: bool, ratio: float, charact
 			if character != "qiao": held_small(p,"strap_watch",ratio,true)
 		"map":
 			p = pose(Vector3(.146,-.152,-.36),"page","relax","pinch",.87,left)
-			var map_basis := axes(Vector3.RIGHT,Vector3(0,.57,.82))
-			var map_center := Vector3(0,-.045,-.383)
+			var map_basis := axes(Vector3.RIGHT,Vector3(0,.415,.91))
+			var map_center := Vector3(0,-.116,-.407)
 			var corner := Vector3(.154*s,.006,.099)
 			anchored(p,map_center+map_basis*corner, finger(ratio,left,Vector3(-.030,.11,-.022)))
 			if not left:

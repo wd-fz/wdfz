@@ -48,7 +48,24 @@ def native_shots(role, views):
         if role in ("x07", "x07b") and pose == "front":
             v.update(y=1.39, size=.87)
         if pose == "angled":
-            v["size"] = .39
+            # Godot's camera looks down local -Z. Choose the *visible ear*
+            # from each source instead of using one common three-quarter pose.
+            yaw, roll, lateral, lift, size = {
+                "patroller": (-15., 8.,  .016, .004, .390),
+                "roam":      ( 29.,-8., -.004,-.019, .379),
+                "corridor":  (-23., 8.,  .013,-.046, .450),
+                "teacher":   (-20., 9.,  .018, .032, .369),
+                "person":    ( -9., 6.,  .006, .012, .368),
+                "perimeter": ( -8., 9.,  .010, .069, .487),
+            }[role]
+            v.update(yaw=yaw, roll=roll, lateral=lateral, size=size, y=v["y"]+lift)
+        if role == "perimeter" and pose == "wall":
+            # Centre the half-wall depth, not the floor of the riser.
+            v.update(z=.265, y=1.06, size=1.985)
+        if role in ("mouthless", "wide", "offset") and pose == "close":
+            v.update(y=-.002, size=.309)
+        if role == "hand" and pose == "top":
+            v.update(z=-.055, size=.243)
         selected[pose] = v
     if role == "class_boy":
         # X09 is a scale comparison. Retain the common scale for the main

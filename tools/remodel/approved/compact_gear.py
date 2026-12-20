@@ -92,10 +92,10 @@ def torch():
     for y, r, c in [
         (-124.8, 24.6, "202327"),
         (-125.0, 31.0, "151619"),
-        (-72.0, 30.35, "242628"),
-        (-47.0, 20.1, "323639"),
-        (-42.1, 17.8, ["24292d", "34373a"]),
-        (56.4, 17.8, ["303638", "191d21"]),
+        (-76.0, 30.55, "25272b"),
+        (-48.8, 20.9, "34393b"),
+        (-42.1, 17.8, ["1e2329", "2e3439"]),
+        (62.1, 17.8, ["24272c", "16191b"]),
         (96.5, 19.1, "353a40"),
     ]:
         row = rim(y, r, c, (0, -1, 0) if y == -124.8 else None)
@@ -117,14 +117,14 @@ def umbrella():
         first = len(mesh.vertices)
         for i in range(24):
             rib, place = divmod(i, 3)
-            a = (rib + [0.0, 0.034, 0.5][place]) * math.tau / 8
+            a = (rib + [0.0, 0.026, 0.5][place]) * math.tau / 8
             x, z = math.cos(a), math.sin(a)
-            rr = r * [1.0, 0.997, 0.938][place]
-            height = y + ([0.0, -2.15, [-1.8, -3.0, 11.5][row]][place])
+            rr = r * [1.0, 0.997, 0.954][place]
+            height = y + ([0.0, -2.15, [-1.7, -2.4, 8.8][row]][place])
             color = [
-                ["343638", "484950", "3b3d44"],
-                ["282932", "444649", "33353b"],
-                ["1a1c20", "343638", "292a30"],
+                ["2b2e34", "41454d", "33373e"],
+                ["22252d", "3a3f47", "2c3038"],
+                ["15181c", "2f323a", "202329"],
             ][row][place]
             ridge = [0.142, -0.055, 0.0][place] * [-0.61, 1.0, 0.78][row]
             mesh.point(
@@ -152,11 +152,11 @@ def umbrella():
         (0, 54, 9.2, "34383e"),
         (0, -44, 9.2, "161a21"),
         (0, -64, 9.1, "1a1c23"),
-        (-9, -85, 9.1, "292d33"),
-        (-29, -94, 9.1, "1e2127"),
-        (-49, -85, 9.1, "252930"),
+        (-8, -84, 9.1, "292d33"),
+        (-29, -93, 9.1, "1e2127"),
+        (-50, -84, 9.1, "252930"),
         (-58, -64, 9.1, "2c2d30"),
-        (-58, -46, 9.6, "363d46"),
+        (-58, -41, 9.6, "363d46"),
     ]
     for i, (x, y, r, color) in enumerate(rings):
         first = len(mesh.vertices)
@@ -189,15 +189,15 @@ def phone():
                 direction[(axis + 1) % 3] = a
                 direction[(axis + 2) % 3] = b
                 pt = [direction[i] * extent[i] for i in range(3)]
-                normal = [direction[i] * (1.0 if i == axis else 0.13) for i in range(3)]
+                normal = [direction[i] * (1.0 if i == axis else 0.17) for i in range(3)]
                 if axis == 2:
                     c = (
-                        ("94afcd" if b > 0 else "3f638b")
+                        ("d3dfeb" if b > 0 else "90acc8")
                         if side > 0
                         else ("2a303b" if a > 0 else "151923")
                     )
                 else:
-                    c = "5d6878" if direction[2] > 0 else "383d46"
+                    c = "454f5d" if direction[2] > 0 else "30363f"
                 mesh.point(pt, c, normal)
             mesh.tri(first, first + 1, first + 2)
             mesh.tri(first, first + 2, first + 3)

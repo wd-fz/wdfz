@@ -40,7 +40,7 @@ def atlas_tile(actor, image, mat, cell, paint):
     return x + 4, y + 4, size
 
 
-def pack(row, part, actor, pieces):
+def pack(row, part, actor, pieces, *, atlas_limit=None):
     paint = Image.new("RGB", (2048, 1024), "white")
     xyz, normals, t, uv, colors = [], [], [], [], []
     slots = {}
@@ -88,10 +88,13 @@ def pack(row, part, actor, pieces):
     if min(widths([part]) / original) < 0.95:
         raise ValueError(f"{actor.role} collapsed in profile")
     image = row.source(part)
+    byte_limit = len(row.g.image_bytes(image))
+    if atlas_limit is not None:
+        byte_limit = min(byte_limit, atlas_limit)
     for quality in range(93, 85, -1):
         buf = BytesIO()
         paint.save(buf, format="JPEG", quality=quality, subsampling=0, optimize=True)
-        if buf.tell() <= len(row.g.image_bytes(image)):
+        if buf.tell() <= byte_limit:
             break
     else:
         raise ValueError(f"{actor.role} exceeded JPEG budget")

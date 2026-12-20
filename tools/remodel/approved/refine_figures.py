@@ -5,6 +5,7 @@ import tempfile
 from pathlib import Path
 
 import numpy as np
+from atelier import expressions, pigment
 from atelier.audit import PATTERN, ROOT, SOURCE, original, validate
 from atelier.figures import FIGURES, FORM, fit
 from clearance import Rig
@@ -50,6 +51,9 @@ def check_poses(actor, source, work, frames):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
+        "--unpainted", action="store_true", help="Export geometry before the RGB fit"
+    )
+    parser.add_argument(
         "--output",
         type=Path,
         help="Write to this directory instead of comparing with the working tree.",
@@ -59,6 +63,8 @@ def main():
     )
     parser.add_argument("roles", nargs="*")
     args = parser.parse_args()
+    if args.unpainted and not args.output:
+        parser.error("--unpainted requires --output")
     if set(args.roles) - set(FORM):
         parser.error("Unknown figure")
     with tempfile.TemporaryDirectory() as tmp:
@@ -72,8 +78,11 @@ def main():
             if role in ("teacher", "perimeter", "roam", "corridor"):
                 reference = Finish(original(PATTERN, rel, work))
             fit(actor, reference)
+            expressions.sculpt(actor)
             staged = (args.output or work) / rel.name
             budget_save(actor, staged)
+            if not args.unpainted:
+                pigment.apply(staged, "X")
             validate(source, staged)
             if args.output is None and staged.read_bytes() != (ROOT / rel).read_bytes():
                 raise ValueError(f"{role} failed replay")
