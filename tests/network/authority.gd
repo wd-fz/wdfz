@@ -211,6 +211,8 @@ func world_loot() -> void:
 	sim.inventory.tick_search(a, a.bag().search_seconds() + .01, a.point(CampusData.rooms()))
 	check(a.bag().pickup_entries("teach1").size() == stock.size() + 1 and a.bag().pickup_entries("teach1") == b.bag().pickup_entries("teach1"),
 		"a completed drawer search reveals one item to both players")
+	var found := func(e: Dictionary) -> bool: return e.kind == "notice" and e.get("text") == "我：翻出了「作业本」。"
+	check(a.events.filter(found).size() == 1 and not b.events.any(found), "only the searching player receives the find caption, once")
 	command(a, "interact")
 	command(b, "interact")
 	check(a.bag().has("hw") and not b.bag().has("hw") and not b.bag().pending_loot.has(site), "the real interaction awards a shared site to only one player")

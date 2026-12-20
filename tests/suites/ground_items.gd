@@ -109,8 +109,14 @@ func _test_loot_rules() -> void:
 	check(restored.pickup_entries("teach1") == bag.pickup_entries("teach1"), "save and load preserve both stocked and collected sites")
 	var repeat := _bag()
 	repeat.stock_room("teach1")
+	repeat.pending_loot.erase("teach1:49:10")
+	check(repeat.start_search("teach1", 49, 10, Vector2.ZERO), "the empty drawer can be searched")
+	repeat.search_tick(2.0, "teach1", Vector2.ZERO)
+	check(repeat.take_notices() == PackedStringArray(["我：抽屉是空的。"]) and repeat.pickup_entries("teach1") == hidden,
+		"an empty drawer reports empty and reveals nothing")
 	repeat.start_search("teach1", 48, 10, Vector2.ZERO)
 	repeat.search_tick(2.0, "teach1", Vector2.ZERO)
+	check(repeat.take_notices() == PackedStringArray(["我：翻出了「作业本」。"]), "the next search names the item once, before pickup")
 	check(repeat.pickup_entries("teach1") == entries, "the same run seed and room give the same stock after searching")
 	var legacy := _bag().capture()
 	legacy.erase("stocked_rooms")
@@ -456,12 +462,16 @@ func test_app() -> void:
 	var hit := region.get_world_3d().direct_space_state.intersect_ray(support)
 	check(not hit.is_empty() and Vector3(hit["normal"]).y > .9, "the homework rests on the desk's physical surface")
 	check(app._ground_focus.get("site") != site and not bag.has("hw"), "the homework is hidden before the real interaction")
+	# An empty result lasts six seconds, longer than the next search.
+	app.ui.show_notice("我：抽屉是空的。")
 	app._campus_interact()
 	check(bag.searching(), "the normal interact action starts the drawer timer")
 	if not bag.searching(): return
 	check(not bag.has("hw") and visible_stock.count() == bag.pickup_entries("teach1").size(), "searching does not take the item")
 	await _frames(66)
 	check(app._ground_focus.get("site") == site and String(app.ui.get_node("%Prompt").text).contains(bag.item_name("hw")), "the real desktop pickup ray reaches the homework after the timer")
+	check(app.ui._player_caption.is_visible_in_tree() and app.ui._player_caption.text == "我：翻出了「作业本」。" and not bag.has("hw"),
+		"the visible find replaces the previous empty caption while the item is still on the desk")
 	app._campus_interact()
 	await _wait_for_handoff(app)
 	check(bag.has("hw") and not bag.pending_loot.has(site) and bag.ground.is_empty(), "the normal interact action takes the visible homework exactly once")
