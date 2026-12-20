@@ -939,7 +939,7 @@ func _build_frost_here() -> void:
 	# Keep the settled snow. Only one flurry may be in the air while
 	# the scene clock controls the nearby flakes and the cuff.
 	var yard := c._world as CampusWorld
-	if c.fx in ["snow_weather","snowman"] and yard!=null and is_instance_valid(yard._snow):
+	if c.fx in ["snow_weather","snowman","whiteout"] and yard!=null and is_instance_valid(yard._snow):
 		_airborne = yard._snow.air
 		if is_instance_valid(_airborne):
 			_remember(_airborne)
@@ -949,6 +949,9 @@ func _build_frost_here() -> void:
 		return
 	if c.fx == "snowman":
 		_build_snowman()
+		return
+	if c.fx=="whiteout":
+		_build_whiteout()
 		return
 	if c.fx=="snow_weather":
 		_build_powder()
@@ -983,6 +986,9 @@ func _build_frost_here() -> void:
 func _show_frost_here(t: float) -> void:
 	if cold_air!=null:
 		_show_breath(t)
+		return
+	if whiteout!=null:
+		_show_whiteout(t)
 		return
 	if powder!=null:
 		_show_powder(t)

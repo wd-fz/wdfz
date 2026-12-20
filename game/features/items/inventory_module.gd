@@ -1034,7 +1034,7 @@ func _sites_for(world: String) -> Dictionary:
 	return _loot_sites[world]
 
 
-## Before a region is shown for the first time, fill a sparse selection of its
+## Before a region is shown for the first time, roll stock for its
 ## furniture sites. Persist the result so revisits, reloads and other players
 ## cannot reroll the stock.
 func stock_room(world: String, already_owns: Callable = Callable()) -> void:
@@ -1063,12 +1063,21 @@ func stock_room(world: String, already_owns: Callable = Callable()) -> void:
 			if String(room.grid[int(key.get_slice(":", 2))])[int(key.get_slice(":", 1))] == "T":
 				pending_loot[key] = "chalk"
 				free.erase(key)
-	var density := 8 if room.get("host") == "teach" else 3
-	var slots := mini(free.size(), ceili(float(sites.size()) / density))
+	# Student drawers make one emptiness roll. Scale the item table to its
+	# populated interval so its legacy empty tail is not applied a second time.
+	if room.get("host") == "teach":
+		if table.is_empty(): return
+		var empty_chance := .15 * _factor(-.15)
+		for site: String in free:
+			if rng.randf() < empty_chance: continue
+			var item := _roll(table, rng.randf() * float(table.back()[0]), false)
+			if _large_pack_roll(site): item = LARGE_PACK
+			if not item.is_empty() and item != "usb": pending_loot[site] = item
+		return
+	var slots := mini(free.size(), ceili(float(sites.size()) / 3.0))
 	for _i in slots:
 		var site: String = free.pop_at(rng.randi_range(0, free.size() - 1))
 		var item := _roll(table, rng.randf())
-		if room.get("host") == "teach" and _large_pack_roll(site): item = LARGE_PACK
 		if not item.is_empty() and item != "usb": pending_loot[site] = item
 
 
@@ -1269,12 +1278,12 @@ func pick_up_loot(entry: Dictionary) -> String:
 	return item
 
 
-func _roll(table: Array, roll: float) -> String:
+func _roll(table: Array, roll: float, allow_empty_bonus: bool = true) -> String:
 	if table.is_empty(): return ""
 	# Tables contain cumulative item thresholds, with the remaining tail reserved for an empty drawer.
 	var item_chance := float(table.back()[0])
 	var empty_factor := _factor(-0.15)
-	if empty_factor < 1.0 and item_chance > 0.0:
+	if allow_empty_bonus and empty_factor < 1.0 and item_chance > 0.0:
 		var adjusted_item_chance := 1.0 - (1.0 - item_chance) * empty_factor
 		roll *= item_chance / adjusted_item_chance
 	for entry: Array in table:

@@ -27,6 +27,14 @@ static func garage_barrier(lane: Rect2) -> Rect2:
 	return Rect2(lane.position.x + .78, lane.position.y + .365, lane.size.x - 1.56, .07)
 
 
+## Shared by the ground mask, outdoor exposure and anomaly placement.
+static func snow_cover_rect(o: Dictionary) -> Rect2:
+	if o.k not in ["roof", "link", "passage"] and o.id != "pavilion": return Rect2()
+	var area := Rect2(o.x, o.y, o.w, o.h)
+	if o.get("open1f", false): area.size.y += 12.0
+	return area.grow(3.0) if o.id == "shed" else area
+
+
 ## Height of the walkable exterior surface at a point in local Godot metres.
 static func outdoor_height(outside: Dictionary, at: Vector2) -> float:
 	var terrace: Dictionary = outside.get("terrace", {})
