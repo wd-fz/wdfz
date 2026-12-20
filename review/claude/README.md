@@ -9,3 +9,4 @@
 | 2026-12-17 | [第 003 期](2026-12-17.md) | [1d39aeb](https://github.com/wd-fz/wdfz/commit/1d39aebeb95c7b91813c2abf1ed498ee18ba1182) → [f054ea4](https://github.com/wd-fz/wdfz/commit/f054ea4624f671eb3dc28ce3680870f440d8d014) |
 | 2026-12-18 | [第 004 期](2026-12-18.md) | [f054ea4](https://github.com/wd-fz/wdfz/commit/f054ea4624f671eb3dc28ce3680870f440d8d014) → [073407d](https://github.com/wd-fz/wdfz/commit/073407d2c07b50949ca5a22c350819e4b305ff37) |
 | 2026-12-19 | [第 005 期](2026-12-19.md) | [073407d](https://github.com/wd-fz/wdfz/commit/073407d2c07b50949ca5a22c350819e4b305ff37) → [032ce2f](https://github.com/wd-fz/wdfz/commit/032ce2fe4ebaf7318d6267b57152ca4129156ee2) |
+| 2026-12-20 | [第 006 期](2026-12-20.md) | [032ce2f](https://github.com/wd-fz/wdfz/commit/032ce2fe4ebaf7318d6267b57152ca4129156ee2) → [49da70a](https://github.com/wd-fz/wdfz/commit/49da70a4c179e88761802d38a3a67967f07996b5) |
