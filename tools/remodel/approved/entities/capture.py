@@ -60,7 +60,7 @@ def shots(role, path, quick):
             add("base", 1.08, 0, 2.23, 0, 450, 960)
             add("scaled", 1.08, 0, 2.23, 0, 450, 960, scale=factors()[role])
         if role == "perimeter":
-            # at_wall() moves the body to z +.626 on its footing. Frame the
+            # Keep the pre-lean framing for before/after comparisons. Include the
             # soles and back where the reference has them; the arms then
             # show how far the hands reach past the reference's coping.
             add("wall", 1.13, 0.37, 2.05, 89, 770, 1040, pose="at_wall")

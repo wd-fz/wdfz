@@ -146,11 +146,20 @@ func _reach(side: String, target: Vector3, elbow_hint: Vector3, palm: Basis, twi
 	_global_bone_basis(rig, hand, palm)
 
 
+# The body moves towards the coping while the wrist targets stay fixed in
+# wall space. Fold each sleeve about its joint for this pose
+# only. Undo the inherited scale at the wrist so the hand stays life-size.
+const WALL_LEAN := 0.092
+const WALL_UPPER := 0.76
+const WALL_FOREARM := 0.86
+const WALL_PITCH := 25.0
+
+
 func at_wall() -> void:
 	# X06 braces on the exterior of the wall. Dimensions are local metres.
 	# The two ankle angles cancel the bend and keep both soles flat.
 	var model := get_child(0) as Node3D
-	model.position = Vector3(0, .180, .626)
+	model.position = Vector3(0, .180, .626 - WALL_LEAN)
 	if not has_node("WallFooting"):
 		var footing := MeshInstance3D.new()
 		footing.name = "WallFooting"
@@ -164,7 +173,7 @@ func at_wall() -> void:
 		footing.material_override = masonry
 		add_child(footing)
 	face.position = Vector3(0, .026, .020)
-	face.rotation = Vector3(deg_to_rad(23.), -.10, -.18)
+	face.rotation = Vector3(deg_to_rad(WALL_PITCH), -.10, -.18)
 	# Before tree entry a skeleton can read the bind pose between the
 	# two IK solves. Apply the stance only after its hierarchy is active.
 	if is_inside_tree():
@@ -174,6 +183,7 @@ func at_wall() -> void:
 
 
 func _brace_wall() -> void:
+	var rig := get_child(0).find_child("Skeleton3D", true, false) as Skeleton3D
 	set_limb("Hips", Vector3(-15, 0, 0))
 	set_limb("Spine", Vector3(-16, 0, 0))
 	set_limb("Chest", Vector3(-4, 0, 0))
@@ -185,11 +195,15 @@ func _brace_wall() -> void:
 		set_limb("Foot" + side, Vector3(12, 0, 0))
 		for bone: String in ["Arm", "Elbow", "Hand", "Fingers"]:
 			set_limb(bone + side, Vector3.ZERO)
+		rig.set_bone_pose_scale(rig.find_bone("Arm" + side), Vector3.ONE * WALL_UPPER)
+		rig.set_bone_pose_scale(rig.find_bone("Elbow" + side), Vector3.ONE * (WALL_FOREARM / WALL_UPPER))
+		rig.set_bone_pose_scale(rig.find_bone("Hand" + side), Vector3.ONE / WALL_FOREARM)
 		# Local +X points out of the right hand. Lay the finger pads
 		# on the 1.62 m coping with the thumbs pointing towards each other.
 		var palm := Basis(Vector3.UP * sign_x, Vector3.BACK, Vector3.RIGHT * sign_x)
 		var tilt := Basis.from_euler(Vector3(-5, -4 * sign_x, -sign_x) * PI / 180.)
-		_reach(side, Vector3(sign_x * .168, 1.487, -.672), Vector3(sign_x * .252, 1.127, -.156),
+		_reach(side, Vector3(sign_x * .168, 1.487, -.672 + WALL_LEAN),
+				Vector3(sign_x * 0.300, 1.127, -.150),
 				tilt * palm, Vector2(-16, -4) * (-sign_x * PI / 180.))
 
 
@@ -205,10 +219,10 @@ func follow_wall(time: float, terrace_z: float) -> void:
 	var gap := absf(wrapf(position.z - terrace_z, -bay * .5, bay * .5))
 	gap = minf(gap, maxf(0., minf(position.z - 10.57, 434.43 - position.z)))
 	var retreat := .191 * (1. - smoothstep(.51, .83, gap))
-	model.transform = Transform3D(across, across * Vector3(0, .180, .626 + retreat))
+	model.transform = Transform3D(across, across * Vector3(0, .180, .626 - WALL_LEAN + retreat))
 	footing.transform = Transform3D(across, across * Vector3(0, .1167, .542))
 	var look := clampf(wrapf(rotation.y - PI * .5, -PI, PI), -.30, .30)
-	set_face_pose(Vector3(deg_to_rad(23.), look, -.18 - .12 * sin(time * .75) + rotation.z))
+	set_face_pose(Vector3(deg_to_rad(WALL_PITCH), look, -.18 - .12 * sin(time * .75) + rotation.z))
 
 
 # Baked local rotation vectors for X07, in radians. The elbow first

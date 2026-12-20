@@ -47,3 +47,36 @@
 | R05 | class_girl-side | 0.88640 | 0.88621 |
 | R05 | class_girl-back | 0.91444 | 0.91452 |
 | R05 | class_girl-close | 0.95057 | 0.95196 |
+
+## 实体
+
+[巡察者、车库和走廊黑影](X01-X03.jpg) · [教师和同学](X04-X05.jpg) · [坐姿、围墙伏影及场景接触](X05-X06.jpg)
+
+前三列保留原机位。X06 的原机位裁掉手指，第三张下方另附完整围墙复拍。X07 沿用先前的[贴窗](../../review/evidence/portrait-1216/pane-window.jpg)与[镜面](../../review/evidence/portrait-1216/pane-mirror.jpg)记录。下表按人物段的固定参考掩膜测量，同一张图包含的墙、桌等背景会影响结果。
+
+| 编号 | 取景 | 修改前 | 本轮 |
+| --- | --- | ---: | ---: |
+| X01 | patroller-front | 0.87844 | 0.88532 |
+| X01 | patroller-side | 0.85392 | 0.85184 |
+| X01 | patroller-back | 0.89843 | 0.90440 |
+| X01 | patroller-angled | 0.88154 | 0.89150 |
+| X02 | roam-front | 0.86215 | 0.86167 |
+| X02 | roam-side | 0.82943 | 0.82784 |
+| X02 | roam-back | 0.83569 | 0.83575 |
+| X02 | roam-angled | 0.94140 | 0.94288 |
+| X03 | corridor-front | 0.78524 | 0.78956 |
+| X03 | corridor-side | 0.78413 | 0.78500 |
+| X03 | corridor-back | 0.80388 | 0.80426 |
+| X03 | corridor-angled | 0.83952 | 0.84369 |
+| X04 | teacher-front | 0.83804 | 0.85141 |
+| X04 | teacher-side | 0.75228 | 0.75190 |
+| X04 | teacher-back | 0.80869 | 0.81846 |
+| X04 | teacher-angled | 0.92287 | 0.91076 |
+| X05 | person-front | 0.79924 | 0.79972 |
+| X05 | sit-side | 0.60131 | 0.60217 |
+| X05 | person-back | 0.83626 | 0.83842 |
+| X05 | person-angled | 0.95267 | 0.95088 |
+| X06 | perimeter-front | 0.82576 | 0.83035 |
+| X06 | perimeter-wall | 0.59139 | 0.50941 |
+| X06 | perimeter-back | 0.79020 | 0.79717 |
+| X06 | perimeter-angled | 0.85520 | 0.85048 |

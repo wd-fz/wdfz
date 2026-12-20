@@ -688,3 +688,16 @@ python "$tool" --output "$(mktemp -d)" class_boy class_girl classmates
 ```
 
 可指定单个角色。动态模型保持索引、UV、关节及动画不变，唯一局部重绑的是女生袖口破损布片。静态同学重新减面、检查桌椅与各楼层桌面物件。只执行坐姿生成时默认从工作树取两名同学。校验按每个文件及每个材质面分别限制字节、顶点和三角形预算。角色共享档位规则沿用原配置。检查范围见[本轮图册](../../pictures/建模原图精修/README.md)。
+
+### 复建实体和复核墙面接触
+
+与人物复拍使用同一环境和 Git 源版本。默认逐字节核对七份实体，带角色名时仅处理指定文件。需要单独落盘时增加 `--output /absolute/output`。接触测试读取 Godot 已导入的工作树，复建到其他目录后要先将待核对文件导入工程。
+
+```sh
+python tools/remodel/approved/refine_figures.py
+python tools/remodel/approved/refine_figures.py --frames 8 patroller roam teacher perimeter
+python tools/remodel/approved/refine_figures.py --frames 10 corridor person sit
+godot --path . --rendering-method gl_compatibility --script res://tools/remodel/approved/entities/contact_stage.gd -- /absolute/contacts
+```
+
+第一组姿势包含五份室外模型上的东围墙检测，第二组包含课桌、两种椅子和桌面杂物。最后一条命令需要图形显示，拍摄实际坐姿和伏墙动作。
