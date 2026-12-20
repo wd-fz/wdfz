@@ -5,13 +5,12 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from atelier import cast
+from atelier.audit import CAST, PATTERN, READER, ROOT, SOURCE, original, validate
+from atelier.complexion import even
 from finish_mesh import Finish
 from rotation_fit import budget_save
 from sculpt_cast import prepare_raster
-
-from atelier import cast
-from atelier.audit import CAST, PATTERN, READER, ROOT, SOURCE, original, validate
-from atelier.complexion import crown, even
 
 ROLES = ("lin", "shen", "qiao", "xu", "class_boy", "class_girl", "teacher")
 
@@ -145,8 +144,6 @@ def main():
                         cast.webbing(actor, Finish(original(PATTERN, rel, work)))
                     getattr(cast, role)(actor)
                     even(actor)
-                    if role == "xu":
-                        crown(actor)
                 budget_save(actor, target)
             validate(src, target)
             if (

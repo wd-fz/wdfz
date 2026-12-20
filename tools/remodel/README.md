@@ -689,6 +689,19 @@ python "$tool" --output "$(mktemp -d)" class_boy class_girl classmates
 
 可指定单个角色。动态模型保持索引、UV、关节及动画不变，唯一局部重绑的是女生袖口破损布片。静态同学重新减面、检查桌椅与各楼层桌面物件。只执行坐姿生成时默认从工作树取两名同学。校验按每个文件及每个材质面分别限制字节、顶点和三角形预算。角色共享档位规则沿用原配置。检查范围见[本轮图册](../../pictures/建模原图精修/README.md)。
 
+### 实际选人界面
+
+`capture_student_portraits.gd` 通过 `cast/<角色>` 检查实际加载的模型。四个角色沿用 280 × 300 透明卡片。无参数写入共用的 approved 目录。用 `--out` 可以先复拍到临时目录，`--angles` 在五个角度输出原始 560 × 600 PNG。下列第二条 Godot 命令从最低模型档加载。卡片用 cwebp 1.5.0 无损重编码，并对照前后 RGBA 和旧文件大小。
+
+```bash
+work="$(mktemp -d)"
+godot --path . --script res://tools/capture/capture_student_portraits.gd -- --approved --out "$work/cards"
+godot --path . --rendering-method gl_compatibility --script res://tools/capture/capture_student_portraits.gd -- --angles --out "$work/turn"
+for role in lin shen qiao xu; do
+  cwebp -quiet -z 9 -exact "$work/cards/$role.webp" -o "$work/$role.webp"
+done
+```
+
 ### 复建实体和复核墙面接触
 
 与人物复拍使用同一环境和 Git 源版本。默认逐字节核对七份实体，带角色名时仅处理指定文件。需要单独落盘时增加 `--output /absolute/output`。接触测试读取 Godot 已导入的工作树，复建到其他目录后要先将待核对文件导入工程。

@@ -55,6 +55,9 @@ func _lamp(at: Vector3, tint: Color, energy: float, shadows: bool) -> void:
 		lamp.directional_shadow_max_distance = 5.0
 		lamp.shadow_bias = .025
 		lamp.shadow_normal_bias = .45
+		# Diffuse the fringe and ear shadows as the head turns under the key.
+		lamp.shadow_opacity = .60
+		lamp.shadow_blur = 1.75
 	viewport_3d.add_child(lamp)
 	lamp.position = at
 	lamp.look_at(Vector3(0, 1.35, 0))
