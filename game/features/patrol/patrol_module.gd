@@ -29,6 +29,7 @@ const ALERT := [
 	{"see": 378.0, "lock": 342.0, "lock_time": 0.75, "speed": 1.08, "search": 15.0},
 ]
 const CATCH := 19.0
+const OPENING_SECONDS := 30.0
 const LIFT_RUSH_MIN := 2.2
 const LIFT_REACH := 7.0
 const BEHAVIORS := ["patrol", "investigate", "chase", "search", "return", "transit"]
@@ -83,7 +84,7 @@ static func fresh_pat() -> Dictionary:
 		"permanent": false, "routeVersion": ROUTE_VERSION, "routeIndex": 1, "rejoin": false, "cycle": 0, "lockerMemory": {},
 		"memoryVisit": null, "transition": null, "lock": 0.0, "locked": false, "cited": false, "lost": 0.0, "lastSeen": null,
 		"search": 0.0, "searchPlan": {}, "heading": [0.0, 0.0], "queue": [], "investigation": null, "wirelessSignal": null, "sense": null, "regionSeq": 0, "lastRegion": null,
-		"respawn": 0.0, "safety": 3.6, "warning": 0.0, "near": false, "blinkCD": TRAVEL_CD, "afterBlink": 0.22, "step": 0.0,
+		"respawn": 0.0, "safety": 3.6, "opening": false, "warning": 0.0, "near": false, "blinkCD": TRAVEL_CD, "afterBlink": 0.22, "step": 0.0,
 		"stuck": 0, "diagnostic": null, "mazeGateway":null,"doorRush": null, "absence": "", "nightmare": NightmarePatrol.fresh()}
 
 
@@ -104,6 +105,27 @@ func reset() -> void:
 		_put(nav.nodes["admin1:stairs"])
 
 
+## Only a new run gets this grace. A rescue or a later reset keeps its own timers.
+func begin_run() -> void:
+	pat.opening = true
+	pat.safety = OPENING_SECONDS
+
+
+func opening() -> bool:
+	return pat.opening and float(pat.safety) > 0.0
+
+
+func advance_opening(dt: float) -> float:
+	if not opening(): return dt
+	var used := minf(dt, float(pat.safety))
+	pat.safety = maxf(0.0, float(pat.safety) - used)
+	if pat.safety < 1e-7:
+		pat.safety = 0.0
+		pat.opening = false
+		pat.afterBlink = 0.0
+	return dt - used
+
+
 func capture() -> Dictionary:
 	return {"pat": pat.duplicate(true), "hide": hide.duplicate(true)}
 
@@ -116,6 +138,7 @@ func validate(data: Dictionary) -> String:
 	for key: String in ["x", "y", "fy", "lock", "lost", "search", "respawn", "safety", "warning", "blinkCD", "afterBlink", "step"]:
 		if not SaveSchema.number_in(p.get(key), -1e7, 1e7):
 			return "巡察数值无效：%s" % key
+	if not p.get("opening", false) is bool: return "巡察开场状态无效"
 	if not String(p.get("state", "")) in ["walk", "idle"] or not String(p.get("room", "")) is String:
 		return "巡察状态无效"
 	if not SaveSchema.is_integer(p.get("routeIndex"), 0, 100000) or not SaveSchema.is_integer(p.get("cycle"), 0, 1000000000):
@@ -160,7 +183,7 @@ func restore(data: Dictionary) -> void:
 		pat[key] = int(pat[key])
 	pat["lock"] = clampf(float(pat["lock"]), 0.0, 1.0)
 	pat["respawn"] = clampf(float(pat["respawn"]), 0.0, 30.0)
-	pat["safety"] = clampf(float(pat["safety"]), 0.0, 3.6)
+	pat["safety"] = clampf(float(pat["safety"]), 0.0, OPENING_SECONDS if pat.opening else 3.6)
 	pat["warning"] = clampf(float(pat["warning"]), 0.0, 3.6)
 	if not String(pat["behavior"]) in BEHAVIORS:
 		pat["behavior"] = "patrol"
@@ -401,7 +424,7 @@ func cola_report(scene: String, at: Vector2) -> Dictionary:
 
 
 func use_sense(report: Dictionary) -> void:
-	if report.is_empty(): return
+	if opening() or report.is_empty(): return
 	var current: Variant = pat["sense"]
 	if current != null:
 		if current["kind"] in ["sprint", "cola"] and report["kind"] == "san": return
@@ -489,7 +512,7 @@ func rescued() -> void:
 	pat["sense"] = null
 	_clear_chase()
 	pat["rejoin"] = true
-	pat["safety"] = 3.6
+	pat["safety"] = maxf(3.6, pat.safety) if opening() else 3.6
 	suspend_nightmare()
 	red = 0.0
 
@@ -579,6 +602,7 @@ func reveal_wireless() -> void:
 ## The phone camera's flash (camera.js flashNotice): in the same scene, walking, in sight within `see_mul`
 ## times its sight range, and you are not hidden: the lock jumps up, your spot is remembered, it searches.
 func camera_flash(see_mul: float, lock: float) -> bool:
+	if opening(): return false
 	if not same() or pat["state"] != "walk" or bool(hide["on"]) or distance() > sight_range() * see_mul:
 		return false
 	var me := player_point()
@@ -1207,6 +1231,26 @@ func left_scene(from: String, to: String) -> void:
 	_frame_path = {}
 
 
+## Eligibility controls distant pursuit. Physical contact can also happen on
+## an ordinary route in the yard or between lessons. A neutral Wi-Fi search
+## stays a static investigation. Hidden players still need locker evidence.
+func contact_visible() -> bool:
+	if distance() >= CATCH or opening() or local_quiet(): return false
+	if not hunting() and (exempt() or pat.wirelessSignal != null or _c.get("night", false)): return false
+	return sees()
+
+
+func _contact(cabinet: Dictionary) -> bool:
+	if pat.doorRush != null or pat.safety > 0.0 or pat.afterBlink > 0.0 or distance() >= CATCH: return false
+	var witnessed := not cabinet.is_empty() and hunting() and nav.los(position(), cabinet)
+	if not witnessed and not contact_visible(): return false
+	# Stop at the player instead of walking past during the warning.
+	if pat.warning > 0.0: return true
+	if not pat.locked and not _try_lock(): return true
+	_grip("柜门被拉开了。它一直知道你在这里。" if hide.on else "一只手按住了你的头顶。它在点名。")
+	return true
+
+
 # ---- the simulation step (world.js step) ----
 
 func _step(dt: float) -> void:
@@ -1271,6 +1315,7 @@ func _step(dt: float) -> void:
 		pat["lock"] = 0.0
 		red = 0.0
 		return
+	if _contact(cabinet): return
 	if not hunting():
 		if pat["locked"]:
 			_lose_sight()
@@ -1335,11 +1380,7 @@ func _step(dt: float) -> void:
 		pat["memoryVisit"] = null
 		pat["rejoin"] = true
 		_frame_path = {}
-	if pat["doorRush"] == null and hostile and float(pat["afterBlink"]) <= 0.0 and distance() < CATCH \
-			and (sees() or (not cabinet.is_empty() and nav.los(position(), cabinet))) and float(pat["warning"]) <= 0.0:
-		# Contact must still consume a protective seal before committing the capture.
-		if not pat["locked"] and not _try_lock(): return
-		_grip("柜门被拉开了。它一直知道你在这里。" if hide["on"] else "一只手按住了你的头顶。它在点名。")
+	_contact(cabinet)
 
 
 func _visuals() -> void:
@@ -1361,8 +1402,9 @@ func _visuals() -> void:
 func tick(dt: float) -> void:
 	if not (dt > 0.0) or bool(_c.get("dead", false)) or not bool(_c.get("playing", true)):
 		return
+	var left := advance_opening(dt)
+	if left <= 1e-8: return
 	_halt = false
-	var left := dt
 	var guard := 0
 	while left > 1e-8 and not _halt and guard < 64:
 		guard += 1

@@ -192,7 +192,8 @@ func test_weather_sleep_and_charging() -> void:
 	climate.schedule = {"snow": 2, "fog": 3}
 	var light := climate.snow_level(2, SchoolClock.DAY_START + 2)
 	var heavy := climate.snow_level(2, SchoolClock.DAY_START + 38)
-	var thaw := climate.snow_level(2, SchoolClock.LIGHTS_OUT + 48)
+	# The stored day has already advanced ten minutes after lights out.
+	var thaw := climate.snow_level(3, SchoolClock.LIGHTS_OUT + 48)
 	check(heavy.x > light.x and heavy.y > light.y and light.y > 0, "snow gathers as the storm intensifies")
 	check(thaw.x == 0 and thaw.y > 0 and thaw.y < 1 and climate.snow_level(3,920) == Vector2.ZERO, "snow gradually melts after lights out")
 	var snow := CampusWorld.Snow.new()
@@ -208,12 +209,12 @@ func test_weather_sleep_and_charging() -> void:
 	check(snow.ground.visible and not snow.air.visible, "thaw leaves only the ground layer")
 	snow.free()
 	days.tsec = 800.0
-	check(climate.step(days, 29.0, true, false).is_empty() and climate.speed() == .85 and climate.traction() < 1.0,
-		"snow slows movement, slips and waits for a full thirty seconds")
+	check(climate.step(days, 44.0, true, false, true).is_empty() and climate.speed() == .85 and climate.traction() < 1.0,
+		"snow slows movement, slips and waits for a full forty-five seconds")
 	var state := climate.capture()
 	climate.reset()
 	climate.restore(state)
-	check(climate.step(days, 1.0, true, false) == "snow_weather", "the thirtieth exposed second survives a save")
+	check(climate.step(days, 1.0, true, false) == "snow_weather", "the forty-fifth exposed second survives a save")
 	check(climate.step(days, 32.0, true, true).is_empty() and climate.step(days, 32.0, false, false).is_empty(),
 		"a coat and indoor shelter protect separately")
 	days.day = 3

@@ -5,6 +5,14 @@ const CAUSES := DeathCueSheet.WEATHER
 
 func check_insert(cg: DeathCG, shot: DeathInPlace) -> void:
 	match cg.fx:
+		"whiteout":
+			cg.update(1.4)
+			var start := shot.whiteout.canopy.transform
+			check(shot.whiteout.storm.flurry.visible and shot.whiteout.fold == 0, "U-1 begins in the live scene")
+			cg.update(4.9)
+			check(shot.whiteout.fold == 1 and not shot.whiteout.storm.flurry.visible and shot.whiteout.canopy.position.z < .25, "U-1 reaches its last beat")
+			cg.update(1.4)
+			check(shot.whiteout.canopy.transform.is_equal_approx(start), "U-1 rewind is deterministic")
 		"snow_weather": _check_cuff(cg,shot)
 		"frost_weather": _check_exhale(cg,shot)
 		"fog_weather": _check_walker(cg,shot)
@@ -284,7 +292,7 @@ func _check_storm(stage: ArchiveStage, yard: CampusWorld) -> void:
 		var air := yard._snow.air
 		var before := air.transform
 		var shown := air.visible
-		for cause: String in ["snow_weather","snowman"]:
+		for cause: String in ["snow_weather","snowman","whiteout"]:
 			cut.begin_live(cause,player,yard,null,DeathCG.duration(cause,0.))
 			cut.update(1.374)
 			check(not air.visible and yard._snow.ground.is_visible_in_tree(),"a single storm over undisturbed snow "+cause)

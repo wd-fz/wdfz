@@ -47,7 +47,7 @@ static func _outside_pose(id: String) -> Dictionary:
 		"an:exercise":
 			at = CampusLandmarks.point(outside,campus,"playground")
 			heading = PI
-		"snow_weather":
+		"snow_weather", "whiteout":
 			at = CampusLandmarks.on_plot(outside,"teach",Vector2(.32,0),Vector2(.7,-9.4))
 			heading = PI*.61
 		"frost_weather":
@@ -181,7 +181,7 @@ func begin(entry: Dictionary, worlds: Array[WorldDefinition], view: GameUI, opti
 	else:
 		pose = CampusData.rules().default_spawn(stage)
 	player.restore_pose(pose)
-	if scene=="snow_weather":
+	if scene in ["snow_weather", "whiteout"]:
 		# The archive owns this yard. Only add the existing ground
 		# cover here. The cut drives its own snowfall as time is scrubbed.
 		var yard := router.world_instance() as CampusWorld

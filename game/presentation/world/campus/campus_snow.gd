@@ -21,11 +21,8 @@ static func mask(layout: Dictionary) -> Image:
 		var area := Rect2(road[0],road[1],road[2]-road[0],road[3]-road[1]).abs()
 		_paint(image,area,metres,.74)
 	for o: Dictionary in layout.objects:
-		if o.k not in ["roof","link","passage"] and o.id != "pavilion": continue
-		var area := Rect2(o.x,o.y,o.w,o.h)
-		if o.get("open1f",false): area.size.y += 12.0
-		if o.id == "shed": area = area.grow(3.0)
-		_paint(image,area,metres,0.0)
+		var area := CampusGeometry.snow_cover_rect(o)
+		if area.has_area(): _paint(image,area,metres,0.0)
 	return image
 
 

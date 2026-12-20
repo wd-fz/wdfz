@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="320" viewBox="0 0 480 320">
+ <defs>
+  <linearGradient id="air" x1="0" y1="0" x2=".26" y2="1">
+   <stop stop-color="#2c3b49"/><stop offset=".72" stop-color="#adbec5"/><stop offset="1" stop-color="#ecf2ec"/>
+  </linearGradient>
+  <linearGradient id="ink" x2=".2" y2="1">
+   <stop stop-color="#43535a"/><stop offset=".6" stop-color="#19242d"/><stop offset="1" stop-color="#0b141b"/>
+  </linearGradient>
+  <pattern id="windows" width="29" height="36" patternUnits="userSpaceOnUse">
+   <path fill="#a7b7b8" d="M4 3h17v23H4z"/><path stroke="#78898f" d="M11 3v24M4 9h17"/>
+  </pattern>
+  <pattern id="flakes" width="91" height="74" patternUnits="userSpaceOnUse">
+   <path d="M8 5l-5 10m64 32-3 7m13-32-2 4M35 58l-2 4" stroke="#f4ffff" stroke-width="2.1" stroke-linecap="round"/>
+   <circle cx="27" cy="29" r="2" fill="#fcfffd"/><circle cx="51" cy="14" r="1.4" fill="#eff4fe"/>
+  </pattern>
+ </defs>
+ <path fill="url(#air)" d="M0 0h480v320H0z"/>
+ <g opacity=".48" transform="skewY(-6)">
+  <path fill="#47585e" d="M0 106h213v146H0zm334-24h146v166H334z"/>
+  <path fill="url(#windows)" d="M0 113h210v130H0zm343-25h139v133H343z"/>
+  <path d="M0 104h215m119-25h146" stroke="#d7e3e0" stroke-width="6"/>
+ </g>
+ <path d="M0 220Q139 199 319 214T480 199V320H0Z" fill="#dbe5e4"/>
+ <path d="M0 284L260 233l135 8-210 74H0Z" fill="#899ea7" opacity=".7"/>
+ <path d="M0 0h480v320H0Z" fill="url(#flakes)" opacity=".51"/>
+ <g transform="translate(238 62) rotate(17)">
+  <path d="M0 -13V173q0 27 21 17q6-3 6-14" fill="none" stroke="#19242d" stroke-width="7" stroke-linecap="round"/>
+  <path fill="url(#ink)" d="M-158 100Q-119 5 0 0Q118 2 158 100Q129 83 98 105Q58 83 0 109Q-53 85-95 105Q-127 81-158 100"/>
+  <path fill="#813c3c" d="M0 0Q74 16 98 105Q53 84 0 109Z"/>
+  <path stroke="#93a2a4" stroke-width="2" fill="none" d="M-95 105Q-82 27 0 0Q81 21 98 105M0 0v109"/>
+  <path d="M-148 81Q-85-18 26-1Q104 6 143 72L99 44L94 49L55 25L31 25L0 16L-52 27L-89 51L-111 50Z" fill="#dbe4e5"/>
+ </g>
+ <path d="M0 0h480v320H0Z" fill="url(#flakes)" transform="translate(-40 -50) scale(1.5)" opacity=".87"/>
+ <path d="M32 295L149 268M275 274l123-17M395 299l84-22" stroke="#fff" stroke-width="5" opacity=".74"/>
+</svg>

@@ -24,7 +24,7 @@ static func create() -> GameSession:
 		MazeModule.new(CampusData.maze_geometry(), CampusData.maze_data()),
 		OtherworldBranch.new(),
 		SchoolModule.new(rooms, outdoor, campus, kid, inventory),
-		CampusWeather.new(),
+		CampusWeather.new(outdoor),
 		inventory,
 		story,
 		KnifeModule.new(),
