@@ -62,7 +62,8 @@ def clutter(folder, room):
 
 
 def main():
-    rows = Glb(ASSETS / "characters/approved/classmates.glb").primitives()
+    model = Path(sys.argv[sys.argv.index("--") + 1]) if "--" in sys.argv and sys.argv[-1] != "--" else ASSETS / "characters/approved/classmates.glb"
+    rows = Glb(model).primitives()
     seated = {}
     for part in rows:
         for n in range(6):

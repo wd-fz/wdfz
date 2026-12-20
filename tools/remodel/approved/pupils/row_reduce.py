@@ -150,9 +150,10 @@ def guard(s, k):
     return lock
 
 
-def solve(actor, props, work):
+def solve(actor, props, work, *, limits=None, fit_tips=None):
     boy = actor.role == "class_boy"
-    limits = LIMITS if boy else GIRL
+    if limits is None:
+        limits = LIMITS if boy else GIRL
     src = pieces(actor)
     out = {k: row_hair.simplify(s, k) for k, s in src.items() if k in row_hair.BANKS}
     locks = {k: guard(s, k) for k, s in src.items() if k in limits}
@@ -189,6 +190,8 @@ def solve(actor, props, work):
         out["fringe"] = row_hair.groom(src["fringe"], out["head"], out["crown"])
     else:
         out["flyaways"] = row_hair.simplify(src["flyaways"], "flyaways")
+    if fit_tips is not None and not boy:
+        fit_tips(out["flyaways"])
     out["tape"] = row_trim.tape(src["tape"], out["coat"])
     for side in (1, -1):
         out[f"lining{side}"] = row_trim.lining(out["coat"], out["hands"], side, boy)

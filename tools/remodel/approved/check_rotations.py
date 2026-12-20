@@ -24,7 +24,7 @@ def widths(model):
     return np.ptp(vertices @ np.stack((np.cos(angles), np.sin(angles))), axis=0)
 
 
-def compare(before, after):
+def compare(before, after, *, rebound=None):
     if after.stat().st_size > before.stat().st_size:
         raise ValueError(f"byte budget exceeded: {after}")
     a, b = Glb(before), Glb(after)
@@ -40,6 +40,12 @@ def compare(before, after):
     # Validate even data not referenced directly by a primitive (e.g. animations).
     mutable = {i for mesh in a.doc["meshes"] for part in mesh["primitives"]
                for k, i in part["attributes"].items() if k in ("POSITION", "NORMAL", "TANGENT")}
+    if rebound is not None:
+        # Only a patch explicitly re-draped on a skin can inherit new weights.
+        for mesh in a.doc["meshes"]:
+            for prim in mesh["primitives"]:
+                if a.doc["materials"][prim["material"]]["name"] == rebound:
+                    mutable.update(prim["attributes"][key] for key in ("JOINTS_0", "WEIGHTS_0"))
     for i, (left, right) in enumerate(zip(a.doc["accessors"], b.doc["accessors"], strict=True)):
         if any(left.get(k) != right.get(k) for k in ("count", "type", "normalized", "componentType")):
             raise ValueError(f"accessor layout: {after} #{i}")

@@ -674,3 +674,17 @@ godot --headless --editor --path . --import
 - `hands/studio.gd`：V02a、V08a、V08b 机位按原图取景；V05f 改为从左上方看机箱侧面；V07 拍实际驾驶座舱（`CarChaseView.build_cabin` 加 `car_chase_cabin.gd` 外壳）。
 - `entities/capture.py`：扒墙窗口按 `at_wall()` 后的身体位置取景。
 - `turnaround.gd`：`WDFZ_TURN_QUICK=1` 只拍正面、两侧、−45° 和背面，正面播放 `idle_loop`，不拍动作，用于快速复核修形。
+
+## 复拍人物与同班坐姿
+
+沿用上面的 Blender 4.3.2、Godot 4.7.2、Python 3.12、meshoptimizer 0.2.30a0、python-fcl 和人物制作依赖。保留 Git 历史。构建从 63e08de 取原件、1648ff9 取连续背带样板、a31dd96 取教师手指分组，避免重复变形。在仓库根目录运行。默认重建到临时目录，逐字节对照工作树，不会覆盖文件。
+
+```sh
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=3
+tool=tools/remodel/approved/refine_cast.py
+python "$tool"
+python "$tool" --audit-only --frames 7
+python "$tool" --output "$(mktemp -d)" class_boy class_girl classmates
+```
+
+可指定单个角色。动态模型保持索引、UV、关节及动画不变，唯一局部重绑的是女生袖口破损布片。静态同学重新减面、检查桌椅与各楼层桌面物件。只执行坐姿生成时默认从工作树取两名同学。校验按每个文件及每个材质面分别限制字节、顶点和三角形预算。角色共享档位规则沿用原配置。检查范围见[本轮图册](../../pictures/建模原图精修/README.md)。
