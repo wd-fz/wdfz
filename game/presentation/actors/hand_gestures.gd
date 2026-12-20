@@ -240,8 +240,9 @@ static func together(action: String, t: float, left: bool, ratio: float, charact
 	var extent := window(t,0.,.24,.78,1.)
 	match action:
 		"inspect":
-			p = pose(Vector3(.039,-.052,-.287),"palm","open","relax",.55,left)
-			p.basis = Basis(Vector3.BACK,s*(.98 if projected else .62)) * p.basis
+			var wrist := Vector3(.039,-.066,-.247) if projected else Vector3(.039,-.052,-.287)
+			p = pose(wrist,"palm","open","relax",.49 if projected else .55,left)
+			p.basis = Basis(Vector3.BACK,s*(.82 if projected else .62)) * p.basis
 			return p
 		"wake":
 			p = pose(Vector3(.123,-.143,-.35),"palm","relax","open",.65*smoothstep(.04,.59,t),left)
@@ -354,6 +355,10 @@ static func crouch(support: Transform3D, ratio: float) -> Dictionary:
 	p["from"] = "open"
 	p.to = "spread"
 	p.blend = .56
-	var palm_pad := Vector3(0,.084,-.010)*ratio
-	anchored(p,support.origin,palm_pad)
+	# Keep the fingers nearly coplanar across the four spreads. Tilt about
+	# the pad, then clear the support by the measured fingertip depth.
+	var tilt := support.basis * Basis(Vector3.BACK,.020) * Basis(Vector3.RIGHT,-.113)
+	var pivot := (p.basis as Basis) * (Vector3(0,.084,-.010)*ratio)
+	p.basis = tilt * support.basis.inverse() * p.basis
+	p.position = support.origin - pivot + dorsal * (.03375*ratio)
 	return p

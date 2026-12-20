@@ -701,3 +701,19 @@ godot --path . --rendering-method gl_compatibility --script res://tools/remodel/
 ```
 
 第一组姿势包含五份室外模型上的东围墙检测，第二组包含课桌、两种椅子和桌面杂物。最后一条命令需要图形显示，拍摄实际坐姿和伏墙动作。
+
+### 第一人称复拍与接触复核
+
+在已导入的工程根目录运行。使用 python-fcl 计算真实三角面距离。桌面按摄影台的位置取 780 × 440 mm 桌板，取上沿往下 30 mm。USB、夹卡与撑桌的结果分别输出。
+
+```sh
+work="$(mktemp -d)"
+git archive 63e08de assets/campus/hands/approved | tar -x -C "$work"
+python tools/remodel/approved/hands/verify.py --baseline "$work/assets/campus/hands/approved"
+for kind in desk grip
+do
+  godot --headless --path . --script "res://tools/remodel/approved/hands/${kind}_samples.gd" -- "$work/$kind.bin"
+  python "tools/remodel/approved/hands/${kind}_check.py" "$work/$kind.bin"
+done
+WDFZ_NATIVE_CELLS=1 godot --path . --script res://tools/remodel/approved/hands/studio.gd -- "$work/render"
+```

@@ -189,9 +189,43 @@ func update(delta: float, torch_on: bool, brolly_up: bool, phone_open: bool, sho
 	_draw(_elapsed / float(Gestures.LENGTH[_action]) if not _action.is_empty() else 0., moving, running)
 
 
+# V04, 98 x 40 x 66 mm chalk tin. Offsets in mm, then XYZ wrist
+# rotations in radians, in the tin's frame. Keep the hand clear of the
+# lid while closing on the two edges. The smaller hands use a wider reach.
+const BOX_GRIP := {
+	"lin": [Vector3(90,77.32,89.48),Vector3(.1035,.0009,-.0326)],
+	"shen": [Vector3(90,78.01,90.86),Vector3(.0971,-.0007,-.0458)],
+	"qiao": [Vector3(93.63,73.11,89.49),Vector3(.1105,-.0196,-.0629)],
+	"xu": [Vector3(90,76.78,88.67),Vector3(.1152,-.0300,-.0025)],
+}
+
+
+func _box_grip(t: float, target: Vector3) -> Dictionary:
+	var pickup := _action == "pickup"
+	var tin := Transform3D(Basis.IDENTITY,Gestures.looked_at(target,Vector3(.032,-.084,-.48)) - Rig.pickup_point(_item))
+	if pickup and _has_ground_pose:
+		tin = global_transform.affine_inverse() * _ground_pose
+	var phase := float(Gestures.GRIP_PHASE[_action])
+	var closed := smoothstep(.30,phase,t) if pickup else 1. - smoothstep(phase,.68,t)
+	var lift := .075*smoothstep(phase,.75,t) if pickup else -.040*smoothstep(.22,phase,t)
+	tin.origin += tin.basis * Vector3(.064,.038,.012) * (1. - closed) + Vector3.UP * lift
+	var offset: Vector3 = BOX_GRIP[_character][0] * .001
+	var turn: Vector3 = BOX_GRIP[_character][1]
+	var p := Gestures.pose(tin*offset,"down","open","box",.10*closed,false)
+	p.basis = tin.basis * Basis.from_euler(turn,EULER_ORDER_ZYX) * p.basis
+	if pickup == (t >= phase):
+		p.object = _item
+		p.prop = Transform3D(p.basis,p.position).affine_inverse() * tin
+	return Gestures.mix_pose(Gestures.rest(false),p,Gestures.window(t,0.,.30,.70,1.))
+
+
 func _gesture(side: String, t: float, ratio: float, target: Vector3, held_item: String) -> Dictionary:
 	var left := side == "L"
 	var base := Gestures.wheel(left,_steering,ratio,_character) if _driving else Gestures.equipped(held_item,left,ratio)
+	# V03a holds the screen low alongside the torch. Apply the same offset
+	# through a phone tap, retaining the thumb and display in one frame.
+	if held_item == "phone" and _holding.R == "torch":
+		base.position += Vector3(-.011,-.069,0.)
 	if _action.is_empty():
 		if base.is_empty() and left and _crouched:
 			var surface := global_transform.affine_inverse()*_brace if _brace.origin.is_finite() else _brace
@@ -202,7 +236,7 @@ func _gesture(side: String, t: float, ratio: float, target: Vector3, held_item: 
 			# One occupied hand stays on its tool; two occupied hands keep both.
 			if _holding.L=="brolly" and _holding.R=="torch": return base
 			var phone_left: bool = _holding.L != "brolly"
-			if left==phone_left: return Gestures.equipped("phone",left,ratio)
+			if left==phone_left: return base if held_item=="phone" else Gestures.equipped("phone",left,ratio)
 			if not held_item.is_empty(): return base
 			var tap := Gestures.pose(Vector3(.12,-.16,-.32),"pinch","reach","press",.96,left)
 			var phone := Gestures.equipped("phone",phone_left,ratio)
@@ -244,6 +278,7 @@ func _gesture(side: String, t: float, ratio: float, target: Vector3, held_item: 
 				Gestures.held_small(read,"card",ratio,false)
 				return Gestures.mix_pose(Gestures.rest(false),read,Gestures.window(t,0,.23,.78,1))
 	if left: return base
+	if _action in ["pickup","drop"] and _item == "chalk_box": return _box_grip(t,target)
 	return Gestures.reaching(_action,t,_item,target,left,ratio,global_basis.inverse()*Vector3.UP)
 
 
@@ -288,7 +323,8 @@ func _draw(t: float, moving: bool, running: bool) -> void:
 			# V02 shows the thumb on the switch. Roll the wrist about the grip,
 			# preserving the beam axis and centre of the equipped object.
 			var pivot := prop * Vector3(0, .04, .010)
-			var roll := Basis(Vector3.RIGHT, deg_to_rad(lerpf(99.0, 50.0, _sprint_grip)))
+			var angle := 69.0 if _holding.L == "phone" else 99.0
+			var roll := Basis(Vector3.RIGHT, deg_to_rad(lerpf(angle, 50.0, _sprint_grip)))
 			pos += b * (pivot - roll * pivot)
 			b = b * roll
 		if hand.projected:
@@ -328,12 +364,13 @@ func _draw(t: float, moving: bool, running: bool) -> void:
 		var sign_x := -1. if side=="L" else 1.
 		var shoulder := Vector3(sign_x*.178,-.218,.040)
 		var pole := Vector3(sign_x*.40,-.41,-.078)
+		if _action in ["inspect","usb"]: pole = Vector3(sign_x*.289,-.47,-.078)
 		if _action=="cover": pole = Vector3(sign_x*.30,-.19,-.103)
 		hand.bend_arm(b.inverse()*(shoulder-pos),b.inverse()*(pole-pos))
 		hand.fingers(state["from"],state.to,state.blend)
 		if _action=="medkit" and side=="L" and _support.origin.is_finite() and not String(state.object).is_empty():
 			prop = hand.global_transform.affine_inverse()*_support
-		if _action == "pickup" and _has_ground_pose and not String(state.object).is_empty():
+		if _action == "pickup" and _has_ground_pose and _item != "chalk_box" and not String(state.object).is_empty():
 			var initial := hand.global_transform.affine_inverse() * _ground_pose
 			prop = initial.interpolate_with(prop,smoothstep(float(Gestures.GRIP_PHASE.pickup),.63,t))
 		hand.object(state.object,prop)
@@ -348,11 +385,13 @@ func _draw(t: float, moving: bool, running: bool) -> void:
 func _aim_torch(state: Dictionary, pos: Vector3, b: Basis, prop: Transform3D) -> void:
 	var grip := pos + b * (prop * Vector3(0, .04, .010))
 	var axis := (b * prop.basis * Vector3.FORWARD).normalized()
-	var aim := TORCH_AIM.lerp(TORCH_WALK_AIM, _walk_grip).lerp(TORCH_RUN_AIM, _sprint_grip).normalized()
+	var ready := Vector3(-.10,.34,-1.) if _holding.L == "phone" else TORCH_AIM
+	var aim := ready.lerp(TORCH_WALK_AIM, _walk_grip).lerp(TORCH_RUN_AIM, _sprint_grip).normalized()
 	var swing := Basis(Quaternion(axis, aim))
 	# Alone, the torch is carried in front of the body (V02a); beside the
 	# umbrella it stays on the right (V02c).
 	var drop := TORCH_ALONE_DROP if _holding.L == "" else TORCH_DROP
+	if _holding.L == "phone": drop = Vector3(.006,-.098,0.)
 	state.position = grip + swing * (pos - grip) + drop.lerp(TORCH_WALK_DROP, _walk_grip)
 	state.basis = swing * b
 
