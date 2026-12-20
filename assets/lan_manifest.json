@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "digest": "82bc46a100395797532635e0e63b8282142cc5695fb8e41c4aac3bfabb6c63fc",
+  "digest": "9303a02d65ee5858d5d7ee4f3edf68b846f84620add70cf4e31cd4a0085aa02b",
   "files": {
     "assets/campus/architecture/courtyard_collision.tscn": "1bd06375b4157430215bc1826bb5c3f6572d5ee9b58aa00e30343c13687034a7",
     "assets/campus/archive.json": "fed4ab6f0975137feb9fd8d90c5bda76f8c862e6d1381e4a3f3a17b682ffa5d0",
@@ -132,7 +132,7 @@
     "game/features/garage/road_itinerary.gd": "909dc4757fd8072ec91142e768e52c2c03f04176a77c7b0dda1d72d6ae87e0d3",
     "game/features/items/bag_packing.gd": "03b72e15414b92c4656a10607084231697124447764b87362a77aaa7733a2200",
     "game/features/items/campus_loot.gd": "22757154b8bf022a790d0eec642a25871c6be0ae76a61ffa6b7d4a287bfee574",
-    "game/features/items/inventory_module.gd": "681b975aeaee4711e52322b54ced0532824db52619a91f0f19b5bcc0adb33580",
+    "game/features/items/inventory_module.gd": "a2b16a9b6afa9015208dde05afa08201c7e089a0000e62279762bbc1e9dc08bf",
     "game/features/patrol/locker_overstay.gd": "33d25944c783f4c45e96f5a652cef3c9c9ba822fda5ce7db8b88f695dcd2fcf2",
     "game/features/patrol/maze_patrol_nav.gd": "a553e675800f2ae78ca4980dbdb619b144037658cc177fd743381b790596ec27",
     "game/features/patrol/nightmare_patrol.gd": "0ed88c138f16aae126be709867d809534383991e10e265ceb26c22e009354f68",
