@@ -49,7 +49,8 @@ async function init(){
  }
  $('#review').innerHTML='<div class="heading"><h2>开发动态 · 2026-12-20</h2>'+link('开放 PR','pulls')+'</div><div class="panel">'+
  block('已合并 · 冬季校园',link('#113','pull/113')+' 雪人、天气、抽屉与巡察调整已进入主线。'+link('提交 76c3931','commit/76c3931ff7fc0c7306c928d26a1fb2fd93d36312'))+
- block('审查中 · 独立于主线统计',link('#114 抽屉字幕','pull/114')+'　'+link('#111 Android 单包','pull/111')+'　'+link('#100 角色与模型精修','pull/100'))+'</div>'+
+ block('已合并 · 抽屉字幕',link('#114','pull/114')+' 翻出物品时清除过期独白。')+
+ block('审查中 · 独立于主线统计',link('#111 Android 单包','pull/111')+'　'+link('#100 角色与模型精修','pull/100'))+'</div>'+
  '<div class="heading"><h2>审查与整改</h2>'+link('历史答复','blob/main/'+review)+'</div><p>下列为全部事项的公开摘要。点开查看验收标准与证据。原表的“待完成”归入“未完成”。</p><div class="panel">'+rows.map(r=>'<button class="entry" data-id="'+r.id+'">'+pill(r.status)+'　<code>'+r.id+'</code>　<strong>'+esc(r.title)+'</strong><p>'+esc(r.reply)+'</p></button>').join('')+'</div>'
  document.addEventListener('click',e=>{
    if(e.target===$('dialog')) $('dialog').close()

@@ -109,6 +109,7 @@ func test_rules() -> void:
 			break
 	check(not large.is_empty(), "a rare large backpack appears in the classroom with both hands occupied")
 	if large.is_empty(): return
+	check(bag.take_notices().has("我：翻出了「大号书包」。"), "the drawer names the visible backpack even when both hands are full")
 	bag.stock_room("teach2")
 	check(bag.pickup_entries("teach2").has(large), "revisiting keeps the same backpack site")
 	check(bag.pick_up_loot(large) == InventoryModule.LARGE_PACK and bag.capacity() == 30 and BagPacking.columns(bag.capacity()) == 5, "the large backpack opens a 5x6 grid")
