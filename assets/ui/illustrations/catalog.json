@@ -195,7 +195,8 @@
     "fog_weather": "res://assets/ui/illustrations/memories/fog_weather.tres",
     "end:jump": "res://assets/ui/illustrations/memories/end_jump.tres",
     "end:boss_true": "res://assets/ui/illustrations/memories/end_boss_true.tres",
-    "snowman": "res://assets/ui/illustrations/memories/snowman.tres"
+    "snowman": "res://assets/ui/illustrations/memories/snowman.tres",
+    "whiteout": "res://assets/ui/illustrations/memories/whiteout.tres"
   },
   "grades": {
     "F": "res://assets/ui/illustrations/grades/F.tres",

@@ -515,6 +515,9 @@ func patrol_last_target() -> void:
 		contexts[a.id] = CooperativeContext.patrol(a)
 		contexts[a.id].merge({"need_where": "教室", "night": false, "on_leave": false, "excused": false, "calm": 0.0, "inspection_room": "", "viol": 0.0}, true)
 		a.watcher().set_context(contexts[a.id])
+	var silent := patrol.step(30.0, sim.actors, contexts, sim.room.members)
+	check(silent.is_empty() and patrol.target.is_empty() and not patrol.main.opening() and patrol.main.position() == here,
+		"the shared patrol stays still without selecting a player during the opening 30 seconds")
 	patrol.permanent[holder.id] = "missed-inspection"
 	patrol.report(holder)
 	patrol.sense(holder, {"kind": "sprint", "point": here, "remaining": 12.0})

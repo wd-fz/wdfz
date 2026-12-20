@@ -758,6 +758,7 @@ func start_new_game(difficulty: String = "easy", talent_id: String = "none", cha
 		ui.show_notice(error)
 		return false
 	candidate.start(initial_world)
+	(candidate.modules.get_module(&"patrol.world") as PatrolModule).begin_run()
 	candidate.character_id = StudentCast.resolve(character_id)
 	var fate := candidate.modules.get_module(&"story.death") as StoryModule
 	if fate != null:
@@ -1325,13 +1326,13 @@ func _update_campus_lighting(world: CampusWorld, delta: float, senses_enabled: b
 	var exposed := climate.exposed and senses_enabled and not story().over()
 	var outside_fog := exposed and climate.active == "fog"
 	if outside_fog: mods["fog"] = maxf(2.8, float(mods.get("fog", 1.0)))
-	if exposed and climate.active in ["snow", "frost"]: mods["cold"] = minf(0.78, float(mods.get("cold", 1.0)))
+	if exposed and climate.active in ["snow", "thaw", "frost"]: mods["cold"] = minf(0.78, float(mods.get("cold", 1.0)))
 	var yard := world if world.scene_id == "out" else null
 	if yard == null and world.resident and is_instance_valid(router.resident):
 		yard = router.resident.regions.get("out") as CampusWorld
 	if yard != null:
 		yard.display_snow(player.camera.global_position,climate.snow_level(school().day,school().tsec),CampusData.tier)
-	post.weather(climate.exposure / CampusWeather.COLD_SECONDS if exposed else 0.0, float(outside_fog))
+	post.weather(climate.chill() if exposed else 0.0, float(outside_fog))
 	var lamp_scene := String(atmosphere.scene_event().get("room", "")) if atmosphere != null else ""
 	var watcher := patrol()
 	var weird := anomaly()
@@ -1445,10 +1446,10 @@ var _snowman_figure: SnowmanFigure
 
 
 func _snowman_near() -> bool:
-	if session == null or player.seated or player.hiding: return false
+	if session == null or session.world_id != "out" or player.seated or player.hiding: return false
 	var climate := session.modules.feature(&"school.weather") as CampusWeather
 	var room: Variant = campus().room(session.world_id)
-	return climate.snowman.near(session.world_id, CampusGeometry.to_world(room, player.position.x, player.position.z))
+	return climate.active == "snow" and climate.snowman.near(session.world_id, CampusGeometry.to_world(room, player.position.x, player.position.z), _line_clear.bind(room))
 
 
 func _snowman_display() -> void:
@@ -1456,16 +1457,18 @@ func _snowman_display() -> void:
 	if session == null or not player.enabled or story().over(): return
 	var climate := session.modules.feature(&"school.weather") as CampusWeather
 	var state := climate.snowman.state
-	if state.scene != session.world_id: return
+	if climate.active != "snow" or state.scene != "out" or session.world_id != "out": return
 	if not is_instance_valid(_snowman_figure):
 		_snowman_figure = SnowmanFigure.new()
 		player.get_parent().add_child(_snowman_figure)
 	_snowman_figure.show()
 	var room: Variant = campus().room(session.world_id)
 	var at := CampusGeometry.to_scene(room, Vector2(state.x, state.y))
-	_snowman_figure.position = Vector3(at.x, player.position.y, at.y)
-	if _snowman_figure.global_position.distance_squared_to(player.global_position) > .0001:
-		_snowman_figure.look_at(player.global_position, Vector3.UP)
+	_snowman_figure.position = Vector3(at.x, CampusGeometry.outdoor_height(CampusData.layout("out"), at), at.y)
+	var target := player.global_position
+	target.y = _snowman_figure.global_position.y
+	if _snowman_figure.global_position.distance_squared_to(target) > .0001:
+		_snowman_figure.look_at(target, Vector3.UP)
 
 
 func _refresh_interaction_prompt(delta: float = 0.0) -> void:
@@ -1959,13 +1962,12 @@ func _school_step(delta: float, rules: CampusModule, advance_calendar: bool = tr
 	if bag != null: bag.drain_torch(game_minutes)
 	var climate := session.modules.feature(&"school.weather") as CampusWeather
 	if weird_now != null: weird_now.set_context(_anomaly_context(room, pose))
-	var weather_death := climate.step(day_rules, delta, session.world_id == "out" and (weird_now == null or not weird_now.under_roof()), bag != null and bag.coat_on)
-	var snow_event := climate.snowman.step(delta, climate.active == "snow", session.world_id, world_at, CampusGeometry.ang_from_yaw(float(pose.yaw)), day_rules.san, _can_stand.bind(room, float(p[1])), _line_clear.bind(room))
-	if snow_event in ["spawn", "noticed"]: ui.show_notice(SnowmanEvent.WARNING)
-	elif snow_event == "follow": ui.show_notice("［身后传来雪团落地的闷响］它又跟过来了。打碎它。")
-	elif snow_event == "kill":
-		kill(SnowmanEvent.DEATH, "snowman", "snowman")
-		if story().over(): return
+	var outdoors := session.world_id == "out" and climate.open_sky(world_at)
+	var weather_death := climate.step(day_rules, delta, outdoors, bag != null and bag.coat_on, bag != null and bag.brolly_up)
+	if weather_death.is_empty():
+		weather_death = climate.encounter(day_rules, delta, session.world_id, world_at, CampusGeometry.ang_from_yaw(float(pose.yaw)),
+			hiding_now, _snow_stand, _line_clear.bind(room))
+	if not climate.warning.is_empty(): ui.show_notice(climate.warning)
 	player.speed_multiplier *= climate.speed()
 	player.traction = climate.traction()
 	if not weather_death.is_empty():
@@ -2091,6 +2093,10 @@ func _present_patrol(world: CampusWorld, normal_view: Dictionary, delta: float, 
 	else:
 		var at: Vector3 = view["position"]
 		world.show_patrol(true, Vector2(at.x, at.z), at.y, view["look"], String(view["behavior"]), delta, sensed)
+
+
+func _snow_stand(w: Vector2) -> bool:
+	return _can_stand(w, null, CampusGeometry.outdoor_height(CampusData.layout("out"), CampusGeometry.to_scene(null, w)))
 
 
 ## canStand (world.js): is there room for the body (radius 3 units) at this old world point?

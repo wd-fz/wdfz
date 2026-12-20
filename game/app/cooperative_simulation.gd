@@ -53,6 +53,7 @@ func setup(state: CooperativeRoom, seed_value: int, new_game: bool = true) -> vo
 	(shared[&"story.exchange"] as ExchangeModule)._nav = patrol.main.nav
 	(shared[&"story.broadcast"] as BroadcastModule)._nav = patrol.main.nav
 	patrol.main.reset()
+	if new_game: patrol.main.begin_run()
 	patrol.main.nav.door_open = func(scene: String, c: int, r: int) -> bool: return campus().is_open("%s:%d:%d" % [scene, c, r])
 	patrol.synchronize(actors)
 	gameplay = CooperativeGameplay.new(self)

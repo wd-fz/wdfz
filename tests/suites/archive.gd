@@ -16,7 +16,7 @@ func test_reference() -> void:
 		for entry: Dictionary in rules.catalogue[group]:
 			number += 1
 			check(entry.get("no") == number and entry.has("cut") == (group == "cuts"), "number and type for " + entry.id)
-	for source: String in new_deaths:
+	for source: String in new_deaths + ["whiteout"]:
 		rules.restore(null)
 		check(rules.record(source, "grip", false, false, null, 123456) == source, "first real death is recorded: " + source)
 		var saved := rules.state.duplicate(true)
@@ -41,7 +41,7 @@ func test_reference() -> void:
 	check(same_json(ids(rules.visible("deaths")),original["before"]["deaths"] + new_deaths) and same_json(ids(rules.visible("cuts")),original["before"]["cuts"]),"unopened archive keeps previous entries and appends public deaths")
 	check(not rules.mark_seen("cut:void_in",true) and rules.mark_seen("cut:void_in") and not rules.mark_seen("cut:void_in"),"maze cut marks once only outside replay")
 	var locked := rules.locked(original["ends"], original["opening"])
-	var additions := [EntranceExam.CAUGHT_SOURCE] + new_deaths + new_cuts
+	var additions := [EntranceExam.CAUGHT_SOURCE, "whiteout"] + new_deaths + new_cuts
 	check(same_json(rules.state, original["seen"]) and additions.all(func(id: String) -> bool: return locked.has(id))
 		and same_json(locked.filter(func(id: String) -> bool: return not additions.has(id)), original["locked"] + ["end:false_normal"]),
 		"new archive entries extend the legacy unlock list while the retired paper ending stays out")

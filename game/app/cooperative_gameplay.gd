@@ -215,16 +215,13 @@ func personal(a: CooperativeActor, dt: float, game_minutes: float = 0.0) -> void
 	_atmosphere(a, ctx, dt)
 	if a.vehicle: return
 	var climate := a.feature(&"school.weather") as CampusWeather
-	var anomaly := a.feature(&"anomaly.world") as AnomalyModule
-	var weather_death := climate.step(a.school(), dt, a.location() == "out" and not anomaly.under_roof(), a.bag().coat_on)
+	var outdoors := a.location() == "out" and climate.open_sky(ctx.w)
+	var weather_death := climate.step(a.school(), dt, outdoors, a.bag().coat_on, a.bag().brolly_up)
+	if weather_death.is_empty():
+		weather_death = climate.encounter(a.school(), dt, a.location(), ctx.w, float(ctx.ang), ctx.hiding, ctx.can_stand, ctx.los)
+	if not climate.warning.is_empty(): a.event("notice", {"text": climate.warning})
 	if not weather_death.is_empty():
 		kill(a, CampusWeather.death_line(weather_death), weather_death, weather_death)
-		if a.fate().over(): return
-	var snow_event := climate.snowman.step(dt, climate.active == "snow", a.location(), ctx.w, float(ctx.ang), a.school().san, ctx.can_stand, ctx.los)
-	if snow_event in ["spawn", "noticed"]: a.event("notice", {"text": SnowmanEvent.WARNING})
-	elif snow_event == "follow": a.event("notice", {"text": "［身后传来雪团落地的闷响］它又跟过来了。打碎它。"})
-	elif snow_event == "kill":
-		kill(a, SnowmanEvent.DEATH, "snowman", "snowman")
 		if a.fate().over(): return
 	var paper := a.school().seat_card
 	if paper.clearance == 1:
@@ -570,7 +567,8 @@ func command(a: CooperativeActor, data: Dictionary) -> Dictionary:
 
 func interact(a: CooperativeActor) -> void:
 	var climate := a.feature(&"school.weather") as CampusWeather
-	if not a.school().seated and not a.watcher().hide.on and climate.snowman.destroy(a.location(), a.point(CampusData.rooms())):
+	if climate.active == "snow" and a.location() == "out" and not a.school().seated and not a.watcher().hide.on \
+			and climate.snowman.destroy(a.location(), a.point(CampusData.rooms()), CooperativeContext.base(a).los):
 		a.event("notice", {"text": "雪团碎开了，黑斑渗进雪里。"})
 		a.event("snowman_break")
 		return

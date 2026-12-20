@@ -26,6 +26,7 @@ const CutStranger := preload("res://game/presentation/cinematics/cut_stranger.gd
 const CutMist := preload("res://game/presentation/cinematics/cut_mist.gd")
 const CutBreath := preload("res://game/presentation/cinematics/cut_breath.gd")
 const CutPowder := preload("res://game/presentation/cinematics/cut_powder.gd")
+const CutWhiteout := preload("res://game/presentation/cinematics/cut_whiteout.gd")
 const CutSnowman := preload("res://game/presentation/cinematics/cut_snowman.gd")
 const CutKnock := preload("res://game/presentation/cinematics/cut_knock.gd")
 const CutLift := preload("res://game/presentation/cinematics/cut_lift.gd")
@@ -62,6 +63,7 @@ var windshield: CutImpact
 var climb: CutClimb
 var school_exit: CutGate
 var _glass: CutGlass
+var whiteout: CutWhiteout
 var snowman: CutSnowman
 var powder: CutPowder
 var cold_air: CutBreath
@@ -153,7 +155,7 @@ func _light_set() -> void:
 		p.mist_key = c.key_light(Vector3(.7,.4,-.7),Vector3.ZERO,Color("c5d1cf"),1.2,3.3,64.,root)
 		if not c.low_detail: p.mist_edge = c.motive_light(Vector3(-.57,.22,.438),Color("b8daec"),.75,2.47,root)
 		return
-	if backseat!=null or climb!=null or school_exit!=null or cold_air!=null or powder!=null or snowman!=null or lift_car!=null or knock!=null:
+	if backseat!=null or climb!=null or school_exit!=null or cold_air!=null or powder!=null or snowman!=null or whiteout!=null or lift_car!=null or knock!=null:
 		c.key_light(Vector3(-.56,.61,-.45),Vector3(0,-.156,.559),Color("cdd9df"),1.12,3.9,67.,root)
 		return
 	c.key_light(Vector3(.3,.45,-.7),Vector3(0,-.85,4.5),KEY,6.5,12,52,root)
@@ -1483,6 +1485,16 @@ func _env_jacket() -> Node3D:
 	jacket.set_meta("sleeves",sleeves)
 	return jacket
 
+func _build_whiteout() -> void:
+	whiteout = CutWhiteout.new(root, c)
+	focus = whiteout.canopy
+
+
+func _show_whiteout(t: float) -> void:
+	whiteout.sample(t)
+	_pose(t, whiteout.pitch)
+
+
 func _build_snowman() -> void:
 	c.cam.near = minf(c.cam.near,.003)
 	snowman = CutSnowman.new(root,c)
@@ -1521,6 +1533,10 @@ func _build_frost() -> void:
 	if c.fx=="frost_weather":
 		_winter_road(false)
 		_build_breath()
+		return
+	if c.fx=="whiteout":
+		_snow_field()
+		_build_whiteout()
 		return
 	if c.fx=="snow_weather":
 		_snow_field()
@@ -1593,6 +1609,9 @@ void fragment() {
 func _show_frost(t: float) -> void:
 	if cold_air!=null:
 		_show_breath(t)
+		return
+	if whiteout!=null:
+		_show_whiteout(t)
 		return
 	if powder!=null:
 		_show_powder(t)
