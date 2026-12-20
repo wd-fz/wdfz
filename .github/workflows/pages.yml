@@ -3,7 +3,7 @@ name: Publish game and Wiki to GitHub Pages
 on:
   push:
     branches: [main]
-    paths: ['.github/workflows/pages.yml']
+    paths: ['.github/workflows/pages.yml', 'docs/develop/**', 'review/2026-12-07.md']
   workflow_dispatch:
 
 permissions: {}
@@ -58,6 +58,18 @@ jobs:
           require(offset > 0 and offset == sizes["index.pck"], "Invalid pack size")
           print(f"Verified {offset} bytes")
           PY
+      - uses: actions/checkout@v4
+        with:
+          path: dashboard-source
+          persist-credentials: false
+          sparse-checkout: |
+            docs/develop
+            review/2026-12-07.md
+          sparse-checkout-cone-mode: false
+      - name: Build development dashboard from main
+        run: |
+          set -euo pipefail
+          python3 -I dashboard-source/docs/develop/build.py "$RUNNER_TEMP/site/develop"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: ${{ runner.temp }}/site

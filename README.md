@@ -1,6 +1,6 @@
 # 武大附中 · 里世界 — Godot 移植版
 
-[玩家 Wiki](https://github.com/wd-fz/wdfz/wiki) · [网页版攻略](https://wd-fz.github.io/wdfz/wiki/) · [下载客户端](https://github.com/wd-fz/wdfz/releases) · [Godot Web 构建说明](tools/web/README.md)
+[开发进度](https://wd-fz.github.io/wdfz/develop/) · [玩家 Wiki](https://github.com/wd-fz/wdfz/wiki) · [网页版攻略](https://wd-fz.github.io/wdfz/wiki/) · [下载客户端](https://github.com/wd-fz/wdfz/releases) · [Godot Web 构建说明](tools/web/README.md)
 
 后续开发在本仓库进行。[旧 Web 版仓库](https://github.com/wd-fz/wd-fz.github.io)已停止维护，仅作为移植参考。
 
