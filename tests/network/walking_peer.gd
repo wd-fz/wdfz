@@ -372,6 +372,9 @@ func _drive_with_touch() -> void:
 	while network.room.tick < drive_until and Time.get_ticks_msec() < deadline: await physics_frame
 	check(app.garage().chase != null and app.garage().chase.speed < speed - 3.0, "the remote host brakes when the client holds the brake pedal")
 	_touch(7, brake.get_global_rect().get_center(), false)
+	# Several physics ticks may share a render frame. Deliver the synthetic
+	# release before sampling the driver's response on the next physics tick.
+	Input.flush_buffered_events()
 	await physics_frame
 	check(not app._drive_input().braking, "releasing the brake clears the client input")
 
