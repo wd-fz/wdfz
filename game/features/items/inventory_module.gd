@@ -1215,7 +1215,9 @@ func search_tick(delta: float, room_id: String, at: Vector2) -> void:
 		search_identity("shelf")
 		return
 	desk_used[job.key] = true
-	if not pending_loot.has(job.key):
+	if pending_loot.has(job.key):
+		_say("我：翻出了「%s」。" % item_name(pending_loot[job.key]))
+	else:
 		_say("我：抽屉是空的。")
 
 
