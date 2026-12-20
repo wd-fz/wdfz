@@ -73,6 +73,51 @@ func _shot(label: String, parts: Array[MeshInstance3D]) -> void:
 	count += 1
 
 
+# Retain the full-width strips. In the complete campus bounds, a lamp or
+# a road joint can be smaller than a pixel. Inspect a single fitting too.
+func _details() -> void:
+	for id: String in ["courtyard","courtyard_low"]:
+		var path := "res://assets/campus/architecture/"+id+".glb"
+		var building := (load(path) as PackedScene).instantiate()
+		root.add_child(building)
+		for part: MeshInstance3D in building.find_children("*","MeshInstance3D",true,false):
+			part.hide()
+			for i in part.mesh.get_surface_count():
+				var m := part.mesh.surface_get_material(i) as BaseMaterial3D
+				if m and part.mesh.surface_get_format(i) & Mesh.ARRAY_FORMAT_COLOR:
+					m.vertex_color_use_as_albedo = true
+		for name: String in ["WalkwayLampHoods","NorthDriveJoint"]:
+			var fitting := building.find_child(name,true,false) as MeshInstance3D
+			fitting.show()
+			var box := fitting.get_aabb()
+			if name=="WalkwayLampHoods":
+				# The first lamp in the combined draw call, across all its parts.
+				box = AABB()
+				var anchor := Vector3.INF
+				for i in fitting.mesh.get_surface_count():
+					var vertices: PackedVector3Array = fitting.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX]
+					if not anchor.is_finite():
+						anchor = vertices[0]
+						box.position = anchor
+					for vertex in vertices:
+						if vertex.distance_squared_to(anchor)<1.: box = box.expand(vertex)
+			await _sweep("detail-architecture-"+id+"-"+name,fitting.to_global(box.get_center()),.74)
+			fitting.hide()
+		building.free()
+	for dir: String in ["props/","props/approved/"]:
+		var path := "res://assets/campus/"+dir+"school_fixtures.glb"
+		var pair := (load(path) as PackedScene).instantiate()
+		root.add_child(pair)
+		for part: MeshInstance3D in pair.find_children("*","MeshInstance3D",true,false):
+			part.visible = part.name in [&"mirror_frame",&"mirror_glass"]
+			if not part.visible: continue
+			for i in part.mesh.get_surface_count():
+				var id := part.mesh.surface_get_material(i).resource_name.trim_prefix("Finish_")
+				part.set_surface_override_material(i,SchoolObjectModels.finish(id,2,true,false))
+		await _sweep("detail-"+dir.trim_suffix("/").replace("/","-")+"-mirror",Vector3.ZERO,1.15)
+		pair.free()
+
+
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.is_empty() or not args[0].is_absolute_path():
@@ -80,7 +125,7 @@ func _run() -> void:
 		quit(2)
 		return
 	out = args[0]
-	sweep = args.has("--rotations")
+	sweep = args.has("--rotations") or args.has("--details")
 	DirAccess.make_dir_recursive_absolute(out)
 	CampusData.selected_model_detail = 2
 	CampusData.tier = 2
@@ -101,6 +146,10 @@ func _run() -> void:
 		light.rotation_degrees = pair[0]
 		light.light_energy = pair[1]
 		root.add_child(light)
+	if args.has("--details"):
+		await _details()
+		quit(1 if failed or count!=6 else 0)
+		return
 	var catalogue := CampusData.EXTENDED_MODELS.duplicate()
 	if sweep:
 		var groups := ["hands", "props", "figures", "fx", "architecture"]

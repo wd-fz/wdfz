@@ -27,6 +27,11 @@ const SHOTS := {
 	"N04": ["sedan", Vector3(.29,.11,1), Vector3(-1.2,.32,.77), .86],
 	"N05": ["dashboard", Vector3(.55,.92,.62), Vector3(0,-.795,-.51), .64],
 	"N09": ["sedan", Vector3(.9,.14,.38), Vector3(1.8,.58,.52), .83],
+	"N09-detail": ["sedan", Vector3(.95,.21,.34), Vector3(1.895,.639,.543),.265],
+	"N09-low": ["sedan_low", Vector3(.95,.21,.34), Vector3(1.895,.639,.543),.265],
+	"N04-detail": ["sedan", Vector3(.69,.16,1), Vector3(-1.407,.353,.82),.442],
+	"K07-detail": ["can", Vector3(.57,.54,1), Vector3(0.,.102,0.),.070],
+	"K08-detail": ["bottle", Vector3(-.45,.06,1), Vector3(0.,.035,0.),.073],
 	"L07": ["rain_ripple", Vector3(.38,.68,.44)],
 	"M05": ["concrete_fracture", Vector3(.51,1,.29)],
 	"O06": ["reagent_meniscus", Vector3(.39,.83,.34)],
@@ -76,10 +81,11 @@ func _run() -> void:
 		if not selection.is_empty() and not id in selection:
 			continue
 		if OS.get_environment("WDFZ_NATIVE_CELLS") == "1":
-			root.size = Vector2i(512, 342 if int(id.right(2)) in [4, 5, 6] else 341)
+			root.size = Vector2i(512, 342 if int(id.substr(1,2)) in [4, 5, 6] else 341)
 		var group := Node3D.new()
 		studio.add_child(group)
 		var shot: Array = SHOTS[id]
+		var code_id := id.left(3)
 		var bounds := AABB()
 		var codes := PackedStringArray()
 		# Keep the bound meshes alive until all instances are removed. The
@@ -91,7 +97,7 @@ func _run() -> void:
 			for i in mesh.get_surface_count():
 				var code := mesh.surface_get_material(i).resource_name.trim_prefix("Finish_")
 				var polished := code == "K06" and part in ["torch", "sedan", "sedan_low"]
-				mesh.surface_set_material(i, SchoolObjectModels.finish(code, 2, true, polished))
+				mesh.surface_set_material(i, SchoolObjectModels.finish(code, 0 if part == "sedan_low" else 2, true, polished))
 				codes.append(code)
 			var model := _mesh(group, mesh)
 			# Relative offsets and lens transmission match the scene mounts.
@@ -106,7 +112,7 @@ func _run() -> void:
 				model.position.z = -.007
 			var local := model.transform * mesh.get_aabb()
 			bounds = bounds.merge(local) if bounds.has_volume() else local
-		if not id in codes:
+		if not code_id in codes:
 			push_error("Absent material "+id)
 			quit(1)
 			return

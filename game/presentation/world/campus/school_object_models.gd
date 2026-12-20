@@ -72,6 +72,11 @@ static func finish(id: String, quality: int, vertex_tints := false, polished := 
 			material.clearcoat_roughness = .23
 		"N02":
 			material.metallic_specular = .22
+		"K08":
+			# Double-sided PET transmits light at the front and rear walls.
+			material.albedo_color.a = .16
+			material.metallic_specular = .58
+			material.roughness = .17
 		"N04":
 			material.albedo_color = Color("#777f78")
 	if polished:
@@ -84,7 +89,10 @@ static func finish(id: String, quality: int, vertex_tints := false, polished := 
 		material.metallic_specular = .82
 	if id in ["N09", "K02"]:
 		# A thin cover exposes the actual reflectors, lamps and pressed ridges beneath.
-		material.albedo_color.a = .21 if id == "N09" else .17
+		material.albedo_color.a = .12 if id == "N09" else .17
+		if id == "N09":
+			material.roughness = .145
+			material.metallic_specular = .69
 	if not material.emission_enabled:
 		material.emission_enabled = true
 		material.emission_texture = material.albedo_texture

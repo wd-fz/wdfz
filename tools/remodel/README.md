@@ -717,3 +717,19 @@ do
 done
 WDFZ_NATIVE_CELLS=1 godot --path . --script res://tools/remodel/approved/hands/studio.gd -- "$work/render"
 ```
+
+### 车灯、五档坠落物和环境转面
+
+在同一环境安装 trimesh。按 63e08de 中的相对路径复建。默认逐字节检查，另存可加 `--output "$work/rebuilt"`。Blender 测灯区五组部件的两两相交与密封条边距。局部取景独立输出，保留广角空帧便于定位。
+
+```bash
+work="$(mktemp -d)"
+python tools/remodel/approved/refine_props.py
+blender -b --factory-startup -t 2 --python-exit-code 1 -P tools/remodel/approved/atelier/headlamp_check.py
+godot --headless --path . --import
+godot --headless --path . --script res://tools/remodel/approved/check_delivery.gd
+for mode in rotations details; do
+  godot --path . --rendering-method gl_compatibility --audio-driver Dummy --windowed --resolution 160x160 --script res://tools/remodel/approved/inspect_imports.gd -- "$work/$mode" "--$mode"
+done
+WDFZ_NATIVE_CELLS=1 godot --path . --script res://tools/remodel/approved/surfaces/objects_preview.gd -- "$work/objects" N09 N09-detail N09-low N04-detail K07-detail K08-detail
+```
