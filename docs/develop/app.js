@@ -31,6 +31,7 @@ const issue = id => 'issues?q=' + encodeURIComponent('is:issue ' + id)
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 const motion = () => reduced() ? 'auto' : 'smooth'
 const hover = matchMedia('(hover: hover) and (pointer: fine)')
+const EASE = 'cubic-bezier(.2,.8,.2,1)'
 // 数字滚动到最终值；减少动态效果或标签页在后台时直接显示结果
 function countUp(el, to, delay = 0) {
   if (reduced() || !to) { el.textContent = to; return }
@@ -58,6 +59,63 @@ const ORDER = {
   module: (a, b) => a.localeCompare(b, 'zh-CN'),
   status: (a, b) => STATES.findIndex(s => s[0] === a) - STATES.findIndex(s => s[0] === b),
   priority: (a, b) => a.localeCompare(b)
+}
+// 排序：列头首次点击的方向（1 升序，-1 降序）；网址中降序写作 -key，默认按编号升序
+const FIRST = { id: 1, module: 1, version: -1, status: 1, priority: 1 }
+const PROGRESS = ['未完成', '待验证', '已完成']
+const semver = v => { const m = /^v([\d.]+)$/.exec(v); return m && m[1].split('.').map(Number) }
+const CMP = {
+  id: (a, b) => a.id.localeCompare(b.id, 'en', { numeric: true }),
+  module: (a, b) => a.module.localeCompare(b.module, 'zh-CN'),
+  version: (a, b) => {
+    const p = semver(a.version), q = semver(b.version)
+    if (!p || !q) return a.version.localeCompare(b.version, 'zh-CN')
+    for (let i = 0; i < Math.max(p.length, q.length); i++) if ((p[i] || 0) !== (q[i] || 0)) return (p[i] || 0) - (q[i] || 0)
+    return 0
+  },
+  status: (a, b) => PROGRESS.indexOf(a.status) - PROGRESS.indexOf(b.status),
+  priority: (a, b) => a.priority.localeCompare(b.priority)
+}
+const SORT_LABELS = { id: '按编号排序', '-id': '按编号倒序', priority: '优先级从高到低', '-priority': '优先级从低到高', status: '未完成在前', '-status': '已完成在前', '-version': '新版本在前', version: '旧版本在前', module: '按模块名称', '-module': '按模块名称倒序' }
+const parseSort = v => {
+  const key = String(v || '').replace(/^-/, '')
+  return Object.prototype.hasOwnProperty.call(CMP, key) ? { key, dir: String(v).startsWith('-') ? -1 : 1 } : { key: 'id', dir: 1 }
+}
+const sortValue = s => (s.dir < 0 ? '-' : '') + s.key
+// “跨版本”等非版本号在两种方向下都排在最后；同值按编号
+const sorted = (list, { key, dir }) => {
+  const tail = r => key === 'version' && !semver(r.version) ? 1 : 0
+  return [...list].sort((a, b) => tail(a) - tail(b) || dir * CMP[key](a, b) || CMP.id(a, b))
+}
+// 搜索词高亮：不区分大小写地包上 <mark>，其余文字照常转义
+function hl(text, ts) {
+  text = String(text)
+  const lower = text.toLowerCase()
+  if (!ts.length || lower.length !== text.length) return esc(text)
+  const marks = []
+  for (const t of ts) for (let i = lower.indexOf(t); i !== -1; i = lower.indexOf(t, i + t.length)) marks.push([i, i + t.length])
+  marks.sort((a, b) => a[0] - b[0])
+  let out = '', pos = 0
+  for (const [s, e] of marks) {
+    if (e <= pos) continue
+    const from = Math.max(s, pos)
+    out += esc(text.slice(pos, from)) + '<mark>' + esc(text.slice(from, e)) + '</mark>'
+    pos = e
+  }
+  return out + esc(text.slice(pos))
+}
+// 命中摘要：搜索词只出现在答复、验收标准或证据里时，在标题下显示命中的上下文
+function snippet(r, ts) {
+  const shown = [r.id, r.title, r.module, r.version].join(' ').toLowerCase()
+  const t = ts.find(x => !shown.includes(x))
+  if (!t) return ''
+  for (const text of [r.reply, r.criteria, ...Object.keys(r.links), ...Object.values(r.links)]) {
+    const s = String(text), i = s.toLowerCase().indexOf(t)
+    if (i < 0) continue
+    const from = Math.max(0, i - 14), to = Math.min(s.length, i + t.length + 26)
+    return '<small class="snip">' + (from ? '…' : '') + hl(s.slice(from, to), ts) + (to < s.length ? '…' : '') + '</small>'
+  }
+  return ''
 }
 const NEWS = {
   date: '2026-12-20',
@@ -135,42 +193,176 @@ async function init() {
   }), { threshold: 0.2 })
   for (const c of $$('.dist .card')) reduced() ? c.classList.add('in') : reveal.observe(c)
 
+  // 筛选与排序都写入网址，刷新或分享后还原
   const labels = { version: '全部版本', module: '全部模块', status: '全部状态', priority: '全部优先级' }
   for (const k in labels) {
     const choices = [...new Set(rows.map(r => r[k]))].sort(ORDER[k])
     $('#' + k).innerHTML = '<option value="">' + labels[k] + '</option>' + choices.map(s => '<option>' + esc(s) + '</option>').join('')
   }
-  for (const k of fields) {
-    change(k, params.get(k) || '')
-    $('#' + k).oninput = render
+  $('#sort').innerHTML = Object.entries(SORT_LABELS).map(([v, t]) => '<option value="' + v + '">' + t + '</option>').join('')
+  for (const k of fields) change(k, params.get(k) || '')
+  let sort = parseSort(params.get('sort'))
+  const q = $('#q'), search = $('.search'), chips = $('#chips'), activeBox = $('#active'), live = $('#announce')
+  search.classList.toggle('has', !!q.value)
+  for (const k of fields.slice(1)) $('#' + k).onchange = () => render({ animate: true })
+  q.oninput = () => { search.classList.toggle('has', !!q.value); render({ typing: true }) }
+  q.onkeydown = e => {
+    if (e.key === 'Escape') {
+      if (!q.value) return q.blur()
+      e.preventDefault()
+      q.value = ''
+      q.oninput()
+    } else if (e.key === 'ArrowDown' && $('#rows .row-btn')) {
+      e.preventDefault()
+      focusRow($('#rows .row-btn'))
+    }
   }
-  const reset = () => { fields.forEach(k => change(k, '')); render() }
-  $('#reset').onclick = reset
+  $('.search .clear').onclick = () => { q.value = ''; q.oninput(); q.focus() }
+  $('.th').addEventListener('click', e => {
+    const b = e.target.closest('[data-sort]')
+    if (!b) return
+    const key = b.dataset.sort
+    sort = sort.key === key ? { key, dir: -sort.dir } : { key, dir: FIRST[key] }
+    render({ animate: true })
+    announce('排序：' + SORT_LABELS[sortValue(sort)])
+  })
+  $('#sort').onchange = () => {
+    sort = parseSort($('#sort').value)
+    render({ animate: true })
+    announce('排序：' + SORT_LABELS[sortValue(sort)])
+  }
   const toList = () => {
     const top = $('#list').getBoundingClientRect().top
     if (top < 60 || top > innerHeight * 0.55) $('#list').scrollIntoView({ behavior: motion(), block: 'start' })
   }
   $('#stats').onclick = e => {
     const b = e.target.closest('.stat')
-    if (b) { change('status', b.dataset.state); render(); toList() }
+    if (b) { change('status', b.dataset.state); render({ animate: true }); toList() }
   }
   $('#board').addEventListener('click', e => {
     const b = e.target.closest('.bar-row')
     if (!b) return
     change(b.dataset.key, val(b.dataset.key) === b.dataset.value ? '' : b.dataset.value)
-    hideTip(); render(); toList()
+    hideTip(); render({ animate: true }); toList()
   })
 
+  // 已选筛选标签：逐个移除，或一次清除后在原处提供撤销
+  const NAMES = { q: '搜索', version: '版本', module: '模块', status: '状态', priority: '优先级' }
+  const cond = k => k === 'q' ? '“' + val('q').trim() + '”' : val(k)
+  let undo = null, undoTimer = 0, shownChips = []
+  function renderChips() {
+    const keys = fields.filter(val)
+    const open = !!(undo || keys.length)
+    // 收起时保留原内容，让收起过程有内容可见
+    if (open) {
+      chips.innerHTML = undo
+        ? '<p class="undo">' + icon.ok + '已清除 ' + undo.n + ' 个筛选条件<button type="button" data-undo>撤销</button><button type="button" class="x" data-dismiss aria-label="关闭提示">' + icon.close + '</button></p>'
+        : keys.map(k => '<span class="fchip' + (shownChips.includes(k) ? '' : ' new') + '">' + NAMES[k] + '：<b>' + esc(cond(k)) + '</b><button type="button" data-clear="' + k + '" aria-label="移除筛选：' + NAMES[k] + ' ' + esc(cond(k)) + '">' + icon.close + '</button></span>').join('') + '<button type="button" id="reset">清除筛选</button>'
+    }
+    shownChips = undo ? [] : keys
+    activeBox.classList.toggle('open', open)
+    activeBox.inert = !open
+  }
+  function clearAll() {
+    const saved = Object.fromEntries(fields.filter(val).map(k => [k, val(k)]))
+    const n = Object.keys(saved).length
+    if (!n) return
+    fields.forEach(k => change(k, ''))
+    search.classList.remove('has')
+    undo = { saved, n }
+    render({ animate: true })
+    armUndo()
+    $('[data-undo]', chips).focus()
+    announce('已清除 ' + n + ' 个筛选条件，显示全部 ' + total + ' 项')
+  }
+  function restore() {
+    const { saved, n } = undo
+    dropUndo()
+    for (const k in saved) change(k, saved[k])
+    search.classList.toggle('has', !!val('q'))
+    render({ animate: true })
+    $('#reset').focus()
+    announce('已恢复 ' + n + ' 个筛选条件，显示 ' + view.length + ' 项')
+  }
+  // 撤销提示保留 12 秒，指针或焦点停留时不消失
+  function armUndo() {
+    clearTimeout(undoTimer)
+    undoTimer = setTimeout(() => {
+      if (activeBox.matches(':hover, :focus-within')) return
+      dropUndo()
+      renderChips()
+    }, 12000)
+  }
+  function dropUndo() { undo = null; clearTimeout(undoTimer) }
+  activeBox.addEventListener('pointerleave', () => { if (undo) armUndo() })
+  activeBox.addEventListener('focusout', () => { if (undo) armUndo() })
+  activeBox.addEventListener('click', e => {
+    const b = e.target.closest('button')
+    if (!b) return
+    if (b.dataset.clear) {
+      const i = fields.filter(val).indexOf(b.dataset.clear)
+      change(b.dataset.clear, '')
+      if (b.dataset.clear === 'q') search.classList.remove('has')
+      render({ animate: true })
+      const left = $$('[data-clear]', chips)
+      ;(left[Math.min(i, left.length - 1)] || q).focus()
+    } else if (b.id === 'reset') clearAll()
+    else if ('undo' in b.dataset) restore()
+    else if ('dismiss' in b.dataset) { dropUndo(); renderChips(); q.focus() }
+  })
+
+  // 结果数等变化通过状态区播报，不移动焦点
+  let liveTimer = 0
+  function announce(text, delay = 120) {
+    clearTimeout(liveTimer)
+    liveTimer = setTimeout(() => { live.textContent = ''; setTimeout(() => { live.textContent = text }, 40) }, delay)
+  }
+
   const haystack = r => [r.id, r.title, r.module, r.version, r.priority, r.status, r.original, r.criteria, r.reply, ...Object.keys(r.links), ...Object.values(r.links), ...r.pr.map(p => '#' + p)].join(' ').toLowerCase()
-  const row = (r, i) => '<button class="grid row s-' + KEY[r.status] + '" type="button" style="--i:' + Math.min(i, 14) + '" data-id="' + esc(r.id) + '"><code>' + esc(r.id) + '</code><strong>' + esc(r.title) + '</strong><span class="tag">' + esc(r.module) + '</span><span class="ver">' + esc(r.version) + '</span><span class="st">' + pill(r.status) + '</span>' + prio(r.priority) + '<span class="arrow" aria-hidden="true">' + icon.chev + '</span></button>'
-  let first = true
-  function render() {
-    const query = new URLSearchParams()
-    fields.forEach(k => { if (val(k)) query.set(k, val(k)) })
-    const search = query.toString()
-    history.replaceState(null, '', location.pathname + (search ? '?' + search : '') + location.hash)
-    const terms = val('q').trim().toLowerCase().split(/\s+/).filter(Boolean)
-    const matches = rows.filter(r => fields.slice(1).every(k => !val(k) || r[k] === val(k)) && terms.every(t => haystack(r).includes(t)))
+  const terms = () => val('q').trim().toLowerCase().split(/\s+/).filter(Boolean)
+  // 行：整行可点，按钮在标题格里，表格语义保留给读屏
+  const row = (r, i, ts) => '<div class="grid row s-' + KEY[r.status] + '" role="row" data-row="' + esc(r.id) + '" style="--i:' + Math.min(i, 14) + '">' +
+    '<span role="cell"><code>' + hl(r.id, ts) + '</code></span>' +
+    '<span role="cell" class="title"><button class="row-btn" type="button" data-id="' + esc(r.id) + '">' + hl(r.title, ts) + '</button>' + snippet(r, ts) + '</span>' +
+    '<span role="cell"><span class="tag">' + hl(r.module, ts) + '</span></span><span role="cell" class="ver">' + hl(r.version, ts) + '</span>' +
+    '<span role="cell" class="st">' + pill(r.status) + '</span><span role="cell">' + prio(r.priority) + '</span><span class="arrow" aria-hidden="true">' + icon.chev + '</span></div>'
+  const emptyHTML = () => {
+    const list = fields.filter(val).map(k => k === 'q' ? '搜索' + cond(k) : NAMES[k] + ' ' + val(k))
+    return '<div class="empty" role="row"><div class="empty-in" role="cell">' + icon.search + '<strong>没有符合条件的事项</strong><span>当前条件：' + esc(list.join('、')) + '</span><button type="button" data-reset>清除筛选</button></div></div>'
+  }
+  // 行位移动画：保留下来的行滑到新位置，新出现的行淡入；输入搜索词时只淡入
+  const positions = () => new Map($$('#rows .row').map(el => [el.dataset.row, el.getBoundingClientRect().top]))
+  function flip(before, typing) {
+    if (reduced()) return
+    let n = 0
+    for (const el of $$('#rows .row')) {
+      const old = before.get(el.dataset.row), dy = old - el.getBoundingClientRect().top
+      if (old === undefined || Math.abs(dy) > innerHeight) el.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: typing ? 180 : 320, delay: typing ? 0 : Math.min(n++, 10) * 22, easing: EASE, fill: 'backwards' })
+      else if (!typing && Math.abs(dy) > 1) el.animate([{ transform: 'translateY(' + dy + 'px)' }, { transform: 'none' }], { duration: 420, easing: EASE })
+    }
+  }
+  const focusRow = el => { el.focus({ preventScroll: true }); el.closest('.row').scrollIntoView({ block: 'nearest', behavior: motion() }) }
+  $('#rows').addEventListener('keydown', e => {
+    if (!e.target.matches('.row-btn') || !['ArrowDown', 'ArrowUp'].includes(e.key)) return
+    e.preventDefault()
+    const list = $$('#rows .row-btn'), next = list[list.indexOf(e.target) + (e.key === 'ArrowDown' ? 1 : -1)]
+    if (next) focusRow(next)
+    else if (e.key === 'ArrowUp') q.focus()
+  })
+  $('#rows').addEventListener('click', e => { if (e.target.closest('[data-reset]')) clearAll() })
+
+  function syncURL() {
+    const p = new URLSearchParams(location.search)
+    for (const k of fields) val(k) ? p.set(k, val(k)) : p.delete(k)
+    sortValue(sort) === 'id' ? p.delete('sort') : p.set('sort', sortValue(sort))
+    const qs = p.toString()
+    history.replaceState(history.state, '', location.pathname + (qs ? '?' + qs : '') + location.hash)
+  }
+  let first = true, view = rows
+  function render({ animate = false, typing = false } = {}) {
+    syncURL()
+    const ts = terms()
+    view = sorted(rows.filter(r => fields.slice(1).every(k => !val(k) || r[k] === val(k)) && ts.every(t => haystack(r).includes(t))), sort)
     $$('.stat').forEach(b => {
       const on = b.dataset.state === val('status')
       b.classList.toggle('active', on)
@@ -181,14 +373,23 @@ async function init() {
       b.classList.toggle('active', on)
       b.setAttribute('aria-pressed', on)
     })
-    $$('.filters select').forEach(s => s.classList.toggle('set', !!s.value))
-    $('#reset').disabled = !fields.some(val)
-    $('#count').textContent = matches.length + ' / ' + total
+    $$('.filters select').forEach(s => s.classList.toggle('set', s.id !== 'sort' && !!s.value))
+    for (const h of $$('.th [data-col]')) h.dataset.col === sort.key ? h.setAttribute('aria-sort', sort.dir > 0 ? 'ascending' : 'descending') : h.removeAttribute('aria-sort')
+    $('#sort').value = sortValue(sort)
+    if (undo && fields.some(val)) dropUndo()
+    renderChips()
+    const count = $('#count'), text = view.length + ' / ' + total
+    if (count.textContent !== text) {
+      if (count.textContent && !reduced()) count.animate([{ scale: 1.22, color: '#eef4f3' }, { scale: 1 }], { duration: 380, easing: EASE })
+      count.textContent = text
+    }
+    const before = first ? null : positions()
     $('#rows').classList.toggle('first', first)
+    $('#rows').innerHTML = view.map((r, i) => row(r, i, ts)).join('') || emptyHTML()
+    if (before && (animate || typing)) flip(before, typing)
+    if (!first) announce('显示 ' + view.length + ' 项，共 ' + total + ' 项', typing ? 700 : 150)
     first = false
-    $('#rows').innerHTML = matches.map(row).join('') || '<div class="empty">' + icon.search + '<strong>没有匹配事项</strong><span>请调整条件或点击重置。</span><button type="button" data-reset>重置筛选</button></div>'
   }
-  $('#rows').addEventListener('click', e => { if (e.target.closest('[data-reset]')) { reset(); $('#q').focus() } })
 
   // 悬停提示：按状态列出数量，数字也可从筛选后的列表和无障碍名称读到
   const tipFor = el => {
@@ -366,6 +567,6 @@ document.addEventListener('pointermove', e => {
 init().catch(e => {
   $('#base').innerHTML = '<span class="chip error">审查数据载入失败，请刷新重试。</span>'
   for (const id of ['#stats', '#by-module', '#by-other']) $(id).replaceChildren()
-  $('#rows').innerHTML = '<div class="empty">' + icon.open + '<strong>审查数据载入失败</strong><span>请检查网络后重新载入。</span><button type="button" onclick="location.reload()">重新载入</button></div>'
+  $('#rows').innerHTML = '<div class="empty" role="row"><div class="empty-in" role="cell">' + icon.open + '<strong>审查数据载入失败</strong><span>请检查网络后重新载入。</span><button type="button" onclick="location.reload()">重新载入</button></div></div>'
   console.error(e)
 })
