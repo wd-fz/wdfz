@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "digest": "758cd8c449f9b7b009363f01a7fcf025352da3b7ee4457531a02ca1d0810c80a",
+  "digest": "71a4a29fc1dc2393790e660e746ba48d6fb502b0791c26b249e5825a3460cb50",
   "files": {
     "assets/campus/architecture/courtyard_collision.tscn": "1bd06375b4157430215bc1826bb5c3f6572d5ee9b58aa00e30343c13687034a7",
     "assets/campus/archive.json": "fed4ab6f0975137feb9fd8d90c5bda76f8c862e6d1381e4a3f3a17b682ffa5d0",
@@ -86,7 +86,7 @@
     "game/app/inception_flow.gd": "8701b5c5eb77f0cec5ab5993057e3d4cd5bc4ff9af4d2dfb965b9556ba693a0e",
     "game/app/knife_flow.gd": "bc515661ac9ce0d0f849802f7ae0b385ded7070a0b0a7345ec2e605e758bfd2f",
     "game/app/lan_flow.gd": "3074eb31168adcf9c8d4b91f440c092b9e69b4d38a3af73329a117ca407227f6",
-    "game/app/lan_session.gd": "d2c8489366eb214fd613e7b9e11dd5857001cdb972af7fd73726019069010b1a",
+    "game/app/lan_session.gd": "f66b50742319b10685a905b3ad8954e54a1682c698370987dc681a53be585a08",
     "game/app/maze_flow.gd": "d5b8ea2afb58e8c729f671b334d9102a73ff8ab8873d4f8a2a6defa53fbc4704",
     "game/app/rules_dlc_flow.gd": "074273bde2e5d4c57a688bca0dba43f71390bc7d3fb44b647669f1658a51d14d",
     "game/app/session_factory.gd": "4ba9a805febb8d8b134a0d53507ec489a23ad44666b2b0e42d16a745b25912db",

@@ -665,14 +665,17 @@ func _process(dt: float) -> void:
 			return
 		# ENet retransmits CONNECT itself. Replacing a still-connecting socket
 		# every four seconds discards delayed replies and can fill the host with
-		# unfinished handshakes. A welcome or reconnect_wait proves the tunnel
-		# works. Replacing it while the host frees the old seat can strand the
-		# just-admitted player in loading. Keep retrying hello on the same peer.
-		# An actual transport loss still retries within the original deadline.
+		# unfinished handshakes. Keep an acknowledged wait on the same peer
+		# while the host replies or the original seat's heartbeat can still be
+		# live. ENet can stay "connected" long after a tunnel stops forwarding.
+		# Never replace a welcomed player waiting for the room or extend the deadline.
 		var state := transport.peer.get_connection_status() if transport.peer != null else MultiplayerPeer.CONNECTION_DISCONNECTED
 		var silent_handshake := state == MultiplayerPeer.CONNECTION_CONNECTED and connection_stage == "handshake" \
 			and reconnect_token != "" and _clock - _last_heard > 4.0
-		var retry := state == MultiplayerPeer.CONNECTION_DISCONNECTED or silent_handshake
+		var silent_wait := state == MultiplayerPeer.CONNECTION_CONNECTED and connection_stage == "reconnect_wait" \
+			and reconnect_token != "" and _clock - _last_heard > PLAYING_HEARTBEAT_TIMEOUT \
+			and _clock >= _hello_deadline - JOIN_TIMEOUT
+		var retry := state == MultiplayerPeer.CONNECTION_DISCONNECTED or silent_handshake or silent_wait
 		if _transport_retry_at > 0.0 and _clock >= _transport_retry_at and retry:
 			_transport_retry_at = _clock + 4.0
 			_attempts += 1

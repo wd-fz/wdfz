@@ -52,6 +52,7 @@ func run() -> void:
 	await ready_before_loading_notice()
 	await late_fragment()
 	await reconnect_during_loading()
+	await silent_seat_wait()
 	await reload_in_playing_room()
 	await input_bandwidth()
 	await failed_join_diagnostics()
@@ -213,6 +214,41 @@ func reconnect_during_loading() -> void:
 			check(replacement.room != null and replacement.local_id == member and replacement._hello_deadline == 0.0, "the waiting socket receives the original seat and finishes joining")
 			check(host.connections.get(new_peer) == member and not host.connections.has(old_peer) and not host._peers_waiting.has(new_peer), "only the replacement owns the admitted member")
 	for session: LanSession in [replacement, original, host]: session.queue_free()
+	await process_frame
+
+
+func silent_seat_wait() -> void:
+	var host := LanSession.new()
+	var guest := LanSession.new()
+	root.add_child(host)
+	root.add_child(guest)
+	var port := free_port()
+	check(host.host("test", "host", port).is_empty(), "host reserves an occupied seat")
+	var token := "returning-guest"
+	host.room.add_member("returning", "guest", false)
+	host.credentials[token.sha256_text()] = "returning"
+	check(guest.join("127.0.0.1:%d" % port, "guest", token).is_empty(), "begin waiting for an occupied seat")
+	var deadline := Time.get_ticks_msec() + 5000
+	while guest.connection_stage != "reconnect_wait" and Time.get_ticks_msec() < deadline: await process_frame
+	check(guest.connection_stage == "reconnect_wait", "wait for a real response from the host")
+	if guest.connection_stage == "reconnect_wait":
+		# Advance the wait without pumping ENet, as if the tunnel went silent
+		# immediately after the first wait response.
+		var silence := LanSession.PLAYING_HEARTBEAT_TIMEOUT + .5
+		guest._join_started -= silence
+		guest._hello_deadline -= silence
+		guest._last_heard -= silence
+		guest._transport_retry_at = maxf(.001, Time.get_ticks_msec() / 1000.0 - .01)
+		var limit := guest._hello_deadline
+		guest._process(0)
+		check(guest._attempts == 2 and guest._hello_deadline == limit, "a silent wait renews only the tunnel socket within the original deadline")
+		check(host.room.members.returning.connected and host.connections.size() == 1, "a retry cannot displace the occupied seat")
+		host.room.members.returning.connected = false
+		deadline = Time.get_ticks_msec() + 5000
+		while guest.room == null and Time.get_ticks_msec() < deadline: await process_frame
+		check(guest.room != null and guest.local_id == "returning" and host.connections.size() == 2, "the released seat is restored once on the replacement socket")
+	guest.queue_free()
+	host.queue_free()
 	await process_frame
 
 
