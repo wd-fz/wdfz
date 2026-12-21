@@ -18,9 +18,11 @@ const check = (name, ok, detail = '') => {
   const haystack = r => [r.id, r.title, r.module, r.version, r.priority, r.status, r.original, r.criteria, r.reply, ...Object.keys(r.links), ...Object.values(r.links), ...r.pr.map(p => '#' + p)].join(' ').toLowerCase()
   const browser = await chromium.launch()
   const errors = []
+  const touchPages = new Set()
   const open = async (options = {}, url = base) => {
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, ...options })
     const page = await context.newPage()
+    if (options.hasTouch) touchPages.add(page)
     page.on('pageerror', e => errors.push(e.message))
     // GitHub 公开接口可能限流或被拦截，看板会回退到已核实记录，不计为脚本错误
     page.on('console', m => { if (m.type() === 'error' && !/api\.github\.com/.test(m.location().url || '')) errors.push(m.text() + ' ' + (m.location().url || '')) })
@@ -41,6 +43,15 @@ const check = (name, ok, detail = '') => {
     await page.evaluate(() => window.scrollTo(0, 0))
     await page.waitForTimeout(100)
     await settle(page)
+    // Chromium 截整页时会临时关闭触屏模拟，画面变成鼠标样式；手机页面改为把视口拉到整页高度再截取
+    if (full && touchPages.has(page)) {
+      const size = page.viewportSize()
+      await page.setViewportSize({ width: size.width, height: await page.evaluate(() => document.documentElement.scrollHeight) })
+      await settle(page)
+      await page.screenshot({ path: `${shots}/${name}.png` })
+      await page.setViewportSize(size)
+      return
+    }
     await page.screenshot({ path: `${shots}/${name}.png`, fullPage: full })
   }
   const rowCount = page => page.locator('#rows .row').count()
@@ -247,6 +258,7 @@ const check = (name, ok, detail = '') => {
   await page.keyboard.press('Escape')
   await settle(page)
   check('关闭后焦点回到对应卡片', await focused(page, 'id') === cards[1] && await noItem(page))
+  await page.evaluate(() => document.activeElement.blur())
   await shot(page, '桌面-审查与整改')
   await tabTo(page, '#release')
   await page.waitForSelector('#sync.ok, #sync.off')
@@ -339,6 +351,7 @@ const check = (name, ok, detail = '') => {
   const phone = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: shots ? 2 : 1, isMobile: true, hasTouch: true, reducedMotion: 'reduce' })
   const still = await phone.evaluate(() => [document.getAnimations().length, ...[...document.querySelectorAll('.stat-value b')].map(b => +b.textContent)])
   check('减少动态效果时无动画且数字直接为最终值', still[0] === 0 && still.slice(1).join() === [total, ...states.map(s => count('status', s))].join(), still.join(' / '))
+  check('触屏隐藏快捷键入口与提示', !(await phone.isVisible('.kbd-btn')) && !(await phone.isVisible('.search .hint')))
   for (const hash of ['#board', '#review', '#release']) {
     await tabTo(phone, hash)
     if (hash === '#release') await phone.waitForSelector('#sync.ok, #sync.off')
@@ -349,7 +362,6 @@ const check = (name, ok, detail = '') => {
   await tabTo(phone, '#board')
   await phone.selectOption('#sort', '-priority')
   check('手机排序下拉', await phone.isVisible('#sort') && (await order(phone)).join() === expected('priority', -1))
-  check('触屏隐藏快捷键入口与提示', !(await phone.isVisible('.kbd-btn')) && !(await phone.isVisible('.search .hint')))
   await phone.selectOption('#sort', 'id')
 
   // 手机底部弹层：按住顶部下拉，慢拉不足阈值弹回，拉过阈值关闭

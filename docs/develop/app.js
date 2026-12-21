@@ -128,9 +128,10 @@ function snippet(r, ts) {
   return ''
 }
 const NEWS = {
-  date: '2026-12-20',
+  date: '2026-12-21',
   items: [
-    { kind: 'pr', state: '审查中', title: '独立于主线统计', body: link('#111 Android 单包', 'pull/111') + '　' + link('#100 角色与模型精修', 'pull/100') },
+    { kind: 'pr', state: '审查中', title: '独立于主线统计', body: link('#119 校园复查与日程反馈', 'pull/119') + '　' + link('#111 Android 单包', 'pull/111') + '　' + link('#100 角色与模型精修', 'pull/100') },
+    { kind: 'merge', state: '已合并', title: '快照附带调试安装包', body: link('#120', 'pull/120') + ' 登记 R-027：后续快照须附带同一源码构建的三档 Android 调试安装包，尚未实施。' },
     { kind: 'merge', state: '已合并', title: '抽屉字幕', body: link('#114', 'pull/114') + ' 翻出物品时清除过期独白。' },
     { kind: 'merge', state: '已合并', title: '冬季校园', body: link('#113', 'pull/113') + ' 雪人、天气、抽屉与巡察调整已进入主线。' + link('提交 76c3931', 'commit/76c3931ff7fc0c7306c928d26a1fb2fd93d36312') }
   ]
@@ -626,7 +627,7 @@ async function init() {
 
   // 版本与 CI
   $('#release').innerHTML = '<div class="section-head"><h2>版本与快照</h2>' + link('全部发布', 'releases') + '</div><div class="vers" id="versions">' + versionCards(KNOWN, false) + '</div>' +
-    '<p class="sync" id="sync">正在核对 GitHub 公开发行列表…</p><p class="note">归档依据：' + link('2026-12-20 日报', 'blob/main/review/daily/2026-12-20.md') + '。关联版本用于追踪验收范围，不表示该版本已包含所有改动。</p>' +
+    '<p class="sync" id="sync">正在核对 GitHub 公开发行列表…</p><p class="note">归档依据：' + link('2026-12-21 日报', 'blob/main/review/daily/2026-12-21.md') + '。关联版本用于追踪验收范围，不表示该版本已包含所有改动。</p>' +
     '<div class="section-head"><h2>CI 检查范围</h2>' + link('Actions 记录', 'actions') + '</div>' +
     CI.map(([group, list]) => '<h3 class="sub">' + group + '</h3><div class="ci' + (list.length === 2 ? ' two' : '') + '">' +
       list.map(([name, tier, text]) => '<article class="ci-card spot"><header><h4>' + name + '</h4><span class="tier">' + tier + '</span></header><p>' + text + '</p></article>').join('') + '</div>').join('')

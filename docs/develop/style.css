@@ -187,7 +187,7 @@ select option{background:var(--card);color:var(--ink)}
 [aria-sort=ascending] .sort-ico .down,[aria-sort=descending] .sort-ico .up{opacity:0}
 [aria-sort=ascending] .sort-ico .up{translate:0 2px}
 [aria-sort=descending] .sort-ico .down{translate:0 -2px}
-.row{position:relative;transition:background .15s;scroll-margin-top:calc(var(--head) + 50px)}
+.row{position:relative;background:var(--card);transition:background .15s;scroll-margin-top:calc(var(--head) + 50px)}
 .row>[role=cell]{min-width:0}
 #rows.first .row{animation:rise .5s var(--ease) both;animation-delay:calc(.05s + var(--i,0) * 22ms)}
 .row::before{content:"";position:absolute;left:0;top:12px;bottom:12px;width:3px;border-radius:0 3px 3px 0;background:var(--c);opacity:0;transition:opacity .12s}
