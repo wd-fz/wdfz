@@ -813,3 +813,19 @@ python "$a/compare_match.py" "$refs" "$work/before" "$work/after" "$work/compare
 ```
 
 颜色统计不设容差。逐像素判定使用整幅 RGB。用于局部诊断的主体遮罩只从基线图和审定图估计一次。拍摄工具无法从没有某个角度的原图推导该角度的实拍颜色，故连续转面只报告取景和几何检查。
+
+## 逐图比对与转面
+
+[对照记录](../../pictures/正侧面逐图复核/README.md)。沿用前述制作环境，含 Python 3.12、NumPy、SciPy、Pillow、OpenCV、python-fcl、meshoptimizer 0.2.30a0、C 编译器、Blender 4.3.2、Godot 4.7.2，制作无损图册需 cwebp。保存 `e2016c7755c447356a4335ee1f2a70e15fbef880` 及较早建模提交的 Git 历史。在仓库根目录执行，`refs` 指向有 40 张审定 PNG 的原图目录。Godot 需要显示服务。换驱动或渲染路径会影响色值，固定同一环境拍两版。
+
+```bash
+a=tools/remodel/approved
+work=$(mktemp -d)
+python "$a/test_review_turnarounds.py"
+python "$a/refine_turnarounds.py" "$refs" "$work/people" --audit --classroom --turn --frames 7
+python "$a/review_panels.py" "$refs" "$work/people/before" "$work/people/frames" "$work/proofs" --groups R --turn
+```
+
+`--audit` 复查工程现物，输出原始 PNG、转面和 portraits.csv。删去它并换用空目录会从固定提交重新造型、估计三轮反照率、制作低档同桌坐姿，结果另存于输出目录下的 models。只改代码中已有顶点、UV 对应的颜色和法线，保留骨架和动画。材料拟合使用各视角相交的可见区域估计照明与色差，并在同一材质空间合成，不随视角换图。诊断时固定原图与基线的主体范围。正面和近景的整格差异数、绝对 RGB 差、轮廓交并比、主体、头部、发顶及面部误差有一项恶化就报错。
+
+`python "$a/review_turnarounds.py" "$refs" "$before" "$after" "$work/raw.csv"` 读取两套完整摄影台输出（各含 R、X、V 和 AQ），核对 285 个视窗。参考尺寸、文件哈希和原始 RGB 坐标固定。对完整视窗逐像素比较，不应用遮罩、亮度修正或舍入容差。缺帧、错尺寸、任一格差异达到 0.5% 都返回非零。额外动作、接触测试和无对应原图的模型不能从这张表推断验收结果。

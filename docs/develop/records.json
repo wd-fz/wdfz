@@ -235,9 +235,10 @@
     ],
     "links": {
       "运行报告": "blob/main/docs/v0.8.3-verification.md",
-      "角色对照图": "blob/codex/refine-cast-1216/pictures/建模原图精修/studio.jpg"
+      "角色对照图": "blob/codex/refine-cast-1216/pictures/建模原图精修/studio.jpg",
+      "正侧面逐图复核": "blob/codex/refine-cast-1216/pictures/正侧面逐图复核/README.md"
     },
-    "reply": "未改 #100 角色分档，移动真机与交叉模型检查待验。",
+    "reply": "草稿 #100 复拍七人 28 格原图，逐格差异数均下降，仍无一格低于 0.5%。补拍每版 98 个转面，八个 GLB 逐个未超预算。Godot 4.7.2 Linux 软件渲染，153 处材质与 790 个姿势检查无失败。仍缺真机帧时、各档实机和交叉模型验收。",
     "criteria": "各画质新版人物、道具档位、缺件行为、Android/iOS默认安装、动画及演出、内存与帧时真机验收。"
   },
   "R-018": {
