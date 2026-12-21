@@ -411,12 +411,15 @@ func _apply(kk: float) -> void:
 					audio.duck(RealityWake.SECONDS)
 			_wake.show()
 			var local_time := seconds-lead
-			_wake.apply(local_time,cam,_ui)
+			var clean := local_time>=RealityWake.STILL and local_time<=RealityWake.FADE
+			# Hold the same page, fingers and camera between caption and fade,
+			# even when a long frame lands either side of the photo time.
+			var posing := clean and (_keep_frame or _rendering_still)
+			_wake.apply(RealityWake.PHOTO if posing else local_time,cam,_ui)
 			# A viewport read returns the preceding draw. Only keep a
 			# frame we actually presented after the caption cleared.
 			if _clean_draw>=0 and Engine.get_frames_drawn()>_clean_draw:
 				_capture_card_frame(seconds)
-			var clean := local_time>=RealityWake.STILL and local_time<=RealityWake.FADE
 			_clean_draw = Engine.get_frames_drawn() if clean else -1
 			return
 		if is_instance_valid(_wake) and _wake.visible:
@@ -577,23 +580,39 @@ func end(skipped: bool) -> void:
 	_finish(skipped,true)
 
 
-func _finish_still(stage: Node3D, skipped: bool) -> void:
-	if not on or not _rendering_still or stage!=_root: return
+func _owns_still(stage: Node3D) -> bool:
+	if not on or not _rendering_still or stage!=_root: return false
 	for node in [self,stage,_wake,_ui,cam]:
 		if not is_instance_valid(node) or not node.is_inside_tree() or node.is_queued_for_deletion():
 			cancel()
-			return
+			return false
 	if not cam.current:
 		cancel()
-		return
+		return false
+	return true
+
+
+func _finish_still(stage: Node3D, skipped: bool) -> void:
+	if not _owns_still(stage): return
 	cam.force_update_transform()
 	_wake.prepare_still()
-	_render_card()
+	# A direct skip starts with a cold room. Submit the posed meshes and
+	# lights once before reading the second draw, as for a played ending.
+	# Neither draw swaps buffers or advances the film. A post-draw callback
+	# may cancel this showing or give the viewport to another camera.
+	for _pass in 2:
+		RenderingServer.force_draw(false)
+		if not _owns_still(stage): return
+	_store_still()
 	_finish(skipped,true)
 
 
 func _render_card() -> void:
 	RenderingServer.force_draw(false)
+	_store_still()
+
+
+func _store_still() -> void:
 	_rendering_still = false
 	_keep_frame = true
 	_capture_card_frame(_dur)

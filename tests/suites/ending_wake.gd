@@ -300,7 +300,7 @@ func test_card() -> void:
 	stage.add_child(replacement)
 	var was_paused := paused
 	paused = true
-	for run in ["play","skip","cancel","replaced"]:
+	for run in ["play","skip","cancel","replaced","draw_handoff"]:
 		var cut := EndingCut.new()
 		stage.add_child(cut)
 		var completed: Array[bool] = []
@@ -319,8 +319,10 @@ func test_card() -> void:
 			cut.end(true)
 			if run=="cancel": cut.cancel()
 			if run=="replaced": replacement.make_current()
+			if run=="draw_handoff":
+				RenderingServer.frame_post_draw.connect(replacement.make_current,CONNECT_ONE_SHOT)
 		await _frames(2)
-		if run in ["cancel","replaced"]:
+		if run in ["cancel","replaced","draw_handoff"]:
 			check(completed.is_empty() and ui._card_texture==previous,"a cancelled capture cannot open or replace the next card")
 		else:
 			check(completed.size()==1 and completed[0]==(run=="skip") and ui._card_memory=="cyber"
@@ -331,7 +333,7 @@ func test_card() -> void:
 				elif expected!=null:
 					var metric := photo.compute_image_metrics(expected,false)
 					check(metric["mean"]<1.1,"a skipped card still shows the same posed hand and printed page as a played card (mean %.6f)" % metric["mean"])
-		if run=="replaced":
+		if run in ["replaced","draw_handoff"]:
 			check(replacement.current,"a pending skip leaves the next camera in control")
 			player.camera.make_current()
 		check(not cut.on and player.camera.current and world.visible and not ui.scene_post()._daylight,
