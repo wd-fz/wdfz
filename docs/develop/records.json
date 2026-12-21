@@ -43,17 +43,19 @@
   "R-004": {
     "title": "横屏触控与危险反馈",
     "module": "UI",
-    "version": "v0.8.3",
+    "version": "v0.8.4",
     "pr": [
       60,
-      119
+      119,
+      100
     ],
     "links": {
       "界面设计基准": "blob/main/docs/界面设计基准.md",
       "运行报告": "blob/main/docs/v0.8.3-verification.md",
-      "复查提示实景": "blob/main/review/evidence/revisit/reading.png"
+      "复查提示实景": "blob/main/review/evidence/revisit/reading.png",
+      "单人设置背景": "blob/main/game/presentation/ui/settings_panel.gd"
     },
-    "reply": "沿用阶段警告与冰霜进度。校园复查提示避开跨日独白和环境字幕，触控时随摇杆拖动调整。仍需移动真机复核。",
+    "reply": "沿用阶段警告与冰霜进度。校园复查提示避开跨日独白和环境字幕，触控时随摇杆拖动调整。软件渲染时在局内设置面板下保留上一帧，关闭恢复实时画面。仍需移动真机复核。",
     "criteria": "覆盖常见横屏比例、字号和触屏，危险反馈与普通背景可区分；关闭声音/减少闪烁后仍可理解威胁，关键按钮不遮挡、不失灵。"
   },
   "R-005": {
@@ -72,16 +74,19 @@
   "R-006": {
     "title": "整校连续探索与帧时间",
     "module": "性能优化",
-    "version": "v0.8.3",
+    "version": "v0.8.4",
     "pr": [
-      89
+      89,
+      100
     ],
     "links": {
       "整校常驻与连续空间": "blob/main/docs/plan/整校常驻与连续空间.md",
       "计划索引": "blob/main/docs/plan/README.md",
-      "运行报告": "blob/main/docs/v0.8.3-verification.md"
+      "运行报告": "blob/main/docs/v0.8.3-verification.md",
+      "画质切换": "blob/main/game/presentation/world/campus/campus_resident.gd",
+      "切换验证": "blob/main/tests/suites/integration.gd"
     },
-    "reply": "雪地遮挡与模型高度共用几何，跨楼真机内存、温度与帧时待验。",
+    "reply": "单人暂停时继续分帧切换当前房间。Linux 软件 Vulkan Mobile 1280×720 教学楼一层从 2 档切至 0 档单次用时 9.45 秒，旧模型、碰撞和存档内容保持连续。雪地遮挡与模型高度共用几何，跨楼真机内存、温度与帧时待验。",
     "criteria": "横屏真机连续探索楼层、连廊、车库、电梯，记录首次加载、帧时间、平均帧率、1% low、内存及温度/降频；确认无阻塞与穿模，记录设备、画质与测试时间。"
   },
   "R-007": {

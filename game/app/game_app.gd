@@ -100,7 +100,7 @@ func _ready() -> void:
 	ui.set_wuda_armed(settings.wuda_armed)
 	ui.school_tapped.connect(_school_tapped)
 	ui.ending_wake_requested.connect(knife_flow.wake)
-	ui.settings_requested.connect(func() -> void: ui.show_settings(settings.values, settings.bindings))
+	ui.settings_requested.connect(_open_settings)
 	ui.binding_changed.connect(_binding_changed)
 	ui.binding_cleared.connect(func(action: String, slot: int) -> void:
 		var ok := KeyBindings.clear(settings.bindings, action, slot)
@@ -3760,6 +3760,12 @@ func _apply_dread_events() -> void:
 
 # ---- settings (game/infrastructure/settings/game_settings.gd) ----
 
+func _open_settings() -> void:
+	ui.show_settings(settings.values, settings.bindings)
+	if session != null and _campus_world() != null and is_instance_valid(lan) and not lan.active():
+		ui.settings_panel.freeze_software_background()
+
+
 func _setting_changed(key: String, value: int) -> void:
 	if key == "clear_last_life":
 		_write_side("last_life.json", null)
@@ -7022,6 +7028,9 @@ func _process(delta: float) -> void:
 	var crossing := ""
 	if session != null and not get_tree().paused and is_instance_valid(router.resident):
 		crossing = router.resident.waiting_region()
+	elif session != null and get_tree().paused and is_instance_valid(router.resident) \
+			and is_instance_valid(ui.settings_panel) and ui.settings_panel.is_visible_in_tree():
+		router.resident.advance_paused_quality()
 	ui.step_crossing(crossing, delta)
 	atmosphere_view.step(self, delta)
 	if session != null and not get_tree().paused:

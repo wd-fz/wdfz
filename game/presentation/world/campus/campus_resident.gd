@@ -480,6 +480,18 @@ func _request_active() -> bool:
 
 
 func _process(_delta: float) -> void:
+	_step_visuals()
+
+
+## The world pauses with the player. Only service an outstanding visual
+## replacement for the current room while the settings panel is open.
+func advance_paused_quality() -> void:
+	if can_process() or not visible or active.is_empty() or not _entry_models.is_empty(): return
+	var world := regions.get(active) as CampusWorld
+	if world != null and world.geometry_ready and not _current(world): _step_visuals()
+
+
+func _step_visuals() -> void:
 	_poll_figure()
 	if _worker != null:
 		if _worker.is_alive(): return

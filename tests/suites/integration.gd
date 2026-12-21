@@ -1127,6 +1127,11 @@ func _test_settings_app(app: GameApp) -> void:
 	app.ui.settings_requested.emit()
 	await _frames(2)
 	check(app.ui.settings_panel != null and app.ui.settings_panel.visible, "the settings panel opens")
+	var on_cpu := (not CampusStream.uses_dummy_renderer()
+			and RenderingServer.get_video_adapter_type() == RenderingDevice.DEVICE_TYPE_CPU)
+	var still := app.ui.settings_panel.get_node_or_null("SettingsBackdrop") as TextureRect
+	check(root.disable_3d == on_cpu and ((still != null and still.texture != null and still.is_visible_in_tree()) if on_cpu else still == null),
+			"only software rendering holds the last campus frame behind offline settings")
 	app.ui.setting_changed.emit("vol", 40)
 	app.ui.setting_changed.emit("amb", 0)
 	app.ui.setting_changed.emit("sub", 2)
@@ -1185,6 +1190,7 @@ func _test_settings_app(app: GameApp) -> void:
 	app.ui.setting_changed.emit("bright", 100)
 	app.ui.setting_changed.emit("shake", 1)
 	app.ui.settings_panel.visible = false
+	check(not root.disable_3d and (not is_instance_valid(still) or not still.visible), "closing settings restores live 3D immediately")
 	app.items().add("coil")
 	app.facilities().flags["coil"] = true
 	app._drop_item("coil")

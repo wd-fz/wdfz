@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "digest": "71a4a29fc1dc2393790e660e746ba48d6fb502b0791c26b249e5825a3460cb50",
+  "digest": "30bda806e705a403875347b3f98bd2a81abebcc2c6410bbae6aea1b8cfa67bfb",
   "files": {
     "assets/campus/architecture/courtyard_collision.tscn": "1bd06375b4157430215bc1826bb5c3f6572d5ee9b58aa00e30343c13687034a7",
     "assets/campus/archive.json": "fed4ab6f0975137feb9fd8d90c5bda76f8c862e6d1381e4a3f3a17b682ffa5d0",
@@ -82,7 +82,7 @@
     "game/app/cooperative_validation.gd": "3bf927fa60b20c75c8f94926d29fd40f505cecc8914b5addd2a5b3bc7af67aa1",
     "game/app/debug_flow.gd": "63b0f13a9a6273a48d948da430534ba542930e4348fe0e3293def2c660e25b39",
     "game/app/entrance_exam_flow.gd": "55df7cfe3535de8deb0482a5178c1bcac86f0baeeb95b0c891b2a09e67dd9770",
-    "game/app/game_app.gd": "c2cbec217e7b7f4925ecf7b0e786e9871e5ade5df08fef82c3e8aed3bad18a92",
+    "game/app/game_app.gd": "0d2915c023cd1166f6df1b0cb0349cd93a4d333bf8593235bf77b6bd91c690ba",
     "game/app/inception_flow.gd": "8701b5c5eb77f0cec5ab5993057e3d4cd5bc4ff9af4d2dfb965b9556ba693a0e",
     "game/app/knife_flow.gd": "bc515661ac9ce0d0f849802f7ae0b385ded7070a0b0a7345ec2e605e758bfd2f",
     "game/app/lan_flow.gd": "3074eb31168adcf9c8d4b91f440c092b9e69b4d38a3af73329a117ca407227f6",
@@ -231,7 +231,7 @@
     "game/presentation/world/campus/campus_lighting.gd": "3059fc2b0e114440c166b0d982c85699a45bc12eeb0567da9d7b91a19e70cc1a",
     "game/presentation/world/campus/campus_mesh_cells.gd": "2ccf679b6119c54b11171a6948dc25f80ec80d8cc09fde451add1a7ab7485d5c",
     "game/presentation/world/campus/campus_preview.gd": "06588d1f9fa5a0929d619ada897cba7d17c78babc7abba2e51ffad0b13983f51",
-    "game/presentation/world/campus/campus_resident.gd": "1a2c3cc43023b39749df8fec071c29b4237a08a718032032e9910d14a821c97d",
+    "game/presentation/world/campus/campus_resident.gd": "237f9420286ddf2a4c0fc4fc9cf76cf054692dcbd07e33e2ef65f283186b0b28",
     "game/presentation/world/campus/campus_shell.gd": "65fab90c0e731bca0e345a384cd095dc0e907c17364a5a8189ab6974c025f8c5",
     "game/presentation/world/campus/campus_snow.gd": "0712bc2fea7c796526f8cb3362de1828444d7de055f4143cf55f60fed2de8099",
     "game/presentation/world/campus/campus_stream.gd": "be32134e7c047475c2327dc9301e4c71417237af2a93eb6e575c058c72f01727",
