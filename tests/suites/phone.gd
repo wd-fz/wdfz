@@ -35,6 +35,12 @@ func _test_broadcast_rules() -> void:
 	check(String(page["text"]).contains("蓝黑墨水 · 第二天"), "the page shows its ink and date")
 	radio.choose(0)
 	check(bag.has("notice1"), "the first page is taken")
+	# Page 2: occupied days must close the piano before the tune can start.
+	radio.take_events()
+	radio.set_context(_bctx("lab5", _spot("lab5", [5, 1]), bag, {"piano_closed": true}))
+	check(radio.use_here(), "the closed music room responds to interaction")
+	var locked := radio.take_events()
+	check(_of_kind(locked, "choice").is_empty() and _notices(locked).any(func(line: String) -> bool: return line.contains("琴房的门锁着")), "no playing through an occupied room")
 	# Page 2: the piano lock.
 	radio.set_context(_bctx("lab5", _spot("lab5", [5, 1]), bag, {"clock": 900.0}))
 	radio.use_here()
