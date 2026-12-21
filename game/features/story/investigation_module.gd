@@ -145,12 +145,31 @@ func paper_sample() -> String:
 	return ""
 
 
+## Reading the first note fixes the baseline. Walking past, loading and rereading
+## on the same day must never advance it. Use this for both the model and the text.
+func exhibit_changed(site_id: String, day: int) -> bool:
+	if not CampusObservations.REVISITS.has(site_id): return false
+	var first: Dictionary = entries.get("campus:" + site_id, {})
+	return entries.has("revisit:" + site_id) or int(first.get("day", day)) < day
+
+
 func observe(site: Dictionary) -> void:
 	var source := String(_c.get("place", "")) + " · " + String(site.title)
 	var id := "campus:" + String(site.id)
+	if exhibit_changed(site.id, int(_c.get("day", 1))):
+		var comparison := "revisit:" + String(site.id)
+		var text: String = CampusObservations.REVISITS[site.id]
+		if not entries.has(comparison):
+			record(comparison, text, "验证", source + " · 复查")
+			_emit("save")
+		_emit("say", {"text": text})
+		return
 	if not entries.has(id):
 		record(id, site.text, "事实", source)
 		_emit("save")
+		if CampusObservations.REVISITS.has(site.id):
+			_emit("say", {"text": site.text + " 明天再来对一对。"})
+			return
 	if site.id == "stair_teach_w":
 		_pending = {"kind": "stair_voice"}
 		_emit("choice", {"text": "扶手旁有两道粉笔杠。铁盖下藏着个小扬声器，标签上写着「楼梯间采样」。", "labels": ["听完这段录音", "翻看标签背面", "轻轻走开"]})

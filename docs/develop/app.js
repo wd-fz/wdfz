@@ -130,7 +130,8 @@ function snippet(r, ts) {
 const NEWS = {
   date: '2026-12-21',
   items: [
-    { kind: 'pr', state: '审查中', title: '独立于主线统计', body: link('#119 校园复查与日程反馈', 'pull/119') + '　' + link('#111 Android 单包', 'pull/111') + '　' + link('#100 角色与模型精修', 'pull/100') },
+    { kind: 'pr', state: '审查中', title: '独立于主线统计', body: link('#111 Android 单包', 'pull/111') + '　' + link('#100 角色与模型精修', 'pull/100') },
+    { kind: 'merge', state: '已合并', title: '校园复查', body: link('#119', 'pull/119') + ' 跨日再看校园旧物，空抽屉也有三种细节。' },
     { kind: 'merge', state: '已合并', title: '快照附带调试安装包', body: link('#120', 'pull/120') + ' 登记 R-027：后续快照须附带同一源码构建的三档 Android 调试安装包，尚未实施。' },
     { kind: 'merge', state: '已合并', title: '抽屉字幕', body: link('#114', 'pull/114') + ' 翻出物品时清除过期独白。' },
     { kind: 'merge', state: '已合并', title: '冬季校园', body: link('#113', 'pull/113') + ' 雪人、天气、抽屉与巡察调整已进入主线。' + link('提交 76c3931', 'commit/76c3931ff7fc0c7306c928d26a1fb2fd93d36312') }

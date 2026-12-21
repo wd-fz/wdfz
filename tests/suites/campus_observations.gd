@@ -61,6 +61,7 @@ func test_sites() -> void:
 	var restored := InvestigationModule.new()
 	restored.restore(saved)
 	check(restored.validate(saved).is_empty() and restored.list("试音带").found == 1 and restored.paper_sample() == "", "ordinary observations persist and remain searchable before the punch")
+	_test_revisits(rules, saved)
 	var older_notebook := saved.duplicate(true)
 	older_notebook.entries["campus:teach1"].text = "旧版换座申请"
 	restored.restore(older_notebook)
@@ -109,6 +110,45 @@ func test_sites() -> void:
 	var broken := saved.duplicate(true)
 	for key: String in ["paper:lesson:A", "paper:lesson:B"]: broken.entries[key] = {"text":"", "kind":"验证"}
 	check(not restored.validate(broken).is_empty(), "a damaged save cannot certify two choices for the same punch")
+
+
+func _test_revisits(rules: CampusModule, saved: Dictionary) -> void:
+	var book := InvestigationModule.new()
+	book.restore(saved)
+	for id: String in CampusObservations.REVISITS:
+		var site: Dictionary = rules.observations(id)[0]
+		var props := ObservationProps.new()
+		props.build(id, [site], Callable())
+		var key := "revisit:" + id
+		var first: Dictionary = book.entries["campus:" + id].duplicate(true)
+		book.set_context({"day": 2, "place": id})
+		book.observe(site)
+		var unchanged := book.take_events()
+		check(unchanged.size() == 1 and unchanged[0].text == site.text, id + " rereading immediately leaves the exhibit unchanged")
+		props.sync_exhibit(id, book, 2, true)
+		check(not props._change.visible and not book.visible(key), id + " no premature comparison")
+		props.sync_exhibit(id, book, 3, false)
+		check(props._change.visible and props._change.get_child_count() > 0 and not book.visible(key), id + " visible change before writing a note")
+		book.set_context({"day": 3, "place": id})
+		book.observe(site)
+		var events := book.take_events()
+		check(events.size() == 2 and events[0].kind == "save" and events[1].text == CampusObservations.REVISITS[id], id + " one comparison after an actual reading")
+		check(book.entries["campus:" + id] == first and book.entries[key].day == 3 and book.entries[key].kind == "验证", id + " separate dated evidence preserves the original account")
+		book.restore(JSON.parse_string(JSON.stringify(book.capture())))
+		book.set_context({"day": 4, "place": id})
+		book.observe(site)
+		var repeat := book.take_events()
+		check(repeat.size() == 1 and repeat[0].text == events[1].text and book.entries[key].day == 3, id + " reloading and returning cannot repeat the discovery")
+		props.sync_exhibit(id, InvestigationModule.new(), 5, true)
+		check(not props._change.visible, id + " reused room resets on unexplored runs, even at night")
+		props.free()
+	check(book.list("复查").found == 3 and book.focus == "car", "search the comparisons without overriding the route")
+	var guard := ObservationProps.new()
+	guard.build("guard1", rules.observations("guard1"), Callable())
+	for minute: float in [1339.0, 1340.0, 389.0, 390.0]:
+		guard.sync_exhibit("guard1", book, 3, SchoolClock.is_night(minute))
+		check(guard._duty.text == ("夜间值班中" if minute in [1340.0, 389.0] else "熄灯后开窗"), "the duty plate follows the same hours as the window")
+	guard.free()
 
 
 func _command(sim: CooperativeSimulation, id: String, action: String, extra: Dictionary = {}) -> Dictionary:
@@ -161,6 +201,12 @@ func test_authority() -> void:
 			if site.id == "stair_teach_w" and not sim.actor("b").choice.is_empty():
 				_command(sim, "b", "choice", {"index": 1, "choice_id": sim.actor("b").choice.id})
 				check(book.visible("landing:star") and sim.actor("b").school().seat_card.stair_promise and not sim.actor("a").school().seat_card.stair_promise, "the group can read the reply and only the speaker makes the promise")
+	for id: String in ["a", "b"]: sim.actor(id).school().day = 2
+	var desk := reading_pose(sim.campus().observations("teach1")[0])
+	for id: String in ["b", "a"]:
+		sim.travel(sim.actor(id), "teach1", desk)
+		_command(sim, id, "interact")
+		check(book.visible("revisit:teach1") and book.list("复查").found == 1, "guest and host share one comparison")
 	var lab := reading_pose(sim.campus().observations("lab1")[0])
 	for id: String in ["a", "b"]: sim.travel(sim.actor(id), "lab1", lab)
 	_command(sim, "b", "interact")
@@ -175,6 +221,7 @@ func test_authority() -> void:
 	sim.restore(data)
 	for id: String in ["a", "b"]:
 		var restored := sim.actor(id).feature(&"story.investigation") as InvestigationModule
+		check(restored.visible("revisit:teach1") and restored.exhibit_changed("teach1", 2), "checkpoint restores shared evidence for " + id)
 		check(restored.paper_sample() == "乙" and restored.visible("campus:out.north"), "team checkpoint restores fieldwork for " + id)
 		check(sim.actor(id).school().seat_card.stair_promise == (id == "b"), "personal promise survives the checkpoint for " + id)
 	sim.queue_free()
@@ -207,6 +254,31 @@ func test_player() -> void:
 		if CampusObservations.INDOORS.has(world):
 			var coords: Array = CampusObservations.INDOORS[world]
 			check(app._map_label(app.campus().room(world), coords[0], coords[1]) == "记", world + " records the inspected wall on its floor sketch")
+		if world == "out":
+			var banner := app._campus_world().banner
+			var today := str(app.school().day)
+			var previous := app.days().day_events.duplicate()
+			var minute := app.school().tsec
+			app.days().day_events[today] = "anniversary"
+			app.school().tsec = 439.0
+			await _frames(2)
+			check(not banner.is_on(), "no anniversary banner before the announcement")
+			app.school().tsec = 440.0
+			await _frames(2)
+			check(banner.is_on(), "anniversary begins without reentering the grounds")
+			app.school().tsec = SchoolClock.LIGHTS_OUT + 10.0
+			await _frames(2)
+			check(not banner.is_on(), "the banner clears while the same outdoor scene stays loaded")
+			app.school().tsec = minute
+			app.days().day_events = previous
+		if world == "link2":
+			var props := app._campus_world().observation_props
+			check(not props._change.visible, "first read leaves the original notice on the wall")
+			app.school().day += 1
+			await _frames(2)
+			check(props._change.visible and not app.investigation().visible("revisit:link2"), "the new crack is visible before interacting")
+			app.player.request_interaction()
+			check(app.investigation().visible("revisit:link2"), "real input adds the comparison")
 		if world == "stair_teach_w" and app.ui.choice_open():
 			app._choice_made(0)
 			check(app.investigation().visible("landing:knock") and app.school().seat_card.stair_promise, "the stairwell answers this player's timing and remembers the promise")
@@ -218,6 +290,7 @@ func test_player() -> void:
 	app.load_game()
 	await _frames(4)
 	check(app.investigation().paper_sample() == "甲", "normal game save retains model sample")
+	check(app.investigation().visible("revisit:link2"), "normal game save retains comparisons")
 	await app._reach_ending("dismissal")
 	if is_instance_valid(app._ending_cut):
 		var cut := app._ending_cut

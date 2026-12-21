@@ -2666,6 +2666,8 @@ func _refit_touch() -> void:
 	top.offset_top = safe.position.y + 12.0
 	top.offset_right = safe.end.x - view.x - 190.0
 	_caption_stack.offset_bottom = -58.0 - (view.y - safe.end.y)
+	if _reading_prompt: _position_prompt()
+	elif %Toast.visible: _fit_toast()
 	_fit_status()
 	_hot_icons.visible = not _touch_enabled
 
@@ -3904,6 +3906,7 @@ func set_save_available(available: bool) -> void:
 	menu_screen.set_save_available(available)
 
 
+var _reading_prompt := false
 var _caption_stack: VBoxContainer
 var _sound_caption: Label
 var _player_caption: Label
@@ -3928,6 +3931,8 @@ func _build_captions() -> void:
 	_caption_stack.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_sound_caption = _caption_label("AtmosSoundCaption", 21)
 	_player_caption = _caption_label("PlayerCaption", 23)
+	_caption_stack.minimum_size_changed.connect(_fit_toast)
+	stick.drag_changed.connect(_fit_toast)
 
 
 func _caption_label(id: String, font_size: int) -> Label:
@@ -4013,8 +4018,12 @@ func _fit_toast() -> void:
 	toast.custom_minimum_size = Vector2(width, 0.0)
 	toast.offset_left = left - center
 	toast.offset_right = left + width - center
-	var bottom:=20.0
-	if _touch_enabled and stick.is_visible_in_tree(): bottom=maxf(bottom,screen.y-stick.position.y+8.0)
+	var bottom := -_caption_stack.offset_bottom if _reading_prompt else 20.0
+	if _sound_caption.visible or _player_caption.visible:
+		bottom = -_caption_stack.offset_bottom + _caption_stack.get_combined_minimum_size().y + 4.0
+	# A stationary reader has no floating stick on screen.
+	if _touch_enabled and stick.is_visible_in_tree() and (not _reading_prompt or stick.dragging()):
+		bottom = maxf(bottom, screen.y - stick.position.y + 8.0)
 	var lines:=clampi(toast.get_line_count(),1,3)
 	toast.offset_bottom=-bottom
 	toast.offset_top=-bottom-lines*toast.get_line_height()-16.0
@@ -4024,10 +4033,23 @@ func toast_text() -> String:
 	return _last_notice
 
 
+## Exhibit lettering sits under the crosshair. Use the spare strip below
+## the subtitle stack so a new day's monologue cannot obscure the prompt.
+func _position_prompt() -> void:
+	var prompt := %Prompt as Label
+	var anchor := 1.0 if _reading_prompt else 0.60
+	var center := _caption_stack.offset_bottom + 29.0 if _reading_prompt else 0.0
+	prompt.anchor_top = anchor
+	prompt.anchor_bottom = anchor
+	prompt.offset_top = center
+	prompt.offset_bottom = center
+	if %Toast.visible: _fit_toast()
+
+
 func show_prompt(text: String, reading: bool = false) -> void:
-	var anchor := 0.83 if reading else 0.60
-	%Prompt.anchor_top = anchor
-	%Prompt.anchor_bottom = anchor
+	if _reading_prompt != reading:
+		_reading_prompt = reading
+		_position_prompt()
 	%Prompt.text = ("交互 · " if _touch_enabled else interact_key + " · ") + text if not text.is_empty() else ""
 	%Prompt.visible = not text.is_empty()
 	var cross := hud.get_node("Crosshair") as Label

@@ -3,6 +3,7 @@ extends Control
 ## The finger that starts in the left zone owns movement until release, even across the centerline.
 
 signal moved(value: Vector2)
+signal drag_changed
 
 var activation_area := Rect2()
 var draw_bounds := Rect2()
@@ -10,7 +11,15 @@ var _finger := -1
 var _value := Vector2.ZERO
 var _origin := Vector2.ZERO
 var _draw_origin := Vector2.ZERO
-var _dragging := false
+var _dragging := false:
+	set(active):
+		if active == _dragging: return
+		_dragging = active
+		drag_changed.emit()
+
+
+func dragging() -> bool:
+	return _dragging
 
 
 func _ready() -> void:

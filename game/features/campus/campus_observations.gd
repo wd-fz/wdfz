@@ -2,6 +2,13 @@ class_name CampusObservations
 extends RefCounted
 ## The same positions and facing directions drive the exhibit meshes, HUD and authority.
 ## Indoor anchors are walkable tiles on the visitor's side of the mounted object.
+## Each comparison needs a first-hand entry from an earlier school day.
+const REVISITS := {
+	"teach1": "上回记下的窗边那格还贴着照片。往里一格也贴了一张。两张照片的右下角都撕掉了，底下露出同一个「准」字。",
+	"teach5": "考场钟还停在十一点四十。玻璃上多出一根红针。我凑近看，才发现是有人用红笔画上去的，笔尖还在往下滴。",
+	"link2": "上回我把两张交接签拼过，裂纹到纸边就断了。今天它从纸底下钻出来，一直裂到木板边上。"
+}
+
 const INDOORS := {
 	"teach1": [51, 16, "n", "paper", "换座申请", "换座申请上写着「窗缝漏风，想往里挪一排」。班主任批了个「准」。我对了对走廊里的座次表，申请人的照片还贴在窗边那一格。"],
 	"teach2": [21, 12, "w", "tape", "朗读录音", "朗读示范带的盒底写着「第四节，课前留样」。读到第三句有人咳了一声。把带子倒回去，那声咳嗽还夹在同两个字之间。"],
