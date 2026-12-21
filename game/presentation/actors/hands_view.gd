@@ -203,6 +203,12 @@ func _box_grip(t: float, target: Vector3) -> Dictionary:
 	var lift := smoothstep(phase,.78,t) if pickup else 1.-smoothstep(.21,phase,t)
 	tin.origin.y += .052 * lift if pickup else .040 * (lift-1.)
 	tin.basis = Basis(Vector3.RIGHT,.135*lift) * tin.basis
+	if not pickup:
+		# Bring the tin in from the right. Rotate about the tin, with all
+		# contact points locked until the original hand-off at phase .56.
+		var carry := 1. - smoothstep(.29,phase,t)
+		tin.origin += Vector3(.057,-.010,0) * carry
+		tin.basis = Basis.from_euler(Vector3(-.06,-.30,.16)*carry) * tin.basis
 	var offset: Vector3 = BOX_GRIP[_character][0] * .001
 	var turn: Vector3 = BOX_GRIP[_character][1]
 	var p := Gestures.pose(tin*offset,"down","open","box",.10*close,false)
@@ -215,10 +221,16 @@ func _box_grip(t: float, target: Vector3) -> Dictionary:
 		p.basis = Basis(Vector3.RIGHT,.26*(1.-close)) * p.basis
 	else:
 		var back := smoothstep(.69,.947,t)
-		var pull := Vector3(.042,.024,.046) * (1.-close)
-		pull.y -= .067*smoothstep(.616,.74,t)
+		# Open above the lid first. Wait until the thumb clears the rim
+		# before rolling the wrist and letting the arm sink out of view.
+		var settle := smoothstep(.69,.82,t)
+		var pull := Vector3(.042,-.043,.046)
+		if settle < 1.:
+			pull = Vector3(.043,.037,.026).lerp(pull,settle) * (1.-close)
 		p.position += tin.basis * pull.lerp(Vector3(.100,-.212,.095),back)
-		p.basis = Basis(Vector3.BACK,.38*(1.-close)) * Basis(Vector3.RIGHT,.35*(1.-close)) * p.basis
+		var open := Basis.from_euler(Vector3(.28,.11,.22)*(1.-close))
+		var folded := Basis(Vector3.BACK,.38) * Basis(Vector3.RIGHT,.35)
+		p.basis = (open.slerp(folded,settle) if settle < 1. else folded) * p.basis
 		p.blend = .10 + .41*back
 	var reach := Gestures.window(t,0.,.27,.74 if pickup else .92,1.)
 	var result := Gestures.mix_pose(Gestures.rest(false),p,reach)
@@ -386,10 +398,13 @@ func _draw(t: float, moving: bool, running: bool) -> void:
 			pole = pos - b.y * .20 + offset
 		if _action=="drop" and _item=="chalk_box":
 			pole = Vector3(.374,-.49,-.05)
+			if t < .68:
+				pole = Vector3(.398,-.45,-.03).lerp(pole,smoothstep(.54,.68,t))
 		if _action == "watch" and side == "L": pole = Vector3(-.427,-.192,-.199)
 		if _action == "map": pole = Vector3(sign_x*.35,-.45,-.07)
 		if _action in ["door","drawer","keyboard"]: pole = Vector3(.293,-.489,-.106)
-		if _action in ["pill","chalk","snack","medkit"]: pole = Vector3(sign_x*.289,-.486,-.132)
+		if _action in ["pill","snack","medkit"]: pole = Vector3(sign_x*.289,-.486,-.132)
+		if _action=="chalk": pole = Vector3(sign_x*.317,-.415,-.094)
 		if _action=="medkit" and side=="R":
 			pole = pole.lerp(Vector3(.496,.161,-.092),smoothstep(.602,.717,t))
 		if _action == "usb": pole = Vector3(sign_x*.289,-.47,-.078)

@@ -59,7 +59,7 @@
   "R-005": {
     "title": "iOS 字体与材质显示",
     "module": "模型与材质",
-    "version": "v0.8.3",
+    "version": "v0.8.4",
     "pr": [
       61
     ],
@@ -235,16 +235,17 @@
     ],
     "links": {
       "运行报告": "blob/main/docs/v0.8.3-verification.md",
-      "角色对照图": "blob/codex/refine-cast-1216/pictures/建模原图精修/studio.jpg",
-      "正侧面逐图复核": "blob/codex/refine-cast-1216/pictures/正侧面逐图复核/README.md",
-      "实体 40 格 RGB": "blob/codex/refine-cast-1216/pictures/正侧面逐图复核/X-rgb.csv",
-      "手部 37 格 RGB": "blob/codex/refine-cast-1216/pictures/正侧面逐图复核/V-rgb.csv",
-      "25 项对照": "blob/codex/refine-cast-1216/pictures/正侧面逐图复核/清单.md",
-      "车辆及构件": "blob/codex/refine-cast-1216/pictures/正侧面逐图复核/gallery/README.md",
-      "285 格 RGB": "blob/codex/refine-cast-1216/pictures/正侧面逐图复核/all-rgb.csv",
-      "模型预算": "blob/codex/refine-cast-1216/pictures/正侧面逐图复核/all-budget.csv"
+      "手部修正对照": "blob/main/pictures/正侧面逐图复核/quick/preview-8.jpg",
+      "角色对照图": "blob/main/pictures/建模原图精修/studio.jpg",
+      "正侧面逐图复核": "blob/main/pictures/正侧面逐图复核/README.md",
+      "实体 40 格 RGB": "blob/main/pictures/正侧面逐图复核/X-rgb.csv",
+      "手部 37 格 RGB": "blob/main/pictures/正侧面逐图复核/V-rgb.csv",
+      "25 项对照": "blob/main/pictures/正侧面逐图复核/清单.md",
+      "车辆及构件": "blob/main/pictures/正侧面逐图复核/gallery/README.md",
+      "285 格 RGB": "blob/main/pictures/正侧面逐图复核/all-rgb.csv",
+      "模型预算": "blob/main/pictures/正侧面逐图复核/all-budget.csv"
     },
-    "reply": "草稿 #100 复拍人物 28 格、实体 40 格、手部 37 格和材质及实物 180 格，0/285 低于 0.5%。282 格平均通道差下降，3 格上升。另有四人简化持物、教室、整车五档和场景转面。79 个 GLB 与 431 张外置材质图逐件核对预算。仍缺真机帧时、内存和交叉场景验收。",
+    "reply": "PR #100 复拍人物 28 格、实体 40 格、手部 37 格和材质及实物 180 格，0/285 低于 0.5%。修正两处粉笔盒动作和黑板书写后，285 格平均通道差均低于本轮起点。3,384 个姿势共检查 9,325 对表面，未检出相交。另有四人简化持物、教室、整车五档和场景转面。79 个 GLB 与 431 张外置材质图逐件核对预算。仍缺真机帧时、内存和交叉场景验收。",
     "criteria": "各画质新版人物、道具档位、缺件行为、Android/iOS默认安装、动画及演出、内存与帧时真机验收。"
   },
   "R-018": {

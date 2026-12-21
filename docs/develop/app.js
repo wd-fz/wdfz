@@ -130,8 +130,8 @@ function snippet(r, ts) {
 const NEWS = {
   date: '2026-12-21',
   items: [
-    { kind: 'pr', state: '审查中', title: '整车、教室与场景材质复拍', body: link('#100 全部 25 项模型对照', 'blob/codex/refine-cast-1216/pictures/正侧面逐图复核/README.md') + '　285 格均未通过逐像素门槛。补齐五档整车、简化道具和场景转面。' },
-    { kind: 'pr', state: '审查中', title: '独立于主线统计', body: link('#111 Android 单包', 'pull/111') + '　' + link('#100 角色与模型精修', 'pull/100') },
+    { kind: 'pr', state: '已复拍', title: '粉笔盒松手、收手和黑板书写', body: link('#100 全部 25 项模型对照', 'blob/main/pictures/正侧面逐图复核/README.md') + '　修正三处手部动作后，285 格的平均色差均低于起点，仍无一格通过逐像素门槛。' + link('查看手部对照', 'blob/main/pictures/正侧面逐图复核/quick/preview-8.jpg') },
+    { kind: 'pr', state: '审查中', title: '独立于主线统计', body: link('#111 Android 单包', 'pull/111') },
     { kind: 'merge', state: '已合并', title: '校园复查', body: link('#119', 'pull/119') + ' 跨日再看校园旧物，空抽屉也有三种细节。' },
     { kind: 'merge', state: '已合并', title: '快照附带调试安装包', body: link('#120', 'pull/120') + ' 登记 R-027：后续快照须附带同一源码构建的三档 Android 调试安装包，尚未实施。' },
     { kind: 'merge', state: '已合并', title: '抽屉字幕', body: link('#114', 'pull/114') + ' 翻出物品时清除过期独白。' },

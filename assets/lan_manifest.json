@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "digest": "2f199e3321428fd24713c0ff68e046779cce52325edbbb052ed87bd70d78cbaf",
+  "digest": "758cd8c449f9b7b009363f01a7fcf025352da3b7ee4457531a02ca1d0810c80a",
   "files": {
     "assets/campus/architecture/courtyard_collision.tscn": "1bd06375b4157430215bc1826bb5c3f6572d5ee9b58aa00e30343c13687034a7",
     "assets/campus/archive.json": "fed4ab6f0975137feb9fd8d90c5bda76f8c862e6d1381e4a3f3a17b682ffa5d0",
@@ -207,8 +207,8 @@
     "game/presentation/actors/figure_gait.gd": "7d0120da95dde0407e766d2b939188075593d04c5f5c8c870a9c43ced675e835",
     "game/presentation/actors/garage_face_cycle.gd": "9f4b66a41da9dc37e78d6828e273d6c6ddca7135ed55212fab10e9597e47b180",
     "game/presentation/actors/hand_contacts.gd": "3c52aefa16496ea6e3a1559b1e9d08c9b69a8bace62310520b88a3a684521a46",
-    "game/presentation/actors/hand_gestures.gd": "04aafbabda62e8a1224f5dea568e6bc1e82cce9faa0c77af336d52d05f30a3ef",
-    "game/presentation/actors/hands_view.gd": "080ce04dd78f7689fc23e16cc6dd6d035c7b1130b7b2d4192cdabe214a737f37",
+    "game/presentation/actors/hand_gestures.gd": "68f6aa6dd7adfd0c3e35cfa20998b83c81d1169d1f69bea95b83e44d115cafd6",
+    "game/presentation/actors/hands_view.gd": "6790d33c43006ae182b8a6bd4dea0ce8f7acf2227f5d0dffb83052820cc816f6",
     "game/presentation/actors/interactable.gd": "791bac13fe22459d1cbb50822f46fc0cdfdf30eec405c65ea4d3b8009230e3d9",
     "game/presentation/actors/lan_prediction.gd": "b96e28a8f594d952b70e9c55b1153314368ff886f5b080ed60717a8c2bdd8d5a",
     "game/presentation/actors/otherworld_figure.gd": "5d020163e5ad6d52db0cbfd5752a87ba51455ab6d398f862fc22a7a65dae40e7",

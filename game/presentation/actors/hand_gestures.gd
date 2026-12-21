@@ -349,7 +349,8 @@ static func reaching(action: String, t: float, item: String, target: Vector3, le
 			# on the stick throughout the stroke, including the return arc.
 			goal = looked_at(target,Vector3(.0604,-.0152,-.4745))
 			goal += Vector3((smoothstep(.22,.72,t)-.45)*.083,.013*sin(t*PI*4),0)
-			var stick := axes(Vector3(-.8813,-.0373,.471),Vector3(.1632,.9115,.3776))
+			# Turn the knuckles out while keeping the writing tip on the same path.
+			var stick := axes(Vector3(-.967893,-.0030097,.2513446),Vector3(.1110794,.8918742,.4384311))
 			goal += Vector3(.055,-.285,.097)*(1.-reach)
 			return in_grip("chalk",character,false,"chalk",goal-stick.z*.034,stick,Vector3(0,.005,0))
 		"usb", "key", "card":
