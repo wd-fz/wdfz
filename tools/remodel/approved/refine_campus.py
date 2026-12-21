@@ -18,6 +18,7 @@ from relief import pack
 from rotation_fit import budget_save
 
 BASE = "6db38174ed670f994f22643c9fbdd7954e027acc"
+FALLING_ORIGINAL = "d0e5d9078760a9a97ee4f157ace392a4688cb368"
 CAMPUS = Path("assets/campus")
 
 
@@ -32,7 +33,9 @@ def compact(source, dest):
     # bounds of vertex colours, normals and UVs only when the new float32
     # position bounds require extra decimal places.
     share(dest, small_first=True)
-    if dest.stat().st_size > source.stat().st_size:
+    if dest.stat().st_size > source.stat().st_size or (
+        source.parent.parent.name == "falling" and source.stem != "cup"
+    ):
         model = Glb(dest)
         for mesh in model.doc["meshes"]:
             for spec in mesh["primitives"]:
@@ -46,7 +49,7 @@ def compact(source, dest):
         share(dest, small_first=True)
 
 
-def build(source, dest):
+def build(source, dest, work):
     a = campus.CampusAsset(source)
     rich = "approved" in source.parts
     if source.stem == "garage_vehicle":
@@ -56,7 +59,8 @@ def build(source, dest):
     elif source.parent.name == "fx":
         visions.apply(a)
     elif source.parent.parent.name == "falling":
-        falling.shape(a)
+        reference = original(FALLING_ORIGINAL, source.relative_to(work / BASE), work)
+        falling.shape(a, reference)
     else:
         campus.apply(a)
     budget_save(a, dest)
@@ -119,7 +123,7 @@ def main():
         for rel in paths:
             source = original(BASE, rel, work)
             dest = (args.output or work / "rebuilt") / rel
-            build(source, dest)
+            build(source, dest, work)
             verify(source, dest)
             if not args.output and dest.read_bytes() != (ROOT / rel).read_bytes():
                 raise ValueError(f"Replay differs: {rel}")

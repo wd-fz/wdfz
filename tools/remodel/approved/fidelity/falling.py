@@ -130,11 +130,31 @@ def tint(p, role, index):
     p["COLOR_0"][:, :3] = np.clip(c, 0, 1)
 
 
-def shape(a):
+def bounds(parts):
+    points = np.vstack([p["POSITION"] for p in parts]).astype(float)
+    return points.min(axis=0), points.max(axis=0)
+
+
+def fit_envelope(parts, reference):
+    # The drop, lid separation and splash use authored metre coordinates.
+    # Keep each tier's original support planes. Fit every part with one
+    # transform so the rim, can, printed band and pull tab stay registered.
+    lo, hi = bounds(parts)
+    start, end = bounds(Glb(reference).primitives())
+    scale = (end - start) / (hi - lo)
+    for part in parts:
+        deform(part, lambda points: start + (points - lo) * scale)
+    if not np.allclose(bounds(parts), [start, end], rtol=0, atol=1e-7):
+        raise ValueError(f"Falling prop outside its animation bounds: {reference}")
+
+
+def shape(a, reference):
     if a.role == "cola":
         ribbon(a)
-        return
-    for i, p in enumerate(a.parts):
-        deform(p, lambda v: stamp(v * 1000, a.role) * 0.001)
-        if a.role != "foam":
-            tint(p, a.role, i)
+    else:
+        for i, p in enumerate(a.parts):
+            deform(p, lambda v: stamp(v * 1000, a.role) * 0.001)
+            if a.role != "foam":
+                tint(p, a.role, i)
+    if a.role != "cup":
+        fit_envelope(a.parts, reference)
