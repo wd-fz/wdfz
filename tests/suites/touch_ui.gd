@@ -198,6 +198,7 @@ func test_controls() -> void:
 	ui.bag_closed.connect(func() -> void: closed[0] = true; ui.hide_bag())
 	await _tap(close)
 	check(closed[0] and not ui.bag_open(),"the bag has a reachable touch close button even with long contents")
+	await _reading_captions(ui)
 	root.size = Vector2i(480,800)
 	await _frames(4)
 	ui.show_settings(GameSettings.DEFAULTS)
@@ -221,6 +222,41 @@ func test_controls() -> void:
 	await _frames(3)
 	root.size = old_size
 	root.content_scale_size = old_scale
+
+
+func _reading_captions(ui: GameUI) -> void:
+	var prompt := ui.get_node("%Prompt") as Label
+	var toast := ui.get_node("%Toast") as Label
+	for touch: bool in [false, true]:
+		ui.set_touch_enabled(touch)
+		ui.apply_hint_scale(1.6 if touch else 1.0)
+		ui.show_prompt("查看停用的考场钟", true)
+		ui.show_notice("我：又过了一天。歇过了，那阵嗡声还是没停。已经找到的东西还在。")
+		ui.show_notice(CampusObservations.REVISITS["link2"])
+		ui.show_sound_caption("天花板滴水")
+		await _frames(4)
+		var voice := ui._player_caption.get_global_rect()
+		var sound := ui._sound_caption.get_global_rect()
+		var reading := prompt.get_global_rect()
+		check(prompt.visible and reading.position.y >= voice.end.y and reading.end.y <= root.get_visible_rect().size.y, "reading prompt stays below the monologue and on screen")
+		check(toast.visible and toast.get_global_rect().end.y <= sound.position.y, "the previous reading cannot cover the new day's captions")
+		ui._clear_captions()
+		await _frames(3)
+		var end := toast.get_global_rect().end.y
+		check(absf(end - voice.end.y) < 2 and end <= reading.position.y, "the notice returns to the lower margin when the captions expire (%.1f / %.1f)" % [end, voice.end.y])
+		if touch:
+			var start := ui.stick.activation_area.get_center()
+			await _finger(6, start, true)
+			await _drag(6, start + Vector2(50, 0), Vector2(50, 0))
+			check(ui.stick.dragging() and toast.get_global_rect().end.y < ui.stick.position.y, "reading notice yields to a moving stick")
+			await _finger(6, start + Vector2(50, 0), false)
+			check(absf(toast.get_global_rect().end.y - end) < 2, "releasing the stick restores the reading area")
+		ui.show_notice("")
+		ui.show_prompt("打开教室门")
+		await _frames(2)
+		check(absf(prompt.get_global_rect().get_center().y - root.get_visible_rect().size.y * .6) < 2, "normal interaction returns to the crosshair area")
+	ui.apply_hint_scale(1.0)
+	ui.show_prompt("")
 
 
 func test_floating_panel() -> void:

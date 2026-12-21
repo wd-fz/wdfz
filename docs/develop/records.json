@@ -45,13 +45,15 @@
     "module": "UI",
     "version": "v0.8.3",
     "pr": [
-      60
+      60,
+      119
     ],
     "links": {
       "界面设计基准": "blob/main/docs/界面设计基准.md",
-      "运行报告": "blob/main/docs/v0.8.3-verification.md"
+      "运行报告": "blob/main/docs/v0.8.3-verification.md",
+      "复查提示实景": "blob/main/review/evidence/revisit/reading.png"
     },
-    "reply": "沿用底部独白，新增阶段警告与冰霜进度，真实触控及大字号待验。",
+    "reply": "沿用阶段警告与冰霜进度。校园复查提示避开跨日独白和环境字幕，触控时随摇杆拖动调整。仍需移动真机复核。",
     "criteria": "覆盖常见横屏比例、字号和触屏，危险反馈与普通背景可区分；关闭声音/减少闪烁后仍可理解威胁，关键按钮不遮挡、不失灵。"
   },
   "R-005": {

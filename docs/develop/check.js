@@ -58,6 +58,12 @@ const check = (name, ok, detail = '') => {
 
   await page.click('#reset')
   const first = await page.getAttribute('.bar-row[data-key="module"]', 'data-value')
+  // 筛选后的重置按钮与分布条可能隔屏。先让滚动结束，避免滚动事件把刚触发的提示收起。
+  await page.locator('.bar-row[data-key="module"]').first().evaluate(row => {
+    row.scrollIntoView({ block: 'center', behavior: 'instant' })
+    return new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done())))
+  })
+  await page.mouse.move(1, 1)
   await page.hover('.bar-row[data-key="module"]')
   check('分布悬停提示', await page.isVisible('#tip') && (await page.textContent('#tip')).includes(first))
   await page.click('.bar-row[data-key="module"]')
