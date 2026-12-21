@@ -345,5 +345,18 @@
     },
     "reply": "已合入主线。翻出物品时立即替换旧独白，单人和联机专项已覆盖。",
     "criteria": "空抽屉后翻到物品，立即显示物品名，仍需手动拾取。联机仅翻找者收到独白。"
+  },
+  "R-027": {
+    "title": "快照 Release 附带 Debug APK",
+    "module": "发布",
+    "version": "跨版本",
+    "pr": [],
+    "links": {
+      "发布规范": "blob/main/docs/项目结构与持续集成.md",
+      "现有发行工作流": "blob/main/.github/workflows/release.yml",
+      "现有调试工作流": "blob/main/.github/workflows/android-debug.yml"
+    },
+    "reply": "2026-12-21 已确认要求；仅登记，待修改发布工作流及发布脚本，尚无产物或 CI 验收。",
+    "criteria": "同一快照 SHA 的正式签名发行 APK 与三档 Debug APK 共存于同一个 GitHub prerelease；核对独立调试包名、调试签名、Debug 标记、ARM64、版本与来源、SHA256、构建记录及完整附件清单；缺包或校验失败阻止公开发布，正式版全量及快照缩减 CI 不变。"
   }
 }
