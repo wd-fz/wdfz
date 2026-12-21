@@ -44,6 +44,9 @@ const check = (name, ok, detail = '') => {
     await page.screenshot({ path: `${shots}/${name}.png`, fullPage: full })
   }
   const rowCount = page => page.locator('#rows .row').count()
+  // 分区切换走视图过渡，等过渡和动画结束再核对
+  const idle = (page, hash) => page.waitForFunction(h => (!h || !document.querySelector(h).hidden) && !document.documentElement.classList.contains('vt'), hash, { timeout: 10000 }).then(() => settle(page))
+  const tabTo = async (page, hash) => { await page.click('.top nav a[href="' + hash + '"]'); await idle(page, hash) }
   const order = page => page.$$eval('#rows .row', els => els.map(e => e.dataset.row))
   const focused = (page, key) => page.evaluate(k => k ? document.activeElement.dataset[k] : document.activeElement.id, key)
   // 与看板相同的排序规则：同值按编号，非版本号排在最后
@@ -178,18 +181,30 @@ const check = (name, ok, detail = '') => {
   await page.click('#reset')
 
   // 分区切换与返回
-  await page.click('.top nav a[href="#review"]')
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+  await tabTo(page, '#review')
+  const landing = await page.evaluate(() => [Math.round(document.querySelector('#review').getBoundingClientRect().top), document.querySelector('.top').offsetHeight, Math.round(scrollY)])
   check('切换到审查与整改', await page.isVisible('#review') && !(await page.isVisible('#board')) && await page.locator('.entry').count() === total)
+  check('滚过头图后切换停在新分区开头', landing[2] > 0 && Math.abs(landing[0] - landing[1] - 16) <= 2, landing.join(' / '))
+  const group = '.group-head button >> nth=0'
+  await page.click(group)
+  await settle(page)
+  const folded = await page.evaluate(() => { const b = document.querySelector('.group-head button'), f = document.getElementById(b.getAttribute('aria-controls')); return [b.getAttribute('aria-expanded'), f.inert, Math.round(f.getBoundingClientRect().height)] })
+  await page.click(group)
+  await settle(page)
+  const unfolded = await page.evaluate(() => { const b = document.querySelector('.group-head button'), f = document.getElementById(b.getAttribute('aria-controls')); return [b.getAttribute('aria-expanded'), f.inert, Math.round(f.getBoundingClientRect().height)] })
+  check('审查分组折叠与展开', folded[0] === 'false' && folded[1] === true && folded[2] === 0 && unfolded[0] === 'true' && unfolded[1] === false && unfolded[2] > 0, folded.join('/') + ' → ' + unfolded.join('/'))
   await shot(page, '桌面-审查与整改')
-  await page.click('.top nav a[href="#release"]')
+  await tabTo(page, '#release')
   await page.waitForSelector('#sync.ok, #sync.off')
   check('切换到版本与 CI', await page.isVisible('#release') && await page.locator('.ver-card').count() === 2 && await page.locator('.ci-card').count() === 5)
   await shot(page, '桌面-版本与CI')
   await page.goBack()
+  await idle(page, '#review')
   check('浏览器返回上一分区', await page.isVisible('#review') && !(await page.isVisible('#release')))
   await page.goBack()
+  await idle(page, '#board')
   check('再次返回进度总览', await page.isVisible('#board'))
-  await settle(page)
   const bar = await page.evaluate(() => [document.querySelector('.ind').getBoundingClientRect(), document.querySelector('.top nav a.on').getBoundingClientRect()].map(r => [Math.round(r.left), Math.round(r.width)]))
   check('分区指示条对齐当前分区', bar[0].join() === bar[1].join(), bar.map(b => b.join('/')).join(' · '))
 
@@ -228,13 +243,13 @@ const check = (name, ok, detail = '') => {
   const still = await phone.evaluate(() => [document.getAnimations().length, ...[...document.querySelectorAll('.stat-value b')].map(b => +b.textContent)])
   check('减少动态效果时无动画且数字直接为最终值', still[0] === 0 && still.slice(1).join() === [total, ...states.map(s => count('status', s))].join(), still.join(' / '))
   for (const hash of ['#board', '#review', '#release']) {
-    await phone.click('.top nav a[href="' + hash + '"]')
+    await tabTo(phone, hash)
     if (hash === '#release') await phone.waitForSelector('#sync.ok, #sync.off')
     const overflow = await phone.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
     check('窄屏无横向溢出 ' + hash, overflow <= 0, overflow + 'px')
     await shot(phone, '手机-' + { '#board': '进度总览', '#review': '审查与整改', '#release': '版本与CI' }[hash])
   }
-  await phone.click('.top nav a[href="#board"]')
+  await tabTo(phone, '#board')
   await phone.selectOption('#sort', '-priority')
   check('手机排序下拉', await phone.isVisible('#sort') && (await order(phone)).join() === expected('priority', -1))
   await phone.selectOption('#sort', 'id')

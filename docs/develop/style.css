@@ -232,11 +232,20 @@ select option{background:var(--card);color:var(--ink)}
 .tl-body p{margin:0;color:var(--ink-2);font-size:14px;line-height:1.8}
 .tl-body p a{white-space:nowrap}
 .intro{margin:-6px 0 0;color:var(--ink-2);font-size:14px}
-.group{margin-top:24px}
-.group-head{display:flex;align-items:center;gap:8px;margin:0 0 12px;font-size:15px;font-weight:600}
+.group{margin-top:20px}
+.group-head{margin:0 0 6px;font-size:15px;font-weight:600}
+.group-head button{display:flex;align-items:center;gap:8px;width:calc(100% + 16px);margin:0 -8px;padding:6px 8px;border-radius:10px;transition:background .15s}
+.group-head button:hover{background:var(--card)}
 .group-head .ico{width:18px;height:18px;color:var(--ci)}
 .group-head span{color:var(--ink-3);font-weight:400;font-variant-numeric:tabular-nums}
-.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.caret{display:flex;margin-left:auto;color:var(--ink-3);rotate:90deg;transition:rotate .35s var(--ease)}
+.caret .ico{color:inherit}
+[aria-expanded=false] .caret{rotate:0deg}
+.fold{display:grid;grid-template-rows:1fr;transition:grid-template-rows .42s var(--ease)}
+.fold.closed{grid-template-rows:0fr}
+.fold-in{min-height:0;overflow:hidden;margin:0 -4px;padding:0 4px}
+.fold.closed .fold-in{visibility:hidden;transition:visibility 0s .42s}
+.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:4px 0 6px}
 .entry{--fill:linear-gradient(var(--card),var(--card));position:relative;display:flex;flex-direction:column;gap:6px;padding:16px 18px 16px 22px;border:1px solid var(--line);border-radius:14px;text-align:left;transition:border-color .2s,transform .2s var(--ease),scale .12s,--spot .3s}
 .entry:active{scale:.99}
 .entry::before{content:"";position:absolute;left:0;top:16px;bottom:16px;width:3px;border-radius:0 3px 3px 0;background:var(--c)}
@@ -361,6 +370,17 @@ body:has(dialog[open]) .totop{visibility:hidden;opacity:0}
   .foot{margin-top:40px}
 }
 @keyframes sheet{from{opacity:.6;transform:translateY(28px)}}
+/* 分区切换的视图过渡：分区内容按方向滑入滑出，顶栏实时渲染以显示指示条滑动 */
+.top{view-transition-name:top}
+#board,#review,#release{view-transition-name:panel}
+.foot{view-transition-name:foot}
+::view-transition-old(top){display:none}
+::view-transition-new(top){animation:none}
+::view-transition-group(panel),::view-transition-group(foot){animation-duration:.4s;animation-timing-function:var(--ease)}
+::view-transition-old(panel){animation:panel-out .12s var(--ease-in) both}
+::view-transition-new(panel){animation:panel-in .34s var(--ease) .08s both}
+@keyframes panel-out{to{opacity:0;translate:calc(var(--dx,28px) * -.5) 0}}
+@keyframes panel-in{from{opacity:0;translate:var(--dx,28px) 0}}
 @keyframes rise{from{opacity:0;translate:0 14px}}
 @keyframes pop-in{from{opacity:0;scale:.86}}
 @keyframes kb{from{opacity:.3;scale:1.14}}

@@ -430,8 +430,19 @@ async function init() {
     '<div class="section-head"><h2>审查与整改 <small>' + total + ' 项</small></h2>' + link('历史答复', 'blob/main/' + review) + '</div><p class="intro">下列为全部事项的公开摘要，按状态分组。点开查看验收标准与证据。原表的“待完成”归入“未完成”。</p>' +
     [...STATES].reverse().map(([s, k]) => {
       const list = rows.filter(r => r.status === s)
-      return list.length ? '<div class="group s-' + k + '"><h3 class="group-head">' + icon[k] + s + '<span>' + list.length + '</span></h3><div class="cards">' + list.map(card).join('') + '</div></div>' : ''
+      return list.length ? '<div class="group s-' + k + '"><h3 class="group-head"><button type="button" aria-expanded="true" aria-controls="g-' + k + '">' + icon[k] + s + '<span>' + list.length + '</span><i class="caret" aria-hidden="true">' + icon.chev + '</i></button></h3><div class="fold" id="g-' + k + '"><div class="fold-in"><div class="cards">' + list.map(card).join('') + '</div></div></div></div>' : ''
     }).join('')
+
+  // 分组折叠：收起后内容不可聚焦，展开与收起用网格行高过渡
+  $('#review').addEventListener('click', e => {
+    const b = e.target.closest('.group-head button')
+    if (!b) return
+    const open = b.getAttribute('aria-expanded') !== 'true'
+    b.setAttribute('aria-expanded', open)
+    const fold = $('#' + b.getAttribute('aria-controls'))
+    fold.classList.toggle('closed', !open)
+    fold.inert = !open
+  })
 
   // 详情
   const dialog = $('dialog')
@@ -479,27 +490,47 @@ async function init() {
   new ResizeObserver(() => placeInd(false)).observe($('.top nav'))
   if (document.fonts) document.fonts.ready.then(() => placeInd(false))
 
-  let requested = false
-  function tab() {
-    const current = ['#release', '#review'].includes(location.hash) ? location.hash : '#board'
-    for (const a of $$('.top nav a')) {
-      const on = a.hash === current
-      $(a.hash).hidden = !on
-      a.classList.toggle('on', on)
-      on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')
+  // 分区切换：视图过渡带方向感；已滚过头图时停在新分区开头，否则保持位置
+  const TABS = ['#board', '#review', '#release']
+  let requested = false, current = null
+  function tab(animate = false) {
+    const next = TABS.includes(location.hash) ? location.hash : '#board'
+    if (next === current) return
+    const from = current
+    current = next
+    const update = () => {
+      for (const a of $$('.top nav a')) {
+        const on = a.hash === next
+        $(a.hash).hidden = !on
+        a.classList.toggle('on', on)
+        on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')
+      }
+      placeInd(ind.classList.contains('ready'))
+      hideTip()
+      if (next === '#release' && !requested) { requested = true; releases() }
+      if (!from) return
+      const head = getComputedStyle(header).position === 'sticky' ? header.offsetHeight : 0
+      const y = $(next).getBoundingClientRect().top + scrollY - head - 16
+      if (scrollY > y) scrollTo(0, y)
     }
-    placeInd(ind.classList.contains('ready'))
-    hideTip()
-    if (current === '#release' && !requested) { requested = true; releases() }
+    if (!animate || !from || reduced()) return update()
+    const dx = (TABS.indexOf(next) > TABS.indexOf(from) ? 1 : -1) * 28
+    document.documentElement.style.setProperty('--dx', dx + 'px')
+    if (!document.startViewTransition) {
+      update()
+      $(next).animate([{ opacity: 0, transform: 'translateX(' + dx + 'px)' }, { opacity: 1, transform: 'none' }], { duration: 380, easing: EASE })
+      return
+    }
+    document.documentElement.classList.add('vt')
+    document.startViewTransition(update).finished.finally(() => document.documentElement.classList.remove('vt'))
   }
-  window.onhashchange = tab
-  window.onpopstate = tab
+  window.onhashchange = () => tab(true)
+  window.onpopstate = () => tab(true)
   $$('.top nav a').forEach(a => {
     a.onclick = e => {
       e.preventDefault()
       if (a.hash !== location.hash) history.pushState(null, '', a.hash)
-      tab()
-      window.scrollTo(0, 0)
+      tab(true)
     }
   })
   render()
