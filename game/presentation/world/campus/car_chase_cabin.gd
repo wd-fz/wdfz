@@ -5,7 +5,7 @@ extends Node3D
 const MIRROR_ORIGIN := Vector3(-.652, -.142, -.732)
 const MIRROR_YAW := .53
 ## The driver-side stereo dial (V07c/d). The hands reach for it when tuning.
-const RADIO_DIAL := Vector3(.274, -.319, -.479)
+const RADIO_DIAL := Vector3(.286, -.312, -.486)
 const GLASS := preload("res://game/presentation/world/campus/car_chase_windscreen.gdshader")
 
 var _leather: StandardMaterial3D
@@ -19,11 +19,11 @@ var _bodywork: StandardMaterial3D
 func build(reflection: Material) -> void:
 	# V07 and the cockpit comparison show black soft-touch plastic. The
 	# instrument light still picks out the grain at night.
-	_leather = _finish("N02", "#4c5251", .30)
-	_lower = _finish("N03", "#3d4344", .24)
+	_leather = _finish("N02", "#343134", .14)
+	_lower = _finish("N03", "#302c30", .14)
 	_headliner = _finish("N02", "#626565", .25)
-	_rubber = _solid("#1d2424", .89)
-	_satin = _solid("#767d79", .42, .28)
+	_rubber = _solid("#171519", .89)
+	_satin = _solid("#413c3b", .42, .28)
 	_bodywork = _solid("#353c3d", .37, .38)
 	_bodywork.clearcoat_enabled = true
 	_bodywork.clearcoat = .55
@@ -63,10 +63,24 @@ func _dashboard() -> void:
 	_vent(Vector3(.474, -.237, -.517), .136, .035)
 	_vent(Vector3(.807, -.264, -.639), .122, .043)
 	_box("StereoBezel", Vector3(.377, -.303, -.509), Vector3(.264, .086, .028), _rubber)
-	_box("RadioDisplay", Vector3(.362, -.291, -.492), Vector3(.167, .021, .004), _solid("#354744", .47))
+	_box("RadioDisplay", Vector3(.378, -.293, -.492), Vector3(.147, .019, .004), _solid("#2f2928", .47))
+	# Short metal bezels around the two real tuning controls. The open
+	# cylinder end faces into the stereo case; share the local mesh.
+	var dial := CylinderMesh.new()
+	dial.top_radius = .0125
+	dial.bottom_radius = .0125
+	dial.height = .018
+	dial.rings = 0
+	dial.radial_segments = 12
+	dial.cap_bottom = false
 	for x: float in [RADIO_DIAL.x, .476]:
-		var knob := _box("RadioDial", Vector3(x, RADIO_DIAL.y, RADIO_DIAL.z), Vector3(.022, .022, .012), _satin)
-		knob.rotation.z = .785
+		var knob := _mesh(self,"RadioDial",dial,_satin)
+		knob.position = Vector3(x, RADIO_DIAL.y, RADIO_DIAL.z)
+		knob.rotation.x = PI*.5
+	var shelf := _solid("#393130",.65)
+	_box("CDSlot",Vector3(.378,-.275,-.493),Vector3(.194,.004,.005),shelf)
+	for i in 5:
+		_box("StationPreset",Vector3(.322+i*.026,-.319,-.493),Vector3(.022,.012,.005),shelf)
 	_box("HazardSwitch", Vector3(.393, -.244, -.489), Vector3(.024, .016, .009), _solid("#6b3834", .48))
 	_box("GloveBoxSeam", Vector3(.681, -.326, -.588), Vector3(.27, .005, .007), _rubber).rotation.y = .44
 
@@ -74,9 +88,21 @@ func _dashboard() -> void:
 func _vent(at: Vector3, width: float, height: float) -> void:
 	_box("VentSurround", at, Vector3(width + .011, height + .009, .013), _lower)
 	_box("VentRecess", at + Vector3(0, 0, .008), Vector3(width, height, .007), _rubber)
+	# Four folded slats on one mesh. The rear faces inside the recess
+	# are never visible. Fewer triangles and submissions than four boxes.
+	var slats := SurfaceTool.new()
+	slats.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var x := (width - .008) * .5
 	for i in 4:
 		var y := (float(i) - 1.5) * height * .222
-		_box("VentLouvre", at + Vector3(0, y, .014), Vector3(width - .008, .0025, .004), _satin)
+		var ridge := [Vector3(x,y+.00125,.012),Vector3(x,y+.00053,.016),Vector3(x,y-.00125,.016)]
+		for j in 2:
+			var a: Vector3 = ridge[j]
+			var b: Vector3 = ridge[j+1]
+			var across := Vector3(2*x,0,0)
+			for v: Vector3 in [a-across,a,b,b,b-across,a-across]: slats.add_vertex(v)
+	slats.generate_normals()
+	_mesh(self,"VentLouvre",slats.commit(),_satin).position = at
 	_box("VentThumbwheel", at + Vector3(.009, -.004, .018), Vector3(.010, .020, .006), _lower)
 
 
@@ -245,7 +271,7 @@ static func _finish(id: String, tint: String, energy: float) -> StandardMaterial
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	material.emission_enabled = true
 	material.emission_texture = material.albedo_texture
-	material.emission = Color("#333a39")
+	material.emission = Color("#393337")
 	material.emission_energy_multiplier = energy
 	return material
 

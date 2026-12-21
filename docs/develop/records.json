@@ -237,9 +237,10 @@
       "运行报告": "blob/main/docs/v0.8.3-verification.md",
       "角色对照图": "blob/codex/refine-cast-1216/pictures/建模原图精修/studio.jpg",
       "正侧面逐图复核": "blob/codex/refine-cast-1216/pictures/正侧面逐图复核/README.md",
-      "实体 40 格 RGB": "blob/codex/refine-cast-1216/pictures/正侧面逐图复核/X-rgb.csv"
+      "实体 40 格 RGB": "blob/codex/refine-cast-1216/pictures/正侧面逐图复核/X-rgb.csv",
+      "手部 37 格 RGB": "blob/codex/refine-cast-1216/pictures/正侧面逐图复核/V-rgb.csv"
     },
-    "reply": "草稿 #100 复拍人物 28 格、实体 40 格，逐格差异数和平均通道差均下降，仍无一格低于 0.5%。每版另有 280 个转面，21 个 GLB 各自未超预算。Godot 4.7.2 Linux 软件渲染，153 处材质与 790 个姿势检查无失败。仍缺真机帧时、各档实机和交叉模型验收。",
+    "reply": "草稿 #100 复拍人物 28 格、实体 40 格和手部 37 格，0/105 低于 0.5%。手部 33 格平均通道差下降，4 格上升。三件简化持物未增加三角面。Linux Godot 4.7.2 采集 3,384 个第一人称姿势，另查 160 组第三人称持物，采样未检出相交。仍缺真机帧时、内存和交叉场景验收。",
     "criteria": "各画质新版人物、道具档位、缺件行为、Android/iOS默认安装、动画及演出、内存与帧时真机验收。"
   },
   "R-018": {

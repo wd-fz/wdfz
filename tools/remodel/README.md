@@ -852,3 +852,38 @@ python "$a/review_panels.py" "$refs" "$work/figures/before" "$work/figures/frame
 - 删除 `--audit --engine` 并换用空目录时，脚本从固定版本生成拟合模型，放到输出目录的 `models`。导入后再用 `--audit --engine` 检验工程资产。单独复拍可用 `--roles` 传入对应的文件名（去掉扩展名）。制作 X05 坐姿要同时指定 `person sit`。
 - R05 与 X09 共享同班男生。人物重建脚本在三轮材质调整后，用 X09 的两张等身照和 R05 正、侧、背面的可见部分共同估计校服色差。仅修正 16 × 16 色块的平均值，冻结近景领口与脸部所在区域，保留精细纹路。X09 复拍从游戏读这份人物资源。站立和简化坐姿仍分别保留自身的网格预算。坐姿图集在固定质量下超出字节限制时，先以 jpegtran 重排 JPEG 扫描顺序，解码并核对全部 RGB 后才能写入。男生本次从 322,908 字节减至 314,089 字节，低于 318,406 的原始上限。
 - X08 眼睛按真实挂点投影。脸、衣领、湿发和眼皮分开调形，衣物和发束检查局部翻面。X07 贴窗、X06 抓墙、X05 桌椅以及步行和转头的抽样均与颜色判定分开。附加转面每版 182 帧，不作为逐像素通过证据。查看 `figures.csv` 的逐格结果。工具运行完不代表视觉验收通过。
+
+### 手部与第三人称握持
+
+用独立的工作树复建，避免替换开发中的模型。下方命令在该工作树的根目录执行。设置 `GUIDES` 指向审定图片根目录，需含校验清单和 40 张原图。另需 python-fcl。V01 在形体阶段读取骨骼和分割边界，贴回原有 UV 后再导入。第二步只做一次。道具按 `e2016c77` 的握点、材质槽和字节上限处理。手机、伞、手电的第三人称简化网格用上节的 Blender 命令生成。此次三件分别为 24、154、90 个顶点和 12、238、140 个三角面，每件一个表面。
+
+```sh
+tool=tools/remodel/approved
+work=$(mktemp -d)
+python "$tool/refine_palms.py" shape .
+godot --headless --path . --import
+export WDFZ_CAPTURE_DEFORMATION=1 WDFZ_NATIVE_CELLS=1
+godot --path . --script "$tool/hands/studio.gd" -- "$work/palm" V01
+python "$tool/refine_palms.py" finish . --guides "$GUIDES" --frames "$work/palm"
+godot --headless --path . --import
+godot --path . --script "$tool/hands/studio.gd" -- "$work/V" V
+WDFZ_INTERACTION_STAGE=1 godot --path . --script "$tool/hands/studio.gd" -- "$work/fixed" V05
+godot --headless --path . --script "$tool/hands/contact_samples.gd" -- "$work/hands.jsonl"
+python "$tool/hands/contact_check.py" "$work/hands.jsonl"
+for family in desk grip; do
+    godot --headless --path . --script "$tool/hands/${family}_samples.gd" -- "$work/$family.bin"
+    python "$tool/hands/${family}_check.py" "$work/$family.bin"
+done
+blender -b --factory-startup --python-exit-code 1 --python "$tool/compact_gear.py" -- "$work/shapes"
+godot --headless --path . --script "$tool/pack_gear.gd" -- "$work/shapes" "$work/compact"
+for item in phone torch umbrella; do
+    cmp "$work/compact/$item.tres" "assets/campus/hands/compact/$item.tres"
+done
+godot --headless --path . --script "$tool/check_grips.gd"
+godot --headless --path . --script "$tool/compact_pose.gd" -- "$work/world.jsonl"
+python "$tool/compact_check.py" "$work/world.jsonl" "$work/shapes"
+godot --path . --script "$tool/compact_studio.gd" -- "$work/worn"
+```
+
+- `hand_contacts.gd` 保存离线拟合的握点、指骨角度和动作，使用时按角色及左右手取用。检查脚本在 Godot 外按绑定矩阵计算变形，先用包围盒排除远处的三角形，再用 FCL 求最近表面距离。第一人称距离上限为 1.5 mm，第三人称上限为 3 mm，均保留重叠状态。乔禾左腕自带手表，查表时不再加第二块。覆盖清单和未验证范围见[图册](../../pictures/正侧面逐图复核/README.md)。
+- `review_grips.py` 依次接收简化道具修改前、修改后的挂载目录、带实物的附加目录、正常 V 目录和输出目录。要隔离第三人称道具改动，复拍前版时仅将 `student_avatar.gd` 与 `assets/campus/hands/compact/` 还原为该基线，在相同的四人模型上检查。V05 计分图仍用相同的原机位，附加摆位只用于核对接触。

@@ -1,5 +1,5 @@
 extends SceneTree
-## Run in Godot 4.7.2 with --script studio.gd -- /absolute/output [sheet].
+## Run in Godot 4.7.2 with --script studio.gd -- /absolute/output [sheet[,sheet…]].
 ## All hand, object and wheel transforms come from the production gesture paths.
 var hands := HandsView.new()
 var stage := Node3D.new()
@@ -90,7 +90,13 @@ func reader_at_card() -> void:
 
 
 func shot(id: String, role: String, action: String, t: float, item := "", yaw := 0., pitch := 0., fov := 50.) -> void:
-	if sheet != "" and not id.begins_with(sheet): return
+	if sheet != "":
+		var match_id := false
+		for prefix in sheet.split(",",false):
+			if id.begins_with(prefix):
+				match_id = true
+				break
+		if not match_id: return
 	if OS.get_environment("WDFZ_NATIVE_CELLS") == "1":
 		root.content_scale_size = Vector2i.ZERO
 		root.size = Vector2i(768, 512)
@@ -134,6 +140,8 @@ func shot(id: String, role: String, action: String, t: float, item := "", yaw :=
 			hands.pose_at(action,t,item)
 	if action=="card" and item=="receipt": reader_at_card()
 	if action=="usb": workstation()
+	if OS.get_environment("WDFZ_INTERACTION_STAGE") == "1":
+		preload("fixture_review.gd").dress(self,action,t)
 	if action=="crouch": desk_at(Vector3(-.39,-.16,-.57))
 	hands.light(.16,Color("#e4e6ef"),hands.held("R")=="torch")
 	if hands.held("R")=="torch" and hands._lens.size()!=2:
@@ -172,7 +180,19 @@ func shot(id: String, role: String, action: String, t: float, item := "", yaw :=
 	await RenderingServer.frame_post_draw
 	var image := root.get_texture().get_image()
 	image.save_png(out.path_join(id+".png"))
+	if OS.get_environment("WDFZ_CAPTURE_DEFORMATION") == "1": _record(id,role)
 	print("Shot ",id)
+
+
+func _record(id: String, role: String) -> void:
+	var details := preload("bind_sample.gd").state(hands,camera,root.size,role)
+	var f := FileAccess.open(out.path_join(id+".json"),FileAccess.WRITE)
+	if f == null:
+		push_error("Missing hand pose output")
+		quit(1)
+		return
+	f.store_string(JSON.stringify(details,"",true,true))
+	f.close()
 
 
 func run() -> void:

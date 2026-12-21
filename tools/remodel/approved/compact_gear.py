@@ -27,7 +27,14 @@ class Surface:
         n = (b - a).cross(c - a)
         if n.length < 1e-9:
             raise ValueError("degenerate triangle")
-        if n.dot(Vector(self.normals[i]) + Vector(self.normals[j]) + Vector(self.normals[k])) < 0:
+        if (
+            n.dot(
+                Vector(self.normals[i])
+                + Vector(self.normals[j])
+                + Vector(self.normals[k])
+            )
+            < 0
+        ):
             j, k = k, j
         self.faces.append((i, j, k))
 
@@ -75,60 +82,85 @@ class Surface:
 
 
 def torch():
-    # Origin follows the knurled barrel. Lens faces the negative Y axis.
+    # The barrel has the same grip and a flared head matching the inspected
+    # light. Two flat n-gons free a full ring for the collar and the groove.
     mesh = Surface()
-    sides = 10
+    sides = 9
 
-    def rim(y, radius, color, axis=None):
-        first = len(mesh.vertices)
+    def ring(y, radius, color, slope, disc=0):
+        start = len(mesh.vertices)
         for i in range(sides):
-            t = math.tau * i / sides
-            x, z = math.cos(t), math.sin(t)
-            c = color if isinstance(color, str) else color[i % len(color)]
-            mesh.point((radius * x, y, radius * z), c, axis if axis else (x, 0, z))
-        return first
+            a = math.tau * i / sides + math.pi / 18
+            x, z = math.cos(a), math.sin(a)
+            rgb = color if isinstance(color, str) else color[i % len(color)]
+            n = (x, slope, z) if not disc else (0.22 * x, disc, 0.22 * z)
+            mesh.point((radius * x, y, radius * z), rgb, n)
+        return start
 
     prev = None
-    for y, r, c in [
-        (-124.8, 24.6, "202327"),
-        (-125.0, 31.0, "151619"),
-        (-76.0, 30.55, "25272b"),
-        (-48.8, 20.9, "34393b"),
-        (-42.1, 17.8, ["1e2329", "2e3439"]),
-        (62.1, 17.8, ["24272c", "16191b"]),
-        (96.5, 19.1, "353a40"),
+    for y, radius, color, slope in [
+        (-122.6, 25.0, "414a50", -2.3),
+        (-125.0, 33.0, "171b1d", -0.75),
+        (-96.4, 33.95, ("464e55", "30383c", "2d3437"), 0.11),
+        (-95.0, 31.5, "090c0d", 1.3),
+        (-86.0, 31.2, "485057", 0.21),
+        (-50.0, 18.0, ("12181d", "1c2024", "191e22"), 0.18),
+        (69.0, 17.85, ("393f43", "222629", "2c3236"), -0.15),
+        (97.0, 19.25, "171a1d", 0.28),
     ]:
-        row = rim(y, r, c, (0, -1, 0) if y == -124.8 else None)
+        row = ring(y, radius, color, slope)
         if prev is not None:
             mesh.strips(prev, row, sides)
         prev = row
-    for y, r, c, d in [(-124.8, 24.6, "fff1d0", -1), (96.5, 19.1, "21262a", 1)]:
-        row = rim(y, r, c, (0, d, 0))
-        cap = mesh.point((0, y, 0), "fffefe" if d == -1 else "333639", (0, d, 0))
-        mesh.disk(cap, row, sides)
+    for y, radius, color, axis in [
+        (
+            -122.6,
+            25.0,
+            (
+                "dce4e7",
+                "637479",
+                "829198",
+                "92a5ad",
+                "eff4f6",
+                "b1c4cd",
+                "d9e1e5",
+                "46606c",
+                "5b6b78",
+            ),
+            -1,
+        ),
+        (97.0, 19.25, "272b2e", 1),
+    ]:
+        row = ring(y, radius, color, 0.0, axis)
+        for i in range(1, sides - 1):
+            mesh.tri(row, row + i, row + i + 1)
     return mesh
 
 
 def umbrella():
     mesh = Surface()
     # Split each panel into a narrow rib and two fabric spans.
-    peak = mesh.point((0, 531, 0), "3f414a", (0, 1, 0))
-    for row, (r, y, slope) in enumerate([(148, 514, 0.19), (309, 464, 0.45), (436, 379, 0.72)]):
+    peak = mesh.point((0, 574, 0), "181c1d", (0, 1, 0))
+    for row, (r, y, slope) in enumerate(
+        [(148, 557, 0.245), (309, 499, 0.51), (436, 430, 0.75)]
+    ):
         first = len(mesh.vertices)
         for i in range(24):
             rib, place = divmod(i, 3)
-            a = (rib + [0.0, 0.026, 0.5][place]) * math.tau / 8
+            a = (rib + [0.0, 0.022, 0.5][place]) * math.tau / 8
             x, z = math.cos(a), math.sin(a)
-            rr = r * [1.0, 0.997, 0.954][place]
-            height = y + ([0.0, -2.15, [-1.7, -2.4, 8.8][row]][place])
+            rr = r * [1.0, 0.999, 0.945][place]
+            height = y + ([0.0, -2.5, [2.8, 5.1, 12.5][row]][place])
             color = [
-                ["2b2e34", "41454d", "33373e"],
-                ["22252d", "3a3f47", "2c3038"],
-                ["15181c", "2f323a", "202329"],
+                ["141a20", "394048", "23272d"],
+                ["0b1013", "44484e", "222732"],
+                ["0b0d11", "252931", "181b1e"],
             ][row][place]
-            ridge = [0.142, -0.055, 0.0][place] * [-0.61, 1.0, 0.78][row]
+            ridge = [0.142, -0.055, 0.0][place] * [1.3, 1.7, 1.73][row]
             mesh.point(
-                (x * rr, height, z * rr), color, (x * slope - z * ridge, 1.0, z * slope + x * ridge)
+                (x * rr, height, z * rr),
+                color,
+                (x * slope - z * ridge, 1.0, z * slope + x * ridge),
             )
         if row == 0:
             mesh.disk(peak, first, 24)
@@ -140,27 +172,29 @@ def umbrella():
         x, z = math.cos(a), math.sin(a)
         n = (x * 0.62, -1.0, z * 0.62)
         base = len(mesh.vertices)
-        for k in (-1.85, 1.85):
-            mesh.point((x * 2 - z * k, 352, z * 2 + x * k), "b4b7b9", n)
-        mesh.point((x * 239, 486, z * 239), "a9adb0", n)
+        for k in (-2.05, 2.05):
+            mesh.point((x * 2 - z * k, 390, z * 2 + x * k), "555f6a", n)
+        mesh.point((x * 239, 527, z * 239), "9b9fa1", n)
         mesh.tri(base, base + 1, base + 2)
     # Five-sided steel shaft, ferrule and a continuous curved handle.
     rings = [
-        (0, 530, 2.8, "9099a3"),
-        (0, 352, 3.8, "838899"),
-        (0, 64, 3.3, "c6cace"),
-        (0, 54, 9.2, "34383e"),
-        (0, -44, 9.2, "161a21"),
-        (0, -64, 9.1, "1a1c23"),
-        (-8, -84, 9.1, "292d33"),
-        (-29, -93, 9.1, "1e2127"),
-        (-50, -84, 9.1, "252930"),
-        (-58, -64, 9.1, "2c2d30"),
-        (-58, -41, 9.6, "363d46"),
+        (0, 573, 3.4, "9099a3"),
+        (0, 390, 4.5, "838899"),
+        (0, 64, 4.35, "717781"),
+        (0, 54, 9.2, "202323"),
+        (0, -44, 9.2, "191715"),
+        (0, -64, 9.1, "131214"),
+        (-8, -84, 9.1, "292420"),
+        (-29, -93, 9.1, "19181a"),
+        (-50, -84, 9.1, "221e1c"),
+        (-58, -64, 9.1, "312b28"),
+        (-58, -41, 9.6, "171717"),
     ]
     for i, (x, y, r, color) in enumerate(rings):
         first = len(mesh.vertices)
-        tangent = Vector(rings[min(i + 1, len(rings) - 1)][:2]) - Vector(rings[max(i - 1, 0)][:2])
+        tangent = Vector(rings[min(i + 1, len(rings) - 1)][:2]) - Vector(
+            rings[max(i - 1, 0)][:2]
+        )
         tangent.normalize()
         for j in range(5):
             a = j * math.tau / 5
@@ -170,8 +204,8 @@ def umbrella():
             mesh.strips(first - 5, first, 5)
         else:
             pole = first
-    mesh.disk(mesh.point((0, 536, 0), "30333b", (0, 1, 0)), pole, 5)
-    mesh.disk(mesh.point((-58, -45, 0), "6a6d77", (0, 1, 0)), first, 5)
+    mesh.disk(mesh.point((0, 583, 0), "30333b", (0, 1, 0)), pole, 5)
+    mesh.disk(mesh.point((-58, -40, 0), "6a6d77", (0, 1, 0)), first, 5)
     return mesh
 
 
@@ -189,15 +223,30 @@ def phone():
                 direction[(axis + 1) % 3] = a
                 direction[(axis + 2) % 3] = b
                 pt = [direction[i] * extent[i] for i in range(3)]
-                normal = [direction[i] * (1.0 if i == axis else 0.17) for i in range(3)]
+
+                # Model an anodised aluminium edge with a soft return into
+                # the black glass. The four face normals retain a reflection
+                # as the camera orbits. No separate emissive screen.
+                bevel = [0.68, 0.64, 0.28] if axis == 2 else [0.29, 0.29, 0.58]
+                normal = [
+                    direction[i] * (1.0 if i == axis else bevel[i]) for i in range(3)
+                ]
                 if axis == 2:
                     c = (
-                        ("d3dfeb" if b > 0 else "90acc8")
+                        (
+                            ("425762" if a < 0 else "151e23")
+                            if b > 0
+                            else ("07090d" if a < 0 else "0e151a")
+                        )
                         if side > 0
-                        else ("2a303b" if a > 0 else "151923")
+                        else ("222831" if b > 0 else "101418")
                     )
                 else:
-                    c = "454f5d" if direction[2] > 0 else "30363f"
+                    c = (
+                        ("83909d" if direction[1] > 0 else "555b63")
+                        if direction[2] > 0
+                        else "1b2026"
+                    )
                 mesh.point(pt, c, normal)
             mesh.tri(first, first + 1, first + 2)
             mesh.tri(first, first + 2, first + 3)
@@ -207,8 +256,8 @@ def phone():
 def build(dst):
     dst.mkdir(parents=True, exist_ok=True)
     for key, fn, limit in [
-        ("torch", torch, (106, 144)),
-        ("umbrella", umbrella, (165, 240)),
+        ("torch", torch, (92, 140)),
+        ("umbrella", umbrella, (154, 238)),
         ("phone", phone, (24, 12)),
     ]:
         fn().write(dst, key, limit)

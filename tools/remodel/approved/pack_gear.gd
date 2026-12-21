@@ -24,9 +24,9 @@ func _initialize() -> void:
 		material.resource_scene_unique_id = "Housing"
 		material.vertex_color_use_as_albedo = true
 		material.vertex_color_is_srgb = true
-		material.roughness = .84 if part == "umbrella" else .62
-		material.metallic = .12 if part == "torch" else .05
-		material.metallic_specular = .19
+		material.roughness = .67 if part == "umbrella" else .32 if part == "torch" else .25
+		material.metallic = .53 if part == "torch" else .05
+		material.metallic_specular = .27 if part == "umbrella" else .44
 		if part == "umbrella": material.cull_mode = BaseMaterial3D.CULL_DISABLED
 		var mesh := ArrayMesh.new()
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, surface)

@@ -10,27 +10,27 @@ const WRAP := {
 	"shen": [Vector4(7.4, 21.54, 2.56, -15.36), Vector4(14.83, 20.01, 8.03, 1.7), 5.26, 15.77],
 	"qiao": [Vector4(20.41, 8.97, -18., 1.99), Vector4(12.12, 23.9, 9.62, 45.), -9.69, 35.],
 }
-static var _torch_aim := Basis(Vector3.RIGHT, 1.52) * Basis(Vector3.UP, .51)
+static var _torch_aim := Basis(Vector3.RIGHT, 1.52) * Basis(Vector3.UP, .36556)
 
 # R04 has a separate wrist and a single curl axis. Keep the grip relative to
 # the palm and mirror it if the phone changes hands. Angles are in degrees.
 const HANDLES := {
-	1: [Vector3(33.77, -115.72, -6.53), Vector3(-15.99, -1.70, -1.16), 8.0],
-	2: [Vector3(12.10, -80.60, -6.40), Vector3(-105.23, 4.4, -1.33), 56.11],
+	1: [Vector3(41.872, -106.283, -18.475), Vector3(-15.271, 12.054, -1.090), Vector3(20.093, -19.763, 13.694)],
+	2: [Vector3(36.036, -85.919, -4.244), Vector3(-93.960, -4.243, 0.310), Vector3(-6.668, 1.547, -64.186)],
 	4: [Vector3(34.59, -102.54, -8.92), Vector3(-78.407, -76.51, -109.92), 24.32],
 }
 const SLIM_PHONE := [Vector3(30.63, -97.51, -4.21), Vector3(19.663, -80.32, 150.89), 25.0]
 
 const COAT_GRIPS := {
-	1: [Vector3(54.99, -104.92, -29.38), Vector3(69.03, -20.78, -19.71), 45.04],
-	2: [Vector3(40.35, -92.64, -4.70), Vector3(-109.40, -16.00, 8.00), 47.06],
+	1: [Vector3(56.205, -91.466, -22.295), Vector3(53.269, -11.677, 2.944), Vector3(11.465, 23.354, 57.414), Vector3(-8.829, -8.854, 0.391)],
+	2: [Vector3(51.733, -88.255, -12.774), Vector3(-117.189, -15.034, 9.164), Vector3(6.070, -13.065, -56.951)],
 	4: [Vector3(54.11, -104.17, -6.88), Vector3(152.54, -78.76, 4.59), 4.00],
 	5: [Vector3(42.18, -105.88, -12.11), Vector3(-144.64, -69.59, -50.67), 4.00],
 }
 
 const SPORT_GRIPS := {
-	1: [Vector3(30.70, -98.11, -32.53), Vector3(65.19, 0.19, -18.30), 37.69],
-	2: [Vector3(27.26, -79.83, -24.66), Vector3(-91.83, -7.05, 5.66), 52.32],
+	1: [Vector3(34.211, -89.088, -38.322), Vector3(51.354, 2.390, -11.792), Vector3(24.163, 15.763, 51.575), Vector3(-8.751, -8.863, 8.882)],
+	2: [Vector3(30.729, -75.877, -31.318), Vector3(-113.092, -5.433, -7.558), Vector3(20.638, -20.135, -63.145)],
 	4: [Vector3(44.62, -106.71, -35.79), Vector3(-179.02, -73.90, -5.54), 30.99],
 	5: [Vector3(39.68, -115.19, -29.17), Vector3(-169.94, -71.82, -10.82), 24.27],
 	6: [Vector3(38.81, -104.90, -21.05), Vector3(154.18, -64.47, 16.36), 18.11],
@@ -438,8 +438,8 @@ func _grip(bit: int, side: String, prop: Node3D, fresh: bool) -> void:
 	var forearm := Quaternion(Vector3.RIGHT, bend)
 	if bit == 1 and character != "xu":
 		var a := Vector3(32.49, -13.39, -63.48) if sport else Vector3(32.84, -20.26, -59.58)
-		var e := Vector3(99.22, -10.90, 43.37) if sport else Vector3(93.90, -7.30, 62.23)
-		upper = _local_angles(a)
+		var e := Vector3(69.78, 1.11, 52.95) if sport else Vector3(71.01, 17.05, 62.28)
+		upper = Quaternion(Vector3.RIGHT,.303) * _local_angles(a)
 		forearm = _local_angles(e)
 	if character != "xu":
 		var clavicle := skeleton.get_bone_global_pose(_bones["Clavicle" + side]).basis
@@ -456,15 +456,17 @@ func _grip(bit: int, side: String, prop: Node3D, fresh: bool) -> void:
 	else:
 		var level := _torch_aim if bit == 1 else Basis.IDENTITY
 		if bit == 1 and character != "xu":
-			level = Basis(Vector3.RIGHT, 1.52) * Basis(Vector3.UP, deg_to_rad(51.72 if not sport else 61.35))
+			level = Basis(Vector3.RIGHT, 1.52) * Basis(Vector3.UP, deg_to_rad(-10.0 if not sport else -11.0))
 		wrist = (skeleton.get_bone_global_pose(elbow).basis.inverse() * level * prop.basis.transposed()).get_rotation_quaternion()
 	skeleton.set_bone_pose_rotation(hand, wrist)
-	if bit == 1 and character != "xu":
-		var b := Vector3(14.00, 11.00, 45.04) if not sport else Vector3(29.56, 8.09, 28.74)
-		var t := Vector3(-9.00, -7.00, -5.88) if not sport else Vector3(-5.63, -7.00, 8.15)
-		var digit: int = _bones["FingersR"]
-		skeleton.set_bone_pose_rotation(digit, _local_angles(b))
-		skeleton.set_bone_pose_position(digit, skeleton.get_bone_rest(digit).origin + t * .001)
+	# Tool grasps use the complete local digit rotation. Only the two
+	# longer rigs also need a base offset, reset in _equipment on release.
+	if bit != 4:
+		var digit: int = _bones["Fingers" + side]
+		skeleton.set_bone_pose_rotation(digit, _local_angles(fit[2]))
+		if fit.size() == 4:
+			var offset: Vector3 = fit[3]
+			skeleton.set_bone_pose_position(digit, skeleton.get_bone_rest(digit).origin + offset * .001)
 		return
 	var curl := Vector3.BACK
 	if sport:

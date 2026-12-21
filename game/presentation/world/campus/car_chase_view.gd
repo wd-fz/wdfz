@@ -117,8 +117,8 @@ static func build_cabin(parent: Node3D, night_drive := false) -> Node3D:
 	parent.add_child(dash)
 	var column := Node3D.new()
 	column.name = "SteeringColumn"
-	column.position = Vector3(0, -.218, -.45)
-	column.rotation.x = atan2(-.455, .89)
+	column.position = GESTURES.WHEEL_CENTER
+	column.rotation.x = atan2(GESTURES.WHEEL_UP.z, GESTURES.WHEEL_UP.y)
 	parent.add_child(column)
 	var wheel := _cabin_part("driver_rim", night_drive)
 	column.add_child(wheel)
@@ -145,8 +145,8 @@ static func _cabin_part(id: String, night_drive: bool) -> MeshInstance3D:
 			if night_drive:
 				# The escape scene has an additional night adaptation pass. The gauges spill
 				# a little light across the wheel's lip after the surrounding road goes dark.
-				graphite.set_shader_parameter("graphite", Color("#202624"))
-				graphite.set_shader_parameter("sidelight", Color("#5b625e"))
+				graphite.set_shader_parameter("graphite", Color("#1a1719"))
+				graphite.set_shader_parameter("sidelight", Color("#766b67"))
 			graphite.resource_name = surface.resource_name
 			RenderMaterials.set_surface_override(part,slot,graphite)
 			continue
@@ -159,7 +159,7 @@ static func _cabin_part(id: String, night_drive: bool) -> MeshInstance3D:
 		material.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 		material.emission_enabled = true
 		material.emission_texture = material.albedo_texture
-		material.emission = Color("#202925") if rim else Color("#29332f")
+		material.emission = Color("#242021") if rim else Color("#292328")
 		material.emission_energy_multiplier = .30 if rim else .62
 		if finish in ["N02","N03","N04","K04"]:
 			material.albedo_color = Color("#838b83") if finish == "N03" else Color("#787e78")
@@ -167,7 +167,7 @@ static func _cabin_part(id: String, night_drive: bool) -> MeshInstance3D:
 			if night_drive: material.albedo_color = Color("#656e69")
 		if finish == "K06" and id == "dashboard":
 			# V07 has a matt black gauge cowl, without a bright ring round each dial.
-			material.albedo_color = Color("#3a3f3d")
+			material.albedo_color = Color("#18141a")
 			material.metallic = 0.0
 			material.roughness = .72
 			material.emission_energy_multiplier = .18
@@ -177,7 +177,7 @@ static func _cabin_part(id: String, night_drive: bool) -> MeshInstance3D:
 		elif finish in ["L02","L04"]:
 			material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			material.albedo_texture = null
-			material.albedo_color = Color("#d6a266") if finish == "L02" else Color("#e0924d")
+			material.albedo_color = Color("#ea914e") if finish == "L02" else Color("#f37b38")
 			if id == "dashboard" and night_drive and finish == "L04":
 				# This surface contains only the two fixed needles from the cinematic mesh.
 				material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -257,7 +257,7 @@ static func gauge_needle(dash: Node3D, x: float) -> Node3D:
 	needle.rings = 1
 	pointer.mesh = needle
 	var amber := StandardMaterial3D.new()
-	amber.albedo_color = Color("#e8974f")
+	amber.albedo_color = Color("#da4b26")
 	amber.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	pointer.material_override = amber
 	pointer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
