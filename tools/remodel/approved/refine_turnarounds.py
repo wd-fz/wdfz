@@ -10,7 +10,6 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import cv2
-
 from atelier.audit import CAST, ROOT, SOURCE, original, validate
 from capture_people import capture
 from fidelity.frames import Observations
@@ -97,6 +96,7 @@ def compare_front(rows):
 
 def classroom(models, work, audit, frames):
     """Rebuild both reduced, seated surfaces, using their own source ceilings."""
+    from fidelity.packing import seat_scans
     from pupils.row_reduce import GIRL, LIMITS, furniture, solve
     from refine_cast import tips
     from sculpt_seated import pack
@@ -130,7 +130,7 @@ def classroom(models, work, audit, frames):
             pieces = solve(actor, props, work, limits=limits, fit_tips=tips)
             # pack limits vertices, triangles and compressed atlas against
             # the corresponding old surface before replacing its arrays.
-            pack(row, p, actor, pieces)
+            pack(row, p, actor, pieces, recode=seat_scans)
         budget_save(row, models / name)
     verify(base, models / name, work, frames)
 
@@ -164,6 +164,21 @@ def roster(args, work):
                 develop(actor, "R", observations, frames, order)
                 budget_save(actor, dest / filename)
             stage = dest
+        if "class_boy" in actors:
+            # R05 and X09 load the same character. Solve both lighting
+            # conditions on the existing suit before cutting the seated copy.
+            from fidelity import shared_uniform
+            from fidelity.assets import Asset
+            from refine_night import capture as capture_height
+
+            knit = work / "class_uniform"
+            capture(knit / "R", args.godot, ["class_boy"], models)
+            capture_height(knit, models, ["class_boy"])
+            path = models / "class_boy.glb"
+            pupil = Asset(path)
+            cloth = shared_uniform.estimate(pupil, observations, knit)
+            shared_uniform.patch(pupil, shared_uniform.fit(cloth, gain=0.8))
+            budget_save(pupil, path)
     else:
         models = ROOT / CAST
     for role in actors:

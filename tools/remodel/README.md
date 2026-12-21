@@ -829,3 +829,26 @@ python "$a/review_panels.py" "$refs" "$work/people/before" "$work/people/frames"
 `--audit` 复查工程现物，输出原始 PNG、转面和 portraits.csv。删去它并换用空目录会从固定提交重新造型、估计三轮反照率、制作低档同桌坐姿，结果另存于输出目录下的 models。只改代码中已有顶点、UV 对应的颜色和法线，保留骨架和动画。材料拟合使用各视角相交的可见区域估计照明与色差，并在同一材质空间合成，不随视角换图。诊断时固定原图与基线的主体范围。正面和近景的整格差异数、绝对 RGB 差、轮廓交并比、主体、头部、发顶及面部误差有一项恶化就报错。
 
 `python "$a/review_turnarounds.py" "$refs" "$before" "$after" "$work/raw.csv"` 读取两套完整摄影台输出（各含 R、X、V 和 AQ），核对 285 个视窗。参考尺寸、文件哈希和原始 RGB 坐标固定。对完整视窗逐像素比较，不应用遮罩、亮度修正或舍入容差。缺帧、错尺寸、任一格差异达到 0.5% 都返回非零。额外动作、接触测试和无对应原图的模型不能从这张表推断验收结果。
+
+### 实体转面和两种身高参照
+
+[分组实拍与原图](../../pictures/正侧面逐图复核/README.md)。X01–X09 每版共 40 个原生分辨率视窗。X09 含上下两排同学和两组各两张实体图。使用审定的 40 张原图所在的目录作为 `refs`。重建 R05、X05 材质还用到 `jpeglib==1.0.2` 与 libjpeg-turbo 2.1.5 的 `jpegtran`，保留默认量化表和原尺寸。人物和实体复拍均需启动 Godot，命令行里能直接找到 godot 和 blender。
+
+```bash
+a=tools/remodel/approved
+work=$(mktemp -d)
+godot --headless --path . --import
+python "$a/refine_night.py" "$refs" "$work/figures" --audit --engine --frames 19
+mkdir -p "$work/source"
+for file in assets/campus/figures/otherworld/approved/*.glb
+do
+    git show "e2016c7755c447356a4335ee1f2a70e15fbef880:$file" > "$work/source/${file##*/}"
+done
+python "$a/entities/capture.py" "$work/figures/before/turn-X" --turn --models "$work/source"
+python "$a/entities/capture.py" "$work/figures/frames/turn-X" --turn
+python "$a/review_panels.py" "$refs" "$work/figures/before" "$work/figures/frames" "$work/proofs" --groups X --turn
+```
+
+- 删除 `--audit --engine` 并换用空目录时，脚本从固定版本生成拟合模型，放到输出目录的 `models`。导入后再用 `--audit --engine` 检验工程资产。单独复拍可用 `--roles` 传入对应的文件名（去掉扩展名）。制作 X05 坐姿要同时指定 `person sit`。
+- R05 与 X09 共享同班男生。人物重建脚本在三轮材质调整后，用 X09 的两张等身照和 R05 正、侧、背面的可见部分共同估计校服色差。仅修正 16 × 16 色块的平均值，冻结近景领口与脸部所在区域，保留精细纹路。X09 复拍从游戏读这份人物资源。站立和简化坐姿仍分别保留自身的网格预算。坐姿图集在固定质量下超出字节限制时，先以 jpegtran 重排 JPEG 扫描顺序，解码并核对全部 RGB 后才能写入。男生本次从 322,908 字节减至 314,089 字节，低于 318,406 的原始上限。
+- X08 眼睛按真实挂点投影。脸、衣领、湿发和眼皮分开调形，衣物和发束检查局部翻面。X07 贴窗、X06 抓墙、X05 桌椅以及步行和转头的抽样均与颜色判定分开。附加转面每版 182 帧，不作为逐像素通过证据。查看 `figures.csv` 的逐格结果。工具运行完不代表视觉验收通过。

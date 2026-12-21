@@ -13,13 +13,12 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from PIL import Image
-from scipy.ndimage import distance_transform_edt
-
 from atelier.pigment import encode
 from boy.raster import zbuffer
 from finish_mesh import ease
 from fit_pigment import camera, samples
+from PIL import Image
+from scipy.ndimage import distance_transform_edt
 
 TOOL = Path(__file__).resolve().parents[1]
 
@@ -82,7 +81,42 @@ def observation(
     if name == "close":
         strength = 2.7
     if family == "X" and name in ("base", "scaled"):
-        strength = 0.26
+        strength = {"patroller": 0.57, "roam": 0.84}.get(role, 0.26)
+    if family == "X" and role in (
+        "patroller",
+        "roam",
+        "corridor",
+        "teacher",
+        "person",
+        "sit",
+        "perimeter",
+    ):
+        from .weave import low_frequency
+
+        delta = low_frequency(name, delta)
+        if role == "perimeter" and name == "angled":
+            # The illustration contains hands and masonry. The frontal
+            # camera observes only his face. Cut above the coping.
+            strength *= ease((497.0 - np.arange(h, dtype=np.float32)[:, None]) / 89.0)
+        if role == "perimeter" and name in ("front", "back"):
+            delta = cv2.GaussianBlur(delta, (0, 0), 1.63)
+        if role == "perimeter" and name == "wall":
+            strength *= 0.56
+            delta = cv2.GaussianBlur(delta, (0, 0), 24.0)
+            delta = np.clip(delta, -14.0, 8.0)
+        if role == "person" and name == "angled":
+            strength *= (
+                0.95 * ease((811.0 - np.arange(h, dtype=np.float32)[:, None]) / 168.0)
+                + 0.05
+            )
+    if family == "X" and role in ("mouthless", "wide", "offset", "hand"):
+        # Use broad lighting gradients. The desk under the gripping
+        # fingers and its rim must never transfer onto the palm.
+        width = 8.5 if role == "hand" else 4.1
+        field = cv2.GaussianBlur(residual, (0, 0), width)
+        delta = field + 0.31 * np.clip(delta - field, -11.0, 11.0)
+        if role == "hand":
+            strength = {"top": 1.37, "curl": 0.88, "grip": 0.46}[name]
     jumps = np.max(abs(delta), axis=2)
     weight = strength * inner / (1 + (jumps / 55.0) ** 3.4)
     if family == "R":
@@ -233,6 +267,29 @@ def solve(a, parts, shots, j, shape, source, stage=0):
 
             xyz = interpolate(parts[0].astype(np.float32) * 1000, t, b)
             result = cloth(a.role, xyz, n, source[y[sub], x[sub]], result, stage)
+        if shots[0].incidence is not None and a.role in (
+            "patroller",
+            "roam",
+            "corridor",
+            "teacher",
+            "person",
+            "sit",
+            "perimeter",
+        ):
+            from .weave import fragment
+
+            xyz = interpolate(parts[0].astype(np.float32) * 1000.0, t, b)
+            result = fragment(a.role, j, xyz, n, source[y[sub], x[sub]], result, stage)
+        if shots[0].incidence is not None and a.role in (
+            "mouthless",
+            "wide",
+            "offset",
+            "hand",
+        ):
+            from .cinema import diffuse
+
+            xyz = interpolate(parts[0].astype(np.float32) * 1000.0, t, b)
+            result = diffuse(a.role, j, xyz, n, source[y[sub], x[sub]], result, stage)
         out[y[sub], x[sub]] = result
     # Adjust UV margins only to the first six texels outside each island.
     # This keeps the correction continuous in the first two mip levels.
@@ -259,6 +316,8 @@ def fit(a, parts, shots, j, gain, ceiling, stage=0):
     if a.role in ("lin", "shen") and j == 3:
         # The camera and satchel have their own engraved details. Do not
         # transfer neighbouring fabric onto them as they swing.
+        return 0
+    if a.role in ("mouthless", "wide", "offset") and j == 2:
         return 0
     old = a.g.image_bytes(j)
     im = Image.open(BytesIO(old))

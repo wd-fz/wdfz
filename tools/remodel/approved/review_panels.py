@@ -10,9 +10,8 @@ from collections import defaultdict
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
-
 from fidelity.turn import ANGLES, CENTRE
+from PIL import Image
 from review_turnarounds import png, references, windows
 
 
@@ -54,13 +53,20 @@ def comparison(original, before, after, cells, out):
     lossless(out, [source, *samples])
 
 
-def rotation(before, after, role, out):
+def rotation(before, after, role, out, *, figure=False):
     groups = []
     for angles in ANGLES:
         for root in (before, after):
-            shots = [png(root / "spin" / role / (str(a) + ".png")) for a in angles]
+            shots = [
+                png(root / "turn-X" / "shots" / f"{role}-{a}.png")
+                if figure
+                else png(root / "spin" / role / (str(a) + ".png"))
+                for a in angles
+            ]
             if any(s.shape != (480, 480, 3) or s.std() < 1 for s in shots):
                 raise ValueError("Incomplete turn: " + role)
+            if len({s.tobytes() for s in shots}) != len(angles):
+                raise ValueError("Duplicate angle: " + role)
             groups.append(np.hstack(shots))
     lossless(out, groups)
 
@@ -90,7 +96,18 @@ def main():
             cells,
             args.output / (sheet + ".webp"),
         )
-    if args.turn:
+    if args.turn and "X" in args.groups:
+        from refine_night import ROLES
+
+        for role in ROLES:
+            rotation(
+                args.before,
+                args.after,
+                role,
+                args.output / ("turn-X-" + role + ".webp"),
+                figure=True,
+            )
+    if args.turn and "R" in args.groups:
         for role in CENTRE:
             rotation(
                 args.before, args.after, role, args.output / ("turn-" + role + ".webp")

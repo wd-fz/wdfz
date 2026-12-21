@@ -40,7 +40,7 @@ def atlas_tile(actor, image, mat, cell, paint):
     return x + 4, y + 4, size
 
 
-def pack(row, part, actor, pieces, *, atlas_limit=None):
+def pack(row, part, actor, pieces, *, atlas_limit=None, recode=None):
     paint = Image.new("RGB", (2048, 1024), "white")
     xyz, normals, t, uv, colors = [], [], [], [], []
     slots = {}
@@ -97,7 +97,11 @@ def pack(row, part, actor, pieces, *, atlas_limit=None):
         if buf.tell() <= byte_limit:
             break
     else:
-        raise ValueError(f"{actor.role} exceeded JPEG budget")
+        if recode is None:
+            raise ValueError(f"{actor.role} exceeded JPEG budget")
+        buf = BytesIO(recode(buf.getvalue(), byte_limit))
+        if len(buf.getbuffer()) > byte_limit:
+            raise ValueError(f"{actor.role} exceeded JPEG budget")
     row.changes[row.doc["images"][image]["bufferView"]] = buf.getvalue()
     print(
         part["material"],
@@ -105,7 +109,7 @@ def pack(row, part, actor, pieces, *, atlas_limit=None):
         "vertices",
         len(part["indices"]),
         "triangles",
-        buf.tell(),
+        len(buf.getbuffer()),
         "atlas bytes",
     )
 

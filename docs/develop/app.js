@@ -130,7 +130,7 @@ function snippet(r, ts) {
 const NEWS = {
   date: '2026-12-21',
   items: [
-    { kind: 'pr', state: '审查中', title: '正面与侧面逐图复核', body: link('#100 七人转面与原图', 'blob/codex/refine-cast-1216/pictures/正侧面逐图复核/README.md') + '　28 格差异数下降，均未通过逐像素门槛。' },
+    { kind: 'pr', state: '审查中', title: '正面与侧面逐图复核', body: link('#100 人物和实体转面与原图', 'blob/codex/refine-cast-1216/pictures/正侧面逐图复核/README.md') + '　68 格差异数下降，均未通过逐像素门槛。' },
     { kind: 'pr', state: '审查中', title: '独立于主线统计', body: link('#111 Android 单包', 'pull/111') + '　' + link('#100 角色与模型精修', 'pull/100') },
     { kind: 'merge', state: '已合并', title: '校园复查', body: link('#119', 'pull/119') + ' 跨日再看校园旧物，空抽屉也有三种细节。' },
     { kind: 'merge', state: '已合并', title: '快照附带调试安装包', body: link('#120', 'pull/120') + ' 登记 R-027：后续快照须附带同一源码构建的三档 Android 调试安装包，尚未实施。' },
