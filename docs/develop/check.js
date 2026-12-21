@@ -25,12 +25,22 @@ const check = (name, ok, detail = '') => {
     // GitHub 公开接口可能限流或被拦截，看板会回退到已核实记录，不计为脚本错误
     page.on('console', m => { if (m.type() === 'error' && !/api\.github\.com/.test(m.location().url || '')) errors.push(m.text() + ' ' + (m.location().url || '')) })
     await page.goto(url, { waitUntil: 'networkidle' })
+    await settle(page)
     return page
   }
+  // 等待入场动画、数字滚动与过渡结束（无限循环的动画不计）
+  const settle = page => page.waitForFunction(() => !document.querySelector('[data-counting]') &&
+    document.getAnimations().every(a => a.playState !== 'running' || a.effect.getComputedTiming().iterations === Infinity), null, { timeout: 10000 })
   const shot = async (page, name, full = true) => {
     if (!shots) return
+    if (full) {
+      // 先滚动一遍，让进入视口才展开的分布条完成展开
+      const height = await page.evaluate(() => document.documentElement.scrollHeight)
+      for (let y = 0; y < height; y += 500) { await page.evaluate(top => window.scrollTo(0, top), y); await page.waitForTimeout(60) }
+    }
     await page.evaluate(() => window.scrollTo(0, 0))
-    await page.waitForTimeout(300)
+    await page.waitForTimeout(100)
+    await settle(page)
     await page.screenshot({ path: `${shots}/${name}.png`, fullPage: full })
   }
   const rowCount = page => page.locator('#rows .row').count()
@@ -40,6 +50,7 @@ const check = (name, ok, detail = '') => {
   check('载入全部事项', await rowCount(page) === total && await page.textContent('#count') === total + ' / ' + total, total + ' 项')
   const stats = await page.$$eval('.stat-value b', els => els.map(e => +e.textContent))
   check('统计卡数字', JSON.stringify(stats) === JSON.stringify([total, ...states.map(s => count('status', s))]), stats.join(' / '))
+  check('入场动画结束且无常驻动画', await page.evaluate(() => document.getAnimations().every(a => a.playState !== 'running')) && await page.textContent('.progress-head b') === String(count('status', '已完成')))
   const label = await page.getAttribute('.segbar', 'aria-label')
   check('整体进度无障碍名称', states.every(s => label.includes(s + ' ' + count('status', s) + ' 项')), label)
   for (const key of ['module', 'priority', 'version']) {
@@ -108,6 +119,18 @@ const check = (name, ok, detail = '') => {
   check('浏览器返回上一分区', await page.isVisible('#review') && !(await page.isVisible('#release')))
   await page.goBack()
   check('再次返回进度总览', await page.isVisible('#board'))
+  await settle(page)
+  const bar = await page.evaluate(() => [document.querySelector('.ind').getBoundingClientRect(), document.querySelector('.top nav a.on').getBoundingClientRect()].map(r => [Math.round(r.left), Math.round(r.width)]))
+  check('分区指示条对齐当前分区', bar[0].join() === bar[1].join(), bar.map(b => b.join('/')).join(' · '))
+
+  // 滚动：顶栏阴影与回到顶部
+  await page.evaluate(() => window.scrollTo(0, 2400))
+  await page.waitForTimeout(150)
+  check('滚动后顶栏阴影与回到顶部按钮', await page.evaluate(() => document.querySelector('.top').classList.contains('scrolled')) && await page.isVisible('.totop'))
+  await page.click('.totop')
+  await page.waitForFunction(() => window.scrollY === 0, null, { timeout: 5000 }).catch(() => {})
+  await page.waitForTimeout(400)
+  check('回到顶部', await page.evaluate(() => window.scrollY) === 0 && !(await page.isVisible('.totop')))
 
   // 网址参数还原
   const restored = await open({}, base + '?status=' + encodeURIComponent('待验证') + '&priority=P0')
@@ -131,6 +154,8 @@ const check = (name, ok, detail = '') => {
 
   // 手机窄屏与减少动态效果
   const phone = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: shots ? 2 : 1, isMobile: true, hasTouch: true, reducedMotion: 'reduce' })
+  const still = await phone.evaluate(() => [document.getAnimations().length, ...[...document.querySelectorAll('.stat-value b')].map(b => +b.textContent)])
+  check('减少动态效果时无动画且数字直接为最终值', still[0] === 0 && still.slice(1).join() === [total, ...states.map(s => count('status', s))].join(), still.join(' / '))
   for (const hash of ['#board', '#review', '#release']) {
     await phone.click('.top nav a[href="' + hash + '"]')
     if (hash === '#release') await phone.waitForSelector('#sync.ok, #sync.off')

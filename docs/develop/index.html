@@ -10,10 +10,10 @@
 <a class="skip" href="#main">跳到主要内容</a>
 <header class="top"><div class="wrap">
 <a class="brand" href="../"><svg width="28" height="32" viewBox="0 0 32 36" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M3 30V6l13-4 13 4v24l-13 4zM9 28V10l10-3v24M23 11v15M15 18v3"/></svg>WDFZ</a>
-<nav aria-label="看板分区"><a href="#board">进度总览</a><a href="#review">审查与整改</a><a href="#release">版本与 CI</a></nav>
+<nav aria-label="看板分区"><a href="#board">进度总览</a><a href="#review">审查与整改</a><a href="#release">版本与 CI</a><span class="ind" aria-hidden="true"></span></nav>
 <a class="repo" href="https://github.com/wd-fz/wdfz"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.6 1.8h8v10.4h-8A1.6 1.6 0 0 0 3 13.8V3.4a1.6 1.6 0 0 1 1.6-1.6zM3 13.8a1.6 1.6 0 0 0 1.6 1.6h8v-3.2"/></svg>GitHub<span class="ext" aria-hidden="true">↗</span></a>
 </div></header>
-<main id="main" class="wrap">
+<main id="main" class="wrap" tabindex="-1">
 <section class="hero">
 <div class="hero-copy">
 <small class="eyebrow">WDFZ　/　武大附中 · 里世界</small>
@@ -23,7 +23,7 @@
 <div id="progress" class="progress"></div>
 </div>
 </section>
-<section id="board" aria-label="进度总览">
+<section id="board" aria-label="进度总览" aria-busy="true">
 <div id="stats" class="stats"><i class="sk"></i><i class="sk"></i><i class="sk"></i><i class="sk"></i></div>
 <div class="section-head"><h2>事项分布</h2><div class="legend" id="legend"></div></div>
 <div class="dist"><article class="card" id="by-module"><i class="sk flat"></i></article><article class="card" id="by-other"><i class="sk flat"></i></article></div>
@@ -38,6 +38,7 @@
 <footer class="foot"><p id="source">数据来自审查主表与公开摘要。</p><nav aria-label="相关链接"><a href="https://github.com/wd-fz/wdfz/tree/main/review/daily">开发日报<span class="ext" aria-hidden="true">↗</span></a><a href="../wiki/">玩家 Wiki<span class="ext" aria-hidden="true">↗</span></a><a href="../">进入游戏<span class="ext" aria-hidden="true">↗</span></a></nav></footer>
 </main>
 <dialog aria-labelledby="title"></dialog>
-<div id="tip" class="tip" role="tooltip" hidden></div>
+<div id="tip" class="tip" role="tooltip"></div>
+<button class="totop" type="button" aria-label="回到顶部"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V3.6M3.8 7.6 8 3.4l4.2 4.2"/></svg></button>
 <script src="app.js"></script>
 </html>

@@ -28,7 +28,23 @@ const val = k => $('#' + k).value
 const change = (k, v) => { $('#' + k).value = v }
 const params = new URLSearchParams(location.search)
 const issue = id => 'issues?q=' + encodeURIComponent('is:issue ' + id)
-const motion = () => matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
+const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+const motion = () => reduced() ? 'auto' : 'smooth'
+const hover = matchMedia('(hover: hover) and (pointer: fine)')
+// 数字滚动到最终值；减少动态效果或标签页在后台时直接显示结果
+function countUp(el, to, delay = 0) {
+  if (reduced() || !to) { el.textContent = to; return }
+  el.textContent = 0
+  el.dataset.counting = ''
+  const start = performance.now() + delay
+  const tick = now => {
+    const t = Math.min(1, Math.max(0, (now - start) / 900))
+    el.textContent = Math.round(to * (1 - (1 - t) ** 3))
+    if (t < 1) requestAnimationFrame(tick)
+    else delete el.dataset.counting
+  }
+  requestAnimationFrame(tick)
+}
 // 关联版本：正式版本号从新到旧，其余（如“跨版本”）排在最后
 const byVersion = (a, b) => {
   const x = /^v([\d.]+)$/.exec(a), y = /^v([\d.]+)$/.exec(b)
@@ -89,17 +105,20 @@ async function init() {
     '<div class="legend">' + legend + '</div>'
   $('#legend').innerHTML = legend
 
-  $('#stats').innerHTML = [['', 'all', '全部事项'], ...STATES.map(([s, k]) => [s, k, s])].map(([s, k, label]) => {
+  $('#stats').innerHTML = [['', 'all', '全部事项'], ...STATES.map(([s, k]) => [s, k, s])].map(([s, k, label], i) => {
     const n = s ? count(rows, s) : total
-    return '<button class="stat s-' + k + '" type="button" data-state="' + s + '" aria-pressed="false"><span class="stat-icon">' + icon[k] + '</span><span class="stat-label">' + label + '</span><span class="stat-value"><b>' + n + '</b><em>' + (s ? pct(n) + '%' : '项') + '</em></span></button>'
+    return '<button class="stat spot s-' + k + '" type="button" data-state="' + s + '" aria-pressed="false" aria-label="' + label + ' ' + n + ' 项' + (s ? '，占 ' + pct(n) + '%' : '') + '" style="--i:' + i + '"><span class="stat-icon">' + icon[k] + '</span><span class="stat-label">' + label + '</span><span class="stat-value"><b>' + n + '</b><em>' + (s ? pct(n) + '%' : '项') + '</em></span></button>'
   }).join('')
+  $$('.stat-value b').forEach((b, i) => countUp(b, +b.textContent, 180 + i * 70))
+  countUp($('.progress-head b'), counts[0], 420)
+  $('#board').removeAttribute('aria-busy')
 
   // 分布：同一张卡片内共用比例尺，柱长为事项数，分段为状态
   const groups = (key, sort) => [...new Set(rows.map(r => r[key]))].map(v => {
     const list = rows.filter(r => r[key] === v)
     return { key, v, n: list.length, c: STATES.map(([s]) => count(list, s)) }
   }).sort(sort)
-  const bars = (list, max) => '<div class="bars">' + list.map(g => '<button class="bar-row" type="button" data-key="' + g.key + '" data-value="' + esc(g.v) + '" aria-pressed="false" aria-label="' + esc(g.v) + '：共 ' + g.n + ' 项，' + STATES.map(([s], i) => s + ' ' + g.c[i]).join('，') + '。筛选事项">' +
+  const bars = (list, max) => '<div class="bars">' + list.map((g, i) => '<button class="bar-row" type="button" style="--i:' + i + '" data-key="' + g.key + '" data-value="' + esc(g.v) + '" aria-pressed="false" aria-label="' + esc(g.v) + '：共 ' + g.n + ' 项，' + STATES.map(([s], i) => s + ' ' + g.c[i]).join('，') + '。筛选事项">' +
     '<span class="bar-name">' + esc(g.v) + '</span><span class="bar-track"><span class="bar-fill" style="width:' + (g.n * 100 / max).toFixed(2) + '%">' +
     STATES.map(([, k], i) => g.c[i] ? '<i class="seg s-' + k + '" style="flex-grow:' + g.c[i] + '"></i>' : '').join('') + '</span></span><span class="bar-num">' + g.n + '</span></button>').join('') + '</div>'
   const head = (title, note) => '<header class="card-head"><h3>' + title + '</h3><span>' + note + '</span></header>'
@@ -110,6 +129,11 @@ async function init() {
   $('#by-module').innerHTML = head('按模块', modules.length + ' 个模块') + bars(modules, Math.max(...modules.map(g => g.n)))
   $('#by-other').innerHTML = head('按优先级', 'P0 最高') + bars(levels, side) + head('按关联版本', '关联验收批次') + bars(versions, side)
   const lookup = new Map([...modules, ...levels, ...versions].map(g => [g.key + '|' + g.v, g]))
+  // 分布条进入视口时从基线展开
+  const reveal = new IntersectionObserver(list => list.forEach(e => {
+    if (e.isIntersecting) { e.target.classList.add('in'); reveal.unobserve(e.target) }
+  }), { threshold: 0.2 })
+  for (const c of $$('.dist .card')) reduced() ? c.classList.add('in') : reveal.observe(c)
 
   const labels = { version: '全部版本', module: '全部模块', status: '全部状态', priority: '全部优先级' }
   for (const k in labels) {
@@ -138,7 +162,8 @@ async function init() {
   })
 
   const haystack = r => [r.id, r.title, r.module, r.version, r.priority, r.status, r.original, r.criteria, r.reply, ...Object.keys(r.links), ...Object.values(r.links), ...r.pr.map(p => '#' + p)].join(' ').toLowerCase()
-  const row = r => '<button class="grid row s-' + KEY[r.status] + '" type="button" data-id="' + esc(r.id) + '"><code>' + esc(r.id) + '</code><strong>' + esc(r.title) + '</strong><span class="tag">' + esc(r.module) + '</span><span class="ver">' + esc(r.version) + '</span><span class="st">' + pill(r.status) + '</span>' + prio(r.priority) + '<span class="arrow" aria-hidden="true">' + icon.chev + '</span></button>'
+  const row = (r, i) => '<button class="grid row s-' + KEY[r.status] + '" type="button" style="--i:' + Math.min(i, 14) + '" data-id="' + esc(r.id) + '"><code>' + esc(r.id) + '</code><strong>' + esc(r.title) + '</strong><span class="tag">' + esc(r.module) + '</span><span class="ver">' + esc(r.version) + '</span><span class="st">' + pill(r.status) + '</span>' + prio(r.priority) + '<span class="arrow" aria-hidden="true">' + icon.chev + '</span></button>'
+  let first = true
   function render() {
     const query = new URLSearchParams()
     fields.forEach(k => { if (val(k)) query.set(k, val(k)) })
@@ -159,6 +184,8 @@ async function init() {
     $$('.filters select').forEach(s => s.classList.toggle('set', !!s.value))
     $('#reset').disabled = !fields.some(val)
     $('#count').textContent = matches.length + ' / ' + total
+    $('#rows').classList.toggle('first', first)
+    first = false
     $('#rows').innerHTML = matches.map(row).join('') || '<div class="empty">' + icon.search + '<strong>没有匹配事项</strong><span>请调整条件或点击重置。</span><button type="button" data-reset>重置筛选</button></div>'
   }
   $('#rows').addEventListener('click', e => { if (e.target.closest('[data-reset]')) { reset(); $('#q').focus() } })
@@ -175,7 +202,8 @@ async function init() {
   const tip = $('#tip')
   function showTip(el) {
     tip.innerHTML = tipFor(el)
-    tip.hidden = false
+    const shown = tip.classList.contains('show')
+    if (!shown) tip.style.transition = 'none'
     const anchor = (el.querySelector('.bar-fill') || el).getBoundingClientRect()
     const box = tip.getBoundingClientRect()
     const x = Math.min(Math.max(8, anchor.right - box.width / 2), innerWidth - box.width - 8)
@@ -183,18 +211,19 @@ async function init() {
     const floor = Math.max(8, $('.top').getBoundingClientRect().bottom + 8)
     tip.style.left = x + 'px'
     tip.style.top = (y < floor ? anchor.bottom + 12 : y) + 'px'
+    if (!shown) { tip.getBoundingClientRect(); tip.style.transition = '' }
+    tip.classList.add('show')
   }
-  function hideTip() { tip.hidden = true }
+  function hideTip() { tip.classList.remove('show') }
   document.addEventListener('pointerover', e => {
     const el = e.pointerType !== 'touch' && e.target.closest('.bar-row,[data-seg]')
     el ? showTip(el) : hideTip()
   })
   document.addEventListener('focusin', e => { const el = e.target.closest('.bar-row'); el ? showTip(el) : hideTip() })
   document.addEventListener('focusout', hideTip)
-  addEventListener('scroll', hideTip, { passive: true })
 
   // 审查与整改
-  const card = r => '<button class="entry s-' + KEY[r.status] + '" type="button" data-id="' + esc(r.id) + '"><span class="entry-top"><code>' + esc(r.id) + '</code>' + prio(r.priority) + '<span class="entry-meta">' + esc(r.module) + ' · ' + esc(r.version) + '</span></span><strong>' + esc(r.title) + '</strong><p>' + esc(r.reply) + '</p></button>'
+  const card = r => '<button class="entry spot s-' + KEY[r.status] + '" type="button" data-id="' + esc(r.id) + '"><span class="entry-top"><code>' + esc(r.id) + '</code>' + prio(r.priority) + '<span class="entry-meta">' + esc(r.module) + ' · ' + esc(r.version) + '</span></span><strong>' + esc(r.title) + '</strong><p>' + esc(r.reply) + '</p></button>'
   $('#review').innerHTML = '<div class="section-head"><h2>开发动态 <small>' + NEWS.date + '</small></h2>' + link('开放 PR', 'pulls') + '</div><ol class="timeline">' +
     NEWS.items.map(n => '<li class="tl ' + (n.kind === 'merge' ? 's-ok' : 's-all') + '"><span class="dot">' + icon[n.kind] + '</span><div class="tl-body"><p class="tl-title"><b class="badge">' + n.state + '</b>' + n.title + '</p><p>' + n.body + '</p></div></li>').join('') + '</ol>' +
     '<div class="section-head"><h2>审查与整改 <small>' + total + ' 项</small></h2>' + link('历史答复', 'blob/main/' + review) + '</div><p class="intro">下列为全部事项的公开摘要，按状态分组。点开查看验收标准与证据。原表的“待完成”归入“未完成”。</p>' +
@@ -233,7 +262,21 @@ async function init() {
     '<p class="sync" id="sync">正在核对 GitHub 公开发行列表…</p><p class="note">归档依据：' + link('2026-12-20 日报', 'blob/main/review/daily/2026-12-20.md') + '。关联版本用于追踪验收范围，不表示该版本已包含所有改动。</p>' +
     '<div class="section-head"><h2>CI 检查范围</h2>' + link('Actions 记录', 'actions') + '</div>' +
     CI.map(([group, list]) => '<h3 class="sub">' + group + '</h3><div class="ci' + (list.length === 2 ? ' two' : '') + '">' +
-      list.map(([name, tier, text]) => '<article class="ci-card"><header><h4>' + name + '</h4><span class="tier">' + tier + '</span></header><p>' + text + '</p></article>').join('') + '</div>').join('')
+      list.map(([name, tier, text]) => '<article class="ci-card spot"><header><h4>' + name + '</h4><span class="tier">' + tier + '</span></header><p>' + text + '</p></article>').join('') + '</div>').join('')
+
+  // 分区指示条随当前分区滑动；尺寸变化时直接对齐
+  const ind = $('.top nav .ind')
+  function placeInd(animate) {
+    const a = $('.top nav a.on')
+    if (!a) return
+    if (!animate) ind.style.transition = 'none'
+    ind.style.setProperty('--x', a.offsetLeft + 'px')
+    ind.style.setProperty('--w', a.offsetWidth + 'px')
+    if (!animate) { ind.getBoundingClientRect(); ind.style.transition = '' }
+    ind.classList.add('ready')
+  }
+  new ResizeObserver(() => placeInd(false)).observe($('.top nav'))
+  if (document.fonts) document.fonts.ready.then(() => placeInd(false))
 
   let requested = false
   function tab() {
@@ -244,6 +287,7 @@ async function init() {
       a.classList.toggle('on', on)
       on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')
     }
+    placeInd(ind.classList.contains('ready'))
     hideTip()
     if (current === '#release' && !requested) { requested = true; releases() }
   }
@@ -262,7 +306,7 @@ async function init() {
 }
 
 function versionCards(list, live) {
-  return list.map((x, i) => '<article class="ver-card ' + (i ? 's-all' : 's-mint') + '"><span class="ver-kind">' + icon.tag + (i ? '快照' : '正式版') + ' · ' + (live ? '已发布' : '已有发布记录') + '</span>' +
+  return list.map((x, i) => '<article class="ver-card spot ' + (i ? 's-all' : 's-mint') + '"><span class="ver-kind">' + icon.tag + (i ? '快照' : '正式版') + ' · ' + (live ? '已发布' : '已有发布记录') + '</span>' +
     '<a class="ver-tag" target="_blank" rel="noopener" href="https://github.com/wd-fz/wdfz/releases/tag/' + encodeURIComponent(x.tag_name) + '">' + esc(x.tag_name) + '<span class="ext" aria-hidden="true">↗</span></a>' +
     '<time datetime="' + esc(x.published_at) + '">' + new Date(x.published_at).toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'Asia/Shanghai' }) + ' 发布</time></article>').join('')
 }
@@ -283,6 +327,41 @@ async function releases() {
     sync.className = 'sync off'
   }
 }
+
+// 顶栏阴影与回到顶部
+const header = $('.top'), totop = $('.totop')
+let ticking = false
+addEventListener('scroll', () => {
+  $('#tip').classList.remove('show')
+  if (ticking) return
+  ticking = true
+  requestAnimationFrame(() => {
+    ticking = false
+    header.classList.toggle('scrolled', scrollY > 4)
+    totop.classList.toggle('show', scrollY > innerHeight * 1.2)
+  })
+}, { passive: true })
+totop.onclick = () => {
+  scrollTo({ top: 0, behavior: motion() })
+  $('#main').focus({ preventScroll: true })
+}
+
+// 精细指针：头图轻微视差、卡片跟随光斑
+const hero = $('.hero')
+hero.addEventListener('pointermove', e => {
+  if (!hover.matches || reduced()) return
+  const b = hero.getBoundingClientRect()
+  hero.style.setProperty('--px', ((e.clientX - b.left) / b.width - 0.5) * -14 + 'px')
+  hero.style.setProperty('--py', ((e.clientY - b.top) / b.height - 0.5) * -10 + 'px')
+})
+hero.addEventListener('pointerleave', () => { hero.style.removeProperty('--px'); hero.style.removeProperty('--py') })
+document.addEventListener('pointermove', e => {
+  const el = hover.matches && e.target.closest && e.target.closest('.spot')
+  if (!el) return
+  const b = el.getBoundingClientRect()
+  el.style.setProperty('--mx', e.clientX - b.left + 'px')
+  el.style.setProperty('--my', e.clientY - b.top + 'px')
+}, { passive: true })
 
 init().catch(e => {
   $('#base').innerHTML = '<span class="chip error">审查数据载入失败，请刷新重试。</span>'
