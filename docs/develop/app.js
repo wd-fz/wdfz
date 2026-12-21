@@ -128,8 +128,9 @@ function snippet(r, ts) {
   return ''
 }
 const NEWS = {
-  date: '2026-12-21',
+  date: '2026-12-22',
   items: [
+    { kind: 'merge', state: '已发布', title: 'v0.8.4 正式版', body: link('下载与发行说明', 'releases/tag/v0.8.4') + '　' + link('合并 #100', 'pull/100') + '　' + link('结局修复 #121', 'pull/121') + '　优化切换画质、教室回放和联机重连。四个平台的 6 个安装包均有校验值和构建记录。' + link('查看发行检查', 'actions/runs/50870925096') },
     { kind: 'pr', state: '已复拍', title: '粉笔盒松手、收手和黑板书写', body: link('#100 全部 25 项模型对照', 'blob/main/pictures/正侧面逐图复核/README.md') + '　修正三处手部动作后，285 格的平均色差均低于起点，仍无一格通过逐像素门槛。' + link('查看手部对照', 'blob/main/pictures/正侧面逐图复核/quick/preview-8.jpg') },
     { kind: 'pr', state: '审查中', title: '独立于主线统计', body: link('#111 Android 单包', 'pull/111') },
     { kind: 'merge', state: '已合并', title: '校园复查', body: link('#119', 'pull/119') + ' 跨日再看校园旧物，空抽屉也有三种细节。' },
@@ -140,7 +141,7 @@ const NEWS = {
 }
 // 公开 API 不可用时展示的已核实发行记录
 const KNOWN = [
-  { tag_name: 'v0.8.3', published_at: '2026-12-15T19:05:53Z' },
+  { tag_name: 'v0.8.4', published_at: '2026-12-21T20:21:52Z' },
   { tag_name: 'v0.8.3-snapshot-76c3931ff7fc', published_at: '2026-12-20T12:16:29Z' }
 ]
 const CI = [
