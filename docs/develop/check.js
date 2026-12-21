@@ -120,6 +120,11 @@ const check = (name, ok, detail = '') => {
   check('搜索编号', await rowCount(page) === rows.filter(r => haystack(r).includes(term)).length)
   await page.fill('#q', '不存在的检索词zz')
   check('空结果说明当前条件', await page.isVisible('.empty') && await rowCount(page) === 0 && (await page.textContent('.empty')).includes('不存在的检索词zz'))
+  // 保持为空时继续输入：只更新条件文字，空结果不再重新淡入
+  await settle(page)
+  await page.type('#q', 'z')
+  const emptyAnim = await page.$eval('.empty-in', el => el.getAnimations().length)
+  check('继续输入时空结果不闪动', emptyAnim === 0 && (await page.textContent('.empty')).includes('不存在的检索词zzz'), emptyAnim + ' 个动画')
   await page.click('.empty [data-reset]')
   check('空结果一键清除并可撤销', await rowCount(page) === total && await page.inputValue('#q') === '' && await page.isVisible('#chips [data-undo]'))
 
@@ -268,8 +273,12 @@ const check = (name, ok, detail = '') => {
   await idle(page, '#review')
   check('浏览器返回上一分区', await page.isVisible('#review') && !(await page.isVisible('#release')))
   await page.goBack()
+  // 总览一显示就记下其中的样式动画：入场只在首次载入播放，回到总览不应重播
+  await page.waitForFunction(() => !document.querySelector('#board').hidden)
+  const replay = await page.evaluate(() => document.getAnimations().filter(a => a.animationName && a.effect && a.effect.target && a.effect.target.closest('#board')).map(a => a.animationName + '@' + a.effect.target.className))
   await idle(page, '#board')
   check('再次返回进度总览', await page.isVisible('#board'))
+  check('回到总览不重播入场动画', replay.length === 0, replay.join(' ') || '无')
   const bar = await page.evaluate(() => [document.querySelector('.ind').getBoundingClientRect(), document.querySelector('.top nav a.on').getBoundingClientRect()].map(r => [Math.round(r.left), Math.round(r.width)]))
   check('分区指示条对齐当前分区', bar[0].join() === bar[1].join(), bar.map(b => b.join('/')).join(' · '))
 

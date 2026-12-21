@@ -85,7 +85,9 @@ a.chip:hover{border-color:var(--axis);color:var(--ink)}
 
 /* 统计卡 */
 .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
-.stat{--fill:linear-gradient(180deg,var(--card-2),var(--card));position:relative;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:14px;padding:18px 20px;border:1px solid var(--line);border-radius:var(--radius);transition:border-color .2s,transform .2s var(--ease),box-shadow .25s,scale .12s,--spot .3s;animation:rise .6s var(--ease) both;animation-delay:calc(.1s + var(--i,0) * 70ms)}
+.stat{--fill:linear-gradient(180deg,var(--card-2),var(--card));position:relative;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:14px;padding:18px 20px;border:1px solid var(--line);border-radius:var(--radius);transition:border-color .2s,transform .2s var(--ease),box-shadow .25s,scale .12s,--spot .3s}
+/* 统计卡只在首次载入时依次升起；之后回到总览不再重播 */
+.stats.first .stat{animation:rise .6s var(--ease) both;animation-delay:calc(.1s + var(--i,0) * 70ms)}
 .stat-icon{grid-row:1/3;display:grid;place-items:center;width:44px;height:44px;border-radius:12px;color:var(--ci);background:color-mix(in srgb,var(--c) 15%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 32%,transparent)}
 .stat-icon .ico{width:22px;height:22px}
 .stat-label{color:var(--ink-2);font-size:13.5px}
@@ -139,7 +141,8 @@ a.chip:hover{border-color:var(--axis);color:var(--ink)}
 .hint{display:grid;place-items:center;min-width:22px;height:22px;padding:0 6px;border:1px solid var(--line-2);border-radius:6px;color:var(--ink-3);font:12px/1 var(--mono)}
 .search:focus-within .hint,.search.has .hint{display:none}
 .clear{display:none;place-items:center;width:30px;height:30px;margin-right:-8px;border-radius:8px;color:var(--ink-3);transition:background .15s,color .15s,scale .12s}
-.search.has .clear{display:grid;animation:pop-in .2s var(--spring)}
+.search.has .clear{display:grid}
+.search.has .clear.pop{animation:pop-in .2s var(--spring)}
 .clear:hover{background:var(--card-3);color:var(--ink)}
 .clear:active{scale:.9}
 mark{padding:0 1px;border-radius:3px;background:#85e1c43d;color:var(--ink)}
@@ -161,7 +164,7 @@ select option{background:var(--card);color:var(--ink)}
 .chips-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:2px 2px 14px}
 .fchip{display:inline-flex;align-items:center;gap:2px;height:30px;padding:0 3px 0 12px;border:1px solid #85e1c455;border-radius:999px;background:color-mix(in srgb,var(--mint) 8%,var(--card));color:var(--ink-2);font-size:13px;white-space:nowrap}
 .fchip b{max-width:16em;overflow:hidden;color:var(--ink);font-weight:600;text-overflow:ellipsis}
-.fchip.new{animation:pop-in .3s var(--spring) both}
+.fchip.pop{animation:pop-in .3s var(--spring) both}
 .fchip button,.undo .x{display:grid;place-items:center;width:24px;height:24px;margin-left:4px;border-radius:50%;color:var(--ink-3);transition:background .15s,color .15s,scale .12s}
 .fchip button:hover,.undo .x:hover{background:#85e1c41f;color:var(--ink)}
 .fchip button:active,.undo .x:active{scale:.88}
@@ -169,7 +172,8 @@ select option{background:var(--card);color:var(--ink)}
 #reset{height:30px;padding:0 10px;border-radius:999px;color:var(--mint);font-size:13px;transition:background .15s,scale .12s}
 #reset:hover{background:#85e1c414}
 #reset:active{scale:.95}
-.undo{display:inline-flex;align-items:center;gap:8px;height:34px;margin:0;padding:0 5px 0 12px;border:1px solid var(--line-2);border-radius:999px;background:var(--card-2);color:var(--ink-2);font-size:13px;animation:pop-in .3s var(--ease) both}
+.undo{display:inline-flex;align-items:center;gap:8px;height:34px;margin:0;padding:0 5px 0 12px;border:1px solid var(--line-2);border-radius:999px;background:var(--card-2);color:var(--ink-2);font-size:13px}
+.undo.pop{animation:pop-in .3s var(--ease) both}
 .undo>.ico{color:var(--ok-ink)}
 .undo [data-undo]{height:24px;margin-left:4px;padding:0 11px;border-radius:999px;background:var(--mint);color:#06110d;font-weight:600;transition:filter .15s,scale .12s}
 .undo [data-undo]:hover{filter:brightness(1.08)}
@@ -215,7 +219,8 @@ select option{background:var(--card);color:var(--ink)}
 .arrow{justify-self:end;display:flex;color:var(--ink-3);transition:transform .15s,color .15s}
 .row:hover .arrow{transform:translateX(3px);color:var(--ink)}
 .empty{border-top:1px solid var(--line)}
-.empty-in{display:grid;justify-items:center;gap:4px;padding:46px 20px;color:var(--ink-2);text-align:center;animation:rise .4s var(--ease) both}
+.empty-in{display:grid;justify-items:center;gap:4px;padding:46px 20px;color:var(--ink-2);text-align:center}
+.empty-in.pop{animation:rise .4s var(--ease) both}
 .empty-in>.ico{width:30px;height:30px;margin-bottom:6px;color:var(--ink-3)}
 .empty strong{color:var(--ink);font-size:15px}
 

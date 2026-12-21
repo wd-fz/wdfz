@@ -214,9 +214,14 @@ async function init() {
   for (const k of fields) change(k, params.get(k) || '')
   let sort = parseSort(params.get('sort'))
   const q = $('#q'), search = $('.search'), chips = $('#chips'), activeBox = $('#active'), live = $('#announce')
-  search.classList.toggle('has', !!q.value)
+  // 搜索框有内容时显示清除按钮；按钮从无到有时弹出一次（pop 播完即移除，切回分区不重播）
+  const setHas = on => {
+    if (on && !search.classList.contains('has')) $('.clear', search).classList.add('pop')
+    search.classList.toggle('has', on)
+  }
+  setHas(!!q.value)
   for (const k of fields.slice(1)) $('#' + k).onchange = () => render({ animate: true })
-  q.oninput = () => { search.classList.toggle('has', !!q.value); render({ typing: true }) }
+  q.oninput = () => { setHas(!!q.value); render({ typing: true }) }
   q.onkeydown = e => {
     if (e.key === 'Escape') {
       if (!q.value) return q.blur()
@@ -267,8 +272,8 @@ async function init() {
     // 收起时保留原内容，让收起过程有内容可见
     if (open) {
       chips.innerHTML = undo
-        ? '<p class="undo">' + icon.ok + '已清除 ' + undo.n + ' 个筛选条件<button type="button" data-undo>撤销</button><button type="button" class="x" data-dismiss aria-label="关闭提示">' + icon.close + '</button></p>'
-        : keys.map(k => '<span class="fchip' + (shownChips.includes(k) ? '' : ' new') + '">' + NAMES[k] + '：<b>' + esc(cond(k)) + '</b><button type="button" data-clear="' + k + '" aria-label="移除筛选：' + NAMES[k] + ' ' + esc(cond(k)) + '">' + icon.close + '</button></span>').join('') + '<button type="button" id="reset">清除筛选</button>'
+        ? '<p class="undo pop">' + icon.ok + '已清除 ' + undo.n + ' 个筛选条件<button type="button" data-undo>撤销</button><button type="button" class="x" data-dismiss aria-label="关闭提示">' + icon.close + '</button></p>'
+        : keys.map(k => '<span class="fchip' + (shownChips.includes(k) ? '' : ' pop') + '">' + NAMES[k] + '：<b>' + esc(cond(k)) + '</b><button type="button" data-clear="' + k + '" aria-label="移除筛选：' + NAMES[k] + ' ' + esc(cond(k)) + '">' + icon.close + '</button></span>').join('') + '<button type="button" id="reset">清除筛选</button>'
     }
     shownChips = undo ? [] : keys
     activeBox.classList.toggle('open', open)
@@ -279,7 +284,7 @@ async function init() {
     const n = Object.keys(saved).length
     if (!n) return
     fields.forEach(k => change(k, ''))
-    search.classList.remove('has')
+    setHas(false)
     undo = { saved, n }
     render({ animate: true })
     armUndo()
@@ -290,7 +295,7 @@ async function init() {
     const { saved, n } = undo
     dropUndo()
     for (const k in saved) change(k, saved[k])
-    search.classList.toggle('has', !!val('q'))
+    setHas(!!val('q'))
     render({ animate: true })
     $('#reset').focus()
     announce('已恢复 ' + n + ' 个筛选条件，显示 ' + view.length + ' 项')
@@ -313,7 +318,7 @@ async function init() {
     if (b.dataset.clear) {
       const i = fields.filter(val).indexOf(b.dataset.clear)
       change(b.dataset.clear, '')
-      if (b.dataset.clear === 'q') search.classList.remove('has')
+      if (b.dataset.clear === 'q') setHas(false)
       render({ animate: true })
       const left = $$('[data-clear]', chips)
       ;(left[Math.min(i, left.length - 1)] || q).focus()
@@ -337,9 +342,10 @@ async function init() {
     '<span role="cell" class="title"><button class="row-btn" type="button" data-id="' + esc(r.id) + '">' + hl(r.title, ts) + '</button>' + snippet(r, ts) + '</span>' +
     '<span role="cell"><span class="tag">' + hl(r.module, ts) + '</span></span><span role="cell" class="ver">' + hl(r.version, ts) + '</span>' +
     '<span role="cell" class="st">' + pill(r.status) + '</span><span role="cell">' + prio(r.priority) + '</span><span class="arrow" aria-hidden="true">' + icon.chev + '</span></div>'
-  const emptyHTML = () => {
+  // 空结果：从有结果变为空时淡入一次；保持为空时（继续输入）只更新文字，不再闪动
+  const emptyHTML = pop => {
     const list = fields.filter(val).map(k => k === 'q' ? '搜索' + cond(k) : NAMES[k] + ' ' + val(k))
-    return '<div class="empty" role="row"><div class="empty-in" role="cell">' + icon.search + '<strong>没有符合条件的事项</strong><span>当前条件：' + esc(list.join('、')) + '</span><button type="button" data-reset>清除筛选</button></div></div>'
+    return '<div class="empty" role="row"><div class="empty-in' + (pop ? ' pop' : '') + '" role="cell">' + icon.search + '<strong>没有符合条件的事项</strong><span>当前条件：' + esc(list.join('、')) + '</span><button type="button" data-reset>清除筛选</button></div></div>'
   }
   // 行位移动画：保留下来的行滑到新位置，新出现的行淡入；输入搜索词时只淡入
   const positions = () => new Map($$('#rows .row').map(el => [el.dataset.row, el.getBoundingClientRect().top]))
@@ -389,8 +395,9 @@ async function init() {
     }
     const before = first ? null : positions()
     $('#rows').classList.toggle('first', first)
-    if (first) setTimeout(() => $('#rows').classList.remove('first'), 1500)
-    $('#rows').innerHTML = view.map((r, i) => row(r, i, ts)).join('') || emptyHTML()
+    if (first) setTimeout(() => { $('#rows').classList.remove('first'); $('#stats').classList.remove('first') }, 1500)
+    const wasEmpty = !!$('#rows .empty')
+    $('#rows').innerHTML = view.map((r, i) => row(r, i, ts)).join('') || emptyHTML(!wasEmpty)
     if (before && (animate || typing)) flip(before, typing)
     if (!first) announce('显示 ' + view.length + ' 项，共 ' + total + ' 项', typing ? 700 : 150)
     first = false
@@ -587,7 +594,11 @@ async function init() {
     void el.offsetWidth
     el.classList.add('flash')
   })
-  document.addEventListener('animationend', e => { if (e.target.classList && e.target.classList.contains('flash')) e.target.classList.remove('flash') })
+  // 一次性动效（回位闪光、新出现元素的弹出）播完或被中断就移除标记类：
+  // 分区隐藏再显示时样式动画会从头播放，去掉标记才不会重播
+  const spent = e => { if (e.target.classList) e.target.classList.remove('flash', 'pop') }
+  document.addEventListener('animationend', spent)
+  document.addEventListener('animationcancel', spent)
   // 窄屏底部弹层：按住顶部下拉超过阈值或快速下滑即关闭，否则弹回
   const sheet = matchMedia('(max-width: 760px)')
   let drag = null
@@ -816,6 +827,6 @@ document.addEventListener('pointermove', e => {
 init().catch(e => {
   $('#base').innerHTML = '<span class="chip error">审查数据载入失败，请刷新重试。</span>'
   for (const id of ['#stats', '#by-module', '#by-other']) $(id).replaceChildren()
-  $('#rows').innerHTML = '<div class="empty" role="row"><div class="empty-in" role="cell">' + icon.open + '<strong>审查数据载入失败</strong><span>请检查网络后重新载入。</span><button type="button" onclick="location.reload()">重新载入</button></div></div>'
+  $('#rows').innerHTML = '<div class="empty" role="row"><div class="empty-in pop" role="cell">' + icon.open + '<strong>审查数据载入失败</strong><span>请检查网络后重新载入。</span><button type="button" onclick="location.reload()">重新载入</button></div></div>'
   console.error(e)
 })
