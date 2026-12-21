@@ -224,7 +224,7 @@ async function init() {
       q.oninput()
     } else if (e.key === 'ArrowDown' && $('#rows .row-btn')) {
       e.preventDefault()
-      focusRow($('#rows .row-btn'))
+      focusItem($('#rows .row-btn'))
     }
   }
   $('.search .clear').onclick = () => { q.value = ''; q.oninput(); q.focus() }
@@ -351,14 +351,7 @@ async function init() {
       else if (!typing && Math.abs(dy) > 1) el.animate([{ transform: 'translateY(' + dy + 'px)' }, { transform: 'none' }], { duration: 420, easing: EASE })
     }
   }
-  const focusRow = el => { el.focus({ preventScroll: true }); el.closest('.row').scrollIntoView({ block: 'nearest', behavior: motion() }) }
-  $('#rows').addEventListener('keydown', e => {
-    if (!e.target.matches('.row-btn') || !['ArrowDown', 'ArrowUp'].includes(e.key)) return
-    e.preventDefault()
-    const list = $$('#rows .row-btn'), next = list[list.indexOf(e.target) + (e.key === 'ArrowDown' ? 1 : -1)]
-    if (next) focusRow(next)
-    else if (e.key === 'ArrowUp') q.focus()
-  })
+  const focusItem = el => { el.focus({ preventScroll: true }); (el.closest('.row') || el).scrollIntoView({ block: 'nearest', behavior: motion() }) }
   $('#rows').addEventListener('click', e => { if (e.target.closest('[data-reset]')) clearAll() })
 
   function syncURL() {
@@ -461,7 +454,7 @@ async function init() {
     '<button type="button" class="ibtn" data-step="-1" aria-label="上一项" aria-keyshortcuts="ArrowLeft K" data-tip="上一项 ←">' + icon.prev + '</button>' +
     '<span class="pos"><span id="pos" aria-hidden="true"></span><span class="vh" id="pos-sr"></span></span>' +
     '<button type="button" class="ibtn" data-step="1" aria-label="下一项" aria-keyshortcuts="ArrowRight J" data-tip="下一项 →">' + icon.chev + '</button></div>' +
-    '<button type="button" class="ibtn copy"></button><button type="button" class="ibtn close" aria-label="关闭" aria-keyshortcuts="Escape" data-tip="关闭 Esc">' + icon.close + '</button></div>' +
+    '<button type="button" class="ibtn copy"></button><button type="button" class="ibtn close tip-end" aria-label="关闭" aria-keyshortcuts="Escape" data-tip="关闭 Esc">' + icon.close + '</button></div>' +
     '<div class="dlg-body" tabindex="-1"></div><p class="vh" role="status" id="dlg-live"></p></div>'
   const dlgBody = $('.dlg-body', dialog), dlgBar = $('.dlg-bar', dialog), copyBtn = $('.copy', dialog), dlgLive = $('#dlg-live')
   const [prevBtn, nextBtn] = $$('[data-step]', dialog)
@@ -657,7 +650,7 @@ async function init() {
   let requested = false, current = null
   function tab(animate = false) {
     const next = TABS.includes(location.hash) ? location.hash : '#board'
-    if (next === current) return
+    if (next === current) return Promise.resolve()
     const from = current
     current = next
     const update = () => {
@@ -675,24 +668,60 @@ async function init() {
       const y = $(next).getBoundingClientRect().top + scrollY - head - 16
       if (scrollY > y) scrollTo(0, y)
     }
-    if (!animate || !from || reduced()) return update()
+    if (!animate || !from || reduced()) { update(); return Promise.resolve() }
     const dx = (TABS.indexOf(next) > TABS.indexOf(from) ? 1 : -1) * 28
     document.documentElement.style.setProperty('--dx', dx + 'px')
     if (!document.startViewTransition) {
       update()
       $(next).animate([{ opacity: 0, transform: 'translateX(' + dx + 'px)' }, { opacity: 1, transform: 'none' }], { duration: 380, easing: EASE })
-      return
+      return Promise.resolve()
     }
     document.documentElement.classList.add('vt')
-    document.startViewTransition(update).finished.finally(() => document.documentElement.classList.remove('vt'))
+    const vt = document.startViewTransition(update)
+    vt.finished.finally(() => document.documentElement.classList.remove('vt'))
+    return vt.updateCallbackDone
+  }
+  const goTab = hash => {
+    if (hash !== (TABS.includes(location.hash) ? location.hash : '#board')) history.pushState(null, '', hash)
+    return tab(true)
   }
   window.onhashchange = () => tab(true)
   window.onpopstate = () => { tab(true); syncDetail() }
-  $$('.top nav a').forEach(a => {
-    a.onclick = e => {
+  $$('.top nav a').forEach(a => { a.onclick = e => { e.preventDefault(); goTab(a.hash) } })
+
+  // 全局快捷键：在输入框或下拉框里、按住组合键或有弹窗打开时不响应
+  const typing = el => el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)
+  const items = () => current === '#review' ? $$('#review .fold:not(.closed) .entry') : current === '#board' ? $$('#rows .row-btn') : []
+  function moveItem(d) {
+    const list = items()
+    if (!list.length) return
+    const i = list.indexOf(document.activeElement)
+    focusItem(i < 0 ? list[0] : list[Math.max(0, Math.min(list.length - 1, i + d))])
+  }
+  // 搜索框不在视野里时把列表标题滚到顶栏下方
+  function revealSearch() {
+    const r = q.getBoundingClientRect(), top = getComputedStyle(header).position === 'sticky' ? header.offsetHeight : 0
+    if (r.top < top + 8 || r.bottom > innerHeight - 8) $('#list').scrollIntoView({ behavior: motion(), block: 'start' })
+  }
+  document.addEventListener('keydown', e => {
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || $('dialog[open]') || typing(e.target)) return
+    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key
+    if (k === '/') {
       e.preventDefault()
-      if (a.hash !== location.hash) history.pushState(null, '', a.hash)
-      tab(true)
+      goTab('#board').then(() => { q.focus({ preventScroll: true }); q.select(); revealSearch() })
+    } else if (k === '?') {
+      e.preventDefault()
+      openKeys()
+    } else if (/^[123]$/.test(k)) {
+      e.preventDefault()
+      goTab(TABS[k - 1])
+    } else if (k === 'j' || k === 'k') {
+      e.preventDefault()
+      moveItem(k === 'j' ? 1 : -1)
+    } else if ((k === 'ArrowDown' || k === 'ArrowUp') && e.target.matches('.row-btn, .entry')) {
+      e.preventDefault()
+      if (k === 'ArrowUp' && current === '#board' && e.target === items()[0]) q.focus()
+      else moveItem(k === 'ArrowDown' ? 1 : -1)
     }
   })
   render()
@@ -724,6 +753,21 @@ async function releases() {
     sync.className = 'sync off'
   }
 }
+
+// 快捷键说明：关闭后焦点回到打开前的位置
+const keys = $('#keys')
+let keysOpener = null
+function openKeys() {
+  keysOpener = document.activeElement
+  $('#tip').classList.remove('show')
+  keys.showModal()
+}
+$('.kbd-btn').onclick = openKeys
+$('.close', keys).onclick = () => dismiss(keys)
+keys.addEventListener('close', () => {
+  if (keysOpener && keysOpener.isConnected && keysOpener !== document.body) keysOpener.focus({ preventScroll: true })
+  keysOpener = null
+})
 
 for (const d of $$('dialog')) {
   let down = false

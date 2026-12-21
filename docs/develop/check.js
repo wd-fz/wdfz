@@ -270,6 +270,41 @@ const check = (name, ok, detail = '') => {
   await page.waitForTimeout(400)
   check('回到顶部', await page.evaluate(() => window.scrollY) === 0 && !(await page.isVisible('.totop')))
 
+  // 全局快捷键：/ 搜索、j/k 移动、数字切换分区、? 说明；输入时不响应
+  await page.evaluate(() => document.activeElement.blur())
+  await page.keyboard.press('/')
+  await page.waitForTimeout(700)
+  check('/ 聚焦搜索框并滚到列表', await focused(page) === 'q' && await page.evaluate(() => { const r = document.querySelector('#q').getBoundingClientRect(); return r.top >= document.querySelector('.top').offsetHeight && r.bottom <= innerHeight }))
+  await page.keyboard.type('j1?')
+  check('在搜索框里输入时快捷键不生效', await page.inputValue('#q') === 'j1?' && !(await page.isVisible('dialog[open]')) && await page.isVisible('#board'))
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  const walk = []
+  for (const key of ['j', 'j', 'k']) { await page.keyboard.press(key); walk.push(await focused(page, 'id')) }
+  check('j/k 在各行间移动', walk.join() === [rows[0].id, rows[1].id, rows[0].id].join(), walk.join(' → '))
+  await page.keyboard.press('2')
+  await idle(page, '#review')
+  await page.keyboard.press('j')
+  check('2 切到审查与整改，j 移到第一张卡片', new URL(page.url()).hash === '#review' && await focused(page, 'id') === cards[0])
+  await page.keyboard.press('3')
+  await idle(page, '#release')
+  await page.keyboard.press('/')
+  await idle(page, '#board')
+  check('3 切到版本与 CI，再按 / 回到总览并聚焦搜索框', await page.isVisible('#board') && await focused(page) === 'q')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('?')
+  await settle(page)
+  check('? 打开快捷键说明，焦点在关闭按钮', await page.isVisible('#keys[open]') && await page.evaluate(() => document.activeElement.matches('#keys .close')))
+  if (shots) await page.screenshot({ path: `${shots}/桌面-快捷键说明.png` })
+  await page.keyboard.press('Escape')
+  await settle(page)
+  check('Esc 关闭快捷键说明', !(await page.isVisible('#keys[open]')))
+  await page.click('.kbd-btn')
+  await settle(page)
+  await page.mouse.click(20, 20)
+  await settle(page)
+  check('顶栏按钮打开说明，点遮罩关闭后焦点回到按钮', !(await page.isVisible('#keys[open]')) && await page.evaluate(() => document.activeElement.matches('.kbd-btn')))
+
   // 深链接：网址带 ?item= 时直接打开详情，关闭后去掉编号
   const deep = await open({}, base + '?item=' + rows[3].id)
   check('深链接直接打开详情', await deep.isVisible('#detail[open]') && await deep.textContent('#dlg-title') === rows[3].title && await deep.textContent('#pos') === '4 / ' + total)
@@ -314,6 +349,7 @@ const check = (name, ok, detail = '') => {
   await tabTo(phone, '#board')
   await phone.selectOption('#sort', '-priority')
   check('手机排序下拉', await phone.isVisible('#sort') && (await order(phone)).join() === expected('priority', -1))
+  check('触屏隐藏快捷键入口与提示', !(await phone.isVisible('.kbd-btn')) && !(await phone.isVisible('.search .hint')))
   await phone.selectOption('#sort', 'id')
 
   // 手机底部弹层：按住顶部下拉，慢拉不足阈值弹回，拉过阈值关闭

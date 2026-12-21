@@ -48,8 +48,11 @@ button{cursor:pointer;background:none;border:0;padding:0;text-align:inherit}
 .top nav a.on{color:var(--ink);font-weight:600}
 .ind{position:absolute;left:0;bottom:-1px;width:var(--w,0);height:2px;border-radius:2px;background:var(--mint);box-shadow:0 0 12px #85e1c466;translate:var(--x,0) 0;opacity:0;transition:translate .42s var(--ease),width .42s var(--ease)}
 .ind.ready{opacity:1}
-.repo{margin-left:auto;display:flex;align-items:center;gap:7px;height:34px;padding:0 13px;border:1px solid var(--line-2);border-radius:999px;color:var(--ink-2);font-size:13.5px}
+.top-actions{display:flex;align-items:center;gap:8px;margin-left:auto}
+.repo{display:flex;align-items:center;gap:7px;height:34px;padding:0 13px;border:1px solid var(--line-2);border-radius:999px;color:var(--ink-2);font-size:13.5px}
 .repo:hover{color:var(--ink);border-color:var(--axis);background:var(--card)}
+.kbd-btn{width:34px;height:34px;border:1px solid var(--line-2);border-radius:50%}
+.kbd-btn:hover{border-color:var(--axis);background:var(--card)}
 
 /* 头图 */
 .hero{position:relative;isolation:isolate;overflow:hidden;margin:28px 0 22px;padding:46px clamp(22px,4.4vw,54px) 36px;border:1px solid var(--line-2);border-radius:22px;background:#0d1719}
@@ -300,6 +303,20 @@ dialog.closing::backdrop{animation:fade-out .2s ease forwards}
 @keyframes fade-in{from{opacity:0}}
 @keyframes fade-out{to{opacity:0}}
 
+/* 快捷键说明 */
+#keys{width:min(640px,100% - 32px)}
+.keys{padding:18px 24px 22px}
+.keys-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 -10px 14px 0}
+.keys-head h2{margin:0;font-size:18px}
+.keys-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 26px}
+.keys h3{margin:0 0 8px;color:var(--ink-3);font-size:12.5px;font-weight:600;letter-spacing:.5px}
+.keys dl{display:grid;gap:9px;margin:0}
+.keys dl div{display:flex;flex-direction:row-reverse;align-items:center;justify-content:space-between;gap:10px}
+.keys dt{display:flex;gap:4px;white-space:nowrap}
+.keys dd{margin:0;color:var(--ink-2);font-size:13.5px}
+.keys kbd{display:inline-grid;place-items:center;min-width:24px;height:24px;padding:0 7px;border:1px solid var(--line-2);border-bottom-width:2px;border-radius:6px;background:var(--card-2);color:var(--ink);font:12px/1 var(--mono)}
+.keys-note{margin:18px 0 0;color:var(--ink-3);font-size:12.5px}
+
 /* 详情抽屉：桌面从右侧滑入，背后列表仍可辨认；窄屏为底部弹层 */
 #detail{inset:12px 12px 12px auto;width:min(580px,100% - 24px);height:auto;max-width:none;max-height:none;margin:0;overflow:hidden;box-shadow:-28px 0 80px -30px #000}
 #detail::backdrop{background:linear-gradient(90deg,#03080a59,#03080ab8 72%);-webkit-backdrop-filter:none;backdrop-filter:none}
@@ -326,8 +343,8 @@ dialog.closing::backdrop{animation:fade-out .2s ease forwards}
 @media (hover:hover){
   .ibtn[data-tip]::after{content:attr(data-tip);position:absolute;top:calc(100% + 6px);left:50%;padding:4px 8px;border:1px solid var(--line-2);border-radius:7px;background:#0e1619;color:var(--ink-2);font-size:12px;white-space:nowrap;pointer-events:none;opacity:0;translate:-50% -3px;transition:opacity .12s,translate .12s}
   .ibtn[data-tip]:hover::after,.ibtn[data-tip]:focus-visible::after{opacity:1;translate:-50% 0;transition-delay:.4s}
-  .ibtn.close::after{left:auto;right:0;translate:0 -3px}
-  .ibtn.close:hover::after,.ibtn.close:focus-visible::after{translate:0 0}
+  .ibtn.tip-end::after{left:auto;right:0;translate:0 -3px}
+  .ibtn.tip-end:hover::after,.ibtn.tip-end:focus-visible::after{translate:0 0}
 }
 .dlg-body{flex:1 1 auto;min-height:0;overflow:hidden auto;overscroll-behavior:contain;padding:22px 28px 30px;scrollbar-width:thin;scrollbar-color:var(--line-2) transparent}
 .dlg-body:focus{outline:none}
@@ -402,6 +419,7 @@ body:has(dialog[open]) .totop{visibility:hidden;opacity:0}
   .row code,.ver,.tag,.pill{font-size:12px}
   .row::before{top:14px;bottom:14px}
   .entry-top{flex-wrap:wrap}
+  .keys-grid{grid-template-columns:minmax(0,1fr)}
   #detail{inset:auto 0 0;width:100%;border-width:1px 0 0;border-radius:20px 20px 0 0;box-shadow:0 -20px 60px -24px #000}
   #detail::backdrop{background:#03080aa6}
   #detail[open]{animation:sheet-in .42s var(--ease)}
@@ -431,6 +449,8 @@ body:has(dialog[open]) .totop{visibility:hidden;opacity:0}
 @keyframes pop-in{from{opacity:0;scale:.86}}
 @keyframes kb{from{opacity:.3;scale:1.14}}
 @keyframes wipe{from{clip-path:inset(0 100% 0 0 round 999px)}to{clip-path:inset(0 0 0 0 round 999px)}}
+/* 触屏设备通常没有键盘：隐藏快捷键入口与提示（放在末尾，盖过按钮自身的显示方式） */
+@media (hover:none),(pointer:coarse){.top .kbd-btn,.search .hint{display:none}}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after,::backdrop{animation:none!important;transition:none!important}
   .card:not(.in) .bar-fill{clip-path:none}
