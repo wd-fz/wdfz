@@ -86,6 +86,9 @@ func begin(id: String, character: String, sound: Callable) -> void:
 	sun.light_energy = .869
 	sun.rotation_degrees = Vector3(-29,145,0)
 	# The room is on an isolated layer. Its afternoon light cannot affect the live campus.
+	# The photo lens sees only CUT_LAYER. Include the lights themselves
+	# as well as the geometry they illuminate.
+	sun.layers = CampusLighting.CUT_LAYER
 	sun.light_cull_mask = CampusLighting.CUT_LAYER
 	add_child(sun)
 	if CampusData.tier>=1:
@@ -148,5 +151,6 @@ func _window(at: Vector3, reach: float, energy: float) -> void:
 	fill.position = at
 	fill.light_color = Color("ffe6c1")
 	fill.light_energy = energy
+	fill.layers = CampusLighting.CUT_LAYER
 	fill.light_cull_mask = CampusLighting.CUT_LAYER
 	add_child(fill)

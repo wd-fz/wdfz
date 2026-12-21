@@ -411,13 +411,16 @@ func _apply(kk: float) -> void:
 					audio.duck(RealityWake.SECONDS)
 			_wake.show()
 			var local_time := seconds-lead
-			_wake.apply(local_time,cam,_ui)
-			# A viewport read returns the preceding draw. Only keep a
-			# frame we actually presented after the caption cleared.
+			var clean := local_time>=RealityWake.STILL and local_time<=RealityWake.FADE
+			# Hold the same page, fingers and camera between caption and fade,
+			# even when a long frame lands either side of the photo time.
+			var posing := clean and (_keep_frame or _rendering_still)
+			_wake.apply(RealityWake.PHOTO if posing else local_time,cam,_ui)
 			if _clean_draw>=0 and Engine.get_frames_drawn()>_clean_draw:
 				_capture_card_frame(seconds)
-			var clean := local_time>=RealityWake.STILL and local_time<=RealityWake.FADE
-			_clean_draw = Engine.get_frames_drawn() if clean else -1
+			if posing and not _saved_frame and _clean_draw<0 and DisplayServer.get_name()!="headless":
+				_wake.request_photo(cam,_rendering_still)
+				_clean_draw = Engine.get_frames_drawn()
 			return
 		if is_instance_valid(_wake) and _wake.visible:
 			_ui.cut_caption("")
@@ -511,7 +514,7 @@ func _apply_face(t: float) -> void:
 
 func _capture_card_frame(seconds: float) -> void:
 	if _saved_frame or not _keep_frame or seconds < _dur-.70 or DisplayServer.get_name() == "headless": return
-	var texture := get_viewport().get_texture()
+	var texture := _wake.photo_texture() if is_instance_valid(_wake) else get_viewport().get_texture()
 	if texture == null: return
 	var frame := texture.get_image()
 	if frame == null or frame.is_empty(): return
@@ -577,23 +580,41 @@ func end(skipped: bool) -> void:
 	_finish(skipped,true)
 
 
-func _finish_still(stage: Node3D, skipped: bool) -> void:
-	if not on or not _rendering_still or stage!=_root: return
+func _owns_still(stage: Node3D) -> bool:
+	if not on or not _rendering_still or stage!=_root: return false
 	for node in [self,stage,_wake,_ui,cam]:
 		if not is_instance_valid(node) or not node.is_inside_tree() or node.is_queued_for_deletion():
 			cancel()
-			return
+			return false
 	if not cam.current:
 		cancel()
-		return
+		return false
+	return true
+
+
+func _finish_still(stage: Node3D, skipped: bool) -> void:
+	if not _owns_still(stage): return
 	cam.force_update_transform()
 	_wake.prepare_still()
-	_render_card()
+	# A direct skip starts with a cold room. Submit the posed meshes and
+	# lights once before reading the second draw, as for a played ending.
+	# Neither draw swaps buffers or advances the film. A post-draw callback
+	# may cancel this showing or give the viewport to another camera.
+	RenderingServer.force_draw(false)
+	if not _owns_still(stage): return
+	_wake.expose_photo()
+	RenderingServer.force_draw(false)
+	if not _owns_still(stage): return
+	_store_still()
 	_finish(skipped,true)
 
 
 func _render_card() -> void:
 	RenderingServer.force_draw(false)
+	_store_still()
+
+
+func _store_still() -> void:
 	_rendering_still = false
 	_keep_frame = true
 	_capture_card_frame(_dur)

@@ -17,6 +17,7 @@ var steady := false
 var ambience := true
 var _heard := -1.
 var _post: ScenePost
+var _photo: SubViewport
 
 
 static func lift(seconds: float) -> float:
@@ -65,7 +66,51 @@ func prepare_still() -> void:
 		skeleton.notification(Skeleton3D.NOTIFICATION_UPDATE_SKELETON)
 
 
+# Photograph the actual posed classroom, with its daylight grade, without
+# reading the window's previous frame or any menus above the film. This
+# shares the existing room and only renders once at card resolution.
+func request_photo(eye: Camera3D, warmup: bool) -> void:
+	if is_instance_valid(_photo): return
+	var size := Vector2i(eye.get_viewport().get_texture().get_size())
+	if size.x<=0 or size.y<=0: return
+	if size.x>960: size = Vector2i(960,maxi(1,roundi(960.*size.y/size.x)))
+	_photo = SubViewport.new()
+	_photo.name = "ClassroomPhoto"
+	_photo.size = size
+	_photo.world_3d = eye.get_world_3d()
+	_photo.gui_disable_input = true
+	_photo.handle_input_locally = false
+	_photo.render_target_update_mode = SubViewport.UPDATE_DISABLED if warmup else SubViewport.UPDATE_ONCE
+	add_child(_photo)
+	var lens := Camera3D.new()
+	lens.environment = env
+	lens.cull_mask = CampusLighting.CUT_LAYER
+	lens.keep_aspect = eye.keep_aspect
+	lens.set_perspective(eye.fov,eye.near,eye.far)
+	_photo.add_child(lens)
+	lens.global_transform = eye.global_transform
+	lens.make_current()
+	lens.force_update_transform()
+	var grade := ColorRect.new()
+	grade.material = _post.material
+	grade.color = _post.color
+	grade.size = size
+	_photo.add_child(grade)
+
+
+func expose_photo() -> void:
+	if is_instance_valid(_photo): _photo.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
+func photo_texture() -> ViewportTexture:
+	return _photo.get_texture() if is_instance_valid(_photo) else null
+
+
 func release() -> void:
+	if is_instance_valid(_photo):
+		_photo.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		_photo.queue_free()
+		_photo = null
 	if is_instance_valid(_post): _post.daylight_insert(false)
 	_post = null
 
