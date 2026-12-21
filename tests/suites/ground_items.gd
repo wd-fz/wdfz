@@ -112,8 +112,28 @@ func _test_loot_rules() -> void:
 	repeat.pending_loot.erase("teach1:49:10")
 	check(repeat.start_search("teach1", 49, 10, Vector2.ZERO), "the empty drawer can be searched")
 	repeat.search_tick(2.0, "teach1", Vector2.ZERO)
-	check(repeat.take_notices() == PackedStringArray(["我：抽屉是空的。"]) and repeat.pickup_entries("teach1") == hidden,
-		"an empty drawer reports empty and reveals nothing")
+	var empty := repeat.take_notices()
+	check(empty.size() == 1 and empty[0] in InventoryModule.EMPTY_LINES and repeat.pickup_entries("teach1") == hidden,
+		"an empty drawer reports one observation and reveals nothing")
+	var save: Dictionary = JSON.parse_string(JSON.stringify(repeat.capture()))
+	var copy := _bag()
+	copy.restore(save)
+	for candidate: InventoryModule in [repeat, copy]:
+		candidate.pending_loot.erase("teach1:47:10")
+		candidate.start_search("teach1", 47, 10, Vector2.ZERO)
+		candidate.cancel_search()
+		check(candidate.capture().last_empty == save.last_empty and candidate.take_notices().is_empty(), "cancelling cannot advance the observation")
+		candidate.start_search("teach1", 47, 10, Vector2.ZERO)
+		candidate.search_tick(2.0, "teach1", Vector2.ZERO)
+		var next := candidate.take_notices()
+		check(next.size() == 1 and next[0] in InventoryModule.EMPTY_LINES and next != empty, "adjacent empty observations differ even after loading")
+		check(candidate.capture().rng_state == save.rng_state, "changing captions never rolls supplies")
+	check(copy.capture().last_empty == repeat.capture().last_empty, "reloading offers the same detail")
+	save.last_empty = 3
+	check(not copy.validate(save).is_empty(), "reject invalid drawer line")
+	save.erase("last_empty")
+	copy.restore(save)
+	check(copy.validate(save).is_empty() and copy.capture().last_empty == -1, "old saves have no previous line")
 	repeat.start_search("teach1", 48, 10, Vector2.ZERO)
 	repeat.search_tick(2.0, "teach1", Vector2.ZERO)
 	check(repeat.take_notices() == PackedStringArray(["我：翻出了「作业本」。"]), "the next search names the item once, before pickup")
@@ -463,7 +483,7 @@ func test_app() -> void:
 	check(not hit.is_empty() and Vector3(hit["normal"]).y > .9, "the homework rests on the desk's physical surface")
 	check(app._ground_focus.get("site") != site and not bag.has("hw"), "the homework is hidden before the real interaction")
 	# An empty result lasts six seconds, longer than the next search.
-	app.ui.show_notice("我：抽屉是空的。")
+	app.ui.show_notice(InventoryModule.EMPTY_LINES[1])
 	app._campus_interact()
 	check(bag.searching(), "the normal interact action starts the drawer timer")
 	if not bag.searching(): return

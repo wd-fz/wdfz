@@ -1,11 +1,13 @@
 class_name ObservationProps
 extends Node3D
-## Fixed local geometry. The only moving part is the one-shot paper punch.
+## Local exhibits. Change only their small details when a retained room becomes active.
 static var _cube: BoxMesh
 static var _disk: CylinderMesh
 static var _materials: Dictionary = {}
 var _samples: Array[MeshInstance3D] = []
 var _selected := ""
+var _change: Node3D
+var _duty: Label3D
 
 const IRON := Color("#344341")
 const WOOD := Color("#715139")
@@ -29,6 +31,11 @@ func build(world: String, sites_here: Array, ground: Callable) -> void:
 		if world == "out":
 			_box(mount, Vector3(0.055, 1.46, 0.055), Vector3(0, -0.77, 0), IRON)
 			_box(mount, Vector3(0.36, 0.04, 0.24), Vector3(0, -1.48, 0), IRON)
+		if CampusObservations.REVISITS.has(site.id):
+			_change = Node3D.new()
+			_change.name = "Revisit"
+			_change.visible = false
+			mount.add_child(_change)
 		match String(site.form):
 			"tray": _tray(mount)
 			"clock": _clock(mount)
@@ -43,7 +50,7 @@ func build(world: String, sites_here: Array, ground: Callable) -> void:
 				_landing(mount, world, site.title)
 				continue
 			_:
-				_sheet(mount, site.title, site.form == "drawing")
+				_sheet(mount, site.title, site.form == "drawing", site.id)
 				continue
 		var offset := -0.306 if site.form == "height" else (-0.126 if site.form == "tape" else -0.236)
 		_box(mount, Vector3(0.47, 0.072, 0.016), Vector3(0, offset, 0.038), IRON)
@@ -87,7 +94,7 @@ func _round(parent: Node3D, radius: float, at: Vector3, color: Color) -> void:
 	part.scale = Vector3(radius * 2, 0.012, radius * 2)
 
 
-func _label(parent: Node3D, caption: String, at: Vector3, pixel: float, color: Color = SHEET) -> void:
+func _label(parent: Node3D, caption: String, at: Vector3, pixel: float, color: Color = SHEET) -> Label3D:
 	var label := Label3D.new()
 	label.text = caption
 	label.font_size = 48
@@ -97,15 +104,56 @@ func _label(parent: Node3D, caption: String, at: Vector3, pixel: float, color: C
 	label.position = at
 	label.double_sided = false
 	parent.add_child(label)
+	return label
 
 
-func _sheet(mount: Node3D, title: String, drawing: bool) -> void:
+func sync_exhibit(world: String, book: InvestigationModule, day: int, night: bool) -> void:
+	if _change != null:
+		var changed := book.exhibit_changed(world, day)
+		if _change.visible != changed: _change.visible = changed
+	if _duty != null:
+		var shift := "夜间值班中" if night else "熄灯后开窗"
+		if _duty.text != shift: _duty.text = shift
+	if world == "lab1": set_sample(book.paper_sample())
+
+
+func _portrait(parent: Node3D, x: float) -> void:
+	_box(parent, Vector3(.067, .081, .003), Vector3(x, .026, .062), IRON)
+	_round(parent, .015, Vector3(x, .035, .069), SHEET)
+	_box(parent, Vector3(.044, .018, .005), Vector3(x, .008, .068), SHEET)
+	_box(parent, Vector3(.026, .026, .002), Vector3(x + .03, -.009, .067), SHEET).rotation.z = .76
+	_label(parent, "准", Vector3(x + .029, -.009, .073), .00054, RED)
+
+
+func _crack(parent: Node3D, a: Vector2, b: Vector2, depth: float) -> void:
+	var mid := (a + b) / 2
+	var line := _box(parent, Vector3(a.distance_to(b) + .003, .009, .004), Vector3(mid.x, mid.y, depth), INK)
+	line.rotation.z = (b - a).angle()
+
+
+func _sheet(mount: Node3D, title: String, drawing: bool, id: String = "") -> void:
 	_box(mount, Vector3(0.38, 0.43, 0.034), Vector3(0, 0.035, 0.02), WOOD)
 	var page := _box(mount, Vector3(0.31, 0.35, 0.009), Vector3(0.006, 0.03, 0.045), SHEET)
 	RenderMaterials.set_override(page, ReferenceFinishes.material("P03", CampusData.tier))
 	_box(mount, Vector3(0.13, 0.039, 0.018), Vector3(0, 0.207, 0.047), IRON)
 	_label(mount, title, Vector3(0, 0.149, 0.052), 0.00065, INK)
-	if drawing:
+	if id == "teach1":
+		_box(mount, Vector3(.23, .108, .003), Vector3(0, .026, .053), SCALE)
+		for x: float in [-.05, .05]:
+			_box(mount, Vector3(.09, .098, .003), Vector3(x, .026, .057), SHEET)
+		_label(mount, "窗", Vector3(-.127, .026, .057), .00054, INK)
+		_portrait(mount, -.05)
+		_portrait(_change, .05)
+	elif id == "link2":
+		_box(mount, Vector3(.26, .008, .003), Vector3(0, .015, .053), WOOD)
+		for y: float in [.072, -.04]:
+			_round(mount, .009, Vector3(-.094, y, .055), IRON)
+		_crack(mount, Vector2(-.03, .118), Vector2(.01, .015), .054)
+		_crack(mount, Vector2(.01, .015), Vector2(-.03, -.092), .054)
+		var edge := Vector2(.002, -.145)
+		_crack(mount, Vector2(-.03, -.092), edge, .054)
+		_crack(_change, edge, Vector2(-.015, -.18), .041)
+	elif drawing:
 		_round(mount, 0.046, Vector3(-0.014, 0.034, 0.057), INK)
 		_round(mount, 0.038, Vector3(-0.013, 0.028, 0.073), SHEET)
 		for side: float in [-1, 1]:
@@ -115,6 +163,11 @@ func _sheet(mount: Node3D, title: String, drawing: bool) -> void:
 		for i in 4:
 			_box(mount, Vector3(0.22 - (i % 2) * 0.047, 0.006, 0.004), Vector3(-0.02, 0.091 - i * 0.043, 0.052), INK)
 	_round(mount, 0.028, Vector3(0.092, -0.096, 0.057), RED)
+	if id == "guard1":
+		_box(mount, Vector3(.52, .112, .032), Vector3(0, .324, .023), IRON)
+		_label(mount, "保安岗", Vector3(-.146, .324, .044), .00112)
+		_box(mount, Vector3(.265, .082, .012), Vector3(.1, .324, .042), SHEET)
+		_duty = _label(mount, "熄灯后开窗", Vector3(.1, .324, .051), .00091, INK)
 
 
 func _landing(mount: Node3D, world: String, title: String) -> void:
@@ -147,6 +200,10 @@ func _clock(mount: Node3D) -> void:
 	cover.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	RenderMaterials.set_override(cover, glass)
 	mount.add_child(cover)
+	if _change != null:
+		_box(_change, Vector3(.012, .147, .004), Vector3(.06, .083, .095), RED).rotation.z = -.95
+		_box(_change, Vector3(.006, .054, .004), Vector3(.119, .099, .095), RED)
+		_round(_change, .006, Vector3(.119, .072, .095), RED)
 
 
 func _tape(mount: Node3D) -> void:

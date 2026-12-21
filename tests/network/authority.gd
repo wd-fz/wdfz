@@ -202,6 +202,15 @@ func world_loot() -> void:
 		sim.travel(actor, "teach1", pose)
 	await physics_frame
 	var before := sim.capture()
+	a.bag().pending_loot.erase(site)
+	command(b, "interact")
+	sim.inventory.tick_search(b, b.bag().search_seconds() + .01, b.point(CampusData.rooms()))
+	var empty := func(e: Dictionary) -> bool: return e.kind == "notice" and e.get("text") in InventoryModule.EMPTY_LINES
+	check(b.events.filter(empty).size() == 1 and not a.events.any(empty), "only the searching guest receives one empty drawer line")
+	check(a.bag().pickup_entries("teach1") == stock and b.bag().pickup_entries("teach1") == stock, "an empty observation never creates shared loot")
+	var searched := sim.capture()
+	sim.restore(JSON.parse_string(JSON.stringify(searched)))
+	check(b.bag().capture().last_empty >= 0 and a.bag().capture().last_empty == -1, "cooperative restore keeps the last line per player")
 	sim.restore(before)
 	await physics_frame
 	check(a.bag().pickup_entries("teach1") == stock and b.bag().pickup_entries("teach1") == stock, "unclaimed loot is unchanged across a cooperative checkpoint")

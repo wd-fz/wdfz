@@ -1290,20 +1290,26 @@ func _sync_world(seed_view: bool = true, senses_enabled: bool = true) -> void:
 		world.apply_lift_doors(lift)
 	if world != null and world.broadcast_props != null and broadcast() != null:
 		world.broadcast_props.set_fuse(bool(broadcast().b["fuse"]))
-	if world != null and world.scene_id == "lab1" and world.observation_props != null and investigation() != null:
-		world.observation_props.set_sample(investigation().paper_sample())
-	var outside := world
-	if world != null and world.resident: outside = router.resident.regions.get("out") as CampusWorld
-	if outside != null and outside.scene_id == "out" and school() != null:
-		outside.show_west_trial(school().seat_card.trial_stage())
-		if outside.banner != null and days() != null:
-			var want := days().today(school().day, school().tsec) == "anniversary"
-			if want != outside.banner.is_on(): outside.banner.set_on(want)
+	_sync_calendar_props(world)
 
 	if seed_view:
 		ui.show_patrol_radar()
 		if is_instance_valid(router.resident) and router.resident.visible: router.prefetch(player.position)
 		_update_campus_lighting(world, 0.0, senses_enabled)
+
+
+## Also refresh without a region change when the school clock crosses a boundary.
+func _sync_calendar_props(world: CampusWorld) -> void:
+	if world == null or school() == null: return
+	if world.observation_props != null and investigation() != null:
+		world.observation_props.sync_exhibit(world.scene_id, investigation(), school().day, SchoolClock.is_night(school().tsec))
+	var outside := world
+	if world.resident: outside = router.resident.regions.get("out") as CampusWorld
+	if outside != null and outside.scene_id == "out":
+		outside.show_west_trial(school().seat_card.trial_stage())
+		if outside.banner != null and days() != null:
+			var want := days().today(school().day, school().tsec) == "anniversary"
+			if want != outside.banner.is_on(): outside.banner.set_on(want)
 
 
 ## Seed the incoming region before its first rendered frame, as well as on every simulation tick.
@@ -2038,6 +2044,7 @@ func _school_step(delta: float, rules: CampusModule, advance_calendar: bool = tr
 	ui.show_sprint_available(player.can_sprint)
 	ui.show_stamina(day_rules.stam, day_rules.stamina_max(), day_rules.tired)
 	var lit := _campus_world()
+	_sync_calendar_props(lit)
 	_update_campus_lighting(lit, delta)
 	_present_patrol(lit, _patrol_view() if watcher != null and watcher.figure_visible() else {}, delta)
 	if lit != null:
