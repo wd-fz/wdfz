@@ -17,6 +17,7 @@ const LARGE_PACK := "large_schoolbag"
 const PACK_VIOLATION_GAIN := 1.35
 const LARGE_PACK_CHANCE := 15 # per thousand stocked sites
 const ITEM_READ := ["card", "notebook", "hw", "usb", "key", "roomkey", "metronome", "goggles", "coat", "battery", "chalk", "pen"]
+const EMPTY_LINES := ["我：抽屉是空的。只有一层灰。", "我：抽屉是空的。抽屉底下用圆珠笔写着一个名字，被涂黑了。", "我：抽屉是空的。最里面有一小撮头发。"]
 const NOT_PORTED: Array = []
 ## Dropped items lie where they were put down (user change 2026-11-11; the Web version let them vanish).
 const GROUND_MAX := 64
@@ -51,6 +52,7 @@ var brolly_up := false          # USE.brollyShield: persisted with the bag, new 
 var pill_t := 0.0
 var snack_t := 0.0
 var desk_used: Dictionary = {}
+var _last_empty := -1
 ## Unclaimed items by stable site. Earlier saves identify their drawers by tile.
 var pending_loot: Dictionary = {}
 var stocked_rooms: Dictionary = {}
@@ -100,6 +102,7 @@ func reset() -> void:
 	pill_t = 0.0
 	snack_t = 0.0
 	desk_used = {}
+	_last_empty = -1
 	pending_loot = {}
 	stocked_rooms = {}
 	open_loot_sites = {}
@@ -122,13 +125,15 @@ func capture() -> Dictionary:
 	return {"bag": bag.duplicate(), "counts": counts.duplicate(), "hot": hot.duplicate(), "positions": placements().duplicate(true), "separate": true,
 		"layout": BagPacking.LAYOUT_VERSION, "pack": worn_pack, "pack_uid": pack_uid, "torch": torch_on, "brolly": brolly_up, "pill_t": pill_t, "snack_t": snack_t,
 		"equipment_charge": charge.duplicate(), "coat_on": coat_on,
-		"desk_used": desk_used.duplicate(), "pending_loot": pending_loot.duplicate(), "identity_search": identity_search.duplicate(true), "key_miss": key_miss,
+		"desk_used": desk_used.duplicate(), "last_empty": _last_empty, "pending_loot": pending_loot.duplicate(), "identity_search": identity_search.duplicate(true), "key_miss": key_miss,
 		"hw_taken": hw_taken, "stocked_rooms": stocked_rooms.duplicate(), "open_loot_sites": open_loot_sites.duplicate(),
 		"ground": ground.duplicate(true),
 		"rng_seed": str(_rng.seed), "rng_state": str(_rng.state)}
 
 
 func validate(data: Dictionary) -> String:
+	if not SaveSchema.is_integer(data.get("last_empty", -1), -1, EMPTY_LINES.size() - 1):
+		return "抽屉记录无效"
 	var kind: Variant = data.get("pack", STANDARD_PACK)
 	var uid: Variant = data.get("pack_uid", "")
 	if not kind is String or (kind != "" and not is_pack(kind)) or not uid is String or uid.length() > 32 or (kind == "" and uid != ""):
@@ -307,6 +312,7 @@ func restore(data: Dictionary) -> void:
 	pill_t = float(data["pill_t"])
 	snack_t = float(data["snack_t"])
 	desk_used = data["desk_used"].duplicate()
+	_last_empty = int(data.get("last_empty", -1))
 	pending_loot = data["pending_loot"].duplicate()
 	stocked_rooms = data.get("stocked_rooms", {}).duplicate()
 	open_loot_sites = data.get("open_loot_sites", {}).duplicate()
@@ -1218,7 +1224,12 @@ func search_tick(delta: float, room_id: String, at: Vector2) -> void:
 	if pending_loot.has(job.key):
 		_say("我：翻出了「%s」。" % item_name(pending_loot[job.key]))
 	else:
-		_say("我：抽屉是空的。")
+		# A separate draw per desk keeps future supplies and search rolls unchanged.
+		var count := EMPTY_LINES.size() if _last_empty < 0 else EMPTY_LINES.size() - 1
+		var line := hash([_rng.seed, job.key]) % count
+		if _last_empty >= 0 and line >= _last_empty: line += 1
+		_last_empty = line
+		_say(EMPTY_LINES[line])
 
 
 func cancel_search() -> void:
