@@ -15,6 +15,8 @@ const icon = {
   calendar: svg('<rect x="2.4" y="3.2" width="11.2" height="10.4" rx="2"/><path d="M2.4 6.6h11.2M5.4 1.8v2.6M10.6 1.8v2.6"/>'),
   tag: svg('<path d="M2.4 8.4V2.4h6l5.2 5.2-6 6z"/><circle cx="5.5" cy="5.5" r="1"/>'),
   chev: svg('<path d="M6 3.5 10.5 8 6 12.5"/>'),
+  prev: svg('<path d="M10 3.5 5.5 8 10 12.5"/>'),
+  link: svg('<path d="M6.9 9.1a2.6 2.6 0 0 0 3.7 0l2.1-2.1A2.6 2.6 0 0 0 9 3.3l-.8.8"/><path d="M9.1 6.9a2.6 2.6 0 0 0-3.7 0L3.3 9A2.6 2.6 0 0 0 7 12.7l.8-.8"/>'),
   search: svg('<circle cx="7" cy="7" r="4.6"/><path d="m10.4 10.4 3.6 3.6"/>'),
   close: svg('<path d="m4 4 8 8m0-8-8 8"/>')
 }
@@ -45,6 +47,14 @@ function countUp(el, to, delay = 0) {
     else delete el.dataset.counting
   }
   requestAnimationFrame(tick)
+}
+// 弹窗关闭：先播放离场动画再关闭；减少动态效果时直接关闭
+function dismiss(d) {
+  if (!d.open || d.classList.contains('closing')) return
+  if (reduced()) return d.close()
+  d.classList.add('closing')
+  const done = () => { if (d.classList.contains('closing')) d.close() }
+  Promise.race([Promise.all(d.getAnimations().map(a => a.finished)), new Promise(r => setTimeout(r, 500))]).then(done, done)
 }
 // 关联版本：正式版本号从新到旧，其余（如“跨版本”）排在最后
 const byVersion = (a, b) => {
@@ -313,9 +323,9 @@ async function init() {
 
   // 结果数等变化通过状态区播报，不移动焦点
   let liveTimer = 0
-  function announce(text, delay = 120) {
+  function announce(text, delay = 120, region = live) {
     clearTimeout(liveTimer)
-    liveTimer = setTimeout(() => { live.textContent = ''; setTimeout(() => { live.textContent = text }, 40) }, delay)
+    liveTimer = setTimeout(() => { region.textContent = ''; setTimeout(() => { region.textContent = text }, 40) }, delay)
   }
 
   const haystack = r => [r.id, r.title, r.module, r.version, r.priority, r.status, r.original, r.criteria, r.reply, ...Object.keys(r.links), ...Object.values(r.links), ...r.pr.map(p => '#' + p)].join(' ').toLowerCase()
@@ -385,6 +395,7 @@ async function init() {
     }
     const before = first ? null : positions()
     $('#rows').classList.toggle('first', first)
+    if (first) setTimeout(() => $('#rows').classList.remove('first'), 1500)
     $('#rows').innerHTML = view.map((r, i) => row(r, i, ts)).join('') || emptyHTML()
     if (before && (animate || typing)) flip(before, typing)
     if (!first) announce('显示 ' + view.length + ' 项，共 ' + total + ' 项', typing ? 700 : 150)
@@ -444,30 +455,181 @@ async function init() {
     fold.inert = !open
   })
 
-  // 详情
-  const dialog = $('dialog')
-  let opener = null
-  document.addEventListener('click', e => {
-    if (e.target === dialog) return dialog.close()
-    const trigger = e.target.closest('[data-id]')
-    if (!trigger) return
-    const r = rows.find(x => x.id === trigger.dataset.id)
+  // 详情抽屉：上一项/下一项沿打开时的列表顺序；网址带 ?item= 可分享，浏览器返回即关闭
+  const dialog = $('#detail'), byId = new Map(rows.map(r => [r.id, r]))
+  dialog.innerHTML = '<div class="dlg"><div class="dlg-bar"><span class="grab" aria-hidden="true"></span><div class="dlg-nav">' +
+    '<button type="button" class="ibtn" data-step="-1" aria-label="上一项" aria-keyshortcuts="ArrowLeft K" data-tip="上一项 ←">' + icon.prev + '</button>' +
+    '<span class="pos"><span id="pos" aria-hidden="true"></span><span class="vh" id="pos-sr"></span></span>' +
+    '<button type="button" class="ibtn" data-step="1" aria-label="下一项" aria-keyshortcuts="ArrowRight J" data-tip="下一项 →">' + icon.chev + '</button></div>' +
+    '<button type="button" class="ibtn copy"></button><button type="button" class="ibtn close" aria-label="关闭" aria-keyshortcuts="Escape" data-tip="关闭 Esc">' + icon.close + '</button></div>' +
+    '<div class="dlg-body" tabindex="-1"></div><p class="vh" role="status" id="dlg-live"></p></div>'
+  const dlgBody = $('.dlg-body', dialog), dlgBar = $('.dlg-bar', dialog), copyBtn = $('.copy', dialog), dlgLive = $('#dlg-live')
+  const [prevBtn, nextBtn] = $$('[data-step]', dialog)
+  let nav = [], at = 0, source = 'table', opener = null, pushed = false, fromHistory = false
+  const withItem = id => {
+    const p = new URLSearchParams(location.search)
+    id ? p.set('item', id) : p.delete('item')
+    const qs = p.toString()
+    return location.pathname + (qs ? '?' + qs : '') + location.hash
+  }
+  const itemEl = id => id && (source === 'review' ? $('#review .entry[data-id="' + CSS.escape(id) + '"]') : $('#rows .row[data-row="' + CSS.escape(id) + '"]'))
+  const detailHTML = r => {
     const links = { ...r.links }
     r.pr.forEach(n => { links['PR #' + n] = 'pull/' + n })
     links['计划目录'] = 'tree/main/docs/plan'
     links['按编号查 Issue'] = issue(r.id)
     links['审查原文'] = 'blob/' + sha + '/' + review + '#L' + r.line
     const meta = [['模块', r.module], ['关联版本', r.version], ['原表状态', r.original], ['优先级', r.priority]]
-    dialog.innerHTML = '<div class="dlg s-' + KEY[r.status] + '"><div class="dlg-head"><code>' + esc(r.id) + '</code>' + prio(r.priority) + pill(r.status) + '<form method="dialog"><button class="close" aria-label="关闭">' + icon.close + '</button></form></div>' +
-      '<h2 id="title">' + esc(r.title) + '</h2><dl class="meta">' + meta.map(([k, v]) => '<div><dt>' + k + '</dt><dd>' + esc(v) + '</dd></div>').join('') + '</dl>' +
+    return '<div class="dlg-content"><div class="dlg-tags"><code>' + esc(r.id) + '</code>' + prio(r.priority) + pill(r.status) + '</div>' +
+      '<h2 id="dlg-title">' + esc(r.title) + '</h2><dl class="meta">' + meta.map(([k, v]) => '<div><dt>' + k + '</dt><dd>' + esc(v) + '</dd></div>').join('') + '</dl>' +
       '<section><h3>整改答复</h3><p>' + esc(r.reply) + '</p></section><section><h3>验收标准</h3><p>' + esc(r.criteria) + '</p></section>' +
       '<section><h3>证据与索引</h3><div class="links">' + Object.entries(links).map(([k, v]) => link(k, v)).join('') + '</div></section></div>'
-    opener = trigger
+  }
+  // 当前项在背后的列表里高亮并滚入视野，关闭后焦点回到这里
+  function markCurrent(id) {
+    for (const el of $$('.row.current, .entry.current')) el.classList.remove('current')
+    const el = itemEl(id)
+    if (!el) return
+    el.classList.add('current')
+    el.scrollIntoView({ block: 'nearest', behavior: motion() })
+  }
+  function fill(dir = 0) {
+    const r = byId.get(nav[at])
+    for (const [, k] of STATES) dialog.classList.toggle('s-' + k, k === KEY[r.status])
+    dlgBody.innerHTML = detailHTML(r)
+    dlgBody.scrollTop = 0
+    $('#pos').textContent = (at + 1) + ' / ' + nav.length
+    $('#pos-sr').textContent = '第 ' + (at + 1) + ' 项，共 ' + nav.length + ' 项'
+    prevBtn.setAttribute('aria-disabled', at === 0)
+    nextBtn.setAttribute('aria-disabled', at === nav.length - 1)
+    copyBtn.className = 'ibtn copy'
+    copyBtn.innerHTML = icon.link + '<span>复制链接</span>'
+    markCurrent(r.id)
+    if (dir && !reduced()) $('.dlg-content', dlgBody).animate([{ opacity: 0, translate: dir * 32 + 'px 0' }, { opacity: 1, translate: '0 0' }], { duration: 320, easing: EASE })
+    return r
+  }
+  function openDetail(id, { from = 'table', push = true, wasPushed = push } = {}) {
+    source = from
+    nav = from === 'review' ? $$('#review .fold:not(.closed) .entry').map(e => e.dataset.id) : view.map(r => r.id)
+    if (!nav.includes(id)) nav = sorted(rows, sort).map(r => r.id)
+    at = nav.indexOf(id)
+    if (push) history.pushState({ detail: 1 }, '', withItem(id))
+    pushed = wasPushed
+    fill()
     hideTip()
-    dialog.showModal()
-    dialog.scrollTop = 0
+    dialog.classList.remove('closing')
+    if (!dialog.open) dialog.showModal()
+    dlgBody.focus({ preventScroll: true })
+  }
+  // 到达列表两端时内容轻微回弹并播报，不循环
+  function step(d) {
+    const i = at + d
+    if (i < 0 || i >= nav.length) {
+      if (!reduced()) {
+        $('.dlg-content', dlgBody).animate([{ translate: '0 0' }, { translate: d * 10 + 'px 0' }, { translate: '0 0' }], { duration: 300, easing: 'cubic-bezier(.3,.7,.4,1)' })
+        ;(d < 0 ? prevBtn : nextBtn).animate([{ scale: 1 }, { scale: 0.86 }, { scale: 1 }], { duration: 220, easing: EASE })
+      }
+      announce(d < 0 ? '已是第一项' : '已是最后一项', 0, dlgLive)
+      return
+    }
+    at = i
+    history.replaceState(history.state, '', withItem(nav[at]))
+    const r = fill(d)
+    announce('第 ' + (at + 1) + ' 项，共 ' + nav.length + ' 项：' + r.title, 80, dlgLive)
+  }
+  async function copyLink() {
+    const url = location.origin + location.pathname + '?item=' + encodeURIComponent(nav[at]) + (source === 'review' ? '#review' : '')
+    let ok = false
+    try {
+      await navigator.clipboard.writeText(url)
+      ok = true
+    } catch {
+      // 剪贴板接口不可用时退回选中文本复制；文本框必须放在弹窗内才能获得焦点
+      const t = Object.assign(document.createElement('textarea'), { value: url, readOnly: true, className: 'vh' })
+      dialog.append(t)
+      t.select()
+      try { ok = document.execCommand('copy') } catch {}
+      t.remove()
+      copyBtn.focus({ preventScroll: true })
+    }
+    copyBtn.classList.toggle('done', ok)
+    copyBtn.classList.toggle('fail', !ok)
+    copyBtn.innerHTML = (ok ? icon.ok : icon.open) + '<span>' + (ok ? '已复制' : '复制失败') + '</span>'
+    announce(ok ? '已复制链接' : '无法复制，请从地址栏复制链接', 0, dlgLive)
+  }
+  document.addEventListener('click', e => {
+    const t = e.target.closest('[data-id]')
+    if (!t || t.closest('dialog')) return
+    opener = t
+    openDetail(t.dataset.id, { from: t.closest('#review') ? 'review' : 'table' })
   })
-  dialog.addEventListener('close', () => { if (opener && opener.isConnected) opener.focus(); opener = null })
+  dialog.addEventListener('click', e => {
+    const b = e.target.closest('button')
+    if (!b) return
+    if (b.dataset.step) step(+b.dataset.step)
+    else if (b === copyBtn) copyLink()
+    else if (b.matches('.close')) dismiss(dialog)
+  })
+  dialog.addEventListener('keydown', e => {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return
+    const d = { ArrowLeft: -1, ArrowRight: 1, k: -1, j: 1 }[e.key.length === 1 ? e.key.toLowerCase() : e.key]
+    if (!d) return
+    e.preventDefault()
+    step(d)
+  })
+  dialog.addEventListener('close', () => {
+    const id = nav[at]
+    if (!fromHistory && new URLSearchParams(location.search).has('item')) pushed ? history.back() : history.replaceState(history.state, '', withItem(null))
+    pushed = fromHistory = false
+    for (const el of $$('.row.current, .entry.current')) el.classList.remove('current')
+    const el = itemEl(id)
+    const target = el ? (el.matches('.row') ? $('.row-btn', el) : el) : opener && opener.isConnected ? opener : $('#main')
+    target.focus({ preventScroll: true })
+    opener = null
+    if (!el) return
+    el.scrollIntoView({ block: 'nearest' })
+    if (reduced()) return
+    el.classList.remove('flash')
+    void el.offsetWidth
+    el.classList.add('flash')
+  })
+  document.addEventListener('animationend', e => { if (e.target.classList && e.target.classList.contains('flash')) e.target.classList.remove('flash') })
+  // 窄屏底部弹层：按住顶部下拉超过阈值或快速下滑即关闭，否则弹回
+  const sheet = matchMedia('(max-width: 760px)')
+  let drag = null
+  dlgBar.addEventListener('pointerdown', e => {
+    if (!sheet.matches || e.button > 0 || e.target.closest('button')) return
+    drag = { y: e.clientY, dy: 0, v: 0, t: e.timeStamp }
+    dlgBar.setPointerCapture(e.pointerId)
+  })
+  dlgBar.addEventListener('pointermove', e => {
+    if (!drag) return
+    const dy = Math.max(0, e.clientY - drag.y)
+    drag.v = (dy - drag.dy) / Math.max(1, e.timeStamp - drag.t)
+    drag.dy = dy
+    drag.t = e.timeStamp
+    dialog.style.translate = '0 ' + dy + 'px'
+  })
+  const release = () => {
+    if (!drag) return
+    const { dy, v } = drag
+    drag = null
+    if (dy > 120 || (v > 0.5 && dy > 30)) return dismiss(dialog)
+    dialog.style.translate = ''
+    if (dy && !reduced()) dialog.animate([{ translate: '0 ' + dy + 'px' }, { translate: '0 0' }], { duration: 360, easing: 'cubic-bezier(.3,1.35,.5,1)' })
+  }
+  dlgBar.addEventListener('pointerup', release)
+  dlgBar.addEventListener('pointercancel', release)
+  // 前进后退时按网址打开或关闭详情
+  function syncDetail() {
+    const id = new URLSearchParams(location.search).get('item')
+    if (id && byId.has(id)) {
+      if (!dialog.open || dialog.classList.contains('closing') || nav[at] !== id) openDetail(id, { from: current === '#review' ? 'review' : 'table', push: false, wasPushed: !!(history.state && history.state.detail) })
+    } else if (dialog.open) {
+      fromHistory = true
+      dismiss(dialog)
+    }
+  }
 
   // 版本与 CI
   $('#release').innerHTML = '<div class="section-head"><h2>版本与快照</h2>' + link('全部发布', 'releases') + '</div><div class="vers" id="versions">' + versionCards(KNOWN, false) + '</div>' +
@@ -525,7 +687,7 @@ async function init() {
     document.startViewTransition(update).finished.finally(() => document.documentElement.classList.remove('vt'))
   }
   window.onhashchange = () => tab(true)
-  window.onpopstate = () => tab(true)
+  window.onpopstate = () => { tab(true); syncDetail() }
   $$('.top nav a').forEach(a => {
     a.onclick = e => {
       e.preventDefault()
@@ -535,6 +697,9 @@ async function init() {
   })
   render()
   tab()
+  const item = params.get('item')
+  if (item && byId.has(item)) openDetail(item, { from: current === '#review' ? 'review' : 'table', push: false })
+  else if (item) history.replaceState(history.state, '', withItem(null))
 }
 
 function versionCards(list, live) {
@@ -558,6 +723,14 @@ async function releases() {
     sync.textContent = '未能核实两类最新发布，显示历史记录。请查阅全部发布。'
     sync.className = 'sync off'
   }
+}
+
+for (const d of $$('dialog')) {
+  let down = false
+  d.addEventListener('cancel', e => { e.preventDefault(); dismiss(d) })
+  d.addEventListener('close', () => { d.classList.remove('closing'); d.style.translate = '' })
+  d.addEventListener('pointerdown', e => { down = e.target === d })
+  d.addEventListener('click', e => { if (down && e.target === d) dismiss(d) })
 }
 
 // 顶栏阴影与回到顶部

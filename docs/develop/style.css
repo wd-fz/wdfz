@@ -191,6 +191,10 @@ select option{background:var(--card);color:var(--ink)}
 .row:hover{background:var(--card-2)}
 .row:hover::before,.row:focus-within::before{opacity:1}
 .row:focus-within{background:var(--card-2)}
+.row.current{background:color-mix(in srgb,var(--c) 11%,var(--card))}
+.row.current::before{opacity:1}
+#rows .row.flash{animation:flash-row 1.6s var(--ease)}
+@keyframes flash-row{from{background-color:color-mix(in srgb,var(--c) 24%,var(--card))}}
 .row code{color:var(--ink-3);font:13px var(--mono)}
 .row-btn{color:var(--ink);font-size:14.5px;font-weight:600;line-height:1.5}
 .row-btn::after{content:"";position:absolute;inset:0;z-index:1}
@@ -250,6 +254,9 @@ select option{background:var(--card);color:var(--ink)}
 .entry:active{scale:.99}
 .entry::before{content:"";position:absolute;left:0;top:16px;bottom:16px;width:3px;border-radius:0 3px 3px 0;background:var(--c)}
 .entry:hover{--fill:linear-gradient(var(--card-2),var(--card-2));transform:translateY(-2px);border-color:var(--axis)}
+.entry.current{border-color:color-mix(in srgb,var(--c) 65%,transparent)}
+.entry.flash{animation:flash-ring 1.6s var(--ease)}
+@keyframes flash-ring{from{box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 50%,transparent)}}
 .entry-top{display:flex;align-items:center;gap:10px;color:var(--ink-3);font-size:12.5px}
 .entry-top code{font:12.5px var(--mono)}
 .entry-meta{margin-left:auto;text-align:right}
@@ -281,18 +288,51 @@ select option{background:var(--card);color:var(--ink)}
 .tier{padding:2px 9px;border-radius:999px;background:var(--card-3);color:var(--ink-2);font-size:12px;white-space:nowrap}
 .ci-card p{margin:0;color:var(--ink-2);font-size:13.5px;line-height:1.75}
 
-/* 详情 */
-dialog{width:min(660px,100% - 32px);max-height:min(86dvh,880px);padding:0;border:1px solid var(--line-2);border-radius:20px;background:var(--card);color:var(--ink);box-shadow:0 30px 80px -24px #000}
+/* 弹窗：居中卡片，进出场都有动画 */
+dialog{width:min(560px,100% - 32px);max-height:min(86dvh,880px);padding:0;border:1px solid var(--line-2);border-radius:20px;background:var(--card);color:var(--ink);box-shadow:0 30px 80px -24px #000}
 dialog::backdrop{background:#03080acc;-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
-dialog[open]{animation:pop .2s cubic-bezier(.2,.8,.2,1)}
-@keyframes pop{from{opacity:0;transform:translateY(10px) scale(.985)}}
-.dlg{position:relative;padding:22px 28px 28px}
-.dlg::before{content:"";position:absolute;inset:0 0 auto;height:3px;background:var(--c)}
-.dlg-head{display:flex;align-items:center;gap:10px}
-.dlg-head code{color:var(--ink-3);font:13px var(--mono)}
-.dlg-head form{margin-left:auto}
-.close{display:grid;place-items:center;width:36px;height:36px;border-radius:10px;color:var(--ink-2)}
-.close:hover{background:var(--card-3);color:var(--ink)}
+dialog[open]{animation:pop .26s var(--ease)}
+dialog[open]::backdrop{animation:fade-in .26s ease}
+dialog.closing{animation:pop-out .16s var(--ease-in) forwards}
+dialog.closing::backdrop{animation:fade-out .2s ease forwards}
+@keyframes pop{from{opacity:0;translate:0 10px;scale:.97}}
+@keyframes pop-out{to{opacity:0;translate:0 6px;scale:.98}}
+@keyframes fade-in{from{opacity:0}}
+@keyframes fade-out{to{opacity:0}}
+
+/* 详情抽屉：桌面从右侧滑入，背后列表仍可辨认；窄屏为底部弹层 */
+#detail{inset:12px 12px 12px auto;width:min(580px,100% - 24px);height:auto;max-width:none;max-height:none;margin:0;overflow:hidden;box-shadow:-28px 0 80px -30px #000}
+#detail::backdrop{background:linear-gradient(90deg,#03080a59,#03080ab8 72%);-webkit-backdrop-filter:none;backdrop-filter:none}
+#detail[open]{animation:drawer-in .44s var(--ease)}
+#detail.closing{animation:drawer-out .26s var(--ease-in) forwards}
+@keyframes drawer-in{from{translate:calc(100% + 24px) 0}}
+@keyframes drawer-out{to{translate:calc(100% + 24px) 0}}
+.dlg{position:relative;display:flex;flex-direction:column;height:100%}
+.dlg::before{content:"";position:absolute;inset:0 0 auto;z-index:2;height:3px;background:var(--c,var(--line-2));transition:background .3s}
+.dlg-bar{position:relative;z-index:3;display:flex;align-items:center;gap:4px;padding:14px 14px 10px 16px;border-bottom:1px solid var(--line)}
+.grab{display:none;position:absolute;left:50%;top:8px;width:40px;height:4px;margin-left:-20px;border-radius:2px;background:var(--axis)}
+.dlg-nav{display:flex;align-items:center;gap:2px}
+.ibtn{position:relative;display:grid;place-items:center;width:38px;height:38px;border-radius:10px;color:var(--ink-2);transition:background .15s,color .15s,scale .12s,opacity .15s}
+.ibtn:hover{background:var(--card-3);color:var(--ink)}
+.ibtn:active{scale:.92}
+.ibtn[aria-disabled=true]{opacity:.4;cursor:default}
+.ibtn[aria-disabled=true]:hover{background:none;color:var(--ink-2)}
+.ibtn[aria-disabled=true]:active{scale:1}
+.pos{min-width:64px;color:var(--ink-3);font:13px var(--mono);font-variant-numeric:tabular-nums;text-align:center}
+.copy{display:inline-flex;gap:7px;width:auto;margin-left:auto;padding:0 12px;font-size:13px;white-space:nowrap}
+.copy.done{color:var(--ok-ink)}
+.copy.fail{color:var(--open-ink)}
+.copy.done .ico,.copy.fail .ico{animation:pop-in .3s var(--spring)}
+@media (hover:hover){
+  .ibtn[data-tip]::after{content:attr(data-tip);position:absolute;top:calc(100% + 6px);left:50%;padding:4px 8px;border:1px solid var(--line-2);border-radius:7px;background:#0e1619;color:var(--ink-2);font-size:12px;white-space:nowrap;pointer-events:none;opacity:0;translate:-50% -3px;transition:opacity .12s,translate .12s}
+  .ibtn[data-tip]:hover::after,.ibtn[data-tip]:focus-visible::after{opacity:1;translate:-50% 0;transition-delay:.4s}
+  .ibtn.close::after{left:auto;right:0;translate:0 -3px}
+  .ibtn.close:hover::after,.ibtn.close:focus-visible::after{translate:0 0}
+}
+.dlg-body{flex:1 1 auto;min-height:0;overflow:hidden auto;overscroll-behavior:contain;padding:22px 28px 30px;scrollbar-width:thin;scrollbar-color:var(--line-2) transparent}
+.dlg-body:focus{outline:none}
+.dlg-tags{display:flex;align-items:center;gap:10px}
+.dlg-tags code{color:var(--ink-3);font:13px var(--mono)}
 .dlg h2{margin:10px 0 16px;font-size:22px;line-height:1.4}
 .meta{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;margin:0;overflow:hidden;border:1px solid var(--line);border-radius:12px;background:var(--line)}
 .meta div{padding:10px 14px;background:var(--card-2)}
@@ -362,14 +402,20 @@ body:has(dialog[open]) .totop{visibility:hidden;opacity:0}
   .row code,.ver,.tag,.pill{font-size:12px}
   .row::before{top:14px;bottom:14px}
   .entry-top{flex-wrap:wrap}
-  dialog{width:100%;max-width:100%;max-height:90dvh;margin:auto 0 0;border-bottom:0;border-radius:20px 20px 0 0}
-  dialog[open]{animation:sheet .24s cubic-bezier(.2,.8,.2,1)}
-  .dlg{padding:18px 18px 26px}
+  #detail{inset:auto 0 0;width:100%;border-width:1px 0 0;border-radius:20px 20px 0 0;box-shadow:0 -20px 60px -24px #000}
+  #detail::backdrop{background:#03080aa6}
+  #detail[open]{animation:sheet-in .42s var(--ease)}
+  #detail.closing{animation:sheet-out .24s var(--ease-in) forwards}
+  .dlg{height:auto;max-height:90dvh}
+  .grab{display:block}
+  .dlg-bar{padding:20px 10px 8px 12px;touch-action:none;-webkit-user-select:none;user-select:none}
+  .dlg-body{padding:18px 18px calc(26px + env(safe-area-inset-bottom))}
   .dlg h2{font-size:20px}
   .meta{grid-template-columns:repeat(2,minmax(0,1fr))}
   .foot{margin-top:40px}
 }
-@keyframes sheet{from{opacity:.6;transform:translateY(28px)}}
+@keyframes sheet-in{from{translate:0 100%}}
+@keyframes sheet-out{to{translate:0 100%}}
 /* 分区切换的视图过渡：分区内容按方向滑入滑出，顶栏实时渲染以显示指示条滑动 */
 .top{view-transition-name:top}
 #board,#review,#release{view-transition-name:panel}
@@ -386,7 +432,7 @@ body:has(dialog[open]) .totop{visibility:hidden;opacity:0}
 @keyframes kb{from{opacity:.3;scale:1.14}}
 @keyframes wipe{from{clip-path:inset(0 100% 0 0 round 999px)}to{clip-path:inset(0 0 0 0 round 999px)}}
 @media (prefers-reduced-motion:reduce){
-  *,*::before,*::after{animation:none!important;transition:none!important}
+  *,*::before,*::after,::backdrop{animation:none!important;transition:none!important}
   .card:not(.in) .bar-fill{clip-path:none}
   .card:not(.in) .bar-num{opacity:1}
 }
