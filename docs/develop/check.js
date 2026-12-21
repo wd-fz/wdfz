@@ -22,7 +22,8 @@ const check = (name, ok, detail = '') => {
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, ...options })
     const page = await context.newPage()
     page.on('pageerror', e => errors.push(e.message))
-    page.on('console', m => { if (m.type() === 'error' && !/api\.github\.com|ERR_FAILED|status of 500/.test(m.text())) errors.push(m.text()) })
+    // GitHub 公开接口可能限流或被拦截，看板会回退到已核实记录，不计为脚本错误
+    page.on('console', m => { if (m.type() === 'error' && !/api\.github\.com/.test(m.location().url || '')) errors.push(m.text() + ' ' + (m.location().url || '')) })
     await page.goto(url, { waitUntil: 'networkidle' })
     return page
   }

@@ -180,8 +180,9 @@ async function init() {
     const box = tip.getBoundingClientRect()
     const x = Math.min(Math.max(8, anchor.right - box.width / 2), innerWidth - box.width - 8)
     const y = anchor.top - box.height - 12
+    const floor = Math.max(8, $('.top').getBoundingClientRect().bottom + 8)
     tip.style.left = x + 'px'
-    tip.style.top = (y < 8 ? anchor.bottom + 12 : y) + 'px'
+    tip.style.top = (y < floor ? anchor.bottom + 12 : y) + 'px'
   }
   function hideTip() { tip.hidden = true }
   document.addEventListener('pointerover', e => {
