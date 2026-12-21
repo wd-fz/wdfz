@@ -416,11 +416,11 @@ func _apply(kk: float) -> void:
 			# even when a long frame lands either side of the photo time.
 			var posing := clean and (_keep_frame or _rendering_still)
 			_wake.apply(RealityWake.PHOTO if posing else local_time,cam,_ui)
-			# A viewport read returns the preceding draw. Only keep a
-			# frame we actually presented after the caption cleared.
 			if _clean_draw>=0 and Engine.get_frames_drawn()>_clean_draw:
 				_capture_card_frame(seconds)
-			_clean_draw = Engine.get_frames_drawn() if clean else -1
+			if posing and not _saved_frame and _clean_draw<0 and DisplayServer.get_name()!="headless":
+				_wake.request_photo(cam,_rendering_still)
+				_clean_draw = Engine.get_frames_drawn()
 			return
 		if is_instance_valid(_wake) and _wake.visible:
 			_ui.cut_caption("")
@@ -514,7 +514,7 @@ func _apply_face(t: float) -> void:
 
 func _capture_card_frame(seconds: float) -> void:
 	if _saved_frame or not _keep_frame or seconds < _dur-.70 or DisplayServer.get_name() == "headless": return
-	var texture := get_viewport().get_texture()
+	var texture := _wake.photo_texture() if is_instance_valid(_wake) else get_viewport().get_texture()
 	if texture == null: return
 	var frame := texture.get_image()
 	if frame == null or frame.is_empty(): return
@@ -600,9 +600,11 @@ func _finish_still(stage: Node3D, skipped: bool) -> void:
 	# lights once before reading the second draw, as for a played ending.
 	# Neither draw swaps buffers or advances the film. A post-draw callback
 	# may cancel this showing or give the viewport to another camera.
-	for _pass in 2:
-		RenderingServer.force_draw(false)
-		if not _owns_still(stage): return
+	RenderingServer.force_draw(false)
+	if not _owns_still(stage): return
+	_wake.expose_photo()
+	RenderingServer.force_draw(false)
+	if not _owns_still(stage): return
 	_store_still()
 	_finish(skipped,true)
 

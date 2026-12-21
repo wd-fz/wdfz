@@ -300,7 +300,17 @@ func test_card() -> void:
 	stage.add_child(replacement)
 	var was_paused := paused
 	paused = true
-	for run in ["play","skip","cancel","replaced","draw_handoff"]:
+	# The ending can finish under another canvas (pause, transition, etc.).
+	# Only the classroom should be photographed, never that canvas.
+	var cover := CanvasLayer.new()
+	cover.layer = 120
+	stage.add_child(cover)
+	var panel := ColorRect.new()
+	panel.color = Color.MAGENTA
+	cover.add_child(panel)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for run in ["play","skip","covered","cancel","replaced","draw_handoff"]:
+		cover.visible = run=="covered"
 		var cut := EndingCut.new()
 		stage.add_child(cut)
 		var completed: Array[bool] = []
@@ -325,13 +335,21 @@ func test_card() -> void:
 		if run in ["cancel","replaced","draw_handoff"]:
 			check(completed.is_empty() and ui._card_texture==previous,"a cancelled capture cannot open or replace the next card")
 		else:
-			check(completed.size()==1 and completed[0]==(run=="skip") and ui._card_memory=="cyber"
+			check(completed.size()==1 and completed[0]==(run!="play") and ui._card_memory=="cyber"
 				and ui._card_texture!=null and ui._card_texture!=previous,"the card is produced exactly once, including on early skip")
 			if ui._card_texture!=null:
 				var photo := ui._card_texture.get_image()
-				if run=="play": expected = photo
+				if run=="covered":
+					check(expected!=null and photo.compute_image_metrics(expected,false)["mean"]<1.1,"a transition over the window cannot cover the captured classroom")
+				elif run=="play": expected = photo
 				elif expected!=null:
 					var metric := photo.compute_image_metrics(expected,false)
+					print("Classroom card mean %.6f" % metric["mean"])
+					if metric["mean"]>=1.1:
+						var folder := "res://build/reports/ending-card"
+						if DirAccess.make_dir_recursive_absolute(folder)==OK:
+							expected.save_png(folder+"/play.png")
+							photo.save_png(folder+"/skip.png")
 					check(metric["mean"]<1.1,"a skipped card still shows the same posed hand and printed page as a played card (mean %.6f)" % metric["mean"])
 		if run in ["replaced","draw_handoff"]:
 			check(replacement.current,"a pending skip leaves the next camera in control")
