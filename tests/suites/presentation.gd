@@ -790,6 +790,7 @@ func test_ending_direction() -> void:
 		check(room.find_children("*","CollisionObject3D",true,false).is_empty(),
 			"the presentation room adds no physics to the live scene")
 		cut.end(true)
+		check(not room.is_visible_in_tree(), "the wake room retires before the live scene returns: " + id)
 		check(not cut.on and player.camera.current and world.visible and not ui.scene_post()._daylight,
 			"skipping the classroom restores the player camera, post effects and original world")
 		cut.queue_free()
@@ -844,7 +845,12 @@ func test_ending_direction() -> void:
 	var maps: Array[WorldDefinition] = [load("res://content/worlds/campus/teach1.tres")]
 	var error := playback.begin({"id":"end:false_normal","cut":"false_normal","stage":"teach1"},maps,ui,options,true,"xu")
 	check(error.is_empty() and playback.cut is EndingCut and (playback.cut as EndingCut)._reduced and not playback.player.view_motion.shake_enabled, "archive playback applies its no-flash and no-shake settings to the film and camera")
+	var classroom := (playback.cut as EndingCut)._false_room
+	var meshes := classroom.find_children("*", "GeometryInstance3D", true, false)
+	check(not meshes.is_empty() and meshes.all(func(node: GeometryInstance3D) -> bool: return node.layers == CampusLighting.CUT_LAYER),
+		"the late teacher, paper and replacement all share the classroom lighting layer")
 	playback.cancel()
+	check(not classroom.is_visible_in_tree(), "cancelling the archive hides the room before its node is freed")
 	stage.queue_free()
 	await _frames(2)
 

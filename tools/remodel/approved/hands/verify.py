@@ -48,12 +48,14 @@ def compare_rig(m,ref):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output',type=Path,default=DEST)
+    parser.add_argument('--baseline',type=Path,default=HANDS/'articulated',
+                        help='Directory with the original eight rigged GLBs')
     args = parser.parse_args()
     for role in SIZE:
         for side in ('L','R'):
             path = args.output/f'{role}_{side}.glb'
             m = Template(path)
-            ref = Template(HANDS/'articulated'/path.name)
+            ref = Template(args.baseline/path.name)
             compare_rig(m,ref)
             count,bounds = arrays(m)
             print(path.name,count,'triangles, AABB (mm)',np.round(bounds,1),'baseline',np.round(arrays(ref)[1],1),

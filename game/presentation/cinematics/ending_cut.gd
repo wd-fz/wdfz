@@ -638,6 +638,10 @@ func _finish(skipped: bool, notify: bool) -> void:
 		_ui.cut_flash(0.0)
 		_ui.cut_fade(0.0)
 	if is_instance_valid(audio): audio.stop_owned("ending_%s"%get_instance_id())
+	# Retire the classroom's lights before restoring the campus. Its
+	# actual nodes can survive until the deletion queue runs.
+	if is_instance_valid(_wake): _wake.hide()
+	if is_instance_valid(_false_room): _false_room.hide()
 	if (STAGED.has(kind) or _paper_room != null) and is_instance_valid(_world):
 		_world.visible = _world_was_visible
 	for prop in _dis_model_props:
@@ -817,6 +821,7 @@ func _room(g: Node3D, w: float, d: float) -> void:
 func _setup_false_normal(character: String) -> void:
 	_false_room = ClassroomScene.new()
 	_false_room.name = "AssimilationClassroom"
+	_false_room.hide()
 	_root.add_child(_false_room)
 	_false_room.begin("false_normal",character,snd)
 	cam.environment = _false_room.env
@@ -835,6 +840,9 @@ func _setup_false_normal(character: String) -> void:
 	_false_teacher.advance("read",0)
 	var exam := RealityWake.ink_box(_false_teacher,Vector3(.21,.004,.29),Vector3(-.14,1.02,-.29),Color("#e8e1ce"))
 	RealityWake.paper_text(exam,"姓 名",Vector3(0,.004,-.065),.023)
+	ClassroomScene.isolate(_replacement)
+	ClassroomScene.isolate(_false_teacher)
+	_false_room.show()
 	_cue("class","scene.page",.38)
 	_cue("birds","campus.bird",.42)
 
@@ -1204,7 +1212,7 @@ func _apply_portal(kk: float) -> void:
 		_root.add_child(_portal_figures)
 		for i in 9:
 			var pupil := _other(_portal_figures,"sit",_device_at+Vector3(-4.6+i%3*.95,0,3.4+floori(i/3.)*.84),PI/2,i)
-			pupil.face.rotation.x = -.28
+			pupil.set_face_pose(Vector3(-.28, pupil.face.rotation.y, pupil.face.rotation.z))
 	var yaw := PI*.83*turn
 	var look := (target-eye).rotated(Vector3.UP,yaw)
 	_look(eye,eye+look)

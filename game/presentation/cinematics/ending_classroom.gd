@@ -63,6 +63,10 @@ static func paper_text(parent: Node3D, words: String, at: Vector3, height: float
 
 
 func begin(id: String, character: String, sound: Callable) -> void:
+	# The live campus can already have lights in this world. Keep the
+	# room out of the renderer until every surface has its final layer.
+	var reveal := visible
+	hide()
 	_detail = id
 	_name = OpeningStory.student_name(character)
 	_sound = sound
@@ -129,7 +133,12 @@ func begin(id: String, character: String, sound: Callable) -> void:
 	desk.position = seat
 	book.position = desk.transform*Desk.OPEN
 	book.rotation.y = desk.rotation.y
-	for mesh: GeometryInstance3D in find_children("*","GeometryInstance3D",true,false):
+	isolate(self)
+	visible = reveal
+
+
+static func isolate(branch: Node3D) -> void:
+	for mesh: GeometryInstance3D in branch.find_children("*","GeometryInstance3D",true,false):
 		mesh.layers = CampusLighting.CUT_LAYER
 
 

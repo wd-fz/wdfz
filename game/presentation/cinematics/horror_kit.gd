@@ -419,7 +419,10 @@ static func _chain(base: Node3D, lengths: Array, r: float, thin: float, q: int, 
 		var r0: float = radius.call(j)
 		var r1: float = r0 * .8 if tip else radius.call(j + 1)
 		var knuckle := 0.0 if tip else r * (.1 + .22 * thin) * (1.0 - .35 * float(j) / maxf(1, n - 1))
-		_part(joint, "Knuckle", _ellipsoid(Vector3.ONE * r0 * 1.06, q), mat)
+		# On low, spend the joint sphere budget on rounder phalanx ends instead.
+		# Overlapping a second centred sphere makes moving rings at the knuckle.
+		if q > 0:
+			_part(joint, "Knuckle", _ellipsoid(Vector3.ONE * r0 * 1.06, q), mat)
 		_part(joint, "Bone", _phalanx(float(lengths[j]), r0, r1, knuckle, tip, q), mat)
 		if tip and nail != null:
 			_part(joint, "Nail", _nail(float(lengths[j]), r0, r1, q), nail)
@@ -492,9 +495,9 @@ static func _phalanx_r(s: float, length: float, r0: float, r1: float, _knuckle: 
 static func _phalanx(length: float, r0: float, r1: float, knuckle: float, tip: bool, q: int) -> Mesh:
 	var key := "ph2|%.5f|%.5f|%.5f|%.5f|%s|%d" % [length, r0, r1, knuckle, tip, q]
 	if _meshes.has(key): return _meshes[key]
-	var seg: int = [6, 8, 10, 12, 14][q]
-	var body: int = [3, 4, 5, 6, 7][q]
-	var cap: int = [2, 3, 3, 4, 5][q]
+	var seg: int = [8, 8, 10, 12, 14][q]
+	var body: int = [4, 4, 5, 6, 7][q]
+	var cap: int = [3, 3, 3, 4, 5][q]
 	var rows := body + cap * 2
 	var ce := r1 * (1.5 if tip else 1.0)
 	var f := func(u: float, v: float) -> Array:
@@ -521,11 +524,15 @@ static func _phalanx(length: float, r0: float, r1: float, knuckle: float, tip: b
 			var dorsal := maxf(0.0, up)
 			at.y += knuckle * dorsal * dorsal * exp(-pow((s - length - r1 * .25) / (r1 * 1.1), 2.0))
 		var crease := exp(-pow(s / (r0 * .9), 2.0)) + exp(-pow((s - length) / (r1 * .9), 2.0)) * (0.0 if tip else 1.0)
+		if q == 0:
+			at.y *= 1.047
+			at.x *= 1.033
 		var shade := 1.0 - .2 * maxf(0.0, -up) * crease - .1 * maxf(0.0, up) * crease * (1.0 - maxf(0.0, up))
 		if tip:
 			var tt := clampf((s - length * .4) / (length * .6 + ce), 0.0, 1.0)
 			shade *= lerpf(1.0, .45, tt * tt)
 			if up > .2 and s > length * .38: shade *= .75
+		if q == 0: shade = .26 + .63 * shade
 		return [at, shade]
 	_meshes[key] = _sweep(rows, seg, f)
 	return _meshes[key]
@@ -548,7 +555,10 @@ static func _nail(length: float, r0: float, r1: float, q: int) -> Mesh:
 		var edge := absf(v - .5) * 2.0
 		# The nail bed: a dull plate, its fold and sides sunk dark; the free edge black with grime.
 		var shade := .82 - .5 * smoothstep(.55, 1.0, edge) - .5 * smoothstep(.2, 0.0, u) + .08 * smoothstep(.15, .35, u) * (1.0 - smoothstep(.35, .55, u))
-		shade = lerpf(shade, .03, smoothstep(.68, .9, u))
+		if q == 0:
+			shade = .68 - .24 * smoothstep(.67, .99, edge) - .23 * smoothstep(.72, 1., u)
+		else:
+			shade = lerpf(shade, .03, smoothstep(.68, .9, u))
 		r += .0005 + .0004 * u
 		return [Vector3(r * cos(th) * .97, r * sin(th) * flat + .0002, -s), shade]
 	_meshes[key] = _sweep(rows, cols, f, false)
@@ -558,8 +568,8 @@ static func _nail(length: float, r0: float, r1: float, q: int) -> Mesh:
 static func _palm(flesh: float, thin: float, side: float, q: int, arm := 0.) -> Mesh:
 	var key := "palm|%.3f|%.3f|%d|%d|%.4f" % [flesh,thin,side,q,arm]
 	if _meshes.has(key): return _meshes[key]
-	var seg: int = [10, 14, 18, 22, 26][q]
-	var body: int = [4, 5, 7, 9, 10][q]
+	var seg: int = [14, 14, 18, 22, 26][q]
+	var body: int = [5, 5, 7, 9, 10][q]
 	var cap: int = [2, 2, 3, 3, 4][q]
 	var extra := cap+5 if arm>0. else 0
 	var rows := body+cap*2+extra
@@ -598,6 +608,11 @@ static func _palm(flesh: float, thin: float, side: float, q: int, arm := 0.) -> 
 		var s := sin(th)
 		var x := w * signf(c) * pow(absf(c), .62)
 		var y := h * signf(s) * pow(absf(s), .62)
+		if q == 0:
+			# Broaden the roots of the fingers without a rectangular palm.
+			x *= 1. - .063 * smoothstep(.12, .53, t) * (1. - smoothstep(.53, .92, t))
+			y *= .97 + .065 * smoothstep(.66, .95, t)
+			z += .006 * pow(absf(x) / .041, 2.0) * smoothstep(.65, 1., t)
 		if s > 0:
 			var bumps := 0.0
 			for f in 4: bumps += exp(-pow((x - float(FINGER_X[f]) * side) / .0075, 2.0))
@@ -609,6 +624,7 @@ static func _palm(flesh: float, thin: float, side: float, q: int, arm := 0.) -> 
 			y += .003 * exp(-pow(x / .015, 2.0)) * exp(-pow((t - .5) / .25, 2.0)) * -s * k
 		z -= .005 * exp(-pow(x / .022, 2.0)) * smoothstep(.6, 1.0, t)
 		var shade := 1.0 - .12 * maxf(0.0, -s) - .1 * smoothstep(.3, 0.0, t)
+		if q == 0: shade *= .9
 		return [Vector3(x, y, z), shade]
 	if arm>0.:
 		var weights := func(u: float,_v: float) -> Array:
@@ -676,6 +692,13 @@ static func head(opts: Dictionary = {}) -> Node3D:
 		return _fallback_head(opts)
 	model.name = "HorrorHead"
 	skel.name = "Skull"
+	# The close-up eyes are fitted to the eyelids. Lean the skull and both
+	# corneas around the base of the neck, keeping the shirt in place.
+	var skew := clampf(float(opts.get("skew", 0.0)), 0.0, 1.0)
+	var pivot := Vector3(0.0, -0.105, 0.0)
+	var lean := Basis(Vector3.FORWARD, 0.1015 * skew)
+	var tilt := Transform3D(lean, pivot - lean * pivot)
+	skel.transform = tilt * skel.transform
 	var dark := is_dark(opts.get("tone", "wax"))
 	var hollow: bool = opts.get("eyes", "dull") == "hollow" or dark
 	for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
@@ -684,7 +707,7 @@ static func head(opts: Dictionary = {}) -> Node3D:
 		if part.name == &"Face": part.set_meta(&"reference_finish", true)
 		if part.name in [&"EyeL", &"EyeR"]:
 			if hollow: part.free()
-			elif part.name == &"EyeL": part.position.y += .0065 * clampf(float(opts.get("skew",0.)),0.,1.)
+			else: part.transform = tilt * part.transform
 		elif part.name == &"Bodice":
 			part.visible = bool(opts.get("bust",false))
 			part.set_meta(&"reference_finish",true)

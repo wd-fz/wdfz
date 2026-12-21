@@ -8,8 +8,8 @@ const TOP := CampusGeometry.CLASSROOM_DESK_TOP
 # Per uniform: forward bend, height of the near and far wrists above
 # the desk in millimetres, then the height of the elbow pole.
 const FIT := {
-	"lin":Vector4(.959,52,49,.045), "qiao":Vector4(1.014,43,49,.067),
-	"shen":Vector4(1.009,55,49,.063), "xu":Vector4(.978,53,48,.025),
+	"lin":Vector4(1.10,52,49,.045), "qiao":Vector4(1.014,43,49,.067),
+	"shen":Vector4(1.09,55,49,.063), "xu":Vector4(.978,53,48,.025),
 }
 
 var student: DeathDouble

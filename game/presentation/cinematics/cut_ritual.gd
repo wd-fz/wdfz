@@ -348,6 +348,7 @@ func _student(i: int, seconds: float) -> void:
 	var head := wrapf(atan2(-look.x,-look.z)-yaw,-PI,PI)
 	reader.twist("Neck",Vector3(0.,clampf(head,-.92,.92)*gaze*.36,0.))
 	reader.twist("Head",Vector3(.023*gaze,clampf(head,-1.12,1.12)*gaze*.64,.047*gaze*sin(i*2.13)))
+	reader.drape()
 
 
 func sample(t: float, stage: DeathStage) -> void:

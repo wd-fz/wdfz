@@ -82,9 +82,13 @@ func _init(c: DeathStage, parent: Node3D, window_shot: bool, sight: WindowGazeVi
 			_eye.cull_mask = _mask & ~GLASS_LAYERS
 			visitor = sight.pupil
 			scene.global_transform = visitor.global_transform.orthonormalized()
+			# Drop the campus light pairs before borrowing the pupil for the pane.
+			var was_visible := visitor.visible
+			visitor.hide()
 			for part: GeometryInstance3D in visitor.find_children("*","GeometryInstance3D",true,false):
 				_borrowed[part] = part.layers
 				part.layers = PUPIL_LAYER
+			visitor.visible = was_visible
 		else:
 			visitor = OtherworldFigure.make("x07")
 			scene.add_child(visitor)
@@ -156,6 +160,10 @@ func _catchlight() -> void:
 
 
 func restore() -> void:
+	# Release the observer light while the pupil still has its reflection
+	# mask. Otherwise the renderer cannot unpair the old layer on scene exit.
+	if is_instance_valid(viewport): viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	if is_instance_valid(scene): scene.hide()
 	if is_instance_valid(visitor) and is_instance_valid(visitor.face):
 		for i in _eye_surfaces: RenderMaterials.set_surface_override(visitor.face,i,_eye_surfaces[i])
 	_eye_surfaces.clear()
@@ -164,8 +172,6 @@ func restore() -> void:
 		if is_instance_valid(part): part.layers = _borrowed[part]
 	_borrowed.clear()
 	_eye = null
-	if is_instance_valid(viewport): viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
-	if is_instance_valid(scene): scene.hide()
 	# The viewport is freed with the shot. Drop the texture reference before
 	# the rendering server starts releasing the last frame.
 	film.set_shader_parameter("reflection",null)

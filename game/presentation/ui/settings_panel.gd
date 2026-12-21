@@ -600,6 +600,7 @@ func set_reduce_motion(value: bool) -> void:
 func set_values(current: Dictionary) -> void:
 	var resized := not is_equal_approx(shell.scale.x, float(current.get("ui_size", GameSettings.DEFAULTS.ui_size)) / 100.0)
 	values = current.duplicate()
+	_tint_background()
 	if resized: fit.call_deferred()
 	for key: String in controls:
 		var value := int(values.get(key, GameSettings.DEFAULTS[key]))
@@ -684,7 +685,59 @@ func dismiss() -> void:
 		if is_instance_valid(previous) and previous is Control and previous.is_visible_in_tree(): previous.grab_focus()
 
 
+# On a software rasterizer, redrawing the old campus behind a modal can
+# starve the scene reader for seconds per frame. Keep the last presented
+# view under the existing shade. Hardware renderers never read back pixels.
+var _backdrop: TextureRect
+var _frozen_view: Viewport
+
+
+func freeze_software_background() -> void:
+	if not is_visible_in_tree() or _frozen_view != null or DisplayServer.get_name() == "headless": return
+	if RenderingServer.get_video_adapter_type() != RenderingDevice.DEVICE_TYPE_CPU: return
+	var view := get_viewport()
+	if view.disable_3d: return
+	var still := view.get_texture().get_image()
+	if still == null or still.is_empty(): return
+	# Blur the old HUD with the world, never the currently interactive controls.
+	while maxi(still.get_width(), still.get_height()) > 120 and mini(still.get_width(), still.get_height()) > 1:
+		still.shrink_x2()
+	_backdrop = TextureRect.new()
+	_backdrop.name = "SettingsBackdrop"
+	_backdrop.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_backdrop.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_backdrop.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_backdrop.texture = ImageTexture.create_from_image(still)
+	_tint_background()
+	add_child(_backdrop)
+	move_child(_backdrop, 0)
+	_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_frozen_view = view
+	view.disable_3d = true
+
+
+func _tint_background() -> void:
+	if _backdrop == null: return
+	var light: float = [.54, .36, 0.0][clampi(int(values.get("glass", 0)), 0, 2)]
+	_backdrop.self_modulate = Color(light, light, light)
+
+
+func _restore_background() -> void:
+	if is_instance_valid(_frozen_view): _frozen_view.disable_3d = false
+	_frozen_view = null
+	if is_instance_valid(_backdrop):
+		_backdrop.hide()
+		_backdrop.queue_free()
+	_backdrop = null
+
+
+func _exit_tree() -> void:
+	_restore_background()
+
+
 func _visibility_changed() -> void:
+	if not is_visible_in_tree(): _restore_background()
 	if not visible:
 		_cancel_clear()
 		_capturing = []

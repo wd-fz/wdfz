@@ -308,8 +308,13 @@ func test_player() -> void:
 		check(cut._wake.is_visible_in_tree() and is_equal_approx(cut._wake.clock.rotation.z, first_tick - TAU / 60.0),
 			"the final classroom clock advances one second before the evidence card")
 		cut.end(true)
-		check(hidden.all(func(n: Node3D) -> bool: return n.visible), "skipping the last shot restores exactly the borrowed visibility")
-	check(app.ui._ending_evidence.text.contains("甲纸上边少了半圆") and app.ui._ending_papers.visible and app.ui._ending_papers._samples == "甲", "the normal ending screen displays the real sheets the player earned")
+		# A skipped classroom still is captured after the room has drawn.
+		# Keep this bounded so a missing completion fails the test.
+		if cut.on: await _frames(2)
+		check(not cut.on and hidden.all(func(n: Node3D) -> bool: return n.visible), "skipping the last shot restores exactly the borrowed visibility")
+	check(is_instance_valid(app.ui._ending_evidence) and app.ui._ending_evidence.text.contains("甲纸上边少了半圆")
+		and is_instance_valid(app.ui._ending_papers) and app.ui._ending_papers.visible and app.ui._ending_papers._samples == "甲",
+		"the normal ending screen displays the real sheets the player earned")
 	check(not app.ui.hud.visible and not app.ui.touch_controls.visible, "the simulated clock, location, and controls stay off the physical evidence")
 	app.queue_free()
 	await _frames(3)

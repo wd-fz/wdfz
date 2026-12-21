@@ -9,6 +9,6 @@ void fragment() {
 	float edge = pow(1.0-max(dot(normalize(VIEW),n),0.),2.8);
 	float grain = texture(hide_grain,UV*2.).g;
 	float sheen = pow(max(dot(reflect(-normalize(vec3(-.52,.71,.41)),n), normalize(VIEW)),0.),15.);
-	float light = .19*pow(side,2.4) + .55*edge*(.18+.82*side) + .17*sheen;
-	ALBEDO = mix(graphite.rgb,sidelight.rgb,light)*(.91+.30*grain);
+	float light = .105*pow(side,3.) + .44*edge*(.18+.82*side) + .34*sheen;
+	ALBEDO = mix(graphite.rgb,sidelight.rgb,light)*(.76+.79*grain);
 }

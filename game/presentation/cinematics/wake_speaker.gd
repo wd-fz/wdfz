@@ -74,6 +74,10 @@ func _lower_lip(core: Dictionary, seeds: Array[Vector3], points: PackedVector3Ar
 func _call_pose(surface: Array, to_head: Transform3D) -> PackedVector3Array:
 	var points: PackedVector3Array = surface[Mesh.ARRAY_VERTEX].duplicate()
 	var centre: Vector4 = MOUTH[character]
+	# Lin's refitted inner rims join 10 mm from centre on the right.
+	# Stop the chin flood before that bridge and feather the same edge.
+	var rim := 9.7 if character == "lin" else 16.3
+	var inner := minf(9., rim * .65)
 	var back := to_head.basis.inverse()
 	var core := {}
 	var seeds: Array[Vector3] = []
@@ -83,7 +87,7 @@ func _call_pose(surface: Array, to_head: Transform3D) -> PackedVector3Array:
 		if v.y< -67. or v.y>centre.y+17. or v.z> -28.: continue
 		vertices.append(i)
 		var d := v.y-centre.y
-		if absf(v.x-centre.x)<16.3 and d> -15. and d<12. and v.z< -44.:
+		if absf(v.x-centre.x)<rim and d> -15. and d<12. and v.z< -44.:
 			core[points[i]] = []
 			if d< -6.: seeds.append(points[i])
 	var jaw := _lower_lip(core,seeds,points,surface[Mesh.ARRAY_INDEX])
@@ -94,7 +98,7 @@ func _call_pose(surface: Array, to_head: Transform3D) -> PackedVector3Array:
 		var weight := smoothstep(28.,58.,-v.z)*smoothstep(-67.,-44.,v.y)*(1.-smoothstep(1.07,2.24,absf(x)))
 		if weight<=0.: continue
 		var lower := 1.-smoothstep(-10.,9.,d)
-		var lip := (1.-smoothstep(9.,16.3,absf(v.x-centre.x)))*(1.-smoothstep(5.,11.,absf(d)))
+		var lip := (1.-smoothstep(inner,rim,absf(v.x-centre.x)))*(1.-smoothstep(5.,11.,absf(d)))
 		if core.has(points[i]) and not jaw.is_empty():
 			lower = lerpf(lower,float(jaw.has(points[i])),lip)
 		var pivot := Vector3(0.,32.,0.)

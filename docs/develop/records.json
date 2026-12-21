@@ -43,23 +43,25 @@
   "R-004": {
     "title": "横屏触控与危险反馈",
     "module": "UI",
-    "version": "v0.8.3",
+    "version": "v0.8.4",
     "pr": [
       60,
-      119
+      119,
+      100
     ],
     "links": {
       "界面设计基准": "blob/main/docs/界面设计基准.md",
       "运行报告": "blob/main/docs/v0.8.3-verification.md",
-      "复查提示实景": "blob/main/review/evidence/revisit/reading.png"
+      "复查提示实景": "blob/main/review/evidence/revisit/reading.png",
+      "单人设置背景": "blob/main/game/presentation/ui/settings_panel.gd"
     },
-    "reply": "沿用阶段警告与冰霜进度。校园复查提示避开跨日独白和环境字幕，触控时随摇杆拖动调整。仍需移动真机复核。",
+    "reply": "沿用阶段警告与冰霜进度。校园复查提示避开跨日独白和环境字幕，触控时随摇杆拖动调整。软件渲染时在局内设置面板下保留上一帧，关闭恢复实时画面。仍需移动真机复核。",
     "criteria": "覆盖常见横屏比例、字号和触屏，危险反馈与普通背景可区分；关闭声音/减少闪烁后仍可理解威胁，关键按钮不遮挡、不失灵。"
   },
   "R-005": {
     "title": "iOS 字体与材质显示",
     "module": "模型与材质",
-    "version": "v0.8.3",
+    "version": "v0.8.4",
     "pr": [
       61
     ],
@@ -72,16 +74,19 @@
   "R-006": {
     "title": "整校连续探索与帧时间",
     "module": "性能优化",
-    "version": "v0.8.3",
+    "version": "v0.8.4",
     "pr": [
-      89
+      89,
+      100
     ],
     "links": {
       "整校常驻与连续空间": "blob/main/docs/plan/整校常驻与连续空间.md",
       "计划索引": "blob/main/docs/plan/README.md",
-      "运行报告": "blob/main/docs/v0.8.3-verification.md"
+      "运行报告": "blob/main/docs/v0.8.3-verification.md",
+      "画质切换": "blob/main/game/presentation/world/campus/campus_resident.gd",
+      "切换验证": "blob/main/tests/suites/integration.gd"
     },
-    "reply": "雪地遮挡与模型高度共用几何，跨楼真机内存、温度与帧时待验。",
+    "reply": "单人暂停时继续分帧切换当前房间。Linux 软件 Vulkan Mobile 1280×720 教学楼一层从 2 档切至 0 档单次用时 9.45 秒，旧模型、碰撞和存档内容保持连续。雪地遮挡与模型高度共用几何，跨楼真机内存、温度与帧时待验。",
     "criteria": "横屏真机连续探索楼层、连廊、车库、电梯，记录首次加载、帧时间、平均帧率、1% low、内存及温度/降频；确认无阻塞与穿模，记录设备、画质与测试时间。"
   },
   "R-007": {
@@ -130,11 +135,13 @@
   "R-010": {
     "title": "开场、死亡与结局镜头",
     "module": "演出效果",
-    "version": "v0.8.3",
+    "version": "v0.8.4",
     "pr": [
-      104
+      104,
+      100
     ],
     "links": {
+      "结局跳过检查": "blob/main/tests/suites/campus_observations.gd",
       "死亡CG": "blob/main/docs/plan/死亡CG.md",
       "现场死亡演出重做": "blob/main/docs/plan/现场死亡演出重做.md",
       "结局分镜": "blob/main/docs/plan/结局分镜.md",
@@ -142,22 +149,24 @@
       "合并提交": "commit/610fb8b4468732269c9721a3ddbf965682d47e70",
       "回归检查": "actions/runs/50026667088"
     },
-    "reply": "天气镜头在软件 Vulkan 上验证回放时钟、跳过、恢复与档案，移动端帧时待验。",
+    "reply": "天气镜头在软件 Vulkan 上验证回放时钟、跳过、恢复与档案。结局跳过检查等待教室定格回调后再核对道具和证据卡。修正档案片段切换灯光层时的渲染错误，垃圾桶、电梯门、窗外注视和镜子回放在 Linux 软件 Vulkan 下通过 76 项检查。结局教室先设置统一的灯光层再显示，退出时先隐藏场景。Linux Forward+ 连续三轮的引擎报错由 6 条降至 0。移动端帧时待验。",
     "criteria": "自然触发公开演出及档案回放，检查镜头、音画同步、跳过、暂停、现场恢复、减少特效、重复结算；在移动端记录帧时间、截图和限制。"
   },
   "R-011": {
     "title": "跨平台四人自然长局",
     "module": "联机",
-    "version": "v0.8.3",
+    "version": "v0.8.4",
     "pr": [
-      89
+      89,
+      100
     ],
     "links": {
+      "重连检查": "blob/main/tests/network/transport.gd",
       "局域网联机模式": "blob/main/docs/plan/局域网联机模式.md",
       "联机模式全面修复计划": "blob/main/docs/plan/联机模式全面修复计划.md",
       "联机验证": "blob/main/docs/局域网联机验证.md"
     },
-    "reply": "房主验证开局保护与优先级，联机十组、双进程、四进程弱网 35 项、房主恢复 24 项通过。跨夜与四人五层库存存读档 83 项通过。弱网行走前两轮通过，第三轮刹车测试过早取样，见 R-016。跨设备四人自然长局待验。",
+    "reply": "房主验证开局保护与优先级，联机十组、双进程、四进程弱网 35 项、房主恢复 24 项通过。跨夜与四人五层库存存读档 83 项通过。弱网行走前两轮通过，第三轮刹车测试过早取样，见 R-016。v0.8.4 修正等待原角色释放后隧道静默的重试。Linux 本地 75 项传输检查和四人隧道重连通过，跨设备四人自然长局待验。",
     "criteria": "至少覆盖 Android/PC 跨平台与实际四人长局、慢加载、弱网、房主恢复、物品交易、成员各自结算；记录设备、版本、结果；未完成的设备组合保留待验证。"
   },
   "R-012": {
@@ -235,9 +244,18 @@
     ],
     "links": {
       "运行报告": "blob/main/docs/v0.8.3-verification.md",
-      "角色对照图": "blob/codex/refine-cast-1216/pictures/建模原图精修/studio.jpg"
+      "手部修正对照": "blob/main/pictures/正侧面逐图复核/quick/preview-8.jpg",
+      "角色对照图": "blob/main/pictures/建模原图精修/studio.jpg",
+      "正侧面逐图复核": "blob/main/pictures/正侧面逐图复核/README.md",
+      "实体 40 格 RGB": "blob/main/pictures/正侧面逐图复核/X-rgb.csv",
+      "手部 37 格 RGB": "blob/main/pictures/正侧面逐图复核/V-rgb.csv",
+      "25 项对照": "blob/main/pictures/正侧面逐图复核/清单.md",
+      "车辆及构件": "blob/main/pictures/正侧面逐图复核/gallery/README.md",
+      "285 格 RGB": "blob/main/pictures/正侧面逐图复核/all-rgb.csv",
+      "模型预算": "blob/main/pictures/正侧面逐图复核/all-budget.csv",
+      "坠落物转面": "blob/main/pictures/正侧面逐图复核/gallery/README.md"
     },
-    "reply": "未改 #100 角色分档，移动真机与交叉模型检查待验。",
+    "reply": "PR #100 复拍人物 28 格、实体 40 格、手部 37 格和材质及实物 180 格，0/285 低于 0.5%。修正两处粉笔盒动作和黑板书写后，285 格平均通道差均低于本轮起点。3,384 个姿势共检查 9,325 对表面，未检出相交。另有四人简化持物、教室、整车五档和场景转面。校正林澈说话时的上下唇和五档坠落物尺寸。79 个 GLB 与 431 张外置材质图逐件核对预算。仍缺真机帧时、内存和交叉场景验收。",
     "criteria": "各画质新版人物、道具档位、缺件行为、Android/iOS默认安装、动画及演出、内存与帧时真机验收。"
   },
   "R-018": {

@@ -1,10 +1,15 @@
 """Render rebuilt X01–X09 in an isolated Godot 4.7.2 project."""
 
-import argparse, json, os, subprocess, shutil, re
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
 from pathlib import Path
-from core import ROOT, DIR, HERE, SHEETS
-from glbio import Glb
 
+from core import DIR, HERE, ROOT, SHEETS
+from glbio import Glb
 
 STAGE = (HERE / "stage.gd").relative_to(ROOT)
 MATERIALS = Path("game/presentation/world/render_materials.gd")
@@ -12,7 +17,9 @@ MATERIALS = Path("game/presentation/world/render_materials.gd")
 
 def factors():
     runtime = (ROOT / "game/presentation/actors/otherworld_figure.gd").read_text()
-    return json.loads(re.search(r"const APPARITION_SCALE\s*:=\s*(\{.*?\})", runtime).group(1))
+    return json.loads(
+        re.search(r"const APPARITION_SCALE\s*:=\s*(\{.*?\})", runtime).group(1)
+    )
 
 
 def shots(role, path, quick):
@@ -46,7 +53,7 @@ def shots(role, path, quick):
     else:
         doc = Glb(path).doc
         h = doc["nodes"][0]["extras"]["standing_height_m"]
-        x, y, z = next(n["translation"] for n in doc["nodes"] if n["name"] == "Visage")
+        _, y, z = next(n["translation"] for n in doc["nodes"] if n["name"] == "Visage")
         if role == "sit":
             add("side", 0.62, -0.15, 1.39, 90, 790, 1024)
             add("front", 0.62, 0, 1.39, -31, 790, 1024)
@@ -60,7 +67,10 @@ def shots(role, path, quick):
             add("base", 1.08, 0, 2.23, 0, 450, 960)
             add("scaled", 1.08, 0, 2.23, 0, 450, 960, scale=factors()[role])
         if role == "perimeter":
-            add("wall", 1.04, -0.12, 1.97, 89, 770, 1040, pose="at_wall")
+            # Keep the pre-lean framing for before/after comparisons. Include the
+            # soles and back where the reference has them; the arms then
+            # show how far the hands reach past the reference's coping.
+            add("wall", 1.13, 0.37, 2.05, 89, 770, 1040, pose="at_wall")
         elif role in ("x07", "x07b"):
             add("palm", 1.332, -0.12, 0.90, -24, 710, 940, pose="palm")
         elif role == "person":
@@ -68,6 +78,28 @@ def shots(role, path, quick):
         elif role != "sit":
             add("walk", h / 2, -0.018, h * 1.1, -40, 610, 1120, pose="walk", time=0.25)
     return view
+
+
+def around(role, views):
+    """Supplemental turns with a single pivot, crop and camera for each role."""
+    from fidelity.turn import ANGLES
+
+    focus = "grip" if role == "hand" else "close"
+    camera = next(shot for shot in views if shot["name"] == focus)
+    side = 0.4 if role == "hand" else 0.44
+    return [
+        {
+            "name": str(angle),
+            "y": camera["y"],
+            "z": camera["z"],
+            "size": side,
+            "yaw": angle,
+            "w": 480,
+            "h": 480,
+        }
+        for group in ANGLES
+        for angle in group
+    ]
 
 
 def mini(root):
@@ -83,7 +115,10 @@ def mini(root):
         MATERIALS,
         "game/presentation/actors/otherworld_figure.gd",
         "game/presentation/actors/figure_gait.gd",
+        "game/presentation/actors/patrol_footing.gd",
+        "game/presentation/actors/garage_face_cycle.gd",
         "game/presentation/world/campus/garage_grin.gdshader",
+        "game/presentation/world/campus/garage_face.gdshader",
     ]:
         (root / f).parent.mkdir(exist_ok=True, parents=True)
         shutil.copyfile(ROOT / f, root / f)
@@ -98,10 +133,14 @@ static func actor_scene(_path: String, _flag: bool = true) -> PackedScene: retur
 """)
     # Migrate an earlier isolated studio that had a single-method stub.
     stub = root / "render_materials.gd"
-    if stub.exists() and stub.read_text() == """class_name RenderMaterials
+    if (
+        stub.exists()
+        and stub.read_text()
+        == """class_name RenderMaterials
 extends RefCounted
 static func set_override(part: MeshInstance3D, m: Material) -> void: part.material_override = m
-""":
+"""
+    ):
         stub.unlink()
 
 
@@ -110,24 +149,43 @@ def main():
     parser.add_argument("work", type=Path)
     parser.add_argument("roles", nargs="*")
     parser.add_argument("--quick", action="store_true")
+    parser.add_argument(
+        "--models", type=Path, help="Use a separate directory of figure GLBs"
+    )
+    parser.add_argument(
+        "--turn",
+        action="store_true",
+        help="Extra head and wrist rotations, separate from reference cells",
+    )
     args = parser.parse_args()
+    if args.turn and (
+        args.quick or "class_boy" in args.roles or os.getenv("WDFZ_NATIVE_CELLS") == "1"
+    ):
+        parser.error(
+            "Use --turn separately from reduced sizes, R05 and reference matches"
+        )
     work = args.work.resolve()
     proj = work / "project"
     mini(proj)
     out = work / "shots"
     out.mkdir(exist_ok=True)
-    data = dict(out=str(out), models=[])
-    for role in args.roles or [*SHEETS, "class_boy"]:
+    data = {"out": str(out), "models": []}
+    for role in args.roles or (SHEETS if args.turn else [*SHEETS, "class_boy"]):
         path = ROOT / DIR / "approved" / f"{role}.glb"
-        if role == "class_boy":
+        if args.models is not None:
+            path = (args.models / path.name).resolve(strict=True)
+        elif role == "class_boy":
             path = ROOT / "assets/characters/approved/class_boy.glb"
             if not path.exists():
                 path = ROOT / "assets/characters/class_boy.glb"
         views = shots(role, path, args.quick)
-        if os.getenv("WDFZ_NATIVE_CELLS") == "1":
+        if args.turn:
+            views = around(role, views)
+        elif os.getenv("WDFZ_NATIVE_CELLS") == "1":
             from cells import native_shots
+
             views = native_shots(role, views)
-        data["models"].append(dict(file=str(path), role=role, shots=views))
+        data["models"].append({"file": str(path), "role": role, "shots": views})
     cfg = work / "stage.json"
     cfg.write_text(json.dumps(data))
     env = os.environ.copy()
@@ -136,7 +194,9 @@ def main():
     cmd = ["godot", "--path", str(proj), "--audio-driver", "Dummy"]
     cache = proj / ".godot/global_script_class_cache.cfg"
     if not cache.exists() or f"res://{MATERIALS}" not in cache.read_text():
-        subprocess.run(cmd + ["--headless", "--editor", "--quit"], env=env, check=True, timeout=45)
+        subprocess.run(
+            cmd + ["--headless", "--editor", "--quit"], env=env, check=True, timeout=45
+        )
     subprocess.run(
         cmd
         + [
@@ -154,7 +214,9 @@ def main():
         ],
         env=env,
         check=True,
-        timeout=460,
+        timeout=int(
+            os.getenv("WDFZ_STAGE_TIMEOUT", "460")
+        ),  # software renderers need longer
     )
 
 

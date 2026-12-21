@@ -22,6 +22,7 @@ var _holding := {"L":"", "R":""}
 var _character := StudentCast.DEFAULT
 var _phase := 0.
 var _sprint_grip := 0.
+var _walk_grip := 0.
 var _action := ""
 var _elapsed := 0.
 var _item := ""
@@ -174,13 +175,77 @@ func update(delta: float, torch_on: bool, brolly_up: bool, phone_open: bool, sho
 		_elapsed += delta
 		if _elapsed >= float(Gestures.LENGTH[_action]): cancel_action()
 	_sprint_grip = move_toward(_sprint_grip, 1.0 if running else 0.0, delta * 5.0)
+	_walk_grip = move_toward(_walk_grip, 1.0 if moving or running else 0.0, delta * 4.0)
 	_phase += delta * (9. if running else 6. if moving else 1.2)
 	_draw(_elapsed / float(Gestures.LENGTH[_action]) if not _action.is_empty() else 0., moving, running)
 
 
+# V04, 98 x 40 x 66 mm chalk tin. Offsets in mm, then XYZ wrist
+# rotations in radians, in the tin's frame. Keep the hand clear of the
+# lid while closing on the two edges. The smaller hands use a wider reach.
+const BOX_GRIP := {
+	"lin": [Vector3(90,77.32,89.48),Vector3(.1035,.0009,-.0326)],
+	"shen": [Vector3(90,78.01,90.86),Vector3(.0971,-.0007,-.0458)],
+	"qiao": [Vector3(93.63,73.11,89.49),Vector3(.1105,-.0196,-.0629)],
+	"xu": [Vector3(90,76.78,88.67),Vector3(.1152,-.0300,-.0025)],
+}
+
+
+func _box_grip(t: float, target: Vector3) -> Dictionary:
+	var pickup := _action == "pickup"
+	var tin := Transform3D(Basis.IDENTITY,Gestures.looked_at(target,Vector3(.032,-.084,-.48)) - Rig.pickup_point(_item))
+	if pickup and _has_ground_pose:
+		tin = global_transform.affine_inverse() * _ground_pose
+	var phase := float(Gestures.GRIP_PHASE[_action])
+	# Keep the grasp rigid until the item has been transferred. Pull the
+	# wrist back on release without rolling the fingers through the box.
+	var close := smoothstep(.27,phase,t) if pickup else 1. - smoothstep(phase,.695,t)
+	var lift := smoothstep(phase,.78,t) if pickup else 1.-smoothstep(.21,phase,t)
+	tin.origin.y += .052 * lift if pickup else .040 * (lift-1.)
+	tin.basis = Basis(Vector3.RIGHT,.135*lift) * tin.basis
+	if not pickup:
+		# Bring the tin in from the right. Rotate about the tin, with all
+		# contact points locked until the original hand-off at phase .56.
+		var carry := 1. - smoothstep(.29,phase,t)
+		tin.origin += Vector3(.057,-.010,0) * carry
+		tin.basis = Basis.from_euler(Vector3(-.06,-.30,.16)*carry) * tin.basis
+	var offset: Vector3 = BOX_GRIP[_character][0] * .001
+	var turn: Vector3 = BOX_GRIP[_character][1]
+	var p := Gestures.pose(tin*offset,"down","open","box",.10*close,false)
+	p.basis = tin.basis * Basis.from_euler(turn,EULER_ORDER_ZYX) * p.basis
+	if pickup == (t >= phase):
+		p.object = _item
+		p.prop = Transform3D(p.basis,p.position).affine_inverse() * tin
+	elif pickup:
+		p.position += tin.basis * Vector3(.068,.048,.028) * (1.-close)
+		p.basis = Basis(Vector3.RIGHT,.26*(1.-close)) * p.basis
+	else:
+		var back := smoothstep(.69,.947,t)
+		# Open above the lid first. Wait until the thumb clears the rim
+		# before rolling the wrist and letting the arm sink out of view.
+		var settle := smoothstep(.69,.82,t)
+		var pull := Vector3(.042,-.043,.046)
+		if settle < 1.:
+			pull = Vector3(.043,.037,.026).lerp(pull,settle) * (1.-close)
+		p.position += tin.basis * pull.lerp(Vector3(.100,-.212,.095),back)
+		var open := Basis.from_euler(Vector3(.28,.11,.22)*(1.-close))
+		var folded := Basis(Vector3.BACK,.38) * Basis(Vector3.RIGHT,.35)
+		p.basis = (open.slerp(folded,settle) if settle < 1. else folded) * p.basis
+		p.blend = .10 + .41*back
+	var reach := Gestures.window(t,0.,.27,.74 if pickup else .92,1.)
+	var result := Gestures.mix_pose(Gestures.rest(false),p,reach)
+	if pickup:
+		# Clear the near edge of the desk before lowering the box.
+		var draw := Gestures.window(t,.69,.866,.92,1.)
+		result.position += Vector3(.108,.034,.076) * draw
+	return result
+
+
 func _gesture(side: String, t: float, ratio: float, target: Vector3, held_item: String) -> Dictionary:
 	var left := side == "L"
-	var base := Gestures.wheel(left,_steering,ratio,_character) if _driving else Gestures.equipped(held_item,left,ratio)
+	var other: String = _holding["R" if left else "L"]
+	var base := Gestures.wheel(left,_steering,ratio,_character) if _driving else Gestures.equipped(
+			held_item,left,ratio,other,_walk_grip,_sprint_grip,_crouched,_character)
 	if _action.is_empty():
 		if base.is_empty() and left and _crouched:
 			var surface := global_transform.affine_inverse()*_brace if _brace.origin.is_finite() else _brace
@@ -191,24 +256,40 @@ func _gesture(side: String, t: float, ratio: float, target: Vector3, held_item: 
 			# One occupied hand stays on its tool; two occupied hands keep both.
 			if _holding.L=="brolly" and _holding.R=="torch": return base
 			var phone_left: bool = _holding.L != "brolly"
-			if left==phone_left: return Gestures.equipped("phone",left,ratio)
+			if left==phone_left: return base if held_item=="phone" else Gestures.equipped("phone",left,ratio,"",0.,0.,false,_character)
 			if not held_item.is_empty(): return base
 			var tap := Gestures.pose(Vector3(.12,-.16,-.32),"pinch","reach","press",.96,left)
-			var phone := Gestures.equipped("phone",phone_left,ratio)
+			var phone := Gestures.equipped("phone",phone_left,ratio,"",0.,0.,false,_character)
 			var screen: Transform3D = phone.prop
 			var phone_at: Vector3 = phone.position + (phone.basis as Basis)*(screen*Vector3(0,.019,.008))
 			Gestures.anchored(tap,phone_at,Gestures.finger(ratio,left,Vector3(-.032,.158,-.046)))
 			return Gestures.mix_pose(Gestures.rest(left),tap,Gestures.window(t,.01,.38,.60,.96))
 		"radio":
 			if left: return Gestures.wheel(true,_steering,ratio,_character) if _driving else base
-			var dial := Gestures.pose(Vector3(.16,-.16,-.37),"reach","reach","pinch",Gestures.window(t,.08,.36,.67,.95),false)
-			Gestures.anchored(dial,Vector3(.218,-.185,-.50),Vector3(-.029,.113,-.056)*ratio)
-			var start := Gestures.wheel(false,_steering,ratio,_character) if _driving else Gestures.rest(false)
-			return Gestures.mix_pose(start,dial,Gestures.window(t,0,.4,.67,1))
+			var tune := Gestures.window(t,.396,.516,.657,.758)
+			var travel := Gestures.window(t,.175,.407,.75,.875)
+			var release := Gestures.window(t,0.,.175,.875,1.)
+			var start := Gestures.release_wheel(_steering,ratio,_character,release) if _driving else Gestures.rest(false)
+			if travel<=0.: return start
+			var point := CarChaseView.CABIN.RADIO_DIAL + Vector3.BACK*.00090
+			var turn := Basis(Vector3.BACK,-.12*Gestures.window(t,.515,.606,.656,.744))
+			var dial := Gestures.in_grip("dial",_character,false,"",point,turn)
+			var out := Gestures.mix_pose(start,dial,travel)
+			var arc := sin(travel*PI)
+			out.position += Vector3(.034,.015,.042)*arc
+			out.position.z += .047*(1.-tune)*travel
+			if travel<.73:
+				out["from"] = "open" if _driving else "relax"
+				out.to = "reach"
+				out.blend = smoothstep(.02,.70,travel)
+			else:
+				out["from"] = "reach"
+				out.blend = tune
+			return out
 		"inspect", "wake", "cover", "watch", "map", "pill", "snack", "medkit":
 			if _action == "inspect" and not _item.is_empty() and _item != side: return {}
 			var surface := global_transform.affine_inverse()*_support if _support.origin.is_finite() else _support
-			var projected := _action in ["inspect","cover","pill","snack"] and (hand_node(side) as Rig).projected
+			var projected := _action == "inspect" and (hand_node(side) as Rig).projected
 			var both := Gestures.together(_action,t,left,ratio,_character,surface,projected)
 			return base if both.is_empty() else both
 		"card":
@@ -232,7 +313,8 @@ func _gesture(side: String, t: float, ratio: float, target: Vector3, held_item: 
 				Gestures.held_small(read,"card",ratio,false)
 				return Gestures.mix_pose(Gestures.rest(false),read,Gestures.window(t,0,.23,.78,1))
 	if left: return base
-	return Gestures.reaching(_action,t,_item,target,left,ratio,global_basis.inverse()*Vector3.UP)
+	if _action in ["pickup","drop"] and _item == "chalk_box": return _box_grip(t,target)
+	return Gestures.reaching(_action,t,_item,target,left,ratio,global_basis.inverse()*Vector3.UP,_character)
 
 
 ## The V05/V06 prop follows the existing insertion path. Roll the projected
@@ -272,13 +354,6 @@ func _draw(t: float, moving: bool, running: bool) -> void:
 		var pos: Vector3 = state.position
 		var b: Basis = state.basis
 		var prop: Transform3D = state.prop
-		if hand.projected and state.object == "torch" and state.to == "cylinder":
-			# V02 shows the thumb on the switch. Roll the wrist about the grip,
-			# preserving the beam axis and centre of the equipped object.
-			var pivot := prop * Vector3(0, .04, .010)
-			var roll := Basis(Vector3.RIGHT, deg_to_rad(lerpf(99.0, 50.0, _sprint_grip)))
-			pos += b * (pivot - roll * pivot)
-			b = b * roll
 		if hand.projected:
 			var usb: bool = _action == "usb" and state.object == "usb"
 			var pass_card: bool = _action == "card" and _item == "receipt" and state.object == "card"
@@ -293,18 +368,15 @@ func _draw(t: float, moving: bool, running: bool) -> void:
 			var amp := .017 if running else .0065 if moving else .0018
 			pos += Vector3(sin(q)*amp,absf(cos(q))*amp,-.006 if running else 0.)
 			b = Basis(Vector3.RIGHT,sin(q)*(.11 if running else .035 if moving else .006))*b
-		if hand.projected and state.object in ["torch","open_umbrella"] and state.to in ["cylinder","shaft"]:
-			# Retain the established walking path. Turn the hand around the
-			# moving shaft, keeping the torch switch under the thumb.
-			var umbrella: bool = state.object == "open_umbrella"
-			var grip := prop.origin if umbrella else prop * Vector3(0,.04,.010)
-			var roll := deg_to_rad(52. if umbrella else lerpf(16.,25.,_sprint_grip))
-			state.position = pos
-			state.basis = b
-			Gestures.turn_at_grip(state,grip,Basis(Vector3.RIGHT,roll),umbrella)
-			pos = state.position
-			b = state.basis
-			prop = state.prop
+		if state.to in ["lamp","rain","display"] and state.object in ["torch","phone","open_umbrella"]:
+			# When rigged to a live camera the centre of the grip must remain
+			# visible at narrow FOVs. Move the entire arm, never rotate the light.
+			var camera := get_parent() as Camera3D
+			if camera:
+				var anchor := Vector3(0, .040, .010) if state.object == "torch" else Vector3.ZERO
+				var center := pos + b * (prop * anchor)
+				var edge := -center.z * tan(deg_to_rad(camera.fov) * .5)
+				pos.y += maxf(0., -edge * .76 - center.y)
 		# Away from a reachable world object, pull the complete rig toward the
 		# eye uniformly. Hands/props keep their natural mutual depth and outline.
 		var near_scale := 1. if _driving or braced or contact.is_finite() or (_action=="medkit" and _support.origin.is_finite()) else .82
@@ -312,12 +384,49 @@ func _draw(t: float, moving: bool, running: bool) -> void:
 		var sign_x := -1. if side=="L" else 1.
 		var shoulder := Vector3(sign_x*.178,-.218,.040)
 		var pole := Vector3(sign_x*.40,-.41,-.078)
-		if _action=="cover": pole = Vector3(sign_x*.30,-.19,-.103)
+		if state.to in ["rain","lamp","display"]:
+			# Follow the knuckles with the elbow, favouring the outside
+			# and lower half of the reachable arc.
+			var offset := Vector3(.075,-.14,.089)
+			if state.to == "display": offset = Vector3(sign_x*.006,-.202,.077)
+			if state.to == "rain":
+				offset = Vector3(.087,-.296,.054)
+				if _holding.R == "torch": offset = Vector3(.023,-.31,.087)
+				if _holding.R == "phone": offset = Vector3(-.040,-.223,.064)
+			if state.to == "lamp":
+				offset = offset.lerp(Vector3(.04,-.169,.071),maxf(_walk_grip,float(_crouched)))
+			pole = pos - b.y * .20 + offset
+		if _action=="drop" and _item=="chalk_box":
+			pole = Vector3(.374,-.49,-.05)
+			if t < .68:
+				pole = Vector3(.398,-.45,-.03).lerp(pole,smoothstep(.54,.68,t))
+		if _action == "watch" and side == "L": pole = Vector3(-.427,-.192,-.199)
+		if _action == "map": pole = Vector3(sign_x*.35,-.45,-.07)
+		if _action in ["door","drawer","keyboard"]: pole = Vector3(.293,-.489,-.106)
+		if _action in ["pill","snack","medkit"]: pole = Vector3(sign_x*.289,-.486,-.132)
+		if _action=="chalk": pole = Vector3(sign_x*.317,-.415,-.094)
+		if _action=="medkit" and side=="R":
+			pole = pole.lerp(Vector3(.496,.161,-.092),smoothstep(.602,.717,t))
+		if _action == "usb": pole = Vector3(sign_x*.289,-.47,-.078)
+		if _action == "inspect":
+			pole = Vector3(sign_x*.289,-.47,-.078)
+			if state.to == "inspect":
+				var fit: Dictionary = Gestures.INSPECT[_character]
+				pole = fit.pole
+				pole.x *= sign_x
+				hand.prepare_palm(fit)
+		if _action=="cover": pole = Vector3(sign_x*.349,-.26 if side=="L" else -.070,-.193)
+		if _driving:
+			pole = Vector3(sign_x*.261,-.564,-.162)
+			if _action=="radio" and side=="R":
+				pole = pole.lerp(Vector3(.32,-.604,-.194),Gestures.window(t,.118,.382,.742,.927))
 		hand.bend_arm(b.inverse()*(shoulder-pos),b.inverse()*(pole-pos))
+		if side == "L":
+			hand.reveal_dial(_action == "watch")
 		hand.fingers(state["from"],state.to,state.blend)
 		if _action=="medkit" and side=="L" and _support.origin.is_finite() and not String(state.object).is_empty():
 			prop = hand.global_transform.affine_inverse()*_support
-		if _action == "pickup" and _has_ground_pose and not String(state.object).is_empty():
+		if _action == "pickup" and _has_ground_pose and _item != "chalk_box" and not String(state.object).is_empty():
 			var initial := hand.global_transform.affine_inverse() * _ground_pose
 			prop = initial.interpolate_with(prop,smoothstep(float(Gestures.GRIP_PHASE.pickup),.63,t))
 		hand.object(state.object,prop)

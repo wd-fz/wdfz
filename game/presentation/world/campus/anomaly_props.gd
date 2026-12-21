@@ -341,11 +341,14 @@ func build(id: String, d: Dictionary, room: Variant, feet: Vector3, facing: Vect
 		"necker":
 			var x: float=CampusData.campus()["bound_map"]["x1"]*AnomalyModule.SC+3.7
 			var at:=CampusGeometry.to_scene(null,Vector2(x,feet.z/CampusGeometry.U2M))
-			var floor_y := CampusGeometry.outdoor_height(CampusData.layout("out"), at)
+			var fence := CampusData.layout("out")
+			var floor_y := CampusGeometry.outdoor_height(fence, at)
 			var watcher := OtherworldFigure.make("perimeter")
 			watcher.position = Vector3(at.x, floor_y, at.y)
-			watcher.at_wall()
+			watcher.rotation.y = PI * .5
 			add_child(watcher)
+			watcher.at_wall()
+			watcher.follow_wall(time, float(fence.terrace.edge_z))
 			items.append(watcher)
 			_visage = watcher.face
 		"twin": _figure_horror("141a1d",_point(room,d) if d.has("x") else p,"tall",1.0,{"mouth":"closed","skew":.4})
@@ -742,7 +745,7 @@ func advance(dt: float, d: Dictionary, room: Variant, feet: Vector3, acc: float 
 			var pupil := items[0] as OtherworldFigure
 			var away := pupil.position-feet
 			var yaw := wrapf(atan2(away.x,away.z)-pupil.rotation.y,-PI,PI)
-			pupil.face.rotation=Vector3(-.17*sin(time*1.7),clampf(yaw,-.95,.95)*smoothstep(.5,1.4,time),.16)
+			pupil.set_face_pose(Vector3(-.17*sin(time*1.7),clampf(yaw,-.95,.95)*smoothstep(.5,1.4,time),.16))
 		"hand": _pose_hand()
 		"twin":
 			if d.has("x"):
@@ -750,11 +753,13 @@ func advance(dt: float, d: Dictionary, room: Variant, feet: Vector3, acc: float 
 				items[0].rotation.y=atan2(feet.x-items[0].position.x,feet.z-items[0].position.z)
 			_visage.rotation=Vector3(-.23,PI+.22*sin(time*.72),.12)
 		"necker":
-			items[0].position.z+=(feet.z-items[0].position.z)*minf(1,dt*.9)
-			items[0].position.y=CampusGeometry.outdoor_height(CampusData.layout("out"),Vector2(items[0].position.x,items[0].position.z))
-			items[0].rotation.y=atan2(items[0].position.x-feet.x,items[0].position.z-feet.z)
-			items[0].rotation.z=sin(time*1.3)*.018
-			_visage.rotation.z=-.18-.12*sin(time*.75)
+			var watcher := items[0] as OtherworldFigure
+			var fence := CampusData.layout("out")
+			watcher.position.z += (feet.z - watcher.position.z) * minf(1, dt * .9)
+			watcher.position.y = CampusGeometry.outdoor_height(fence, Vector2(watcher.position.x, watcher.position.z))
+			watcher.rotation.y = atan2(watcher.position.x - feet.x, watcher.position.z - feet.z)
+			watcher.rotation.z = sin(time * 1.3) * .018
+			watcher.follow_wall(time, float(fence.terrace.edge_z))
 		"raindots": items[0].material_override.albedo_color.a=minf(.85,time*.12)
 		"rite":
 			for i in range(44,items.size()): items[i].scale.y=.8+.4*absf(sin(time*7+i))

@@ -76,13 +76,15 @@ func _run() -> void:
 		for shot: Dictionary in spec["shots"]:
 			root.size = Vector2i(int(shot.w), int(shot.h))
 			cam.size = shot.size
-			var target := Vector3(0, shot.y, shot.z)
+			var target := Vector3(float(shot.get("lateral", 0)), shot.y, shot.z)
 			var yaw := deg_to_rad(float(shot.yaw))
 			var direction := Vector3(sin(yaw), 0, -cos(yaw))
 			if shot.has("top"):
-				cam.look_at_from_position(Vector3(0, 2, 0), Vector3.ZERO, Vector3.FORWARD)
+				cam.look_at_from_position(target + Vector3.UP * 2., target, Vector3.FORWARD)
 			else:
 				cam.look_at_from_position(target + direction * 3., target)
+			if shot.has("roll"):
+				cam.rotate_object_local(Vector3.FORWARD, deg_to_rad(float(shot.roll)))
 			if shot.has("pose"):
 				match String(shot.pose):
 					"at_wall": subject.call("at_wall")
@@ -103,7 +105,41 @@ func _run() -> void:
 			for frame in 2: await process_frame
 			await RenderingServer.frame_post_draw
 			var img := root.get_texture().get_image()
-			img.save_png(config.out + "/" + spec.role + "-" + shot.name + ".png")
+			var output: String = config.out + "/" + spec.role + "-" + shot.name
+			img.save_png(output + ".png")
+			if OS.get_environment("WDFZ_CAPTURE_DEFORMATION") == "1":
+				_record_pose(subject, output + ".json")
 		subject.free()
 		await process_frame
 	quit()
+
+# Offline observations only. Record the rig that produced the saved frame.
+# For example a palm against glass cannot be fitted using the arm at rest.
+func _record_pose(subject: Node3D, output: String) -> void:
+	var meshes := []
+	for instance: MeshInstance3D in subject.find_children("*", "MeshInstance3D", true, false):
+		if not instance.mesh: continue
+		var pose := []
+		var rig := instance.get_node_or_null(instance.skeleton) as Skeleton3D
+		if rig != null and instance.skin != null:
+			for i in instance.skin.get_bind_count():
+				var bone := instance.skin.get_bind_bone(i)
+				if bone < 0:
+					bone = rig.find_bone(instance.skin.get_bind_name(i))
+				assert(bone >= 0)
+				var joint := rig.get_bone_global_pose(bone) * instance.skin.get_bind_pose(i)
+				pose.append(_affine(rig.global_transform * joint))
+		meshes.append({"name": str(instance.name), "pose": pose,
+			"world": _affine(instance.global_transform), "surfaces": instance.mesh.get_surface_count()})
+	var stream := FileAccess.open(output, FileAccess.WRITE)
+	assert(stream != null)
+	var pose_data := {"meshes": meshes, "camera": _affine(cam.global_transform), "size": cam.size}
+	stream.store_string(JSON.stringify(pose_data, "", false, true))
+	stream.close()
+
+
+func _affine(t: Transform3D) -> Array:
+	var result := []
+	for column in [t.basis.x, t.basis.y, t.basis.z, t.origin]:
+		result.append([column.x, column.y, column.z])
+	return result

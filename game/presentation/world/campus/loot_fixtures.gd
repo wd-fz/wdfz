@@ -36,9 +36,22 @@ func bind_model(model: Node3D) -> void:
 	_model_parts.clear()
 	for holder: Node3D in model.get_children():
 		var extras: Dictionary = holder.get_meta("extras", {})
-		if extras.has("loot_part"): _model_parts[extras.loot_part] = holder
+		if not extras.has("loot_part"): continue
+		_model_parts[extras.loot_part] = holder
+		if String(extras.loot_part).ends_with("_tray"): finish_pull(holder)
 	for site: Dictionary in _sites:
 		_set_parts(site, _opened.has(site.id), false)
+
+
+## The moving tray has its own 160 × 25 × 25 mm handle mesh. Its baked
+## color is nearly identical to the veneer under flat light. Reuse the
+## brushed metal already available to this quality tier, once at binding.
+static func finish_pull(holder: Node3D) -> void:
+	for part: MeshInstance3D in holder.find_children("*","MeshInstance3D",true,false):
+		if not part.mesh or part.mesh.get_surface_count() != 1: continue
+		if not part.get_aabb().size.is_equal_approx(Vector3(.16,.025,.025)): continue
+		var finish := ReferenceFinishes.material("N06",CampusData.tier)
+		if finish: RenderMaterials.set_surface_override(part,0,finish)
 
 
 func add_signs(parent: Node3D) -> void:

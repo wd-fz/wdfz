@@ -240,8 +240,13 @@ func _presence_light() -> void:
 		_edge = c.motive_light(Vector3(.7,.28,1.58),Color("8faab8"),.34,2.9,root)
 		_edge.light_cull_mask = PROP_LAYER
 		_edge.light_specular = .12
+	# A room insert can already be indexed by the campus lamps when a
+	# viewport is created mid-build. Unpair it under its old mask before
+	# moving to the cut layer. Both changes happen before the first draw.
+	root.hide()
 	for node: GeometryInstance3D in root.find_children("*","GeometryInstance3D",true,false):
 		if node.get_viewport()==root.get_viewport(): node.layers = PROP_LAYER
+	root.show()
 	if drill!=null:
 		# The track lights are in front of us, facing the rows. Use a
 		# short reach for the bounce off the cuffs at the camera.

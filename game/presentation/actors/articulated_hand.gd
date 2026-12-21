@@ -1,5 +1,6 @@
 extends Node3D
 ## Wrist space is metric. +Y follows the fingers, +Z is the back of the hand.
+const Contacts := preload("res://game/presentation/actors/hand_contacts.gd")
 const GESTURE_OBJECTS := "res://assets/campus/hands/gesture_objects.glb"
 const MOVING_OBJECTS := ["open_umbrella", "open_map", "chalk_box", "medicine_bottle", "bottle_cap", "loose_pill", "open_medkit", "used_medkit", "dressing", "foil_tab", "open_snack", "strap_watch"]
 ## Only the hand versions of these objects differ from their world counterparts.
@@ -32,6 +33,7 @@ var _last_from := ""
 var _last_to := ""
 var _last_blend := -1.0
 var _attached := ""
+var _turn_crook := false
 var _skin_mesh: MeshInstance3D
 var _skin_surface := -1
 var _detail := -1
@@ -117,7 +119,49 @@ func set_quality(tier: int) -> void:
 	RenderMaterials.set_surface_override(_skin_mesh,_skin_surface,finish)
 
 
+## Cache the open palm once per imported hand. Other gestures keep
+## the original twelve joint clips and their contact calibrations.
+func prepare_palm(fit: Dictionary) -> void:
+	if _poses.has("inspect") or not _poses.has("open") or not _poses.has("relax"): return
+	var sign_x := -1. if side == "L" else 1.
+	var result: Array[Quaternion] = []
+	for i in _joints.size():
+		var q: Quaternion = _poses.open[i]
+		var blend: float = fit.thumb if i < 3 else fit.rest
+		if i == 2 or i >= 3 and i % 3 != 0:
+			blend = fit.bend[floori(i / 3.)]
+		q = q.slerp(_poses.relax[i],blend)
+		# Axis-angle vectors mirror differently from positions.
+		if i == 1 or i % 3 == 0:
+			var index := 0 if i == 0 else (1 if i == 1 else 1 + floori(i / 3.))
+			var tilt: Vector3 = fit.turns[index] * Vector3(1.,sign_x,sign_x)
+			if not tilt.is_zero_approx():
+				q = Quaternion(tilt.normalized(),deg_to_rad(tilt.length())) * q
+		result.append(q.normalized())
+	_poses["inspect"] = result
+
+
+## The same 15-joint clip is reused across draws and gait changes.
+func _prepare_grip(id: String) -> void:
+	if _poses.has(id) or not Contacts.TABLE.has(id): return
+	var fit: Dictionary = Contacts.TABLE[id][model_id]
+	if not _poses.has(fit.clip): return
+	var source: Array = _poses[fit.clip]
+	var result: Array[Quaternion] = []
+	var s := -1. if side == "L" else 1.
+	for i in _joints.size():
+		var turn: Vector3 = fit.turns[i] * Vector3(1.,s,s)
+		var q: Quaternion = source[i]
+		if not turn.is_zero_approx():
+			q = Quaternion(turn.normalized(), deg_to_rad(turn.length())) * q
+		result.append(q.normalized())
+	_poses[id] = result
+
+
 func fingers(start: String, finish: String, amount: float) -> void:
+	if skeleton:
+		if not _poses.has(start): _prepare_grip(start)
+		if not _poses.has(finish): _prepare_grip(finish)
 	if not skeleton or not _poses.has(start) or not _poses.has(finish): return
 	if start == _last_from and finish == _last_to and is_equal_approx(amount, _last_blend): return
 	_last_from = start
@@ -145,9 +189,27 @@ func bend_arm(shoulder: Vector3, pole: Vector3) -> void:
 	skeleton.set_bone_pose_rotation(_upper_arm,lower_rotation.inverse()*upper_rotation)
 
 
+## Roll the cuff back only while reading the dial. The existing wrist
+## weights carry the transition, so the palm and all fingers stay in place.
+func reveal_dial(active: bool) -> void:
+	if not skeleton or _forearm < 0: return
+	var slip := 0.
+	if active:
+		match model_id:
+			"lin": slip = .061
+			"shen": slip = .026
+			"xu": slip = .052
+	var delta := Vector3.ZERO
+	if slip > 0.: delta = skeleton.get_bone_pose_rotation(_forearm) * (Vector3.DOWN * slip)
+	if skeleton.get_bone_pose_position(_forearm) != delta:
+		skeleton.set_bone_pose_position(_forearm,delta)
+
+
 func object(id: String, placement: Transform3D) -> void:
 	if id != _attached:
 		_attached = id
+		_turn_crook = id == "open_umbrella" and CampusData.extended_model_path(
+				GESTURE_OBJECTS,CampusData.selected_model_detail).is_empty()
 		lens.clear()
 		if is_instance_valid(_prop):
 			for i in _prop.get_surface_override_material_count():
@@ -175,7 +237,16 @@ func object(id: String, placement: Transform3D) -> void:
 					RenderMaterials.set_surface_override(_prop,i,pack)
 			if id=="torch" and _prop.mesh:
 				for i in _prop.mesh.get_surface_count():
-					if _prop.mesh.surface_get_material(i).get_meta(&"reference_id", "") != "K01": continue
+					var source := _prop.mesh.surface_get_material(i) as StandardMaterial3D
+					if not source: continue
+					if source.resource_name in ["V02_Silicone","V02_O_ring"]:
+						var rubber := source.duplicate() as StandardMaterial3D
+						rubber.roughness = .88
+						rubber.metallic_specular = .18
+						rubber.albedo_color = rubber.albedo_color.darkened(.46)
+						RenderMaterials.set_surface_override(_prop,i,rubber)
+						continue
+					if source.get_meta(&"reference_id", "") != "K01": continue
 					var barrel := _prop.get_active_material(i).duplicate() as StandardMaterial3D
 					barrel.roughness = .63
 					barrel.metallic = .46
@@ -190,7 +261,21 @@ func object(id: String, placement: Transform3D) -> void:
 				RenderMaterials.set_surface_override(_prop,0,ink)
 			if id == "phone" and _prop.mesh:
 				for i in _prop.mesh.get_surface_count():
-					if _prop.mesh.surface_get_material(i).get_meta(&"reference_id", "") != "K04": continue
+					var source := _prop.mesh.surface_get_material(i) as StandardMaterial3D
+					if not source: continue
+					if source.resource_name in ["V03_LCD","V03_Bezel","V03_Steel"]:
+						var glass := source.duplicate() as StandardMaterial3D
+						if source.resource_name == "V03_LCD":
+							# The backlit display retains its own colour under the
+							# hand fill. The rim is separate, still lit by the room.
+							glass.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+							glass.emission_enabled = false
+						else:
+							glass.roughness = .72
+							glass.metallic_specular = .12
+						RenderMaterials.set_surface_override(_prop,i,glass)
+						continue
+					if source.get_meta(&"reference_id", "") != "K04": continue
 					var display := StandardMaterial3D.new()
 					display.albedo_color = Color("#b7c4dc")
 					display.roughness = .26
@@ -210,8 +295,17 @@ func object(id: String, placement: Transform3D) -> void:
 							lens.append(lit)
 							break
 	if not id.is_empty() and is_instance_valid(_prop):
+		if _turn_crook:
+			# The two umbrella assets face opposite ways on their shaft.
+			placement.basis *= Basis(Vector3.UP,PI)
 		if id=="strap_watch" and _forearm>=0:
-			placement.basis = Basis(skeleton.get_bone_pose_rotation(_forearm))*placement.basis
+			var forearm := Basis(skeleton.get_bone_pose_rotation(_forearm))
+			var fit := .878 if model_id == "shen" else (.804 if model_id == "xu" else .846)
+			var light := CampusData.selected_model_detail < CampusData.EXTENDED_MIN_DETAIL
+			var width := fit * (1.040 if light else 1.)
+			var depth := fit * (1.167 if light else 1.)
+			placement.origin = forearm * Vector3(.0004,-.018,.00078)
+			placement.basis = forearm * Basis.from_scale(Vector3(width, .928, depth))
 		_prop.transform = placement
 
 

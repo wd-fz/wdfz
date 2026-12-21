@@ -86,6 +86,51 @@ func _pose(id: String) -> void:
 	avatar.free()
 
 
+func _eyes(avatar: StudentAvatar) -> BaseMaterial3D:
+	for part: MeshInstance3D in avatar._model.find_children("*", "MeshInstance3D", true, false):
+		for i in part.mesh.get_surface_count():
+			var shared := part.mesh.surface_get_material(i) as BaseMaterial3D
+			if shared == null or shared.resource_name != "high-poly": continue
+			var worn := part.get_active_material(i) as BaseMaterial3D
+			_check(shared.uv1_offset == Vector3.ZERO, "shared gaze")
+			_check(worn != null and worn != shared and worn.albedo_texture == shared.albedo_texture, "teacher eye material")
+			return worn
+	return null
+
+
+func _reader() -> void:
+	# The audience is posed before it enters the tree. The opening addresses
+	# AnimationPlayer directly. Both paths must update the same state.
+	var a := StudentAvatar.new()
+	var b := StudentAvatar.new()
+	root.add_child(b)
+	a.dress_teacher()
+	b.dress_teacher()
+	a.advance("read", 0)
+	root.add_child(a)
+	b.advance("speak", .16)
+	var first := _eyes(a)
+	var second := _eyes(b)
+	_check(first != null and second != null and first != second, "individual gaze")
+	if first != null and second != null:
+		var downward := first.uv1_offset
+		_check(downward.y < 0 and a._reading_book.visible, "initial reading pose")
+		_check(second.uv1_offset == Vector3.ZERO and not b._reading_book.visible, "independent speaker")
+		b.animation.play("read")
+		b.animation.seek(.38, true)
+		_check(b._reading_book.visible and second.uv1_offset == downward, "opening reading pose")
+		b.advance("speak", .13)
+		_check(not b._reading_book.visible and second.uv1_offset == Vector3.ZERO, "return from direct seek")
+		_check(first.uv1_offset == downward and a._reading_book.visible, "unchanged reader")
+		a.advance("idle", 0)
+		_check(a.animation.current_animation == "speak" and not a._reading_book.visible, "teacher at rest")
+		_check(first.uv1_offset == Vector3.ZERO, "rest gaze")
+		b.advance("read", 0)
+		_check(second.uv1_offset == downward and b._reading_book.visible, "first frame support")
+	a.free()
+	b.free()
+
+
 func _swap() -> void:
 	var low: Mesh
 	var fine: Mesh
@@ -99,10 +144,41 @@ func _swap() -> void:
 		_check(boy != null and girl != null and boy.mesh != girl.mesh, "two seat variants")
 		if boy == null or girl == null: return
 		_check(boy.mesh.get_surface_count() == 1 and girl.mesh.get_surface_count() == 1, "seat batches")
+		# A vertical scale change would move the hands, hips and soles away
+		# from the fixed contact planes, even when the GLB itself is valid.
+		for seat in 6:
+			var sample := ClassmatesView.seated_pupil(seat)
+			var width := .96 + .016 * float(seat % 6)
+			var title := "seat %d / model level %d" % [seat, level]
+			_check(sample != null and sample.scale.is_equal_approx(Vector3(width, 1, width)), title)
+			if sample == null: continue
+			var compact := sample.mesh as ArrayMesh
+			_check(compact != null and compact == [boy.mesh, girl.mesh][seat % 2], title + " shared")
+			if compact != null:
+				_check(compact.surface_get_array_len(0) <= [17501, 21256][seat % 2], title + " vertices")
+				_check(compact.surface_get_array_index_len(0) <= 3 * [23207, 32231][seat % 2], title + " faces")
+			sample.free()
 		for bit in [1, 2, 4]:
 			var prop := StudentAvatar._prop(bit)
 			var part := prop.get_child(0) as MeshInstance3D
-			_check(part != null and part.mesh != null and (part.mesh is ArrayMesh) == (level >= 2), "held prop")
+			# The compact and detailed resources are both ArrayMesh. Check the
+			# actual instance and geometry after a tier change in either direction.
+			var mesh := part.mesh as ArrayMesh if part != null else null
+			var label := "held prop %d / model level %d" % [bit, level]
+			_check(mesh != null, label)
+			if mesh != null:
+				var expected := StudentAvatar.LIGHT[bit] as Mesh
+				var faces: int = {1: 140, 2: 238, 4: 12}[bit]
+				if level >= CampusData.EXTENDED_MIN_DETAIL:
+					var id: String = {1: "torch", 2: "open_umbrella", 4: "phone"}[bit]
+					var detailed := SchoolObjectModels.make(id, "res://assets/campus/hands/gesture_objects.glb")
+					expected = detailed.mesh
+					detailed.free()
+					faces = {1: 17840, 2: 10432, 4: 3416}[bit]
+				var indices := 0
+				for i in mesh.get_surface_count():
+					indices += mesh.surface_get_array_index_len(i)
+				_check(mesh == expected and indices == faces * 3, label)
 			prop.free()
 		var desk := SchoolObjectModels.raw_mesh("torch")
 		_check(desk != null, "world object")
@@ -157,6 +233,7 @@ func _review() -> void:
 			var mat := ReferenceFinishes.material(key, 2)
 			_check(mat != null and mat.albedo_texture != null, "finish " + key)
 			finishes += 1
+	_reader()
 	_swap()
 	print("RESULT surfaces=", finishes, " poses=", samples, " failures=", errors.size())
 	await process_frame

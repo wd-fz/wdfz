@@ -1,0 +1,50 @@
+{
+ "class_girl": {
+  "input": "10ac44efc953d31eca1e1683057a9b7882f425fc1c2a246fe867fbac0e892bbd",
+  "output": "dffeb17866a7612621d276756207151f29f799d4b8c93a9675fa4ea951d5c823"
+ },
+ "corridor": {
+  "input": "5cfd71a1c0cb9129739cd46010093174ac784c4b2fd280b3692b4ee6fa19cf0b",
+  "output": "92d53cef4ac06d5d51d91f7b50e9db23aac286567f75b974c084c37bfc995fe1"
+ },
+ "lin": {
+  "input": "3de60e27bf974482781a6d9953d2149c4ffb34ced1e599e85b591b69f4d64f5a",
+  "output": "9c026ad90fe79efc9d328aa8a9b75848533ddfad64f3a8cfd545a1e57df29bbe"
+ },
+ "patroller": {
+  "input": "1b5bd0b21eb59c1b9b2b7274332d233e694b65896e764670c3afe999f23d1adf",
+  "output": "f4a4be02ec5a5e7ea1fdb363db9da4b14c1aa9617c31bf40de03b59ed56f31e8"
+ },
+ "perimeter": {
+  "input": "16b1cde550e716cf70a5c267fed6c7f6a8fb9ad6a9bd32baa9fa14261d8eb760",
+  "output": "170b9dd228ce59561df3ac94b4a3606d67e6e24c579c92f1ca71df3d3344d0b3"
+ },
+ "qiao": {
+  "input": "82e0268e98047f5cb2c6591a10cdf0b68bd7e59bb6e4660d46e3d9e35dff4f7c",
+  "output": "4205158cd107344f6431359b1f58e0a5163ab1fadc2571cff26208a1037570ef"
+ },
+ "qiao.2": {
+  "input": "4205158cd107344f6431359b1f58e0a5163ab1fadc2571cff26208a1037570ef",
+  "output": "0d2901764fb52188e7a1ef96a1aa9974495b540c3117bba356dc72e58ec5ca5b"
+ },
+ "roam": {
+  "input": "030f01777c69a98c35d9031ed2cecc6ece0ab53f09d42b63c21de4af33605121",
+  "output": "8df25d80931e75f0e42dfb5337599edf107b107fa1d66ec40c2db25df2946e8e"
+ },
+ "shen": {
+  "input": "733b7aa3a7298c83db886f4ce6ba47c05399e58791a3dea3c619c920f8c264a1",
+  "output": "736705bc2e16e758c8b3a4bfbeae2641b442cd9e0dd0726803e27f5790714e4b"
+ },
+ "teacher": {
+  "input": "927d0f7261d689252248c855cae35d45bceb01a4a34dbb5e314438b5f90c817b",
+  "output": "20f8ab0e2d190c09ca126aa78e0f5e1d71f2a25808e86c51c18186e9319c3bc5"
+ },
+ "tutor": {
+  "input": "2426fa10089fa408563bb03b676a2a1fac153776d45c214cdacee949d59da87c",
+  "output": "91d391d4ff6e17448f65bb60ab76059709dd66734b18f5e0a14620ddd6b668b9"
+ },
+ "xu": {
+  "input": "e4a18d0a52fa7c5a26a68a7550a833eb92d527204b6d3cc3bebca832f92e9a10",
+  "output": "f88055262a32b20f793024c10ac036ea9d14c9c691faad2c11cf9cdd636798a4"
+ }
+}

@@ -330,7 +330,7 @@ func test_card() -> void:
 				if run=="play": expected = photo
 				elif expected!=null:
 					var metric := photo.compute_image_metrics(expected,false)
-					check(metric["mean"]<1.1,"a skipped card still shows the same posed hand and printed page as a played card")
+					check(metric["mean"]<1.1,"a skipped card still shows the same posed hand and printed page as a played card (mean %.6f)" % metric["mean"])
 		if run=="replaced":
 			check(replacement.current,"a pending skip leaves the next camera in control")
 			player.camera.make_current()

@@ -69,22 +69,30 @@ static func finish(id: String, quality: int, vertex_tints := false, polished := 
 		"N01":
 			material.clearcoat_enabled = true
 			material.clearcoat = .62
-			material.clearcoat_roughness = .23
+			material.clearcoat_roughness = .195
 		"N02":
 			material.metallic_specular = .22
+		"K08":
+			# Double-sided PET transmits light at the front and rear walls.
+			material.albedo_color.a = .128
+			material.metallic_specular = .68
+			material.roughness = .148
 		"N04":
-			material.albedo_color = Color("#777f78")
+			material.albedo_color = Color("#676e68")
 	if polished:
 		# Stamped optical cups and bare wheel lips share the zinc stock with our cast latches,
 		# but their faces have a smoother machined finish.
 		material.roughness_texture = null
 		material.metallic_texture = null
-		material.metallic = .43
-		material.roughness = .20
+		material.metallic = .52
+		material.roughness = .17
 		material.metallic_specular = .82
 	if id in ["N09", "K02"]:
 		# A thin cover exposes the actual reflectors, lamps and pressed ridges beneath.
-		material.albedo_color.a = .21 if id == "N09" else .17
+		material.albedo_color.a = .164 if id == "N09" else .17
+		if id == "N09":
+			material.roughness = .121
+			material.metallic_specular = .78
 	if not material.emission_enabled:
 		material.emission_enabled = true
 		material.emission_texture = material.albedo_texture

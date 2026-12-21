@@ -1,0 +1,86 @@
+key,file,row,rows,angles
+base-architecture-courtyard-NorthDriveJoint,room-01.jpg,1,1,24
+base-architecture-courtyard-Planting1,room-01.jpg,2,1,24
+base-architecture-courtyard-Planting2,room-01.jpg,3,1,24
+base-architecture-courtyard-Planting3,room-01.jpg,4,1,24
+base-architecture-courtyard-Planting4,room-01.jpg,5,1,24
+base-architecture-courtyard-TeachingForecourt,room-01.jpg,6,1,24
+base-architecture-courtyard-TerracottaInsets,room-01.jpg,7,1,24
+base-architecture-courtyard-WalkwayLampHoods,room-01.jpg,8,1,24
+base-architecture-courtyard-adminTrim,room-01.jpg,9,1,24
+base-architecture-courtyard-bad2,room-01.jpg,10,1,24
+base-architecture-courtyard-bad3,room-01.jpg,11,1,24
+base-architecture-courtyard-canteenTrim,room-01.jpg,12,1,24
+base-architecture-courtyard-court2,room-01.jpg,13,1,24
+base-architecture-courtyard-courtA,room-01.jpg,14,1,24
+base-architecture-courtyard-courtB,room-01.jpg,15,1,24
+base-architecture-courtyard-courtC,room-01.jpg,16,1,24
+base-architecture-courtyard-courtEast,room-01.jpg,17,1,24
+base-architecture-courtyard-dormNTrim,room-01.jpg,18,1,24
+base-architecture-courtyard-dormSTrim,room-02.jpg,1,1,24
+base-architecture-courtyard-labTrim,room-02.jpg,2,1,24
+base-architecture-courtyard-teachTrim,room-02.jpg,3,1,24
+base-architecture-courtyard_low-NorthDriveJoint,room-03.jpg,1,1,24
+base-architecture-courtyard_low-Planting1,room-03.jpg,2,1,24
+base-architecture-courtyard_low-Planting2,room-03.jpg,3,1,24
+base-architecture-courtyard_low-Planting3,room-03.jpg,4,1,24
+base-architecture-courtyard_low-Planting4,room-03.jpg,5,1,24
+base-architecture-courtyard_low-TeachingForecourt,room-03.jpg,6,1,24
+base-architecture-courtyard_low-TerracottaInsets,room-03.jpg,7,1,24
+base-architecture-courtyard_low-WalkwayLampHoods,room-03.jpg,8,1,24
+base-architecture-courtyard_low-adminTrim,room-03.jpg,9,1,24
+base-architecture-courtyard_low-bad2,room-03.jpg,10,1,24
+base-architecture-courtyard_low-bad3,room-03.jpg,11,1,24
+base-architecture-courtyard_low-canteenTrim,room-03.jpg,12,1,24
+base-architecture-courtyard_low-court2,room-03.jpg,13,1,24
+base-architecture-courtyard_low-courtA,room-03.jpg,14,1,24
+base-architecture-courtyard_low-courtB,room-03.jpg,15,1,24
+base-architecture-courtyard_low-courtC,room-03.jpg,16,1,24
+base-architecture-courtyard_low-courtEast,room-03.jpg,17,1,24
+base-architecture-courtyard_low-dormNTrim,room-03.jpg,18,1,24
+base-architecture-courtyard_low-dormSTrim,room-04.jpg,1,1,24
+base-architecture-courtyard_low-labTrim,room-04.jpg,2,1,24
+base-architecture-courtyard_low-teachTrim,room-04.jpg,3,1,24
+base-architecture-furnishings-BlueChair,room-05.jpg,1,1,24
+base-architecture-furnishings-Bunk,room-05.jpg,2,1,24
+base-architecture-furnishings-CanteenTable,room-05.jpg,3,1,24
+base-architecture-furnishings-ChemistryBench,room-05.jpg,4,1,24
+base-architecture-furnishings-CleaningStation,room-05.jpg,5,1,24
+base-architecture-furnishings-Desk,room-05.jpg,6,1,24
+base-architecture-furnishings-Extractor,room-05.jpg,7,1,24
+base-architecture-furnishings-LanguageChair,room-05.jpg,8,1,24
+base-architecture-furnishings-PhysicsBench,room-05.jpg,9,1,24
+base-architecture-furnishings-ServingBay,room-05.jpg,10,1,24
+base-architecture-furnishings-Workstation,room-05.jpg,11,1,24
+base-architecture-gallery-CeilingLights,room-06.jpg,1,1,24
+base-architecture-gallery-Frame,room-06.jpg,2,1,24
+base-architecture-gallery-Paving,room-06.jpg,3,1,24
+base-architecture-orange_walk-CeilingLights,room-07.jpg,1,1,24
+base-architecture-orange_walk-Frame,room-07.jpg,2,1,24
+base-architecture-orange_walk-Paving,room-07.jpg,3,1,24
+base-architecture-tree_bark-Bark inst101,room-08.jpg,1,1,24
+base-architecture-tree_bark-Bark inst104,room-08.jpg,2,1,24
+base-architecture-tree_bark-Bark inst107,room-08.jpg,3,1,24
+base-architecture-tree_bark-Bark inst110,room-08.jpg,4,1,24
+base-architecture-tree_bark-Bark inst113,room-08.jpg,5,1,24
+base-architecture-tree_bark-Bark inst116,room-08.jpg,6,1,24
+base-architecture-tree_bark-Bark inst119,room-08.jpg,7,1,24
+base-architecture-tree_bark-Bark inst122,room-08.jpg,8,1,24
+base-architecture-tree_bark-Bark inst125,room-08.jpg,9,1,24
+base-architecture-tree_bark-Bark inst128,room-08.jpg,10,1,24
+base-architecture-tree_bark-Bark inst131,room-08.jpg,11,1,24
+base-architecture-tree_bark-Bark inst134,room-08.jpg,12,1,24
+base-architecture-tree_bark-Bark inst137,room-08.jpg,13,1,24
+base-architecture-tree_bark-Bark inst89,room-08.jpg,14,1,24
+base-architecture-tree_bark-Bark inst92,room-08.jpg,15,1,24
+base-architecture-tree_bark-Bark inst95,room-08.jpg,16,1,24
+base-architecture-tree_bark-Bark inst98,room-08.jpg,17,1,24
+base-props-chair_office,room-09.jpg,1,1,24
+base-props-desk_computer,room-09.jpg,2,1,24
+base-props-locker_bank_4,room-09.jpg,3,1,24
+base-props-server_console,room-09.jpg,4,1,24
+base-props-server_rack,room-09.jpg,5,1,24
+base-props-speaker_box,room-09.jpg,6,1,24
+base-props-teacher_computer,room-09.jpg,7,1,24
+base-props-terminal_controls,room-09.jpg,8,1,24
+base-props-window_in_150,room-09.jpg,9,1,24
