@@ -6,7 +6,7 @@ import struct
 from glbio import Glb
 
 
-def share(path):
+def share(path, *, small_first=False):
     source = Glb(path)
     doc = source.doc
     assert len(doc["buffers"]) == 1
@@ -17,10 +17,15 @@ def share(path):
         start = view.get("byteOffset", 0)
         data = bytes(source.bin[start : start + view["byteLength"]])
         expected.append(data)
+    # Small streams first keep offset fields compact enough to preserve
+    # the original model and mesh names even for tightly packed assets.
+    streams = sorted(expected, key=len) if small_first else expected
+    for data in streams:
         if data not in seen:
             seen[data] = len(packed)
             packed.extend(data)
             packed.extend(b"\0" * (-len(packed) % 4))
+    for view, data in zip(doc["bufferViews"], expected, strict=True):
         view["byteOffset"] = seen[data]
     doc["buffers"][0]["byteLength"] = len(packed)
     body = json.dumps(doc, separators=(",", ":")).encode()

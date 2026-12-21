@@ -158,6 +158,30 @@ func _run() -> void:
 			var folder := "res://assets/campus/" + str(group) + "/"
 			for path in DirAccess.get_files_at(folder):
 				if path.ends_with(".glb"): catalogue["base/"+str(group)+"/"+path] = folder + path
+	if sweep and args.has("--campus"):
+		# Photographic recheck limited to the 48 prop, effect, architecture
+		# and falling-object packages. No other model swaps or scene changes.
+		for k: String in catalogue.keys():
+			var file: String = catalogue[k]
+			if not (file.contains("/props/") or file.contains("/architecture/") or file.contains("/fx/") or file.contains("/anomalies/falling/")):
+				catalogue.erase(k)
+		if catalogue.size() != 48:
+			push_error("Incomplete campus library")
+			quit(1)
+			return
+	# A second pass through the same meshes with the runtime resolver.
+	# Keep the ordinary import-only shots available for detecting bad UVs
+	# and split normals, even on stock hidden by the live material.
+	var furnished := args.has("--rooms")
+	if furnished:
+		for k: String in catalogue.keys():
+			var file: String = catalogue[k]
+			if not file.contains("/architecture/") and not (file.contains("/props/") and not file.get_file() in ["garage_vehicle.glb","school_fixtures.glb","school_objects.glb"]):
+				catalogue.erase(k)
+		if catalogue.size() != 15:
+			push_error("Missing furniture or architecture")
+			quit(1)
+			return
 	for key: String in catalogue:
 		var path: String = catalogue[key]
 		var base := key.begins_with("base/")
@@ -181,6 +205,8 @@ func _run() -> void:
 		if base: group = path.get_base_dir().get_file()
 		var name := path.get_file().get_basename()
 		var label := ("base-" if base else "") + group + "-" + name
+		if furnished:
+			SceneMaterials.apply(instance, CampusData.tier)
 		var parts: Array[MeshInstance3D] = []
 		# GLES queries surface dependencies while detaching the last instance.
 		var retained: Array[Material] = []
@@ -198,7 +224,7 @@ func _run() -> void:
 					var finish := SchoolObjectModels.finish(code, 2, true, true)
 					retained.append(finish)
 					node.set_surface_override_material(i, finish)
-				elif node.mesh.surface_get_format(i) & Mesh.ARRAY_FORMAT_COLOR:
+				elif not furnished and node.mesh.surface_get_format(i) & Mesh.ARRAY_FORMAT_COLOR:
 					material.vertex_color_use_as_albedo = true
 		if split:
 			for part in parts:
@@ -220,4 +246,4 @@ func _run() -> void:
 		instance.free()
 		retained.clear()
 	print("Imported GLBs ", catalogue.size(), ", views ", count)
-	quit(1 if failed or count < CampusData.EXTENDED_MODELS.size() else 0)
+	quit(1 if failed or count < catalogue.size() else 0)

@@ -238,9 +238,13 @@
       "角色对照图": "blob/codex/refine-cast-1216/pictures/建模原图精修/studio.jpg",
       "正侧面逐图复核": "blob/codex/refine-cast-1216/pictures/正侧面逐图复核/README.md",
       "实体 40 格 RGB": "blob/codex/refine-cast-1216/pictures/正侧面逐图复核/X-rgb.csv",
-      "手部 37 格 RGB": "blob/codex/refine-cast-1216/pictures/正侧面逐图复核/V-rgb.csv"
+      "手部 37 格 RGB": "blob/codex/refine-cast-1216/pictures/正侧面逐图复核/V-rgb.csv",
+      "25 项对照": "blob/codex/refine-cast-1216/pictures/正侧面逐图复核/清单.md",
+      "车辆及构件": "blob/codex/refine-cast-1216/pictures/正侧面逐图复核/gallery/README.md",
+      "285 格 RGB": "blob/codex/refine-cast-1216/pictures/正侧面逐图复核/all-rgb.csv",
+      "模型预算": "blob/codex/refine-cast-1216/pictures/正侧面逐图复核/all-budget.csv"
     },
-    "reply": "草稿 #100 复拍人物 28 格、实体 40 格和手部 37 格，0/105 低于 0.5%。手部 33 格平均通道差下降，4 格上升。三件简化持物未增加三角面。Linux Godot 4.7.2 采集 3,384 个第一人称姿势，另查 160 组第三人称持物，采样未检出相交。仍缺真机帧时、内存和交叉场景验收。",
+    "reply": "草稿 #100 复拍人物 28 格、实体 40 格、手部 37 格和材质及实物 180 格，0/285 低于 0.5%。282 格平均通道差下降，3 格上升。另有四人简化持物、教室、整车五档和场景转面。79 个 GLB 与 431 张外置材质图逐件核对预算。仍缺真机帧时、内存和交叉场景验收。",
     "criteria": "各画质新版人物、道具档位、缺件行为、Android/iOS默认安装、动画及演出、内存与帧时真机验收。"
   },
   "R-018": {

@@ -53,19 +53,11 @@ void fragment() {
 		EMISSION += vec3(0.132,0.069,0.036)*wire;
 	} else {
 		float belt = band(local.y-0.871-0.014*local.x,0.006)*smoothstep(0.72,0.85,abs(n.z));
-		// Follow the three recessed door seams even where the modelling
-		// tolerances put their rubber inlays just under the paint skin.
-		float taper = smoothstep(0.37,0.51,local.y)*0.2+0.8-smoothstep(0.51,0.86,local.y);
-		vec3 dist = abs(local.x-vec3(-1.02,-0.25,0.80)+taper*vec3(0.06,0.025,0.13));
-		float side = smoothstep(0.805,0.864,abs(local.z))*smoothstep(0.36,0.397,local.y);
-		float seam = band(min(dist.x,min(dist.y,dist.z)),0.004)*side*(1.0-smoothstep(0.864,0.93,local.y));
-		float grip = min(abs(local.x+0.79),abs(local.x-0.29));
-		float handle = (1.0-smoothstep(0.059,0.079,grip))*side;
-		float recess = handle*band(local.y-0.773,0.021);
-		float chrome = handle*band(local.y-0.789,0.006);
-		float finish = 1.0-0.91*seam-0.78*recess;
+		// The current doors have actual inlays and cast handles. Retain
+		// the stamped panel's shading without drawing a second set.
+		float finish = clamp(COLOR.r*1.15,0.09,1.0);
 		ALBEDO = paint.rgb*(0.41+grain_y*0.32)*finish;
-		EMISSION = (ambient*(0.68+0.31*grain_y)+cold*(shine+0.056*belt))*finish+cold*chrome*0.166;
+		EMISSION = (ambient*(0.68+0.31*grain_y)+cold*(shine+0.056*belt))*finish;
 	}
 	if (street) {
 		// The wall and its uprights pass through the side glass as the car

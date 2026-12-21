@@ -14,6 +14,8 @@ from refine_hands import BASE, HANDS
 
 
 def catalogue():
+    # The lightweight gestures live outside the detailed hand library.
+    yield ROOT / HANDS.parent / "gesture_objects.glb"
     for folder in [
         CAST,
         FIGURES,
@@ -26,8 +28,8 @@ def catalogue():
         yield from sorted((ROOT / folder).rglob("*.glb"))
 
 
-def check(rel, work):
-    source = original(BASE, rel, work)
+def check(rel, work, base=BASE):
+    source = original(base, rel, work)
     current = ROOT / rel
     a, b = Glb(source), Glb(current)
     for field in ("materials", "nodes", "textures", "images", "skins", "animations"):
@@ -38,7 +40,9 @@ def check(rel, work):
             continue
         old, new = a.image_bytes(i), b.image_bytes(i)
         with Image.open(BytesIO(old)) as x, Image.open(BytesIO(new)) as y:
-            if (x.size, x.mode, x.format) != (y.size, y.mode, y.format) or len(new) > len(old):
+            if (x.size, x.mode, x.format) != (y.size, y.mode, y.format) or len(
+                new
+            ) > len(old):
                 raise ValueError(f"{rel}: image {i} exceeded the previous tier")
     before, after = a.primitives(), b.primitives()
 
@@ -70,9 +74,15 @@ def check(rel, work):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--csv", type=Path)
+    parser.add_argument(
+        "--base", default=BASE, help="Exact source commit before the pass"
+    )
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as folder:
-        rows = [check(p.relative_to(ROOT), Path(folder)) for p in sorted(catalogue())]
+        rows = [
+            check(p.relative_to(ROOT), Path(folder), args.base)
+            for p in sorted(catalogue())
+        ]
     if args.csv:
         with args.csv.open("w", encoding="utf-8", newline="") as stream:
             w = csv.writer(stream, lineterminator="\n")

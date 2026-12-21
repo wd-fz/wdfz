@@ -1,24 +1,25 @@
 """Rebuild the game finish library from the seventeen approved PNGs."""
 import argparse
 import csv
-from hashlib import sha256
 import json
 import os
-from pathlib import Path
 import sys
+from hashlib import sha256
+from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import cv2
 import numpy as np
+from patches import ALTERNATES, PATCHES
 from PIL import Image
-
-from patches import PATCHES, ALTERNATES
 
 TOOLS = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(TOOLS))
-from reference_finishes import Finish, OUTPUT, NEAR_SURFACES, bake_maps
-from reference_surface_patterns import Field, PATTERNS, blend_texture_edges, fade
-from campus_variation import STOCK, LUMA
+import map_budget
+from campus_variation import LUMA, STOCK
+from patina import coat
+from reference_finishes import NEAR_SURFACES, OUTPUT, Finish, bake_maps
+from reference_surface_patterns import PATTERNS, Field, blend_texture_edges, fade
 from stock import LONG, project_span
 
 cv2.setNumThreads(1)
@@ -228,7 +229,14 @@ def bake(finish, sheet, out):
         if code in ALTERNATES:
             raw = [raw] + [register(sheet, region, n, size) for region in ALTERNATES[code]]
     diffuse_colour(finish, raw, rgb)
+    # Measure the preceding recipe on the same source data first. This
+    # also works in an empty output directory and can never ratchet a
+    # budget down on the second build.
     bake_maps(finish, field, surface, rgb, base, out, pbr_size=pbr)
+    ceiling = map_budget.limits(out, code)
+    coat(finish, raw, field, surface, rgb)
+    bake_maps(finish, field, surface, rgb, base, out, pbr_size=pbr)
+    map_budget.apply(out, code, ceiling)
 
 
 def main():

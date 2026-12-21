@@ -85,8 +85,13 @@ def main():
     args = parser.parse_args()
     originals = references(args.references)
     sets = defaultdict(list)
-    for sheet, _, rect, path in windows():
-        if path.split("/")[0] in args.groups:
+    models = []
+    for sheet, key, rect, path in windows():
+        if key.startswith("mesh-"):
+            # A material swatch and a finished object can point at the
+            # same source rectangle. They require separate review rows.
+            models.append((sheet, rect, path))
+        elif path.split("/")[0] in args.groups:
             sets[sheet].append((rect, path))
     for sheet, cells in sets.items():
         comparison(
@@ -96,6 +101,18 @@ def main():
             cells,
             args.output / (sheet + ".webp"),
         )
+    if "AQ" in args.groups:
+        if len(models) != 27:
+            raise ValueError("Incomplete object library")
+        for start in range(0, len(models), 9):
+            rows = []
+            for sheet, (x, y, r, b), path in models[start : start + 9]:
+                reference = png(originals[sheet])[y:b, x:r]
+                duo = [png(root / path) for root in (args.before, args.after)]
+                if any(s.shape != reference.shape or s.std() < 1 for s in duo):
+                    raise ValueError("Bad object view " + path)
+                rows.append(np.hstack([reference, *duo]))
+            lossless(args.output / f"mesh-{start // 9 + 1}.webp", rows)
     if args.turn and "X" in args.groups:
         from refine_night import ROLES
 

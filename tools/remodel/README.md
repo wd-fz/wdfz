@@ -887,3 +887,50 @@ godot --path . --script "$tool/compact_studio.gd" -- "$work/worn"
 
 - `hand_contacts.gd` 保存离线拟合的握点、指骨角度和动作，使用时按角色及左右手取用。检查脚本在 Godot 外按绑定矩阵计算变形，先用包围盒排除远处的三角形，再用 FCL 求最近表面距离。第一人称距离上限为 1.5 mm，第三人称上限为 3 mm，均保留重叠状态。乔禾左腕自带手表，查表时不再加第二块。覆盖清单和未验证范围见[图册](../../pictures/正侧面逐图复核/README.md)。
 - `review_grips.py` 依次接收简化道具修改前、修改后的挂载目录、带实物的附加目录、正常 V 目录和输出目录。要隔离第三人称道具改动，复拍前版时仅将 `student_avatar.gd` 与 `assets/campus/hands/compact/` 还原为该基线，在相同的四人模型上检查。V05 计分图仍用相同的原机位，附加摆位只用于核对接触。
+
+## 校园构件及车辆复拍
+
+[完整图册](../../pictures/正侧面逐图复核/README.md) · [按 PR 25 项查看](../../pictures/正侧面逐图复核/清单.md)
+
+环境同上。以下命令在工程根目录用 Bash 运行。原图根目录 `refs` 含 `materials` 等子目录。保留历史提交，`refine_campus.py` 通过 Git 读取 6db38174 的 48 份校园模型，包含已调整握点的道具。默认只在临时目录重建再比对。`--output` 可接空的暂存目录。整体预算与两版复拍用同一个 e2016c77 基线。材质使用十七张原图，先按原工序生成逐文件字节上限，再加入磨损、染色和表面细节。针对超限的图按材质空间缩减高频，保留原分辨率与透明度。图册中的原生像素未使用这个处理过程。
+
+```bash
+a=tools/remodel/approved
+proof=pictures/正侧面逐图复核
+work=$(mktemp -d)
+python "$a/refine_campus.py"
+python "$a/surfaces/build.py" "$refs/materials" --check
+python "$a/check_model_budgets.py" --base e2016c7755c447356a4335ee1f2a70e15fbef880 --csv "$work/all-budget.csv"
+for part in check_vehicle check_stage_props; do
+  blender -b -t 2 --factory-startup --python-exit-code 1 -P "$a/surfaces/$part.py"
+done
+python "$a/verify_panels.py" "$proof"
+```
+
+最后一条读取仓库中 40 个原图对照文件和 3 个实物对照文件，在各自的原生尺寸解码 285 组窗口，复核三组图像的 RGB 摘要及误差表。退出成功代表图册与表格相符，程序单独打印达标格数。重新验收还需外部原始 PNG 和 Godot 实拍，使用 `review_turnarounds.py`，任一窗口未达到严格标准就以 1 退出。
+
+拍摄时分别使用基线和当前模型。旧版复拍也用本轮的摄影台脚本。对照游戏材质、GLB 和过场着色器时使用对应版本的资源，保持相机与光线不变。以下把其中一版写到绝对路径 `dest`。两次结果目录分别记作 `before` 和 `after`，和前文 R、X、V 共用目录结构。
+
+```bash
+dest="$work/after"
+mkdir -p "$dest/AQ" "$dest/motor"
+gd=(godot --path . --windowed --display-driver x11 --audio-driver Dummy)
+WDFZ_NATIVE_CELLS=1 "${gd[@]}" --resolution 432x300 --script res://tools/capture/capture_reference_finishes.gd -- "$dest/AQ"
+WDFZ_NATIVE_CELLS=1 "${gd[@]}" --resolution 640x448 --script "res://$a/surfaces/objects_preview.gd" -- "$dest/AQ"
+"${gd[@]}" --resolution 864x486 --script "res://$a/surfaces/vehicle_studio.gd" -- "$dest/motor" 0 1 2 3 4 cut
+sweep=("${gd[@]}" --rendering-method gl_compatibility --rendering-driver opengl3 --disable-vsync --resolution 160x160 --script "res://$a/inspect_imports.gd" --)
+"${sweep[@]}" "$dest/inventory" --rotations --campus
+"${sweep[@]}" "$dest/inventory" --details
+"${sweep[@]}" "$dest/rooms" --rotations --campus --rooms
+```
+
+三类补充记录各自保留。车辆按 0 到 4 档切换。构件每组 24 帧，单独补拍路缝、灯罩和组装后的镜子。最后一次渲染使用游戏场景材质和导入模型。教室机位由 `godot --path . --windowed --resolution 1280x800 --script res://tools/capture/capture_approved_classroom.gd` 写入 `build/previews/approved/`。两种渲染模式分开保存。默认 Forward+ 的文件在图册中带 `-forward`，另一次用 `--rendering-method gl_compatibility --rendering-driver opengl3`。补充记录均不参与逐原图计数。重新组版用 jpeglib 1.0.2 和 cwebp，保留 JPEG 原有的量化表及系数，WebP 编码后校验 RGB。
+
+```bash
+before="$work/before"
+after="$work/after"
+mkdir -p "$work/proof"
+python "$a/review_panels.py" "$refs" "$before" "$after" "$work/proof" --groups AQ
+python "$a/review_campus.py" "$before/inventory" "$after/inventory" "$after/rooms" "$before/motor" "$after/motor" "$work/proof/gallery"
+python "$a/review_turnarounds.py" "$refs" "$before" "$after" "$work/proof/all-rgb.csv"
+```
