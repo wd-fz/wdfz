@@ -67,7 +67,7 @@ async function init(){
  })
  $('#release').innerHTML='<div class="heading"><h2>版本与快照</h2>'+link('全部发布','releases')+'</div><div class="panel" id="versions">'+
  block('正式版 · 已有发布记录',link('v0.8.3','releases/tag/v0.8.3'))+
- block('快照 · 已有发布记录',link('v0.8.3-snapshot-4ddbe4f3f7aa','releases/tag/v0.8.3-snapshot-4ddbe4f3f7aa'))+
+ block('快照 · 已有发布记录',link('v0.8.3-snapshot-76c3931ff7fc','releases/tag/v0.8.3-snapshot-76c3931ff7fc'))+
  block('归档依据',link('2026-12-20 日报','blob/main/review/daily/2026-12-20.md')+'。关联版本用于追踪验收范围，不表示该版本已包含所有改动。')+'</div><p id="sync">正在核对 GitHub 公开发行列表…</p>'+
  '<div class="heading"><h2>CI 检查范围</h2>'+link('Actions 记录','actions')+'</div><div class="panel">'+
  block('正式版 · 全量','同一 main 提交执行五组 Godot 回归、结构与工具、联机规则和重连、三组窗口、四人 30 分钟压力、X11 / Wayland、四平台构建及附件校验。')+
