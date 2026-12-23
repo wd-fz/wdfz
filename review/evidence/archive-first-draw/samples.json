@@ -1,0 +1,716 @@
+{
+  "engine": "Godot 4.7.2",
+  "unit": "ms",
+  "quality": 0,
+  "resolution": "960x540",
+  "baseline": "dbe56a96",
+  "comparison": "0a4c38aa",
+  "headless_before": [
+    {
+      "begin": 2717.59,
+      "first": 10.921,
+      "frame": {
+        "max": 7.007,
+        "over16": 0,
+        "p50": 0.773,
+        "p95": 4.06
+      },
+      "id": "cut:opening",
+      "loading": {
+        "max": 2717.59,
+        "over16": 1,
+        "p50": 2717.59,
+        "p95": 2717.59
+      },
+      "peak_index": 167,
+      "renderer": "headless",
+      "samples": 180,
+      "script": {
+        "max": 4.724,
+        "over16": 0,
+        "p50": 0.535,
+        "p95": 2.359
+      }
+    },
+    {
+      "begin": 1056.005,
+      "first": 8.201,
+      "frame": {
+        "max": 2.713,
+        "over16": 0,
+        "p50": 0.107,
+        "p95": 1.335
+      },
+      "id": "patrol",
+      "loading": {
+        "max": 1056.005,
+        "over16": 1,
+        "p50": 1056.005,
+        "p95": 1056.005
+      },
+      "peak_index": 90,
+      "renderer": "headless",
+      "samples": 180,
+      "script": {
+        "max": 2.195,
+        "over16": 0,
+        "p50": 0.049,
+        "p95": 0.492
+      }
+    },
+    {
+      "begin": 3302.253,
+      "first": 21.114,
+      "frame": {
+        "max": 3.527,
+        "over16": 0,
+        "p50": 0.104,
+        "p95": 0.536
+      },
+      "id": "snow_weather",
+      "loading": {
+        "max": 3302.254,
+        "over16": 1,
+        "p50": 3302.254,
+        "p95": 3302.254
+      },
+      "peak_index": 23,
+      "renderer": "headless",
+      "samples": 180,
+      "script": {
+        "max": 2.21,
+        "over16": 0,
+        "p50": 0.066,
+        "p95": 0.246
+      }
+    },
+    {
+      "begin": 1845.351,
+      "first": 46.865,
+      "frame": {
+        "max": 3.837,
+        "over16": 0,
+        "p50": 0.052,
+        "p95": 0.23
+      },
+      "id": "end:false_normal",
+      "loading": {
+        "max": 1845.351,
+        "over16": 1,
+        "p50": 1845.351,
+        "p95": 1845.351
+      },
+      "peak_index": 41,
+      "renderer": "headless",
+      "samples": 180,
+      "script": {
+        "max": 3.584,
+        "over16": 0,
+        "p50": 0.015,
+        "p95": 0.118
+      }
+    },
+    {
+      "begin": 5218.598,
+      "first": 46.412,
+      "frame": {
+        "max": 1130.308,
+        "over16": 3,
+        "p50": 0.341,
+        "p95": 3.884
+      },
+      "id": "end:dismissal",
+      "loading": {
+        "max": 5218.599,
+        "over16": 1,
+        "p50": 5218.599,
+        "p95": 5218.599
+      },
+      "peak_index": 154,
+      "renderer": "headless",
+      "samples": 180,
+      "script": {
+        "max": 1127.006,
+        "over16": 3,
+        "p50": 0.179,
+        "p95": 2.942
+      }
+    },
+    {
+      "begin": 4143.362,
+      "first": 7.909,
+      "frame": {
+        "max": 356.601,
+        "over16": 1,
+        "p50": 0.171,
+        "p95": 1.389
+      },
+      "id": "end:face",
+      "loading": {
+        "max": 4143.363,
+        "over16": 1,
+        "p50": 4143.363,
+        "p95": 4143.363
+      },
+      "peak_index": 141,
+      "renderer": "headless",
+      "samples": 180,
+      "script": {
+        "max": 355.507,
+        "over16": 1,
+        "p50": 0.086,
+        "p95": 1.065
+      }
+    },
+    {
+      "begin": 642.022,
+      "first": 12.738,
+      "frame": {
+        "max": 1148.085,
+        "over16": 1,
+        "p50": 0.161,
+        "p95": 1.121
+      },
+      "id": "end:portal",
+      "loading": {
+        "max": 642.022,
+        "over16": 1,
+        "p50": 642.022,
+        "p95": 642.022
+      },
+      "peak_index": 141,
+      "renderer": "headless",
+      "samples": 180,
+      "script": {
+        "max": 1146.823,
+        "over16": 1,
+        "p50": 0.112,
+        "p95": 0.76
+      }
+    },
+    {
+      "begin": 445.899,
+      "first": 5.974,
+      "frame": {
+        "max": 48.346,
+        "over16": 1,
+        "p50": 0.135,
+        "p95": 0.628
+      },
+      "id": "end:beast",
+      "loading": {
+        "max": 445.9,
+        "over16": 1,
+        "p50": 445.9,
+        "p95": 445.9
+      },
+      "peak_index": 135,
+      "renderer": "headless",
+      "samples": 180,
+      "script": {
+        "max": 48.117,
+        "over16": 1,
+        "p50": 0.091,
+        "p95": 0.3
+      }
+    },
+    {
+      "begin": 5076.089,
+      "first": 13.083,
+      "frame": {
+        "max": 819.17,
+        "over16": 1,
+        "p50": 0.109,
+        "p95": 4.586
+      },
+      "id": "end:cyber",
+      "loading": {
+        "max": 5076.089,
+        "over16": 1,
+        "p50": 5076.089,
+        "p95": 5076.089
+      },
+      "peak_index": 151,
+      "renderer": "headless",
+      "samples": 180,
+      "script": {
+        "max": 813.363,
+        "over16": 1,
+        "p50": 0.061,
+        "p95": 3.041
+      }
+    },
+    {
+      "begin": 5606.851,
+      "first": 18.831,
+      "frame": {
+        "max": 1358.974,
+        "over16": 1,
+        "p50": 0.088,
+        "p95": 1.034
+      },
+      "id": "end:international",
+      "loading": {
+        "max": 5606.852,
+        "over16": 1,
+        "p50": 5606.852,
+        "p95": 5606.852
+      },
+      "peak_index": 156,
+      "renderer": "headless",
+      "samples": 180,
+      "script": {
+        "max": 1356.217,
+        "over16": 1,
+        "p50": 0.02,
+        "p95": 0.52
+      }
+    },
+    {
+      "begin": 326.156,
+      "first": 4.424,
+      "frame": {
+        "max": 2.353,
+        "over16": 0,
+        "p50": 0.035,
+        "p95": 0.485
+      },
+      "id": "end:inception",
+      "loading": {
+        "max": 326.156,
+        "over16": 1,
+        "p50": 326.156,
+        "p95": 326.156
+      },
+      "peak_index": 99,
+      "renderer": "headless",
+      "samples": 180,
+      "script": {
+        "max": 0.553,
+        "over16": 0,
+        "p50": 0.009,
+        "p95": 0.086
+      }
+    },
+    {
+      "begin": 782.309,
+      "first": 3.858,
+      "frame": {
+        "max": 3261.744,
+        "over16": 1,
+        "p50": 0.834,
+        "p95": 2.582
+      },
+      "id": "end:car",
+      "loading": {
+        "max": 782.309,
+        "over16": 1,
+        "p50": 782.309,
+        "p95": 782.309
+      },
+      "peak_index": 64,
+      "renderer": "headless",
+      "samples": 180,
+      "script": {
+        "max": 3256.571,
+        "over16": 1,
+        "p50": 0.642,
+        "p95": 2.156
+      }
+    }
+  ],
+  "headless_after": [
+    {
+      "begin": 3090.653,
+      "first": 18.678,
+      "frame": {
+        "max": 19.357,
+        "over16": 1,
+        "p50": 0.8,
+        "p95": 3.956
+      },
+      "id": "cut:opening",
+      "loading": {
+        "max": 523.665,
+        "over16": 14,
+        "p50": 9.937,
+        "p95": 419.303
+      },
+      "peak_index": 10,
+      "renderer": "headless",
+      "samples": 180,
+      "script": {
+        "max": 18.673,
+        "over16": 1,
+        "p50": 0.594,
+        "p95": 2.742
+      }
+    },
+    {
+      "begin": 1433.035,
+      "first": 10.812,
+      "frame": {
+        "max": 5.441,
+        "over16": 0,
+        "p50": 0.19,
+        "p95": 1.959
+      },
+      "id": "patrol",
+      "loading": {
+        "max": 731.181,
+        "over16": 6,
+        "p50": 6.974,
+        "p95": 212.769
+      },
+      "peak_index": 30,
+      "renderer": "headless",
+      "samples": 180,
+      "script": {
+        "max": 5.198,
+        "over16": 0,
+        "p50": 0.084,
+        "p95": 1.379
+      }
+    },
+    {
+      "begin": 1481.972,
+      "first": 8.215,
+      "frame": {
+        "max": 5.727,
+        "over16": 0,
+        "p50": 0.117,
+        "p95": 1.222
+      },
+      "id": "snow_weather",
+      "loading": {
+        "max": 1014.979,
+        "over16": 4,
+        "p50": 2.957,
+        "p95": 211.055
+      },
+      "peak_index": 159,
+      "renderer": "headless",
+      "samples": 180,
+      "script": {
+        "max": 4.729,
+        "over16": 0,
+        "p50": 0.066,
+        "p95": 0.588
+      }
+    },
+    {
+      "begin": 2304.457,
+      "first": 12.798,
+      "frame": {
+        "max": 1.466,
+        "over16": 0,
+        "p50": 0.053,
+        "p95": 0.247
+      },
+      "id": "end:false_normal",
+      "loading": {
+        "max": 816.891,
+        "over16": 6,
+        "p50": 381.992,
+        "p95": 816.891
+      },
+      "peak_index": 41,
+      "renderer": "headless",
+      "samples": 180,
+      "script": {
+        "max": 1.314,
+        "over16": 0,
+        "p50": 0.017,
+        "p95": 0.099
+      }
+    },
+    {
+      "begin": 4969.398,
+      "first": 29.366,
+      "frame": {
+        "max": 21.646,
+        "over16": 2,
+        "p50": 0.533,
+        "p95": 4.727
+      },
+      "id": "end:dismissal",
+      "loading": {
+        "max": 781.224,
+        "over16": 13,
+        "p50": 3.508,
+        "p95": 714.3
+      },
+      "peak_index": 111,
+      "renderer": "headless",
+      "samples": 180,
+      "script": {
+        "max": 20.594,
+        "over16": 1,
+        "p50": 0.256,
+        "p95": 2.494
+      }
+    },
+    {
+      "begin": 1933.687,
+      "first": 8.325,
+      "frame": {
+        "max": 18.072,
+        "over16": 1,
+        "p50": 0.472,
+        "p95": 2.259
+      },
+      "id": "end:face",
+      "loading": {
+        "max": 929.171,
+        "over16": 8,
+        "p50": 2.79,
+        "p95": 337.624
+      },
+      "peak_index": 77,
+      "renderer": "headless",
+      "samples": 180,
+      "script": {
+        "max": 16.237,
+        "over16": 0,
+        "p50": 0.243,
+        "p95": 1.558
+      }
+    },
+    {
+      "begin": 2813.371,
+      "first": 4.773,
+      "frame": {
+        "max": 52.8,
+        "over16": 2,
+        "p50": 0.438,
+        "p95": 2.738
+      },
+      "id": "end:portal",
+      "loading": {
+        "max": 460.579,
+        "over16": 16,
+        "p50": 18.637,
+        "p95": 425.595
+      },
+      "peak_index": 86,
+      "renderer": "headless",
+      "samples": 180,
+      "script": {
+        "max": 52.421,
+        "over16": 2,
+        "p50": 0.279,
+        "p95": 2.126
+      }
+    },
+    {
+      "begin": 686.986,
+      "first": 2.0,
+      "frame": {
+        "max": 8.627,
+        "over16": 0,
+        "p50": 0.196,
+        "p95": 1.428
+      },
+      "id": "end:beast",
+      "loading": {
+        "max": 195.676,
+        "over16": 6,
+        "p50": 6.479,
+        "p95": 128.504
+      },
+      "peak_index": 15,
+      "renderer": "headless",
+      "samples": 180,
+      "script": {
+        "max": 8.471,
+        "over16": 0,
+        "p50": 0.122,
+        "p95": 0.657
+      }
+    },
+    {
+      "begin": 2115.09,
+      "first": 2.521,
+      "frame": {
+        "max": 105.913,
+        "over16": 2,
+        "p50": 0.19,
+        "p95": 3.486
+      },
+      "id": "end:cyber",
+      "loading": {
+        "max": 700.831,
+        "over16": 7,
+        "p50": 3.012,
+        "p95": 462.135
+      },
+      "peak_index": 113,
+      "renderer": "headless",
+      "samples": 180,
+      "script": {
+        "max": 101.971,
+        "over16": 2,
+        "p50": 0.068,
+        "p95": 2.344
+      }
+    },
+    {
+      "begin": 3576.291,
+      "first": 7.997,
+      "frame": {
+        "max": 34.438,
+        "over16": 1,
+        "p50": 0.074,
+        "p95": 1.217
+      },
+      "id": "end:international",
+      "loading": {
+        "max": 624.184,
+        "over16": 12,
+        "p50": 6.264,
+        "p95": 481.512
+      },
+      "peak_index": 126,
+      "renderer": "headless",
+      "samples": 180,
+      "script": {
+        "max": 33.294,
+        "over16": 1,
+        "p50": 0.015,
+        "p95": 0.69
+      }
+    },
+    {
+      "begin": 16.953,
+      "first": 3.285,
+      "frame": {
+        "max": 1.821,
+        "over16": 0,
+        "p50": 0.024,
+        "p95": 0.198
+      },
+      "id": "end:inception",
+      "loading": {
+        "max": 16.953,
+        "over16": 1,
+        "p50": 16.953,
+        "p95": 16.953
+      },
+      "peak_index": 2,
+      "renderer": "headless",
+      "samples": 180,
+      "script": {
+        "max": 0.45,
+        "over16": 0,
+        "p50": 0.007,
+        "p95": 0.05
+      }
+    },
+    {
+      "begin": 2107.609,
+      "first": 2.039,
+      "frame": {
+        "max": 56.839,
+        "over16": 1,
+        "p50": 0.983,
+        "p95": 5.248
+      },
+      "id": "end:car",
+      "loading": {
+        "max": 943.403,
+        "over16": 6,
+        "p50": 2.755,
+        "p95": 809.293
+      },
+      "peak_index": 64,
+      "renderer": "headless",
+      "samples": 180,
+      "script": {
+        "max": 53.51,
+        "over16": 1,
+        "p50": 0.742,
+        "p95": 3.947
+      }
+    }
+  ],
+  "vulkan_mobile_llvmpipe": [
+    {
+      "begin": 12339.878,
+      "first": 3789.477,
+      "frame": {
+        "max": 1347.219,
+        "over16": 41,
+        "p50": 678.762,
+        "p95": 1183.216
+      },
+      "id": "cut:opening",
+      "loading": {
+        "max": 374.588,
+        "over16": 8,
+        "p50": 0.059,
+        "p95": 12.072
+      },
+      "peak_index": 32,
+      "renderer": "X11",
+      "samples": 42,
+      "script": {
+        "max": 27.944,
+        "over16": 1,
+        "p50": 3.117,
+        "p95": 10.977
+      }
+    },
+    {
+      "begin": 5603.42,
+      "first": 2451.618,
+      "frame": {
+        "max": 1854.979,
+        "over16": 41,
+        "p50": 342.697,
+        "p95": 1719.847
+      },
+      "id": "patrol",
+      "loading": {
+        "max": 108.974,
+        "over16": 6,
+        "p50": 0.061,
+        "p95": 33.504
+      },
+      "peak_index": 23,
+      "renderer": "X11",
+      "samples": 42,
+      "script": {
+        "max": 11.706,
+        "over16": 0,
+        "p50": 0.786,
+        "p95": 7.036
+      }
+    },
+    {
+      "begin": 10510.421,
+      "first": 2434.833,
+      "frame": {
+        "max": 2528.529,
+        "over16": 41,
+        "p50": 288.226,
+        "p95": 743.03
+      },
+      "id": "end:dismissal",
+      "loading": {
+        "max": 380.171,
+        "over16": 5,
+        "p50": 0.061,
+        "p95": 3.033
+      },
+      "peak_index": 34,
+      "renderer": "X11",
+      "samples": 42,
+      "script": {
+        "max": 107.989,
+        "over16": 5,
+        "p50": 2.257,
+        "p95": 34.609
+      }
+    }
+  ]
+}

@@ -63,10 +63,13 @@ func files(dir: String) -> Dictionary:
 	return out
 
 func ready_for_replay(flow: ArchiveFlow) -> void:
+	var cover := flow.app.ui.loading_screen
 	for frame in 1200:
 		if not flow.preparing(): break
 		await _frames(1)
 	check(not flow.preparing() and flow.active() and flow.stage.on,"replay starts after preparation")
+	check(not is_instance_valid(cover) or not cover.is_visible_in_tree(),
+		"no loading footer or oil overlay obscures the first playable archive frame")
 
 
 func test_app() -> void:

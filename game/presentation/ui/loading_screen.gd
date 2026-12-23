@@ -183,6 +183,11 @@ func close() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_team.hide()
 	release_focus()
+	if _replay:
+		# The film and its controls are live this frame. Do not composite
+		# the old loading digits or run the oil shader over the first shot.
+		hide()
+		queue_free()
 
 
 func _start_fade() -> void:
