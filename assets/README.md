@@ -1,6 +1,6 @@
 # 资源导入约定
 
-框架示例房间只用 Godot 基础几何体与系统字体。正式校园建筑在 [`campus/`](campus/README.md)，由 `tools/export_scenes/` 从旧版导出，不手工修改；`audio/` 中的音效由 `tools/audio_bake/` 按旧版配方烘焙。[应用图标](branding/README.md) 沿用旧 Android 壳的图案。其余正式资源按需建立子目录。
+框架示例房间只用 Godot 基础几何体与系统字体。正式校园建筑在 [`campus/`](campus/README.md)，由 `tools/export_scenes/` 从旧版导出，不手工修改；`audio/` 中的声音由 [`tools/audio_bake/`](../tools/audio_bake/README.md) 用 CC0 实录和物理建模离线制作，出处见 [CREDITS.md](audio/CREDITS.md)。[应用图标](branding/README.md) 沿用旧 Android 壳的图案。其余正式资源按需建立子目录。
 
 布局和声音索引 JSON 是运行时读取的非资源文件，当前所有导出预设通过 `assets/**/*.json` 显式包含它们。
 

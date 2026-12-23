@@ -108,7 +108,8 @@ func test_voices() -> void:
 		audio.fade_owned("atmos.scene")
 		if spatial: audio._next3 = index
 		else: audio._next = index
-		audio.play("event.bellStart",{"pan":.4 if spatial else 0.0})
+		# A whole recorded scene stays flat; only a single source takes a voice in space.
+		audio.play("dread.door" if spatial else "event.bellStart",{"pan":.4 if spatial else 0.0})
 		volume = voice.volume_db
 		await _frames(24)
 		check(voice.playing and voice.volume_db==volume and audio._voice_fades.is_empty(),"pool reuse revokes the old fade before a new sound starts")

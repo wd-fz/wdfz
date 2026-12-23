@@ -852,13 +852,13 @@ func _event(e: Dictionary) -> void:
 			app.ui.show_notice(String(e.get("text", "")))
 			if panel.visible: panel.feedback(String(e.get("text", "")))
 		"sound": app.audio.play(String(e.get("cue", "dread.steps")), e.get("options", {}))
-		"steps": app.audio.play("dread.steps", {"k": 1.0})
+		"steps": app.steps_on_the_stairs()
 		"patrol_cue":
 			app._patrol_cue_sound(String(e["cue"]), {"pan": float(e["pan"])}, float(e["gain"]))
 		"garage_step":
 			if app.session.world_id == GarageModule.ROOM:
 				var p := CampusGeometry.to_scene(CampusData.rooms()[GarageModule.ROOM], Vector2(e["x"], e["y"]))
-				app.audio.step_on("garage", 1.1, {"pos": Vector3(p.x, app.player.position.y + .2, p.y)})
+				app.audio.garage_step(e, Vector3(p.x, app.player.position.y + .2, p.y))
 		"gaze_pull":
 			app.player.rotation.y = wrapf(app.player.rotation.y - float(e["yaw"]), -PI, PI)
 			app.player._look_pitch = clampf(app.player._look_pitch + float(e["pitch"]), -1.4, 1.4)

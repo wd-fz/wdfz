@@ -481,7 +481,7 @@ func throw_coin() -> bool:
 	lure = {"x": p.x, "y": p.y, "t": 8.0}
 	roam["lureTold"] = false
 	_say("我：硬币在地上滚了很远。")
-	_emit("step", {"x": p.x, "y": p.y})
+	_emit("step", {"x": p.x, "y": p.y, "coin": true})
 	return true
 
 

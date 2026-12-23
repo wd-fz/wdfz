@@ -590,7 +590,7 @@ func _toggle_door(r: Dictionary, hit: Dictionary, me: Vector2) -> Dictionary:
 		return {"notice": "我：他们堵在门口。没有人让开。"}
 	var locks: Dictionary = _campus.get("door_locks", {})
 	if locks.has(key) and not is_open(key) and not has_item.call(String(locks[key]["item"])):
-		return {"notice": "我：门锁着。锁孔是圆的，很新。", "toast": "需要「%s」· 校长办公室可能有" % locks[key]["name"]}
+		return {"notice": "我：门锁着。锁孔是圆的，很新。", "toast": "需要「%s」· 校长办公室可能有" % locks[key]["name"], "locked": key}
 	var opening := not is_open(key)
 	var position := CampusGeometry.to_scene(r, me)
 	for door: Dictionary in r.doors:

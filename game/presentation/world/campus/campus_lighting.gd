@@ -47,7 +47,7 @@ var clock_minutes := 700.0
 var reduce_flash := false
 ## VisualState.patrolFlick / patrolRed: the patroller's approach beat and its threat tint.
 var patrol_flick := 0.0
-## Lamp crackles since the last take (k, pan), heard from crackle_from (the camera).
+## Lamp crackles since the last take (k, at), heard from crackle_from (the camera).
 var crackles: Array = []
 ## A revisit's broken lamp (index, modulo the room's lamps), −1 for none.
 var dread_lamp := -1
@@ -263,6 +263,17 @@ static func select_local_lights(lights: Array[OmniLight3D], at: Vector3, limit: 
 	for lamp: OmniLight3D in lights:
 		var show_lamp := nearest.has(lamp)
 		if lamp.visible != show_lamp: lamp.visible = show_lamp
+
+
+## The two nearest burning lamps for the sound: where each hangs and how steadily it burns (0–1).
+func lit_near(from: Vector3) -> Array:
+	var near: Array = []
+	for l: OmniLight3D in room_lights + lamp_pool:
+		if l.light_energy < 0.02: continue
+		var metres := l.global_position.distance_to(from)
+		if metres < 10.0: near.append({"at": l.global_position, "k": clampf(float(_flick_prev.get(room_lights.find(l), 0.7)), 0.0, 1.0), "m": metres})
+	near.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["m"] < b["m"])
+	return near.slice(0, 2)
 
 
 func local_light_count() -> int:
@@ -495,7 +506,7 @@ func update(dt: float, tsec: float, camera: Camera3D) -> void:
 			var dl := Vector2(to_l.x, to_l.z).length()
 			if dl <= 9.0:
 				_crackle_last = time
-				crackles.append({"k": 1.0 - dl / 9.0, "pan": clampf(crackle_from.global_basis.x.dot(to_l.normalized()) * 0.8, -1.0, 1.0)})
+				crackles.append({"k": 1.0 - dl / 9.0, "at": room_lights[i].global_position})
 		room_lights[i].light_energy = room_base[i] * pt_k * maxf(0.05, flick) * (1.0 + 0.3 * patrol_red) * ENERGY_POINT * gaze_mul * lamp_gain
 		var bc := room_col[i]
 		var lr := bc.r * 0.86

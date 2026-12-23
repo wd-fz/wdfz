@@ -279,8 +279,8 @@ func _beats(kk: float) -> void:
 			if kk<.20: audio.play("scene.page",{"k":.58,"pitch":1.063,"pan":.42})
 		if kk>=.243 and not _sounded.has("whistle"):
 			_sounded.whistle = true
-			# This outdoor take is already attenuated by ~45 dB.
-			if kk<.28: audio.play("campus.whistle",{"k":4.5,"pan":.61})
+			# A little nearer than the one the school grounds play.
+			if kk<.28: audio.play("campus.whistle",{"k":1.4,"pan":.61})
 		if kk>=.415 and not _sounded.has("page"):
 			_sounded.page = true
 			if kk<.449: audio.play("scene.page",{"k":.847,"pan":-.15})
