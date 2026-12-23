@@ -3,11 +3,12 @@
 importer="oggvorbisstr"
 type="AudioStreamOggVorbis"
 uid="uid://8q3f05g17nmw"
-valid=false
+path="res://.godot/imported/ui.achieve.hidden.1.ogg-a741ed835995904dc6ab16afe8921c7e.oggvorbisstr"
 
 [deps]
 
 source_file="res://assets/audio/sfx/ui.achieve.hidden.1.ogg"
+dest_files=["res://.godot/imported/ui.achieve.hidden.1.ogg-a741ed835995904dc6ab16afe8921c7e.oggvorbisstr"]
 
 [params]
 

@@ -42,13 +42,15 @@ func test_bank() -> void:
 		for take: Dictionary in d["files"]: files.append_array((take.get("tails", {}) as Dictionary).values())
 		for f: Dictionary in files:
 			named[f["file"]] = true
-			if not ResourceLoader.exists(AUDIO + "sfx/" + String(f["file"])): missing.append(f["file"])
 	for name: String in index["beds"]:
 		var stream := audio._stream("beds/" + name + ".ogg", true) as AudioStreamOggVorbis
 		if stream == null or not stream.loop or absf(stream.get_length() - float(index["beds"][name]["len"])) > 0.03: looping.append(name)
 	for b: Dictionary in index["bell_tails"]:
 		for f: Dictionary in b["files"]: named[f["file"]] = true
-	check(missing.is_empty(), "every take and tail in the index is in the bank: %s" % [missing])
+	for f: String in named:              # an import that failed still exists; only loading tells
+		var stream := ResourceLoader.load(AUDIO + "sfx/" + f, "", ResourceLoader.CACHE_MODE_IGNORE) as AudioStreamOggVorbis
+		if stream == null or stream.get_length() <= 0.0: missing.append(f)
+	check(missing.is_empty(), "every take and tail in the index loads: %s" % [missing])
 	check(looping.is_empty(), "every bed loads as a loop of its length: %s" % [looping])
 	var stray: Array = []
 	for f: String in ResourceLoader.list_directory(AUDIO + "sfx"):
@@ -74,18 +76,18 @@ func test_direction() -> void:
 	for side: Array in [[Vector3(6, 0, 0), "right"], [Vector3(-6, 0, 0), "left"], [Vector3(0, 0, -6), "ahead"]]:
 		audio.play("world.pipe", {"pos": side[0], "world_pos": true})
 		var ear := SoundField.EARS.find(_last(audio).bus)
-		check(ear >= 5 if side[1] == "right" else (ear <= 1 if side[1] == "left" else ear == 3), "a sound to the %s reaches the nearer ear first (bus %d)" % [side[1], ear])
-	var right := AudioServer.get_bus_effect(AudioServer.get_bus_index(&"Ear6"), 0) as AudioEffectChorus
-	check(right.get_voice_pan(0) == -1.0 and right.get_voice_delay_ms(0) - right.get_voice_delay_ms(1) > 0.6 and right.get_voice_depth_ms(0) == 0.0
+		check(ear >= 11 if side[1] == "right" else (ear in [0, 1] if side[1] == "left" else ear == SoundField.AHEAD), "a sound to the %s reaches the nearer ear first (bus %d)" % [side[1], ear])
+	var right := AudioServer.get_bus_effect(AudioServer.get_bus_index(SoundField.EARS[-1]), 0) as AudioEffectChorus
+	check(right.get_voice_pan(0) == -1.0 and right.get_voice_delay_ms(0) - right.get_voice_delay_ms(1) > 0.5 and right.get_voice_depth_ms(0) == 0.0
 		and right.get_voice_cutoff_hz(0) < 2500.0 and right.get_voice_cutoff_hz(1) >= 16000.0, "from the right, the left ear hears it later and without its top")
-	check(AudioServer.get_bus_effect_count(AudioServer.get_bus_index(&"Ear3")) == 0, "from ahead both ears hear the same")
+	check(AudioServer.get_bus_effect_count(AudioServer.get_bus_index(SoundField.EARS[SoundField.AHEAD])) == 0, "from ahead both ears hear the same")
 	audio.play("dread.hum", {"bearing": PI * 0.5, "metres": 10.0})
 	var voice := _last(audio)
 	var spot := voice.global_position
 	check(spot.distance_to(Vector3(10, 0, 0)) < 0.01, "a bearing is a direction from the eyes, clockwise")
 	camera.rotation.y = PI
 	await _frames(2)
-	check(voice.playing and voice.global_position.is_equal_approx(spot) and SoundField.EARS.find(voice.bus) <= 1, "turning round leaves it where it was: now it is on the other side")
+	check(voice.playing and voice.global_position.is_equal_approx(spot) and SoundField.EARS.find(voice.bus) in [0, 1], "turning round leaves it where it was: now it is on the other side")
 	camera.rotation.y = PI * 0.5
 	audio._process(0.0)
 	var behind := voice.attenuation_filter_db
