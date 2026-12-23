@@ -38,9 +38,10 @@
     "links": {
       "运行报告": "blob/main/docs/v0.8.3-verification.md",
       "重播与帧耗时复查": "blob/main/docs/plan/cinematic-performance.md",
-      "帧耗时代码": "commit/0a4c38aa78f76aa5331284b91da2cde99de7e9f2"
+      "帧耗时代码": "commit/0a4c38aa78f76aa5331284b91da2cde99de7e9f2",
+      "首绘与冷缓存复查": "blob/main/docs/plan/first-draw.md"
     },
-    "reply": "档案重播先显示加载进度，返回可撤销准备中的场景，连点只启动一次。已测返回、重进与新局接管。 两进程进入和场景加载已跑，手机首载动画及中断待验。",
+    "reply": "重播加载时立即遮住菜单，直到首帧就绪再移除。可随时取消，普通入校和联机过渡不变。仍需移动端观察。",
     "criteria": "横屏 Android/iOS 及桌面验证进度不倒退、取消可返回、多人慢加载不死锁、减少闪烁可用；记录音画过渡和帧时间，若发现问题修复复测。"
   },
   "R-004": {
@@ -101,9 +102,10 @@
       "v0.8.4 源码": "commit/f1ef8edac3a1b3ec67e321ed98c41ea1500a6199",
       "合并前 Godot 检查": "actions/runs/50853264073",
       "重播与帧耗时复查": "blob/main/docs/plan/cinematic-performance.md",
-      "帧耗时代码": "commit/0a4c38aa78f76aa5331284b91da2cde99de7e9f2"
+      "帧耗时代码": "commit/0a4c38aa78f76aa5331284b91da2cde99de7e9f2",
+      "首绘与冷缓存复查": "blob/main/docs/plan/first-draw.md"
     },
-    "reply": "按位置筛选附近课桌，复用电梯门框与散场材质。已检查瞄准边界和拾取，冷缓存及移动端长局仍待验证。 单人暂停时继续分帧切换当前房间。Linux 软件 Vulkan Mobile 1280×720 教学楼一层从 2 档切至 0 档单次用时 9.45 秒，旧模型、碰撞和存档内容保持连续。雪地遮挡与模型高度共用几何，跨楼真机内存、温度与帧时待验。",
+    "reply": "入校队列按余量准备行政楼、地下车库和实验楼入口。保留碰撞、画质切换和内存回收。移动端长局仍待验。",
     "criteria": "横屏真机连续探索楼层、连廊、车库、电梯，记录首次加载、帧时间、平均帧率、1% low、内存及温度/降频；确认无阻塞与穿模，记录设备、画质与测试时间。"
   },
   "R-007": {
@@ -144,9 +146,10 @@
       104
     ],
     "links": {
-      "声音": "blob/main/docs/plan/声音.md"
+      "声音": "blob/main/docs/plan/声音.md",
+      "首绘与冷缓存复查": "blob/main/docs/plan/first-draw.md"
     },
-    "reply": "分镜、音轨和无声字幕接线经专项，实际设备听感待验。",
+    "reply": "重播暂存片头音效和现场声音，画面就绪后释放。仍需真机实听和检查声画同步。",
     "criteria": "实际监听远近方向、遮挡、环境底噪、真假预兆、追逐与过场衔接；记录场景及设备，确认静音模式亦有可读反馈。"
   },
   "R-010": {
@@ -180,9 +183,10 @@
       "帧耗时代码": "commit/0a4c38aa78f76aa5331284b91da2cde99de7e9f2",
       "预兆与定格修复": "commit/75fe917afa6519380c3f5bcc3fe664dc5b108038",
       "预兆入场检查": "blob/main/tests/suites/death_direction.gd",
-      "重播入场复拍": "blob/main/docs/plan/cinematic-performance.md#从档案进入跳过和离开"
+      "重播入场复拍": "blob/main/docs/plan/cinematic-performance.md#从档案进入跳过和离开",
+      "首绘与冷缓存复查": "blob/main/docs/plan/first-draw.md"
     },
-    "reply": "重播首帧移除加载提示。档案分批准备，驾驶切镜提前备好街道，六条结局在前一镜分批搭好教室。53 个档案条目、442 项预兆检查通过。跳过教室结局时跟随正常绘制取图，软件 Vulkan Mobile 播放与跳过的底图均差 0.008329。仍有长帧。 天气镜头在软件 Vulkan 上验证回放时钟、跳过、恢复与档案。结局跳过检查等待教室定格回调后再核对道具和证据卡。修正档案片段切换灯光层时的渲染错误，垃圾桶、电梯门、窗外注视和镜子回放在 Linux 软件 Vulkan 下通过 76 项检查。结局教室先设置统一的灯光层再显示，退出时先隐藏场景。Linux Forward+ 连续三轮的引擎报错由 6 条降至 0。教室结局固定第 2.50 秒的手势。新增绘制时切换相机的验证，取消后保留原卡片。结算镜头只拍摄教室及其灯光，窗口界面不会盖住结算卡。移动端帧时待验。 正式版的 Vulkan Mobile 与 Forward+ 底图均差为 0.001385 与 0，均低于 1.1。",
+    "reply": "档案可提前读取选中的场景。准备期间镜头与声音暂停，取消或换片不会启动旧片段。新增点击到首帧的窗口采样。",
     "criteria": "自然触发公开演出及档案回放，检查镜头、音画同步、跳过、暂停、现场恢复、减少特效、重复结算；在移动端记录帧时间、截图和限制。"
   },
   "R-011": {
@@ -397,9 +401,10 @@
       "运行报告": "blob/main/docs/v0.8.3-verification.md",
       "重播与帧耗时复查": "blob/main/docs/plan/cinematic-performance.md",
       "帧耗时代码": "commit/0a4c38aa78f76aa5331284b91da2cde99de7e9f2",
-      "冷缓存首段实测": "blob/main/docs/plan/cinematic-performance.md#冷缓存首段仍超时"
+      "冷缓存首段实测": "blob/main/docs/plan/cinematic-performance.md#冷缓存首段仍超时",
+      "首绘与冷缓存复查": "blob/main/docs/plan/first-draw.md"
     },
-    "reply": "软件 Vulkan 全新缓存首段仍在行政楼一楼超时，耗时 30.24 秒，最慢帧 22.22 秒。另测出门后等六帧再进楼，全新缓存 37.69 秒，复用图形缓存 12.29 秒。无窗口新开、读档各跨区 45 次，最慢帧约 735 和 525 毫秒。保留原 30 秒门槛。",
+    "reply": "首次进入行政楼、地下车库和实验楼前，按预算用实际模型和灯光预绘制。保留 30 秒门槛，区分冷启动和重复进入。",
     "criteria": "独立冷缓存各方向至少五轮无超时，记录最大帧、P95、内存及分段耗时；保留碰撞、取消、当前目标优先及热缓存独立数据。"
   },
   "R-025": {

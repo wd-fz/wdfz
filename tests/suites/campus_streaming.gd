@@ -115,10 +115,34 @@ func test_mesh_loading_backend() -> void:
 			"garage materials ready at tier %d" % tier)
 		garage.free()
 	CampusData.tier = 0
+	_check_entry_budget()
 	await _check_crossing_priority(resident)
 	await _check_approach(resident)
 	resident.free()
 	CampusData.tier = previous_tier
+
+
+func _check_entry_budget() -> void:
+	var school := CampusResident.new()
+	school.space = CampusSpace.new(CampusData.rooms(),CampusData.layout("out"),CampusData.campus())
+	root.add_child(school)
+	for id in ["teach1","admin1","garage1","lab2","stair_teach_e"]: school.prepare(id,false)
+	var spawn := PackedStringArray(["teach1","stair_teach_e"])
+	school.mobile_streaming = true
+	school.warm_entry_models(spawn,true)
+	check(school._entry_models == PackedStringArray(["teach1","stair_teach_e","admin1"]),
+		"a mobile load keeps the spawn first and leaves a free slot for the next crossing")
+	school.mobile_streaming = false
+	school.warm_entry_models(spawn,true)
+	check(school._entry_models == PackedStringArray(["teach1","stair_teach_e","admin1","garage1","lab2"]),
+		"a desktop load prepares costly entrances after the required neighbours")
+	school.trim_memory(true)
+	check(school._entry_models == spawn,"memory pressure cancels only speculative entry tickets")
+	school.warm_entry_models(spawn,true)
+	check(school._entry_models == spawn,"a low-memory session stays within the mandatory entry set")
+	school.cancel_entry_models()
+	check(school.entry_models_left() == 0 and school._optional_entry.is_empty(),"cancellation drops entry tickets")
+	school.free()
 
 
 func _check_crossing_priority(school: CampusResident) -> void:
