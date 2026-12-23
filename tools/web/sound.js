@@ -146,7 +146,7 @@ globalThis.campusSound = (() => {
       Object.assign(this, change);
       put(this.out.gain, this.quiet ? 0 : linear(this.db));
     }
-    effects(wanted, at_once) {
+    effects(wanted) {
       if (wanted.map(e => e.kind).join() !== this.chain.map(e => e.kind).join()) {
         for (const node of [this.in, ...this.chain.map(e => e.last)]) node.disconnect();
         this.chain = wanted.map(({kind}) => ({kind, ...EFFECTS[kind]()}));
@@ -154,7 +154,7 @@ globalThis.campusSound = (() => {
         for (const {first, last} of this.chain) { from.connect(first); from = last; }
         from.connect(this.out);
       }
-      wanted.forEach((e, i) => this.chain[i].set(e, at_once));
+      wanted.forEach((e, i) => this.chain[i].set?.(e));
     }
   }
 
@@ -197,7 +197,7 @@ globalThis.campusSound = (() => {
         split.connect(late, side).connect(top).connect(join, 0, side);
         return {late: late.delayTime, top: top.frequency};
       });
-      return {first: split, last: join, set({ms, hz}, at_once) {
+      return {first: split, last: join, turn(ms, hz, at_once) {
         sides.forEach(({late, top}, side) => {
           put(late, Math.round(ms[side] / 1000 * ctx.sampleRate) / ctx.sampleRate, at_once);
           put(top, Math.min(3 * hz[side], ctx.sampleRate / 2), at_once);
@@ -306,7 +306,8 @@ globalThis.campusSound = (() => {
   return {
     attach,
     // ---- what the game says ----
-    effects: (bus, wanted, at_once) => buses[bus]?.effects(JSON.parse(wanted), at_once),
+    effects: (bus, wanted) => buses[bus]?.effects(JSON.parse(wanted)),
+    ears: (bus, ms_left, ms_right, hz_left, hz_right, at_once) => buses[bus]?.chain[0]?.turn([ms_left, ms_right], [hz_left, hz_right], at_once),
     shelf(id, db, hz) {
       const voice = audio?.sampleNodes.get(id);
       if (!voice) return;

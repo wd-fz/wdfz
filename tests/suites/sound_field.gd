@@ -388,12 +388,16 @@ func test_read_ahead() -> void:
 ## A stand-in for tools/web/sound.js: keeps what it is told.
 class Page:
 	var said: Dictionary = {}
-	func effects(bus: int, wanted: String, _at_once: bool) -> void: said[AudioServer.get_bus_name(bus)] = JSON.parse_string(wanted)
+	func effects(bus: int, wanted: String) -> void: said[AudioServer.get_bus_name(bus)] = JSON.parse_string(wanted)
+	func ears(bus: int, left_ms: float, right_ms: float, left_hz: float, right_hz: float, at_once: bool) -> void:
+		said[AudioServer.get_bus_name(bus) + " turned"] = [left_ms - right_ms, left_hz, right_hz, at_once]
 	func shelf(_id: String, _db: float, _hz: float) -> void: pass
 
 
 ## A browser plays the voices itself, so the page has to hear about every effect and every change of it.
 func test_browser() -> void:
+	var before := root.get_camera_3d()
+	var camera := _ear()
 	var page := Page.new()
 	WebSound.page = page
 	var fx := AudioFx.new()
@@ -410,6 +414,13 @@ func test_browser() -> void:
 	fx.ear_pressure(1.0)
 	check(is_equal_approx(page.said["Room"][0]["size"], AudioFx.SPACES["garage"]["size"]) and is_equal_approx(page.said["Beds"][0]["hz"], 700.0)
 		and page.said["AtmosWorld"][0]["hz"] != null, "and again when the room, the locker door or the pressure changes")
+	fx.play("dread.hum", {"pos": Vector3(6, 0, 0), "world_pos": true})
+	var heard: Array = page.said[_last(fx).bus + " turned"]
+	check(heard[0] > 0.5 and heard[1] < 2500.0 and heard[3], "a sound has its ears turned before it starts")
+	camera.rotation.y = PI
+	fx._process(0.0)
+	heard = page.said[_last(fx).bus + " turned"]
+	check(heard[0] < -0.5 and heard[2] < 2500.0 and not heard[3], "and they glide when the head turns")
 	var lengths := {}
 	var fair := true
 	for bed: String in fx._index["beds"]:
@@ -423,6 +434,8 @@ func test_browser() -> void:
 	check(fx.loop_of("wind").get_length() < 20.0 and WebSound.chain(AudioServer.get_bus_index("Sfx")).is_empty(), "a bus without effects has none to tell")
 	fx.ear_pressure(0.0)
 	fx.queue_free()
+	camera.queue_free()
+	if is_instance_valid(before): before.make_current()
 	await _frames(2)
 
 

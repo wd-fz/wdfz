@@ -22,7 +22,7 @@ static func chain(bus: int) -> Array[Dictionary]:
 		elif e is AudioEffectReverb:
 			out.append({"kind": "room", "size": e.room_size, "damp": e.damping, "pre": e.predelay_msec, "hipass": e.hipass, "echo": e.predelay_feedback})
 		elif e is AudioEffectChorus:
-			out.append({"kind": "ears", "ms": [e.get_voice_delay_ms(0), e.get_voice_delay_ms(1)], "hz": [e.get_voice_cutoff_hz(0), e.get_voice_cutoff_hz(1)]})
+			out.append({"kind": "ears"})
 		elif e is AudioEffectCompressor:
 			var press := {"kind": "compress", "threshold": e.threshold, "ratio": e.ratio, "attack": e.attack_us * 1e-6, "release": e.release_ms * 1e-3}
 			if e.sidechain != &"": press.merge({"kind": "give_way", "to": AudioServer.get_bus_index(e.sidechain)}, true)
@@ -34,12 +34,18 @@ static func chain(bus: int) -> Array[Dictionary]:
 	return out
 
 
-## `at_once` is for a bus that nothing is playing on: there is no need to glide.
-static func tell(bus_name: StringName, at_once: bool = false) -> void:
+static func tell(bus_name: StringName) -> void:
 	if page == null: return
 	var bus := AudioServer.get_bus_index(bus_name)
 	var now := chain(bus)
-	if not now.is_empty(): page.effects(bus, JSON.stringify(now), at_once)
+	if not now.is_empty(): page.effects(bus, JSON.stringify(now))
+
+
+## The ears of a voice, many times a second while the head turns. They glide there, unless nothing is
+## playing yet.
+static func turn(bus: int, pair: AudioEffectChorus, at_once: bool) -> void:
+	if page == null: return
+	page.ears(bus, pair.get_voice_delay_ms(0), pair.get_voice_delay_ms(1), pair.get_voice_cutoff_hz(0), pair.get_voice_cutoff_hz(1), at_once)
 
 
 ## What walls, distance and the back of the head leave of a playing voice.

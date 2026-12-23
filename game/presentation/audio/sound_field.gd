@@ -51,22 +51,24 @@ static func give_ears(voice: AudioStreamPlayer3D, send: StringName) -> void:
 	AudioServer.set_bus_send(AudioServer.get_bus_index(name), send)
 	voice.set_meta(&"ears", name)
 	voice.bus = name
+	WebSound.tell(name)
 	_turn(voice, 0.0)
 
 
 ## How far to the right it is, −1…1: the other ear hears it that much later, and without its top.
 static func _turn(voice: AudioStreamPlayer3D, side: float) -> void:
-	if absf(side - float(voice.get_meta(&"side", INF))) < 0.02: return
+	if absf(side - float(voice.get_meta(&"side", INF))) < 0.03: return
 	voice.set_meta(&"side", side)
-	var pair := AudioServer.get_bus_effect(AudioServer.get_bus_index(voice.get_meta(&"ears")), 0) as AudioEffectChorus
+	var bus := AudioServer.get_bus_index(voice.get_meta(&"ears"))
+	var pair := AudioServer.get_bus_effect(bus, 0) as AudioEffectChorus
 	for ear in 2:
-		var far := maxf(0.0, side if ear == 0 else -side)
+		var far := clampf(side if ear == 0 else -side, 0.0, 1.0)
 		var at := far * (SHADOW_HZ.size() - 1)
 		var shadow := SHADOW_HZ[int(at)] * pow(SHADOW_HZ[ceili(at)] / SHADOW_HZ[int(at)], fposmod(at, 1.0))
 		# A low-pass is late by itself, by a radian of its cutoff.
 		pair.set_voice_delay_ms(ear, EAR_BASE_MS + (far * EAR_MS - 1000.0 / (TAU * shadow) if far > 0.0 else 0.0))
 		pair.set_voice_cutoff_hz(ear, shadow)
-	WebSound.tell(voice.get_meta(&"ears"), not voice.playing)
+	WebSound.turn(bus, pair, not voice.playing)
 
 
 ## Turn a playing voice towards the listener: which ear leads, and how much of the top is left.
