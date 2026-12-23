@@ -176,7 +176,7 @@ func apply(k: float, camera: Camera3D) -> Dictionary:
 	var t := k*16
 	details.imprint.visible = t>=7.97
 	details.rim.light_energy = .24+.32*smoothstep(.56,1.55,t)
-	camera.fov = [59.,42.,44.,61.][f.stage]
+	camera.fov = [64.,42.,44.,69.][f.stage]
 	for i in writing.size():
 		var part := clampf((t-7.65)*writing.size()/1.8-i,0,1)
 		writing[i].visible = part > 0
@@ -185,8 +185,7 @@ func apply(k: float, camera: Camera3D) -> Dictionary:
 	var second := 14 if t >= 15.04 else 12 + clampi(floori(t-11.0),0,3)
 	clock.rotation.z = -TAU*second/60.0
 	camera.global_position=f["from"]
-	var lift := .093 if f.stage==0 else (.083 if f.stage==3 else .0)
-	camera.look_at(f["to"]+Vector3.UP*lift,Vector3.UP)
+	camera.look_at(f["to"],Vector3.UP)
 	if last_stage!=int(f["stage"]):
 		last_stage=int(f["stage"])
 		f["caption"]=CAPTIONS[last_stage]

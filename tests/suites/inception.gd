@@ -82,9 +82,16 @@ func test_reference() -> void:
 		if f["stage"] == 1:
 			props_match = props_match and scene.window_b.material_override.albedo_color.is_equal_approx(Color.hex((int(f["window"])<<8)|255))
 		if f["stage"] == 3:
-			props_match = props_match and scene.finger.position.distance_to(Vector3(f["finger"][0],.83,f["finger"][2])) < .00001
+			# Match the original fingertip target before the new withdrawal,
+			# including the actual world-hand transform after each sample.
+			var mark := Vector3(f["finger"][0],.83,f["finger"][2])
+			var withdrawal := smoothstep(18.31,19.32,float(f["k"])*20.)
+			var hand := scene.reach.arm
+			props_match = props_match and actual.finger.distance_to(mark)<.00001
+			props_match = props_match and hand.visible==(withdrawal<1.) and (hand.position+scene.reach.wrist).distance_to(
+				mark+Vector3(.208,.032,.126)*withdrawal)<.00001
 		check(props_match and scene.stages.filter(func(s: Node3D) -> bool: return s.visible) == [scene.stages[int(f["stage"])]],
-			"original dream stage visibility, window, moving finger and both tops at %.4f" % f["k"])
+			"dream stage visibility, window, articulated hand and both original spin tracks at %.4f" % f["k"])
 	scene.free()
 	var ach:=AchievementsModule.new()
 	ach.reset()

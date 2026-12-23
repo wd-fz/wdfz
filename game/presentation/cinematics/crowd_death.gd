@@ -1,6 +1,7 @@
 class_name CrowdDeath
 extends RefCounted
 ## Original lift-crowd/crowd-death.js: 4.2 seconds, in DeathStage's view frame.
+const Detail := preload("res://game/presentation/cinematics/cut_detail.gd")
 const D := 1.05
 const DIGITS := {6:"afedcg",7:"abc",8:"abcdefg",9:"abcdfg"}
 const SPOTS := [[.27,-.26,.06],[-.27,-.24,.04],[.32,-.12,.14],[-.33,-.1,.16],[.2,-.34,.2],[-.18,-.36,.22]]
@@ -41,6 +42,20 @@ static func build(c: DeathStage) -> void:
 			steel.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		RenderMaterials.set_override(wall, steel)
 		wall.set_meta("base_color",wall.material_override.albedo_color.srgb_to_linear())
+	var casing := Detail.Parts.new()
+	for side: float in [-1.,1.]:
+		var rail := Vector3(side*.724,.94,D-.84)
+		casing.spindle(rail+Vector3.FORWARD*.55,rail+Vector3.BACK*.55,.026,.026,Detail.STEEL,10)
+		for j in [-1,1]:
+			var at: Vector3 = rail+Vector3.BACK*.51*j
+			casing.part(at,Vector3(.112,.05,.043),Detail.INK)
+		for j in 13:
+			var slot := Vector3(side*.576,1.98-.023*j,D-.016)
+			casing.part(slot,Vector3(.147,.011,.016),Detail.INK)
+		casing.part(Vector3(side*.467,1.055,D-.016),Vector3(.025,2.08,.035),Detail.STEEL)
+		for j in 9:
+			casing.part(Vector3(side*.467,.116+.219*j,D-.036),Vector3(.019,.021,.009),Detail.BRASS)
+	c.d["trim"] = Detail.mount(c.F,casing,"Rails",false,.15)
 	c.d["lamp"]=c.box(.6,.012,.4,Color("#d8ddd6"),-1,0,2.29,D-.8,false)
 	c.stage_dark(Color(.01,.012,.014),.04,Color(.2,.2,.19),.45)
 	# The ceiling's warm light panel, over the middle of the car (the floor and the card under it are lit by it).

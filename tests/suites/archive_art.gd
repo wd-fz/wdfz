@@ -144,3 +144,21 @@ func inspect_cut(cut: Node) -> void:
 		EndingCut.PAPER_REVIEW:
 			check(film._paper_room.has_node("Pockets"),"clips and matching windows are in the file room")
 		_: check(false,"unhandled ending")
+
+
+func inspect_death(cg: DeathCG) -> void:
+	var batches: Array[MeshInstance3D] = []
+	if cg.shots:
+		var prop := cg.shots.insert
+		check(prop!=null and prop.cause==cg.fx and prop.onsite==(cg.shots is DeathInPlace),
+			"each cause resolves its own insert and placement")
+		if prop==null: return
+		batches = prop.batches
+	elif cg.d.has("trim"):
+		batches.append(cg.d.trim)
+	var valid := not batches.is_empty()
+	for batch in batches:
+		valid = valid and is_instance_valid(batch) and batch.is_inside_tree() and batch.mesh!=null \
+			and batch.mesh.get_surface_count()>0 and batch.mesh.get_aabb().size.length()>.0001 \
+			and batch.find_children("*","CollisionObject3D",true,false).is_empty()
+	check(valid,"each playback includes physical detail without adding a collider")

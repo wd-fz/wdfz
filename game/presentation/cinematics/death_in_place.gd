@@ -52,6 +52,7 @@ func build() -> void:
 	c.veil(Color("03070a"))
 	call("_build_"+layout+"_here")
 	_build_details()
+	_dress(true)
 	if not c is DeathCG or (c as DeathCG).variant == "full": _build_aftermath()
 	_presence_light()
 	c.d["scene"] = root
@@ -100,6 +101,7 @@ func present(t: float) -> void:
 	_pose(t)
 	call("_show_"+layout+"_here",t)
 	_show_details(t)
+	if insert: insert.sample(t)
 	_light_subject(t)
 	# Keeping the final close in the UI leaves the entire scene visible to the
 	# physical coda camera. The original frame veil only supplies a faint wash.
@@ -738,7 +740,8 @@ func _build_exam_caught_here() -> void:
 	var examiner := _silhouette("person", -.48, 1.85, false, {"eyes": "hollow", "mouth": "closed"})
 	examiner.position.y = -1.10
 	p["examiner"] = examiner
-	var paper := _anchor(Vector3(-.10, -.36, .73))
+	var paper := _anchor(Vector3(-.10, -.246, .73))
+	p["exam_sheet"] = paper
 	_box(Vector3(.23, .004, .29), Vector3.ZERO, PAGE, paper)
 	_flat(_ink("综合测验", Vector3(0, .005, -.09), .026, INK_DARK, paper))
 	for row in 4:
@@ -764,12 +767,12 @@ func _show_exam_caught_here(t: float) -> void:
 	examiner.position = Vector3(lerpf(-.48, -.18, approach), -1.10, lerpf(1.85, 1.06, approach))
 	_turn_head(examiner, approach, -.24 * approach)
 	var phone: Node3D = p["exam_phone"]
-	phone.position = Vector3(.16, -.30, .68).lerp(Vector3(.45, -.05, 1.07), take)
-	phone.rotation.x = -.31 * take
+	phone.position = Vector3(.16, -.198, .68).lerp(Vector3(.45, -.05, 1.07), take)
+	phone.rotation.x = lerpf(-.45,-.31,take)
 	phone.visible = t < .84
 	p["exam_screen"].visible = t < .62
 	var hand: Node3D = p["exam_grip"]
-	hand.position = Vector3(.51, .16, 1.24).lerp(Vector3(.17, -.22, .77), reach)
+	hand.position = Vector3(.51, .16, 1.24).lerp(Vector3(.17, -.162, .77), reach)
 	hand.position = hand.position.lerp(Vector3(.46, .03, 1.17), take).lerp(Vector3(.02, -.01, .17), return_reach)
 	hand.rotation = Vector3(.51 * reach, -.14, -.21)
 	hand.visible = t > .29

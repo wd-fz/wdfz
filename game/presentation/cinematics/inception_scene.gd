@@ -11,6 +11,9 @@ const Decor := preload("res://game/presentation/cinematics/turning_room.gd")
 var reach := Decor.new()
 var student := StudentCast.DEFAULT
 var _stage := -1
+# The original 20 Hz track already turns on the first pose of each shot.
+# Compute that trajectory continuously so a seek never adds a second step.
+const POSE_INTERVAL := .05
 
 
 static func frame(k: float) -> Dictionary:
@@ -179,12 +182,13 @@ func apply(k: float, camera: Camera3D, _dt: float) -> Dictionary:
 	camera.look_at(f["to"],Vector3.UP)
 	var elapsed := k*20.
 	if f.has("spin_b"):
-		top_b.rotation.y = (elapsed-4.)*float(f.spin_b)
+		top_b.rotation.y = (elapsed-4.+POSE_INTERVAL)*float(f.spin_b)
 		window_b.material_override.albedo_color=Color.hex((int(f["window"])<<8)|255)
 	if f.has("spin_d"):
 		var seconds := elapsed-15.
-		# Integral of the slowing top. Sampling a frame twice cannot turn it.
-		top_d.rotation.y = 20.*seconds-1.7*seconds*seconds
+		# The speed falls linearly. The first and current speed average
+		# to the exact mean of all the authored poses between them.
+		top_d.rotation.y = (seconds+POSE_INTERVAL)*.5*(20.+float(f.spin_d))
 		top_d.rotation.z=f["tilt_d"]
 		var withdraw := smoothstep(18.31,19.32,elapsed)
 		reach.sample(f["finger"]+Vector3(.208,.032,.126)*withdraw)

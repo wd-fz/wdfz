@@ -2,6 +2,7 @@ class_name MazeDeath
 extends RefCounted
 ## void-maze/maze-death.js. Times are real seconds within the original 3.6 s scenes.
 
+const Detail := preload("res://game/presentation/cinematics/cut_detail.gd")
 const GEOMETRY := "res://assets/campus/maze_death_geometry.json"
 
 const DOORS := [["f",0,-1,1.05,.95],["b",0,-1,-1,3.12],["r",-1.6,1.22,-1,2.2],["r",-5.3,1.4,-1,2.35],
@@ -31,6 +32,16 @@ static func build_lost(c: DeathStage) -> void:
 		shape.size = Vector3(part[0],part[1],part[2])
 		var material := c._mat([Color("#4a4c4b"),Color("#8fd0ff"),Color("#111417")][j])
 		c.d["doors"].append(c.inst(shape,material,DOORS.size()))
+	var trim := Detail.Parts.new()
+	for side: float in [-1.,1.]:
+		for j in 30:
+			var point := Vector3(side*1.252,.074,(j-15)*.586)
+			trim.part(point,Vector3(.046,.12,.561),Color("313a40"))
+			trim.part(point+Vector3(-side*.024,.012,0),Vector3(.015,.028,.16),Color("6eabae"))
+			trim.part(point+Vector3(-side*.034,.012,.061),Vector3(.012,.031,.032),Detail.BRASS)
+			if j%3==0:
+				trim.part(point+Vector3(-side*.12,-.051,0),Vector3(.188,.014,.017),Color("536768"))
+	c.d["trim"] = Detail.mount(c.d.hall,trim,"Skirting",true)
 	c.veil(Color.BLACK)
 
 
@@ -84,7 +95,13 @@ static func build_fall(c: DeathStage) -> void:
 	c.d["rubble"] = c.inst(bm,c._mat_lit(Color("#cfcdc6")),36)
 	# Loose slabs of floor tile that always hang in front of you, 3-7 m away, lit from above (no random draws: they are a
 	# pure function of the time and the view); they pass upwards as you fall.
-	c.d["slabs"] = c.inst(bm,c._mat_lit(Color("#cfcdc6")),SLABS)
+	var tile := Detail.Parts.new()
+	tile.part(Vector3.ZERO,Vector3.ONE,Color("cfcdc6"))
+	for side: float in [-1.,1.]:
+		tile.part(Vector3(.38*side,0,0),Vector3(.042,1.01,1.01),Color("807965"))
+		for j in [-1,1]:
+			tile.part(Vector3(.38*side,0,.38*j),Vector3(.078,1.02,.082),Detail.INK)
+	c.d["slabs"] = c.inst(tile.finish(),Detail.Parts.material(),SLABS)
 	c.d["bits"] = []
 	for i in 36:
 		c.d["bits"].append([c._original_random()*6.283,2+c._original_random()*5.5,.15+c._original_random()*.5,c._original_random()*36,.65+c._original_random()*.35,(c._original_random()-.5)*3,c._original_random()*6.283])
@@ -95,6 +112,15 @@ static func build_fall(c: DeathStage) -> void:
 	var slab := c.box(4.8,.3,4.8,Color("#8f9294"),-1,0,-.15,0,false)
 	RenderMaterials.set_override(slab, c._mat_lit(Color("#8f9294"),-1,false,.9,false))
 	slab.reparent(pad,false)
+	var rim := Detail.Parts.new()
+	for side in [-1,1]:
+		for j in range(-7,8):
+			var x := j*.295
+			for at: Vector3 in [Vector3(x,.018,side*2.236),Vector3(side*2.236,.018,x)]:
+				rim.part(at,Vector3(.181,.022,.172),Detail.BRASS if j%2 else Detail.INK,Vector3(0,.52,0))
+		rim.part(Vector3(0,.018,side*1.91),Vector3(3.78,.024,.031),Detail.STEEL)
+		rim.part(Vector3(side*1.91,.018,0),Vector3(.031,.024,3.78),Detail.STEEL)
+	c.d["trim"] = Detail.mount(pad,rim,"Landing",false,.28)
 	var hatch := original_mesh(c,"hatch",pad)
 	var man := c.fig("person",Color("#0b0d10"),1,.2,.1)
 	man.reparent(pad,false)

@@ -28,13 +28,12 @@ var housing: Housing
 var field := ShaderMaterial.new()
 var opening := .0
 var _inner: Node3D
-var _glow: OmniLight3D      # a lamp 3 m inside the doorway so the far end is not black (kept from the first ring)
+var _glow: OmniLight3D      # bounce on the workbench, shared with the ready lamps
 var _coil_mat: StandardMaterial3D
 var _liquid_mat: StandardMaterial3D
 var _parts := {}
 var _sockets := {}
 var _leds := {}
-
 
 
 static func lam(c: Color, e: Color = Color("#101214")) -> StandardMaterial3D:
@@ -301,8 +300,6 @@ func _apply() -> void:
 		mat.albedo_color = Color(0.5, 0.91, 1.0, 0.35 + 0.6 * on)
 	var open_k := clampf((k - 0.6) / 0.4, 0.0, 1.0) if state == "charge" else (1.0 if (state == "open" or state == "enter") else 0.0)
 	_inner.visible = open_k > 0.01
-	if _glow != null:
-		_glow.visible = open_k > 0.5
 	_inner.scale = Vector3.ONE * (0.2 + 0.8 * open_k)
 	opening = open_k
 	_drive()
@@ -328,12 +325,15 @@ func tick(dt: float) -> void:
 func _drive() -> void:
 	var charge := k if state=="charge" else float(is_installed())
 	var enter := k if state=="enter" else .0
-	housing.drive(t,charge,opening,enter)
+	var ready := state=="ready"
+	housing.drive(t,charge,opening,enter,ready)
 	field.set_shader_parameter("aperture",opening)
 	field.set_shader_parameter("seconds",t)
 	field.set_shader_parameter("drift",1. if shake else .22)
-	_glow.light_energy = opening*(1.44+.61*enter)
-	_glow.light_color = Color("86dcec")
+	_glow.visible = ready or opening>.01
+	_glow.omni_range = 1.96 if ready else 5.
+	_glow.light_energy = .68 if ready else opening*(1.44+.61*enter)
+	_glow.light_color = Color("ffbf79") if ready else Color("86dcec")
 
 
 ## The cell of the bench the rig stands on: the first K tile of the lab (PortalDevice.where), scene coordinates.

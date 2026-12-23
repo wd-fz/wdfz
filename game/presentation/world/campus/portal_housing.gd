@@ -10,6 +10,7 @@ const COPPER := Color("cc7944")
 const BRASS := Color("d4a567")
 const LIGHT := Color("9cf6fb")
 var circuits: Array[MeshInstance3D] = []
+var status: MeshInstance3D
 var train: Node3D
 var carriage: Node3D
 
@@ -20,6 +21,7 @@ func _init(bench: Node3D, ring: Node3D) -> void:
 	var turn := Parts.new()
 	var outer := Parts.new()
 	var filament := Parts.new()
+	var amber := Parts.new()
 	# Each pad has an outer shoe, a ceramic break and a split copper
 	# jaw on the inner track. Radial layers overlap to avoid seams.
 	for i in 60:
@@ -40,6 +42,10 @@ func _init(bench: Node3D, ring: Node3D) -> void:
 			for slot in 2:
 				var foot := winding+Vector3(-r.y,r.x,0)*(.017 if slot==0 else -.017)
 				casing.part(foot+Vector3.BACK*.016,Vector3(.05,.009,.023),COPPER,rot)
+		# The sockets sit behind the yokes in a head-on view. Carry the
+		# ready lamps around to the exposed edge of the housing.
+		if index in [1,2,3]:
+			amber.part(r*.607+Vector3.BACK*.095,Vector3(.018,.059,.013),Color("ffc467"),rot)
 		var seat := r*.57+Vector3.BACK*.072
 		casing.part(seat,Vector3(.024,.055,.025),PORCELAIN if gap else GUNMETAL,rot)
 		turn.part(r*.542+Vector3.BACK*.097,Vector3(.021,.055,.026),BRASS if index<3 else STEEL,rot)
@@ -52,12 +58,13 @@ func _init(bench: Node3D, ring: Node3D) -> void:
 		if gap and absf(r.y)<.9:
 			casing.part(r*.721,Vector3(.06,.068,.141),GUNMETAL,rot)
 			casing.part(r*.74+Vector3.BACK*.071,Vector3(.019,.029,.012),PORCELAIN,rot)
-	var shell := Detail.mount(ring,casing,"SplitYokes",false,.09)
+	status = Detail.mount(ring,amber,"SocketRepeaters",true)
+	var shell := Detail.mount(ring,casing,"SplitYokes",false,.265)
 	var steel := shell.material_override as StandardMaterial3D
 	steel.metallic = .47
 	steel.roughness = .36
-	train = Detail.mount(ring,turn,"IrisBearing",false,.23)
-	carriage = Detail.mount(ring,outer,"Counterweight",false,.15)
+	train = Detail.mount(ring,turn,"IrisBearing",false,.37)
+	carriage = Detail.mount(ring,outer,"Counterweight",false,.29)
 	var leds := Detail.mount(ring,filament,"InductionSlots",true)
 	circuits.append(leds)
 	var gauge := Parts.new()
@@ -82,13 +89,14 @@ func _brace(bench: Node3D) -> void:
 		kit.part(foot+Vector3(0,.004,.227),Vector3(.118,.016,.012),BRASS)
 	for i in 9:
 		kit.part(Vector3(-.25+i*.062, .967,.253),Vector3(.042,.013,.009),GUNMETAL)
-	Detail.mount(bench,kit,"PivotStruts",false,.14)
+	Detail.mount(bench,kit,"PivotStruts",false,.29)
 
 
-func drive(clock: float, power: float, opening: float, enter: float) -> void:
+func drive(clock: float, power: float, opening: float, enter: float, ready: bool) -> void:
+	status.visible = ready
 	train.rotation.z = power*.521+clock*.077*power
 	carriage.rotation.z = -power*.314-clock*.13*power
 	for i in circuits.size():
 		var amount := power if i==0 else opening
 		circuits[i].visible = amount>.01
-		circuits[i].material_override.albedo_color = Color.WHITE*(.14+amount*(.78+.08*enter))
+		circuits[i].material_override.albedo_color = Color.WHITE.lerp(Color(.14,.14,.14),1.-amount*(.91+.09*enter))

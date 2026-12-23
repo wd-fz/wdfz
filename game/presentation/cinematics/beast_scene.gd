@@ -22,7 +22,7 @@ static func frame(k: float, r: Dictionary, shake: bool) -> Dictionary:
 	var s := cell(r,59,18.6)
 	var door := cell(r,57,19.3)
 	var end := cell(r,30,19.3)
-	var cam0 := cell(r,60.75,19.12)
+	var cam0 := cell(r,60.6,19.4)
 	var f: Vector3
 	if k < .36:
 		f = a.lerp(s,OpeningCut.phase(k,.16,.3))
@@ -32,7 +32,6 @@ static func frame(k: float, r: Dictionary, shake: bool) -> Dictionary:
 		f = door.lerp(end,OpeningCut.phase(k,.5,.88))
 	f.y = absf(sin(k*40))*.05 if k>.36 and k<.88 else 0.0
 	var from := cam0.lerp(door+Vector3(.6,0,0),OpeningCut.phase(k,.42,.58)) if k<.58 else Vector3(lerpf(door.x+.6,minf(door.x+.6,f.x+3.2),OpeningCut.phase(k,.58,1)),0,door.z)
-	from.z -= .47*OpeningCut.phase(k,.19,.31)*(1.-OpeningCut.phase(k,.36,.5))
 	from.y = 1.6+(sin(k*44)*.04 if shake and k>.42 and k<.9 else 0.0)
 	return {"figure":f,"from":from,"to":Vector3(f.x,1.4,f.z),"walk_to":Vector3(end.x,0,door.z if k<.5 else end.z),
 		"visible":k>.16,"light":.45*OpeningCut.phase(k,0,.18)*(1-OpeningCut.phase(k,.3,.42)),
