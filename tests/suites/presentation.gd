@@ -521,8 +521,13 @@ func _test_portal_device() -> void:
 	dev.tick(0.1)
 	check(dev._coil_mat.emission.r > 0.0, "the coil pulses once powered")
 	dev.set_state("enter", 1.0)
-	var top: StandardMaterial3D = dev._layers[2].material_override
-	check(top.albedo_color.a > 0.35, "enter: the inside brightens (%.2f)" % top.albedo_color.a)
+	var before := dev.housing.train.rotation.z
+	dev.tick(.2)
+	check(dev.housing.train.rotation.z>before and dev.housing.carriage.rotation.z<0. and dev._glow.light_energy>1.5,
+		"the opposing races move and the lamp reaches full output")
+	check(is_equal_approx(dev.field.get_shader_parameter("seconds"),dev.t)
+		and is_equal_approx(dev.field.get_shader_parameter("aperture"),1.),
+		"the projection is in phase with the rig")
 	var tb := PortalDevice.bench_spot(CampusData.layout("lab1"))
 	check(tb != Vector2.ZERO, "the rig stands on the lab's first bench tile")
 	dev.free()

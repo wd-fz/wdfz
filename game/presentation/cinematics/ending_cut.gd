@@ -55,6 +55,8 @@ var _garage_preview: Node3D
 var _street_preview: Node3D
 var _garage_frame: Transform3D
 var _device: PortalDevice          # the portal rig in the real lab (the staged fallback has plain blocks instead)
+const Transit := preload("res://game/presentation/cinematics/portal_transit.gd")
+var _transit: Transit
 var _device_at := Vector3.ZERO
 const Induction := preload("res://game/presentation/cinematics/lab_induction.gd")
 var _coil: Induction
@@ -400,6 +402,7 @@ func _apply(kk: float) -> void:
 		if _class_models!=null and seconds>=lead-ClassroomScene.Models.LEAD and seconds<lead:
 			_class_models.advance()
 		if seconds >= lead:
+			if _transit!=null: _transit.release(cam)
 			cam.fov = _player.camera.fov
 			cam.near = _player.camera.near
 			if is_instance_valid(_west): _west.active(false)
@@ -654,6 +657,7 @@ func _finish(skipped: bool, notify: bool) -> void:
 	on = false
 	_rendering_still = false
 	_release_class_models()
+	if _transit!=null: _transit.release(cam)
 	if is_instance_valid(_wake): _wake.release()
 	if is_instance_valid(_west): _west.active(false)
 	if is_instance_valid(_tail): _tail.restore()
@@ -1206,12 +1210,17 @@ static func portal_state(kk: float) -> Dictionary:
 
 ## The camera path: hesitates (steps back) between 0.5 and 0.7, pushes in from 0.62; the height follows the ring.
 static func portal_camera(kk: float, p: Vector3, ring_y: float) -> Dictionary:
-	var hes := phase(kk, 0.5, 0.6) * (1.0 - phase(kk, 0.62, 0.7))
-	var push := phase(kk, 0.62, 0.98)
-	var orbit := (1.0 - phase(kk, 0.0, 0.45)) * 0.9
-	var z := lerpf(p.z + 3.4, p.z + 0.05, push) + 0.6 * hes
-	var x := p.x + sin(orbit) * 1.2
-	return {"from": Vector3(x, lerpf(1.45, ring_y, push), z), "to": Vector3(p.x, ring_y, p.z)}
+	var origin := Vector3(p.x,ring_y,p.z)
+	if kk >= .62:
+		# Match the value and velocity at the end of the run-up. Keep
+		# looking forward when the ring itself is behind the camera.
+		var u := 2.5*(kk-.62)/.38
+		var z := 4.-3.185*u*u if u<1. else .815-6.37*(u-1.)
+		var y := lerpf(1.45,ring_y,smoothstep(0.,1.05,u))
+		return {"from":Vector3(p.x,y,p.z+z),"to":origin+Vector3.FORWARD*maxf(0.,1.-z)}
+	var hes := phase(kk,.5,.6)
+	var orbit := (1.-phase(kk,0.,.45))*.9
+	return {"from":Vector3(p.x+sin(orbit)*1.2,1.45,p.z+3.4+.6*hes),"to":origin}
 
 
 ## The real rig on the lab's bench (the first K tile), the world around it as it is.
@@ -1226,6 +1235,7 @@ func _setup_live_portal(world: Node3D) -> void:
 	_root.set_meta("ring_y", _device.ring_y)
 	_device.self_tick = false                  # the cut drives it by progress
 	_coil = Induction.new(_device,_reduced or not _player.view_motion.shake_enabled or _player.view_motion.shake_strength<=0.)
+	_transit = Transit.new(_device,cam)
 	if world is CampusWorld and is_instance_valid(world._portal_dev) and world._portal_dev.visible:
 		_portal_borrowed = world._portal_dev
 	if world.has_method("hide_portal"):
@@ -1244,7 +1254,7 @@ func _setup_portal() -> void:
 
 func _apply_portal(kk: float) -> void:
 	var t := kk*11
-	var progress := .45*smoothstep(0,3,t) if t < 3 else (.45+.17*smoothstep(3,5,t) if t < 8.5 else .62+.38*smoothstep(8.5,11,t))
+	var progress := .45*smoothstep(0,3,t) if t < 3 else (.45+.17*smoothstep(3,5,t) if t < 8.5 else .62+.38*clampf((t-8.5)/2.5,0.,1.))
 	var ring_y := float(_root.get_meta("ring_y"))
 	_device.set_state("charge" if t < 3 else ("open" if t < 8.5 else "enter"),minf(t/3,1.0) if t<8.5 else smoothstep(8.5,11,t))
 	_coil.sample(t)
@@ -1264,17 +1274,25 @@ func _apply_portal(kk: float) -> void:
 	if is_instance_valid(_portal_figures): _portal_figures.visible = turn>0.
 	# Place the back angle in the aisle, looking *at* the desks, rather
 	# than centring the cupboard beside them on smaller fields of view.
-	cam.fov = lerpf(46.+turn*11.,_player.camera.fov,smoothstep(7.68,10.25,t))
+	var quiet := fixed or _reduced
+	var speed := smoothstep(8.79,9.68,t)*(1.-smoothstep(10.32,10.93,t))
+	cam.fov = lerpf(38.+turn*19.,58.,smoothstep(9.04,9.61,t))+(7. if quiet else 22.)*speed
+	# Inspect the moving windings at startup, then settle on the front datum.
+	var inspect := 1.-smoothstep(.31,2.97,t)
+	eye += Vector3(.32,.38,-1.31)*inspect
+	target += Vector3(.06,-.18,0)*inspect
 	var reverse := _device_at+Vector3(-1.1,1.54,1.98)
 	var back := _device_at+Vector3(-3.62,1.109,4.14)
 	var look := (target-eye).normalized().slerp(reverse.direction_to(back),turn)
 	eye = eye.lerp(reverse,turn)
+	var glide := smoothstep(9.6,9.96,t)*(1.-smoothstep(10.44,10.94,t)) if not quiet else .0
+	var phase_angle := (t-9.6)*5.4
+	eye += Vector3(.067*sin(phase_angle),.042*cos(phase_angle),0)*glide
 	_look(eye,eye+look)
-	# Resolve the light before the classroom's black lead, including
-	# a jump directly from the last lab frame into the new room.
-	var close := smoothstep(10.03 if _reduced else 10.128,10.989,t)
-	_ui.cut_fade(close)
-	_ui.cut_flash(0. if _reduced else .76*smoothstep(9.263,10.128,t)*(1.-close))
+	cam.rotate_object_local(Vector3.FORWARD,.095*glide*sin(phase_angle-.43))
+	_transit.sample(cam,t,eye.z-_device_at.z,quiet)
+	_ui.cut_fade(smoothstep(10.8,10.995,t))
+	_ui.cut_flash(.0)
 	if t > 9.8: _cue("call","dread.call",.25)
 
 

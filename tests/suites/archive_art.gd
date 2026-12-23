@@ -104,6 +104,19 @@ func inspect_cut(cut: Node) -> void:
 			check(is_equal_approx(angle,rack.spindles[0].rotation.z),"seeking into the deceleration restores the blade angle")
 		"portal":
 			check(film._coil!=null and film._coil.flux.instance_count>0,"the lab uses a physical charge gauge and particles")
+			film._apply(.28)
+			var mask := film.cam.cull_mask
+			film._apply(10./14.)
+			var entry := film.cam.global_transform
+			var leaf := film._transit.pages[0].global_transform
+			check(film._transit.stage.visible and film.cam.cull_mask!=mask,"the passage has its own draw layer")
+			film._apply(.9)
+			check(not film._transit.stage.visible and film.cam.cull_mask==mask,"waking leaves the passage layer")
+			film._apply(.28)
+			check(not film._transit.stage.visible and film.cam.cull_mask==mask,"rewinding restores the lab")
+			film._apply(10./14.)
+			check(film.cam.global_transform.is_equal_approx(entry) and film._transit.pages[0].global_transform.is_equal_approx(leaf),
+				"the lens and the page return to their original positions after seeking through the exit")
 		"face":
 			check(film._west.reader.optics!=null,"a tracking lens is mounted on the gate")
 		"car":

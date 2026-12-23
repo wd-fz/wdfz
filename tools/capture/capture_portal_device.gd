@@ -42,7 +42,9 @@ func _run() -> void:
 	app._reach_ending("portal")
 	var cut: EndingCut = app._ending_cut
 	cut.set_process(false)
-	for spec: Array in [["portal-1-charge", 0.2], ["portal-2-open", 0.5], ["portal-3-enter", 0.8], ["portal-4-through", 0.96]]:
+	for spec: Array in [
+			["portal-1-charge", .123], ["portal-2-open", .236], ["portal-3-enter", .661],
+			["portal-4-through", .713], ["portal-5-exit", .763], ["portal-6-wake", .96]]:
 		cut.k = float(spec[1])
 		cut._apply(cut.k)
 		await _shot(String(spec[0]))

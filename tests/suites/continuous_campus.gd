@@ -549,12 +549,22 @@ func check_presentations(app: GameApp) -> void:
 		"the camera takes a half step back while looking at the real ring")
 	cut.tick(2.5)
 	check((-cut.cam.global_basis.z).dot(cut.cam.global_position.direction_to(ring)) < -.75, "the camera turns from the bench to look back at the live laboratory")
-	cut.tick(4.4)
-	var entry_eye := lab.to_global(Vector3(bench.x, cut._device.ring_y, bench.y + .05))
-	check(cut.cam.global_position.distance_to(entry_eye) < .001
-		and (-cut.cam.global_basis.z).dot(cut.cam.global_position.direction_to(ring)) > .9999,
-		"the final push returns to the physical ring in the lab")
+	var old_mask := cut.cam.cull_mask
+	var old_near := cut.cam.near
+	cut.tick(3.09)
+	var entry_eye := lab.to_global(Vector3(bench.x,cut._device.ring_y,bench.y+.815-6.37*.09))
+	check(cut.cam.global_position.distance_to(entry_eye)<.001
+		and (-cut.cam.global_basis.z).dot(cut.cam.global_position.direction_to(ring))>.9999,
+		"the approach lines up with the translated bench before crossing")
+	cut.tick(.12)
+	check(lab.to_local(cut.cam.global_position).z<bench.y-.4 and cut._transit.stage.visible
+		and cut.cam.cull_mask==EndingCut.Transit.LAYER,"the shot crosses the ring and leaves the laboratory behind")
+	cut.tick(1.19)
+	check(lab.to_local(cut.cam.global_position).z<bench.y-8.
+		and cut.cam.global_basis.z.dot(lab.global_basis.z)>.999,
+		"the camera reaches the other end without looking back through the ring")
 	cut.cancel()
+	check(cut.cam.cull_mask==old_mask and is_equal_approx(cut.cam.near,old_near),"cancel restores the borrowed view")
 	cut.queue_free()
 	await _frames(2)
 	app.travel("teach1",CampusData.rules().start_pose(),false)

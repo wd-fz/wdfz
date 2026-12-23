@@ -222,6 +222,12 @@ godot --path . --resolution 844x390 --rendering-method gl_compatibility --script
 
 [分镜对照](../../pictures/档案精修/README.md#开场与结局)与 [PR #127](https://github.com/wd-fz/wdfz/pull/127) 同步。开场补全黑板托盘与试卷纸面，北门复用街道、关卡和后视镜，西门补核验装置。实验台的电量、导轨与悬浮物跟随时间轴。停机由近到远，接待证在双方同时握住以后才换手。放学楼梯改用校园通行折线，镜头可看清平台转弯。对照截图取自档案，行走、递接、断电和倒拖另由 [回放测试](../../tests/suites/archive_art.gd)检查。
 
+### 传送门装置与穿越
+
+[连续取帧](../../pictures/档案精修/README.md#穿过传送门)覆盖普通视野与宽屏减弱动效。开门时能看见导轨、齿圈、支架、铆钉和导线。门内外共用以门框为原点的透视投影。设备位置沿用实际实验台坐标，镜头在第 9.63 秒左右跨过门面，连续经过弧形导轨、纸页和窗格投影。只在抵达后短暂合眼，保留原有回头、醒转、字幕和跳过时点。
+
+[实验室实拍工具](../../tools/capture/capture_portal_device.gd)和[连续校园测试](../../tests/suites/continuous_campus.gd)分别检查常态设备与拍摄路径。[档案回放](../../tests/suites/archive_art.gd)核对倒拖后摄像机和纸页姿态，出门、取消与倒拖都恢复近裁面和显示层。
+
 ## 复核方式
 
 使用 Godot 4.7.2，先导入项目。横屏回放的编号取当前档案顺序，脚本默认覆盖全部死亡条目和独立敲门条目。自选取帧比例为 0 到 1 的小数，画质设置取 0 到 4。用 `--character=lin`、`qiao`、`shen` 或 `xu` 固定演出角色，省略该参数时按条目轮换。`--size=960x540` 指定输出分辨率，`--steady` 关闭晃动、镜头动态和扭曲，`--reduced` 选择减少闪光。省略自选比例时，桌面输出五帧，`--mobile` 或 `--reduced` 单取 72% 帧。图像输出在 `build/previews/death-direction/`。

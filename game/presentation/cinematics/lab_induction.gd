@@ -22,10 +22,10 @@ func _init(rig: PortalDevice, quiet: bool) -> void:
 		var a := TAU*i/72
 		var radial := Vector3(cos(a),sin(a),0)
 		var major := i%6==0
-		band.part(radial*.62+Vector3.BACK*.044,Vector3(.056 if major else .022,.008,.009),
+		band.part(radial*.62+Vector3.BACK*.063,Vector3(.056 if major else .022,.008,.009),
 			CERAMIC if major else BRONZE,Vector3(0,0,a))
 		if major:
-			band.spindle(radial*.62+Vector3.BACK*.048,radial*.62+Vector3.BACK*.065,.013,.011,Props.STEEL,6)
+			band.spindle(radial*.62+Vector3.BACK*.066,radial*.62+Vector3.BACK*.076,.013,.011,Props.STEEL,6)
 	Props.mount(rig._ring,band,"Vernier",false,.22)
 	var meters := Parts.new()
 	for side: float in [-1.,1.]:
@@ -71,8 +71,6 @@ func sample(seconds: float) -> void:
 	# PortalDevice also serves interactive play. Here it must be seekable.
 	device.t = seconds
 	device.tick(0.)
-	for i in device._layers.size():
-		device._layers[i].rotation.z = seconds*device._layer_spin[i]
 	var power := smoothstep(.12,2.83,seconds)
 	dial.rotation.z = .96-1.89*power+.034*sin(seconds*19)*power*(0. if steady else 1.)
 	amber.light_energy = .24+1.52*power*(1.-smoothstep(2.6,4.11,seconds))
