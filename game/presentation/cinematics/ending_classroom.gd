@@ -121,8 +121,20 @@ func _room() -> void:
 	sun.light_cull_mask = CampusLighting.CUT_LAYER
 	add_child(sun)
 	if CampusData.tier>=1:
-		_window(seat+Vector3(-.41,1.774,-1.284),2.67,.91)
-		_window(seat+Vector3(-1.451,2.032,.544),4.1,1.27)
+		if RenderingServer.get_current_rendering_method()=="mobile":
+			# On Mobile the two local fills can light a different subset
+			# of the desk on the first draw. Use one broad window key at
+			# their combined incident angle, confined to this insert.
+			var fill := DirectionalLight3D.new()
+			fill.basis = Basis.looking_at(Vector3(.44,-.73,.11),Vector3.UP)
+			fill.light_color = Color("ffe6c1")
+			fill.light_energy = .86
+			fill.layers = CampusLighting.CUT_LAYER
+			fill.light_cull_mask = CampusLighting.CUT_LAYER
+			add_child(fill)
+		else:
+			_window(seat+Vector3(-.41,1.774,-1.284),2.67,.91)
+			_window(seat+Vector3(-1.451,2.032,.544),4.1,1.27)
 	clock = wall_clock(self, Vector3(seat.x-3.746,2.592,seat.z-2.14))
 	clock.get_parent_node_3d().rotation.y = PI / 2
 

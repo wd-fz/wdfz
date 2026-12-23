@@ -62,7 +62,7 @@ func files(dir: String) -> Dictionary:
 	for child: String in DirAccess.get_directories_at(dir): out[child] = files(dir.path_join(child))
 	return out
 
-func _ready_for_replay(flow: ArchiveFlow) -> void:
+func ready_for_replay(flow: ArchiveFlow) -> void:
 	for frame in 1200:
 		if not flow.preparing(): break
 		await _frames(1)
@@ -126,7 +126,7 @@ func test_app() -> void:
 	for entry: Dictionary in list:
 		print("ARCHIVE: ",entry["id"])
 		check(flow.play(entry["id"]),"unlocked entry starts: "+String(entry["id"]))
-		await _ready_for_replay(flow)
+		await ready_for_replay(flow)
 		if not flow.active(): continue
 		var stage := flow.stage
 		if entry.get("cut","") in ["jump","boss_true","false_normal","inception","knife"]:
@@ -177,7 +177,7 @@ func test_app() -> void:
 	app.ui.results_panel.back_pressed.emit()
 	flow.open("死亡")
 	check(flow.play("patrol"),"replay starts for skip lifecycle")
-	await _ready_for_replay(flow)
+	await ready_for_replay(flow)
 	flow.stage.elapsed = .5
 	var key := InputEventKey.new()
 	key.physical_keycode = KEY_ESCAPE
@@ -205,7 +205,7 @@ func test_app() -> void:
 		marker.close()
 		flow.open("演出")
 		check(flow.play("cut:opening"),"recorded opening can be replayed from the menu")
-		await _ready_for_replay(flow)
+		await ready_for_replay(flow)
 		var replay:=flow.stage.cut as OpeningCut
 		check(replay._me.character==StudentCast.resolve(value) and flow.stage.player.seated,"archive restores the selected character and seat, including legacy markers")
 		var chair := SchoolModule.new(CampusData.rooms(),{},CampusData.campus())

@@ -1,6 +1,6 @@
 # 档案重播与镜头帧耗时
 
-2026-12-23 · [PR #126](https://github.com/wd-fz/wdfz/pull/126) · [基线](https://github.com/wd-fz/wdfz/tree/dbe56a963a9fb9ed627774b6fa4c9da99c90096a) · [本轮代码](https://github.com/wd-fz/wdfz/commit/0a4c38aa78f76aa5331284b91da2cde99de7e9f2) · [自动检查](https://github.com/wd-fz/wdfz/pull/126/checks)
+2026-12-23 · [PR #126](https://github.com/wd-fz/wdfz/pull/126) · [基线](https://github.com/wd-fz/wdfz/tree/dbe56a963a9fb9ed627774b6fa4c9da99c90096a) · [首批改动](https://github.com/wd-fz/wdfz/commit/0a4c38aa78f76aa5331284b91da2cde99de7e9f2) · [自动检查](https://github.com/wd-fz/wdfz/pull/126/checks)
 
 ## 做了哪些改动
 
@@ -43,6 +43,16 @@ X11，Vulkan Mobile，llvmpipe 软件渲染，960 × 540，42 个时间轴位置
 | 放学 | 10.51 | 2.43 | 743.0 | 2528.5 |
 
 软件渲染仍有明显停顿。每段的 41 个后续采样帧都超过 16.67 毫秒。没有独立显卡、Android 或 iOS 的持续帧时间、温度与内存证据。R-006、R-010、R-024 保留待验证，跨楼仍按原来的 30 秒超时和独立冷缓存双向各五轮验收。
+
+## 从档案进入、跳过和离开
+
+第一次[远端无窗口检查](https://github.com/wd-fz/wdfz/actions/runs/51229077373/job/158238220914)发现，预兆测试仍在按下按钮后直接读镜头。现在[预兆测试](../../tests/suites/death_direction.gd)和[截图工具](../../tools/capture/capture_archive.gd)等待本次准备完成。测试从提交重播请求时暂停手动取样的时钟，保留所有起止边界、人物位置和存档断言。复测 442 项通过。
+
+[教室结算卡](../../game/presentation/cinematics/ending_cut.gd)跳过时原来同步强制绘制两次，还要遍历整间教室更新骨骼。现在沿用正常渲染的帧，首次展示先让姿态和照明就位，取图前核对本次演出、节点及相机归属。Vulkan Mobile 的两个窗边点光源在冷启动时对课桌部分物件的补光不稳定。改用一盏同色方向光近似两处窗户的合成入射方向，只照亮教室插镜。Forward+ 保留原有的两盏灯。最低档仍沿用原光照。
+
+Linux 软件 Vulkan Mobile，960 × 540，默认模型档，正常播放和跳过的底图均差从基线 2.905713 降到 0.008329。保留 [1.1 的原限值](../../tests/suites/ending_wake.gd)。新补光改变了局部亮度，新播放图与 v0.8.4 存档参考图均差为 2.342159。此项限值只比较同一版本内播放和跳过的一致性。固定 60 步复测 Mobile 的 17 项均通过，均差 0.000034，覆盖取消、遮挡及绘制时切走相机。
+
+新开和读档分别运行一轮无窗口校园路线，各完成 45 次跨区。到达可操作状态分别用时 5.060、5.054 秒，最慢跨区帧分别为 734.561、524.647 毫秒，返回菜单后孤立节点均为 0。仍缺独立冷缓存有窗口的双向各五轮与移动设备实测。
 
 ## 代码复查与删除清单
 

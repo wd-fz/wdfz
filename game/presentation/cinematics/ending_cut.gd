@@ -414,7 +414,8 @@ func _apply(kk: float) -> void:
 			# A direct seek or instant skip must still produce the complete shot.
 			while _class_models != null:
 				_build_wake()
-			if not _wake.visible:
+			var first_pose := not _wake.visible
+			if first_pose:
 				_film_env = cam.environment
 				_wake.ambience = _ambience
 				_wake.reduced = _reduced
@@ -432,8 +433,8 @@ func _apply(kk: float) -> void:
 			if _clean_draw>=0 and Engine.get_frames_drawn()>_clean_draw:
 				_capture_card_frame(seconds)
 			if posing and not _saved_frame and _clean_draw<0 and DisplayServer.get_name()!="headless":
-				_wake.request_photo(cam,_rendering_still)
-				_clean_draw = Engine.get_frames_drawn()
+				_wake.request_photo(cam,first_pose)
+				_clean_draw = Engine.get_frames_drawn()+int(first_pose)
 			return
 		if is_instance_valid(_wake) and _wake.visible:
 			_ui.cut_caption("")
@@ -585,18 +586,17 @@ func end(skipped: bool) -> void:
 		_ui.cut_flash(0)
 		_ui.cut_caption("")
 		if classroom:
-			# Text and skinned meshes in a newly created room are
-			# updated at the end of this frame. Stay inside the same
-			# showing and allow cancellation to revoke this callback.
-			_finish_still.call_deferred(_root,skipped)
+			# Photograph the same natural draw as a played ending. Wait until
+			# all post-draw listeners can hand off the camera before reading.
+			_after_draw(_root.get_instance_id(),skipped)
 			return
 		_render_card()
 	_finish(skipped,true)
 
 
-func _owns_still(stage: Node3D) -> bool:
-	if not on or not _rendering_still or stage!=_root: return false
-	for node in [self,stage,_wake,_ui,cam]:
+func _owns_still(stage_id: int) -> bool:
+	if not on or not _rendering_still or not is_instance_valid(_root) or _root.get_instance_id()!=stage_id: return false
+	for node in [self,_root,_wake,_ui,cam]:
 		if not is_instance_valid(node) or not node.is_inside_tree() or node.is_queued_for_deletion():
 			cancel()
 			return false
@@ -606,19 +606,15 @@ func _owns_still(stage: Node3D) -> bool:
 	return true
 
 
-func _finish_still(stage: Node3D, skipped: bool) -> void:
-	if not _owns_still(stage): return
-	cam.force_update_transform()
-	_wake.prepare_still()
-	# A direct skip starts with a cold room. Submit the posed meshes and
-	# lights once before reading the second draw, as for a played ending.
-	# Neither draw swaps buffers or advances the film. A post-draw callback
-	# may cancel this showing or give the viewport to another camera.
-	RenderingServer.force_draw(false)
-	if not _owns_still(stage): return
-	_wake.expose_photo()
-	RenderingServer.force_draw(false)
-	if not _owns_still(stage): return
+func _after_draw(stage_id: int, skipped: bool) -> void:
+	if _clean_draw>Engine.get_frames_drawn():
+		await RenderingServer.frame_post_draw
+		if not _owns_still(stage_id): return
+	RenderingServer.frame_post_draw.connect(_finish_still.bind(stage_id,skipped),CONNECT_ONE_SHOT | CONNECT_DEFERRED)
+
+
+func _finish_still(stage_id: int, skipped: bool) -> void:
+	if not _owns_still(stage_id): return
 	_store_still()
 	_finish(skipped,true)
 

@@ -293,7 +293,10 @@ func test_archive_omen() -> void:
 		var stage := flow.stage
 		check(is_instance_valid(stage) and flow.active(),"the actual archive button opens "+id)
 		if not is_instance_valid(stage): continue
+		# Only the test advances the omen clock, including on its first frame.
 		stage.set_process(false)
+		await snapshots.ready_for_replay(flow)
+		if not is_instance_valid(stage) or not stage.on: continue
 		var first_circle := Transform3D.IDENTITY
 		var first_actor := Transform3D.IDENTITY
 		if id=="an:twin": first_actor = (stage.death.shots as DeathInPlace).twin.cast.global_transform
