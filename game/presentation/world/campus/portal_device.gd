@@ -2,10 +2,12 @@ class_name PortalDevice
 extends Node3D
 ## The portal rig on the physics bench (legacy model/portal.js, portalBuild/portalApply/portalAnimate).
 ## A steel base with legs, two posts and clamps, a steel ring with an inner rail ring, three energy rails that close
-## while charging, a copper coil, a lens in a brass mount, a vial and a battery (or empty sockets), and three layers
+## while charging, a copper coil, a lens in a brass mount, a vial and a battery (or empty sockets), and a projected passage
 ## inside the ring. Scene height 0.935 m is the bench top. States: base -> ready -> charge (k 0..1) -> open -> enter (k 0..1).
 ## Only visuals: no collision, nothing the player can touch.
 
+const Housing := preload("res://game/presentation/world/campus/portal_housing.gd")
+const FIELD := preload("res://game/presentation/world/campus/portal_field.gdshader")
 const R := 0.62
 const TUBE := 0.035
 const RAIL := 0.53
@@ -22,17 +24,16 @@ var shake := true      ## the ring trembles a little while charging (off with th
 var _ring: Node3D
 var _rails: Array[MeshInstance3D] = []
 var _rail_base: Array[float] = []
-var _layers: Array[MeshInstance3D] = []
-var _layer_op: Array[float] = []
-var _layer_spin: Array[float] = []
+var housing: Housing
+var field := ShaderMaterial.new()
+var opening := .0
 var _inner: Node3D
-var _glow: OmniLight3D      # a lamp 3 m inside the doorway so the far end is not black (kept from the first ring)
+var _glow: OmniLight3D      # bounce on the workbench, shared with the ready lamps
 var _coil_mat: StandardMaterial3D
 var _liquid_mat: StandardMaterial3D
 var _parts := {}
 var _sockets := {}
 var _leds := {}
-static var _tex: ImageTexture
 
 
 static func lam(c: Color, e: Color = Color("#101214")) -> StandardMaterial3D:
@@ -51,33 +52,6 @@ static func bas(c: Color, a: float = 1.0) -> StandardMaterial3D:
 	if a < 1.0:
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	return m
-
-
-## The swirl texture of the layers inside the door: a radial gradient with nine spiral bands.
-static func swirl_texture() -> ImageTexture:
-	if _tex != null:
-		return _tex
-	var w := 128
-	var img := Image.create(w, w, false, Image.FORMAT_RGBA8)
-	var c := float(w) / 2.0
-	for y in w:
-		for x in w:
-			var d := Vector2(float(x) - c + 0.5, float(y) - c + 0.5).length() / c
-			var col := Color(0.0, 0.0, 0.0, 0.0)
-			if d <= 1.0:
-				if d < 0.25:
-					col = Color(1.0, 0.94, 0.82, 1.0).lerp(Color(0.47, 0.86, 1.0, 0.9), d / 0.25)
-				elif d < 0.6:
-					col = Color(0.47, 0.86, 1.0, 0.9).lerp(Color(0.35, 0.24, 0.78, 0.7), (d - 0.25) / 0.35)
-				else:
-					col = Color(0.35, 0.24, 0.78, 0.7).lerp(Color(0.08, 0.04, 0.16, 0.0), (d - 0.6) / 0.4)
-				var a := atan2(float(y) - c + 0.5, float(x) - c + 0.5)
-				var band := fposmod(a - d * 4.2 / 0.95, TAU / 9.0) / (TAU / 9.0)
-				if band < 0.08 or band > 0.92:
-					col = col.lerp(Color(0.7, 0.94, 1.0, minf(1.0, col.a + 0.18)), 0.5)
-			img.set_pixel(x, y, col)
-	_tex = ImageTexture.create_from_image(img)
-	return _tex
 
 
 ## A tube of the given radius along a polyline.
@@ -260,30 +234,14 @@ func build(seg: int = 40) -> void:
 	_socket("lens", _ring, Vector3(0, R + 0.02, 0.07), dark)
 	_socket("vial", self, Vector3(-(R + 0.12), ring_y - 0.28, 0.06), dark)
 	_socket("battery", self, Vector3(R + 0.02, by + BASE.y + 0.015, 0.12), dark)
-	# Inside the door: a deep dark layer (opaque), a swirl, a pale swirl on top.
+	housing = Housing.new(self,_ring)
 	_inner = Node3D.new()
+	_inner.name = "Passage"
 	_inner.visible = false
 	_ring.add_child(_inner)
-	var specs := [[-0.10, Color("#150829"), 0.95, false], [-0.05, Color.WHITE, 0.75, true], [0.0, Color("#9fe9ff"), 0.35, true]]
-	for j in specs.size():
-		var sp: Array = specs[j]
-		var m := StandardMaterial3D.new()
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.cull_mode = BaseMaterial3D.CULL_DISABLED
-		m.disable_fog = true
-		var c: Color = sp[1]
-		if j == 0:
-			m.albedo_color = Color.WHITE
-			m.albedo_texture = ReferenceFinishes.material("O04", CampusData.tier).albedo_texture
-		else:
-			m.albedo_color = Color(c.r, c.g, c.b, 0.0)
-			m.albedo_texture = swirl_texture()
-			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-		var d := _mesh(_inner, disc(RAIL - 0.01, seg), m, Vector3(0, 0, float(sp[0])))
-		_layers.append(d)
-		_layer_op.append(float(sp[2]))
-		_layer_spin.append((-1.0 if j % 2 == 1 else 1.0) * (0.3 + float(j) * 0.25))
+	field.shader = FIELD
+	field.set_shader_parameter("simple",CampusData.tier<=1)
+	_mesh(_inner,disc(RAIL-.011,maxi(52,seg)),field)
 	_glow = OmniLight3D.new()
 	_glow.light_color = Color(0.7, 0.9, 1.0)
 	_glow.light_energy = 1.2
@@ -342,18 +300,14 @@ func _apply() -> void:
 		mat.albedo_color = Color(0.5, 0.91, 1.0, 0.35 + 0.6 * on)
 	var open_k := clampf((k - 0.6) / 0.4, 0.0, 1.0) if state == "charge" else (1.0 if (state == "open" or state == "enter") else 0.0)
 	_inner.visible = open_k > 0.01
-	if _glow != null:
-		_glow.visible = open_k > 0.5
 	_inner.scale = Vector3.ONE * (0.2 + 0.8 * open_k)
-	for j in range(1, _layers.size()):
-		var lm := _layers[j].material_override as StandardMaterial3D
-		var base := lm.albedo_color
-		lm.albedo_color = Color(base.r, base.g, base.b, minf(1.0, _layer_op[j] * open_k * (1.0 + k * 0.3 if state == "enter" else 1.0)))
+	opening = open_k
+	_drive()
 	_liquid_mat.albedo_color = Color(.88, 1, .97, .87) if installed else Color(.35, .62, .59, .68)
 	_liquid_mat.emission_energy_multiplier = .87 if installed else .12
 
 
-## Coil pulse, rails turning, the swirl turning, the ring trembling (portalAnimate).
+## Coil pulse, rails turning, the iris turning, the ring trembling (portalAnimate).
 func tick(dt: float) -> void:
 	t += dt
 	if not is_installed():
@@ -364,12 +318,22 @@ func tick(dt: float) -> void:
 	for i in _rails.size():
 		if _rails[i].visible:
 			_rails[i].rotation.z = _rail_base[i] + t * 0.4 * (-1.0 if i % 2 == 1 else 1.0) * (0.3 if state == "open" else 1.0)
-	for i in _layers.size():
-		_layers[i].rotation.z += dt * _layer_spin[i]
-		if i == 2:
-			var s := 1.0 + 0.03 * sin(t * 3.0)
-			_layers[i].scale = Vector3(s, s, 1.0)
+	_drive()
 	_ring.position.x = (0.002 if shake else 0.0) * sin(t * 37.0) * (1.0 if state == "charge" else 0.4)
+
+
+func _drive() -> void:
+	var charge := k if state=="charge" else float(is_installed())
+	var enter := k if state=="enter" else .0
+	var ready := state=="ready"
+	housing.drive(t,charge,opening,enter,ready)
+	field.set_shader_parameter("aperture",opening)
+	field.set_shader_parameter("seconds",t)
+	field.set_shader_parameter("drift",1. if shake else .22)
+	_glow.visible = ready or opening>.01
+	_glow.omni_range = 1.96 if ready else 5.
+	_glow.light_energy = .68 if ready else opening*(1.44+.61*enter)
+	_glow.light_color = Color("ffbf79") if ready else Color("86dcec")
 
 
 ## The cell of the bench the rig stands on: the first K tile of the lab (PortalDevice.where), scene coordinates.

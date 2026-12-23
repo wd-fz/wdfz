@@ -4,6 +4,9 @@ extends RefCounted
 ## elapsed time; scrubbing, low frame rates and replay never advance gameplay state.
 ## Props are authored relative to the captured eye, independent of floors or sitting.
 
+const Weather := preload("res://game/presentation/cinematics/shot_weather.gd")
+const Passage := preload("res://game/presentation/cinematics/shot_passage.gd")
+const Activity := preload("res://game/presentation/cinematics/shot_activity.gd")
 const Furniture := preload("res://game/presentation/cinematics/cut_furniture.gd")
 const CutTwin := preload("res://game/presentation/cinematics/cut_twin.gd")
 const CutRitual := preload("res://game/presentation/cinematics/cut_ritual.gd")
@@ -46,6 +49,11 @@ const GRADE_SKIP := ["flood"]       # sets whose water/dark is their own light l
 const SKIN := Color(.17,.16,.15)   # far darker than a living face: under the stage lights anything lighter reads as a white mask
 ## Fog density of the stage dark; long or open sets keep their far subject (an exit, a road, a facade) readable.
 const FOG := {"corridor":.035,"crash":.02,"flood":.05,"fall":.012,"assembly":.04,"banquet":.04,"garage":.035,"fence":.06,"classroom":.05}
+const Insert := preload("res://game/presentation/cinematics/shot_insert.gd")
+const Hinges := preload("res://game/presentation/cinematics/shot_hinges.gd")
+const Vehicle := preload("res://game/presentation/cinematics/shot_vehicle.gd")
+const School := preload("res://game/presentation/cinematics/shot_school.gd")
+var insert: Insert
 var c: DeathStage
 var root: Node3D
 var layout := ""
@@ -106,6 +114,7 @@ func build() -> void:
 		c.stage_dark(DARK,float(FOG.get(layout,.085)))
 	c.veil(Color("03070a"))
 	call("_build_"+layout)
+	_dress(false)
 	if not highway: _grade()
 	_light_set()
 	c.d["scene"] = root
@@ -129,6 +138,7 @@ func present(t: float) -> void:
 	c.cam.transform = c._camera_transform
 	_pose(t)
 	call("_show_"+layout,t)
+	if insert: insert.sample(t)
 	if twin!=null: return
 	if wrong_turn!=null and c.live_scene:
 		# The timed radio, bell and latch already come from the cue sheet.
@@ -2756,3 +2766,31 @@ func _b_plane_mesh() -> ArrayMesh:
 			for point in [a,d,b]: st.add_vertex(point)
 	_fig_cache.paper_plane = st.commit()
 	return _fig_cache.paper_plane
+
+func _dress(here: bool) -> void:
+	var details := p
+	match layout:
+		"flood","swarm","assembly","ritual","fence","double","cup","fall":
+			insert = Activity.new()
+			details = {"props":p,"flood":flood,"drill":drill,"ritual":ritual,"twin":twin}
+		"door","trash":
+			insert = Hinges.new()
+			details = {"bin":waste,"lift":lift_car,"dorm":knock}
+		"garage","backseat","crash":
+			insert = Vehicle.new()
+			details = {"rear":backseat,"hit":windshield}
+		"corridor" when wrong_turn!=null:
+			insert = Vehicle.new()
+			details = {"turn":wrong_turn}
+		"frost":
+			insert = Weather.new()
+			details = {"props":p,"powder":powder,"snowman":snowman,"whiteout":whiteout}
+		"corridor" when c.fx=="fog_weather":
+			insert = Weather.new()
+			details = {"mist":mist}
+		"paper","face","mirror","corridor":
+			insert = Passage.new()
+			details = {"props":p,"folds":pieces,"glass":_glass,"gate":school_exit,
+				"wall":climb,"stranger":stranger,"laugh":laughter}
+		"rollcall","classroom","broadcast","bell","banquet": insert = School.new()
+	if insert: insert.build(c.fx,root,details,here)

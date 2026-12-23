@@ -123,6 +123,17 @@ func _draw_canvas() -> void:
 	if mode == "reception":
 		_canvas.draw_rect(Rect2(0,0,w,h),Color("#e9e3d2"))
 		_canvas.draw_rect(Rect2(0,0,w,71),Color("#344a50"))
+		var muted := Color("899b93")
+		var mark := Color("b68d54")
+		for i in 16:
+			_canvas.draw_line(Vector2(15+i*28,h-20),Vector2(26+i*28,h-20),muted,2)
+		_canvas.draw_line(Vector2(19,148),Vector2(w-19,148),muted,1.)
+		_canvas.draw_rect(Rect2(0,68,w,5),mark)
+		for i in 3:
+			_canvas.draw_rect(Rect2(w-60+i*12,27,6,17+i*6),Color("ddd5b2"))
+		_canvas.draw_arc(Vector2(w-76,h-73),47,0,TAU,48,Color(.55,.19,.11,.58),4,true)
+		_canvas.draw_arc(Vector2(w-76,h-73),38,0,TAU,48,Color(.55,.19,.11,.58),2,true)
+		_text(_bold,"登记",w-100,h-92,24,Color("976146"))
 		for i in _pass_lines.size():
 			_text(_bold if i == 0 else font,_pass_lines[i],27,16+i*74,33 if i == 0 else 29,Color("#faf3df") if i == 0 else Color("#2b3535"))
 		return

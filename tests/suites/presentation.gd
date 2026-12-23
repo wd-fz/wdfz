@@ -506,9 +506,12 @@ func _test_portal_device() -> void:
 	check(not dev._inner.visible and not (dev._parts["coil"] as Node3D).visible and (dev._sockets["coil"] as Node3D).visible, "base: sockets only, nothing inside the ring")
 	var lamp := (dev._leds["lens"] as MeshInstance3D).material_override as StandardMaterial3D
 	var idle_glow := lamp.emission_energy_multiplier
+	check(not dev.housing.status.visible and not dev._glow.visible,"no light leaks from an inactive stand")
 	dev.set_state("ready")
 	check(lamp.emission_enabled and lamp.emission_texture != null and lamp.emission_energy_multiplier > idle_glow and not (dev._parts["lens"] as Node3D).visible,
 		"ready: the textured socket lamps are on")
+	check(dev.housing.status.visible and dev._glow.visible and dev._glow.light_color.r>dev._glow.light_color.b
+		and not dev._inner.visible,"the amber socket lights are distinct from an open portal")
 	dev.set_state("charge", 0.4)
 	var closed := 0
 	for r: MeshInstance3D in dev._rails:
@@ -517,12 +520,18 @@ func _test_portal_device() -> void:
 	dev.set_state("charge", 0.8)
 	check(dev._inner.visible and dev._inner.scale.x > 0.2 and dev._inner.scale.x < 1.0, "charge 0.8: the door starts to open")
 	dev.set_state("open")
-	check(dev._inner.visible and is_equal_approx(dev._inner.scale.x, 1.0), "open: the whole door")
+	check(dev._inner.visible and is_equal_approx(dev._inner.scale.x,1.) and not dev.housing.status.visible
+		and dev._glow.light_color.b>dev._glow.light_color.r,"open: the full cyan bore replaces the amber ring")
 	dev.tick(0.1)
 	check(dev._coil_mat.emission.r > 0.0, "the coil pulses once powered")
 	dev.set_state("enter", 1.0)
-	var top: StandardMaterial3D = dev._layers[2].material_override
-	check(top.albedo_color.a > 0.35, "enter: the inside brightens (%.2f)" % top.albedo_color.a)
+	var before := dev.housing.train.rotation.z
+	dev.tick(.2)
+	check(dev.housing.train.rotation.z>before and dev.housing.carriage.rotation.z<0. and dev._glow.light_energy>1.5,
+		"the opposing races move and the lamp reaches full output")
+	check(is_equal_approx(dev.field.get_shader_parameter("seconds"),dev.t)
+		and is_equal_approx(dev.field.get_shader_parameter("aperture"),1.),
+		"the projection is in phase with the rig")
 	var tb := PortalDevice.bench_spot(CampusData.layout("lab1"))
 	check(tb != Vector2.ZERO, "the rig stands on the lab's first bench tile")
 	dev.free()

@@ -29,9 +29,14 @@ func begin(kind: String, face: Node3D, _camera: Camera3D, reduced: bool, audio: 
 shader_type canvas_item;
 uniform float t;
 void fragment(){
- float edge = smoothstep(0.27,0.68,length(UV-0.5));
+ vec2 p = UV - 0.5;
+ float edge = smoothstep(0.27,0.68,length(p));
+ float arc = length(p * vec2(0.83, 1.09)) - 0.36 - 0.22 * t;
+ float line = 1.0 - smoothstep(0.0, 0.012, abs(arc));
+ float sweep = line * smoothstep(.092,.331,abs(p.x)) * smoothstep(-.18,.16,p.y);
  float envelope = smoothstep(0.0,0.07,t)*(1.0-smoothstep(0.10,0.43,t));
- COLOR = vec4(0.015,0.022,0.023,0.65*edge*envelope);
+ COLOR = vec4(mix(vec3(.015,.022,.023),vec3(.37,.44,.42),sweep),
+              (.65*edge+.093*sweep)*envelope);
 }"""
 		var mat := ShaderMaterial.new()
 		mat.shader = shader
@@ -52,7 +57,9 @@ void fragment(){
  vec3 a = texture(scene,uv).rgb;
  vec3 b = 0.25*(texture(scene,uv+vec2(blur,0)).rgb+texture(scene,uv-vec2(blur,0)).rgb+texture(scene,uv+vec2(0,blur)).rgb+texture(scene,uv-vec2(0,blur)).rgb);
  float wave = smoothstep(0.0,0.23,t)*(1.0-smoothstep(0.36,1.2,t));
- COLOR=vec4(mix(b,a*vec3(0.76,1.06,1.02),edge*wave),1.0);
+ float rim = (1.0-smoothstep(.0,.059,abs(d-.71+.37*t))) * wave;
+ vec3 tint = a*vec3(.76,1.06,1.02)+vec3(.016,.061,.036)*rim;
+ COLOR=vec4(mix(b,tint,edge*wave),1.0);
 }"""
 		var mat := ShaderMaterial.new()
 		mat.shader = shader
@@ -74,7 +81,7 @@ func _process(delta: float) -> void:
 		return
 	if material: (material as ShaderMaterial).set_shader_parameter("t",elapsed)
 	if is_instance_valid(_head):
-		var turn := .19*sin(PI*smoothstep(0,SECONDS,elapsed))
+		var turn := .19*smoothstep(.03,.47,elapsed)*(1.-smoothstep(.69,SECONDS,elapsed))
 		_head.rotation.y += turn-_last_turn
 		_last_turn = turn
 

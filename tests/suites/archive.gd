@@ -160,6 +160,7 @@ func test_app() -> void:
 	check(not is_instance_valid(first) and flow.stage.death.fx=="patrol","the previous draw cannot reveal the replacement")
 	flow.stop(true)
 	await _frames(2)
+	var art := preload("res://tests/suites/archive_art.gd").new(_runner)
 	var list := flow.rules.entries.values()
 	list.append(ArchiveFlow.KNOCK)
 	for entry: Dictionary in list:
@@ -181,7 +182,9 @@ func test_app() -> void:
 				and gate!=null and gate._west!=null and is_equal_approx(gate._west.motion,.4),
 				"archive west-gate steps use the live camera motion percentage")
 		stage.set_process(false)
-		if is_instance_valid(stage.cut): stage.cut.set_process(false)
+		if is_instance_valid(stage.cut):
+			stage.cut.set_process(false)
+			art.inspect_cut(stage.cut)
 		check(app.session == null and app.router.world_instance() == null and stage.player != app.player,"isolated archive world and player: "+String(entry["id"]))
 		if stage.death != null:
 			var backdrop := stage.router.world_instance() as CampusWorld
@@ -190,6 +193,7 @@ func test_app() -> void:
 			check(backdrop!=null and backdrop.lighting!=null and backdrop.has_node("Model")==onsite and backdrop.has_node("Collision")==onsite and (stage.death.shots is DeathInPlace)==onsite,"archive loads the real death site and geometry only for a visible campus scene: "+String(entry.id))
 			check(stage.death.fx==expected and is_equal_approx(stage.duration,DeathCG.duration(expected,0)),"archive uses the same source and duration as live death: "+String(entry["id"]))
 			for t: float in [.2,.55,.85]: stage.death.update(stage.duration*t)
+			art.inspect_death(stage.death)
 		elif stage.cut is MazeCut:
 			for k: float in [.2,.5,.85]: stage.cut.apply_frame(k)
 		else:

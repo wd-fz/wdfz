@@ -270,8 +270,9 @@ func _crossing(cut: EndingCut, ui: GameUI) -> void:
 		check(not ui._cut_caption.visible and not ui.scene_post()._daylight and not cut._wake.visible,
 			"seeking back to the lab or terminal releases the caption and daylight")
 		if cut.kind=="portal":
-			check(not ui._cut_flash.visible if quiet else ui._cut_flash.modulate.a>.75,
-				"reduced flash omits the portal wash and the ordinary shot keeps its light")
+			check(not ui._cut_flash.visible and not ui._cut_fade.visible and cut._transit.stage.visible,
+				"both flash settings leave the flight visible all the way through the portal")
+			check(is_equal_approx(cut.cam.fov,65.) if quiet else cut.cam.fov>=65.,"reduced flash limits the expansion of the field of view")
 			cut._apply((lead-.007)/cut._dur)
 			check(not ui._cut_flash.visible and ui._cut_fade.modulate.a>.999,
 				"the last lab frame joins the black lead without a white-to-black jump")

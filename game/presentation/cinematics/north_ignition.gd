@@ -88,6 +88,22 @@ func build(world: Node3D, at: Vector3, character: String) -> void:
 	_lights()
 	_floor()
 	_air(low)
+	_studs()
+
+
+func _studs() -> void:
+	var kit := Parts.new()
+	for sign_x: float in [-1.,1.]:
+		for i in 6:
+			var tile := Vector3(AXIS+sign_x*1.35,.022,-3.24-i*1.74)
+			kit.part(tile,Vector3(.126,.026,.132),Color("242c2d"))
+			kit.part(tile+Vector3(.0,.015,.046),Vector3(.097,.024,.047),Color("e6a844"),Vector3(-.4,0,0))
+		var cone := Vector3(AXIS+sign_x*1.412,.02,-4.376)
+		kit.part(cone,Vector3(.326,.041,.326),Color("242c2d"))
+		for j in 5:
+			var a := cone+Vector3.UP*(.02+.113*j)
+			kit.spindle(a,a+Vector3.UP*.113,.136-.021*j,.115-.021*j,Color("c56031") if j%2==0 else Color("e1d9b5"))
+	Mirror.mount(self,kit).layers = CampusLighting.CUT_LAYER
 
 
 func _lights() -> void:

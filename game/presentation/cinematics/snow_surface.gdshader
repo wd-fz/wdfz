@@ -76,6 +76,18 @@ void fragment() {
 	vec3 base = mix(ice,coal,stain)+dust*vec3(.23,.262,.26);
 	base *= 1.-.797*recess;
 	float glitter = smoothstep(.272,.417,detail)*(.7+.3*tuft)*(1.-stain);
+	// Hairline ice runs down from the soot. The branch changes width as
+	// the grain catches the lamp, and stays fixed to the head on rewind.
+	if (face) {
+		vec2 drop = q-vec2(.194,.075);
+		if (q.x<.0) drop = q-vec2(-.191,.045);
+		float along = -drop.y;
+		float edge = abs(drop.x+.014*sin(37.*along)+.051*(tuft-.52));
+		float run = smoothstep(.111,.184,along)*(1.-smoothstep(.226,.371,along));
+		float trace = (1.-smoothstep(.003,.021,edge))*run*front;
+		base = mix(base,vec3(.043,.086,.119),trace*.68);
+		glitter += .34*trace+.24*dust;
+	}
 	ALBEDO = OUTPUT_IS_SRGB ? sqrt(max(base,vec3(0.))) : base;
 	EMISSION = ALBEDO*(OUTPUT_IS_SRGB ? .16 : .045)+glitter*vec3(.155,.183,.19);
 	ROUGHNESS = .955-.265*glitter-.077*tuft;

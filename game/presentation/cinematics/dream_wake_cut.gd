@@ -61,16 +61,20 @@ func apply_frame(t: float) -> void:
 	var rise := RealityWake.lift((t-.4)*2)
 	var eye := RealityWake.seated_eye(_seat,rise,_yaw)
 	var glance := sin(PI*smoothstep(1.2,1.7,t))*.24 - sin(PI*smoothstep(1.59,2.06,t))*.18
-	camera.global_position = eye
-	camera.global_rotation = Vector3(lerpf(-1.05,-.04,rise)-.82*smoothstep(2,2.35,t),_yaw+glance,0)
+	var steady := _reduced or not _player.view_motion.shake_enabled
+	var breath := 0. if steady else .012*sin(PI*smoothstep(.61,1.95,t))
+	camera.global_position = eye+Vector3.UP*breath
+	camera.global_rotation = Vector3(lerpf(-1.05,-.04,rise)-.82*smoothstep(2,2.35,t),_yaw+(glance if not steady else 0.),0)
 	_ui.cut_fade(1.0-smoothstep(.4,.64,t))
 	_ui.cut_flash(0 if _reduced else .33*smoothstep(.4,.54,t)*(1-smoothstep(.54,1.18,t)))
 	_student_hands.visible = t >= 2.0
 	if _student_hands.visible:
 		_student_hands.pose_at("wake", .12 + .50 * smoothstep(2.0, 2.34, t))
-		if remaining == 0:
-			for i in hands.size():
-				hands[i].position.x += sin(t * 68.0 + i) * .004
+		for i in hands.size():
+			var settle := 1.-smoothstep(2.016+i*.056,2.294+i*.075,t)
+			hands[i].position.y -= .041*settle
+			if remaining==0 and not steady:
+				hands[i].position.x += sin(t*54.+i)*.0035*(1.-settle)
 	if t >= .4:
 		_sound("rise","foley.wake",.65)
 		_sound("breath","threat.breath",.47)

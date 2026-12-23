@@ -7,6 +7,8 @@ extends Node
 
 signal finished(skipped: bool)
 
+const Detail := preload("res://game/presentation/cinematics/cut_detail.gd")
+var _chalk_box: Node3D
 const Signature := preload("res://game/presentation/cinematics/cut_signature.gd")
 const Slumber := preload("res://game/presentation/cinematics/cut_slumber.gd")
 const DUR_FULL := 26.0
@@ -121,6 +123,7 @@ func begin(world: Node3D, room: Dictionary, player: PlayerController, ui: GameUI
 	_seat_eye = _seat_pose.origin
 	_seat_yaw = _seat_pose.basis.get_euler().y
 	_board = _cell(C0 + 0.05, MID, 1.45)
+	_tray()
 	_dust3 = _cell(C0 + 5.5, R0 + 0.7, 1.75)
 	_cams = [[_cell(C0+9.94,AISLE_N,1.49),_cell(C0+6.69,AISLE_N,1.37)],
 		[_cell(C0+2.65,MID-1.48,1.49),_cell(C0+2.12,MID-1.18,1.405)]]
@@ -350,6 +353,30 @@ func _class(kk: float) -> void:
 			var turn := angle_difference(m.base_y,m.seat_yaw)*stare
 			face.rotate_y(turn)
 			face.rotate_object_local(Vector3.RIGHT,.045*stare)
+
+
+func _tray() -> void:
+	var kit := Detail.Parts.new()
+	kit.part(Vector3(.097,-.537,0),Vector3(.166,.018,3.86),Color("574a3a"))
+	kit.part(Vector3(.175,-.53,0),Vector3(.014,.033,3.86),Detail.STEEL)
+	for side: float in [-1.,1.]:
+		kit.part(Vector3(.084,-.571,1.79*side),Vector3(.082,.058,.031),Detail.INK)
+	for i in 13:
+		var start := Vector3(.067+.048*absf(cos(i)), -.519, -.49-i*.071)
+		kit.spindle(start,start+Vector3(.037*sin(i),0,.058),.008,.007,[Detail.IVORY,Color("a2cec1"),Color("ebbc89")][i%3],9)
+	for i in 37:
+		kit.part(Vector3(.083+.053*cos(i*1.8),-.526,sin(i*1.7)*1.52),Vector3(.007,.005,.009),Detail.IVORY)
+	kit.part(Vector3(.098,-.512,1.19),Vector3(.076,.038,.168),Detail.INK)
+	kit.part(Vector3(.098,-.487,1.19),Vector3(.077,.013,.171),Color("a78455"))
+	# A perforated cardboard chalk box with an open lid.
+	kit.part(Vector3(.084,-.471,-1.612),Vector3(.097,.115,.077),Detail.JADE)
+	kit.part(Vector3(.134,-.466,-1.612),Vector3(.003,.039,.065),Detail.IVORY)
+	kit.part(Vector3(.048,-.381,-1.612),Vector3(.007,.073,.072),Detail.IVORY,Vector3(0,0,.31))
+	for i in 4:
+		var tip := Vector3(.087,-.421,-1.634+i*.014)
+		kit.spindle(tip,tip+Vector3(.004*i,.024+i*.009,0),.006,.006,Detail.IVORY)
+	_chalk_box = Detail.mount(_root,kit,"ChalkTray",false,.19)
+	_chalk_box.position = _board
 
 
 func _chalk(kk: float) -> void:
