@@ -9,6 +9,9 @@ const GOLD := Color("ffe095")
 const ICE := Color("a9fafa")
 var stage := Node3D.new()
 var pages: Array[Node3D] = []
+var shell := MeshInstance3D.new()
+var exit_rim: MeshInstance3D
+var guides: StandardMaterial3D
 var mask: int
 var near: float
 var far: float
@@ -36,23 +39,35 @@ static func radial(angle: float) -> Vector3:
 ## A hole in the projected field reveals the desks beyond the last rib.
 ## Keep the mesh origin at the laboratory ring, just like the entrance.
 func _iris(field: ShaderMaterial) -> void:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# Start with a closed centre so changing the camera layer preserves
+	# the projected vortex. Move just the inner vertices to uncover the
+	# far room, leaving the origin and projection of the field fixed.
+	var closed := PackedVector3Array()
+	var opened := PackedVector3Array()
 	var rim := Parts.new()
 	var at := Vector3.FORWARD*EXIT
 	for i in 96:
 		var a := radial(TAU*i/96.)
 		var b := radial(TAU*(i+1)/96.)
 		for edge: Vector3 in [a*.91,b*.91,b*40.,b*40.,a*40.,a*.91]:
-			st.add_vertex(at+edge)
+			closed.append(at if edge.length_squared()<1. else at+edge)
+			opened.append(at+edge)
 		Detail.stroke(rim,at+a*.914,at+b*.914,.031,GOLD)
 		if i%4!=0:
 			Detail.stroke(rim,at+a*.958,at+b*.958,.012,Color("fffcdf"))
-	var shell := MeshInstance3D.new()
-	shell.mesh = st.commit()
+	var surface := []
+	surface.resize(Mesh.ARRAY_MAX)
+	var target := surface.duplicate()
+	surface[Mesh.ARRAY_VERTEX] = closed
+	target[Mesh.ARRAY_VERTEX] = opened
+	var iris := ArrayMesh.new()
+	iris.add_blend_shape("Aperture")
+	iris.blend_shape_mode = Mesh.BLEND_SHAPE_MODE_NORMALIZED
+	iris.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,surface,[target])
+	shell.mesh = iris
 	RenderMaterials.set_override(shell,field)
 	stage.add_child(shell)
-	Detail.mount(stage,rim,"ExitRim",true)
+	exit_rim = Detail.mount(stage,rim,"ExitRim",true)
 
 
 func _guides() -> void:
@@ -76,7 +91,9 @@ func _guides() -> void:
 			var offset := radial(angle)*(radius-.035*(j%6))
 			var start := z+offset+Vector3.FORWARD*(j*.038)
 			Detail.stroke(kit,start,start+Vector3.FORWARD*(.054+.074*(j%5)),.003,GOLD if j%3==0 else ICE)
-	Detail.mount(stage,kit,"GuideRails",true)
+	var rails := Detail.mount(stage,kit,"GuideRails",true)
+	guides = rails.material_override
+	guides.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	# The ruled sheets keep their size as they pass, so they give a much
 	# stronger depth cue than streaks printed on the wall.
 	for i in 6:
@@ -156,6 +173,13 @@ func sample(cam: Camera3D, t: float, distance: float, quiet: bool) -> void:
 	cam.cull_mask = LAYER
 	cam.near = .018
 	cam.far = maxf(far,24.)
+	# Both transitions are tied to the eye crossing the lip, including on
+	# a direct seek. The rim recedes at the same rate as the opening.
+	var aperture := smoothstep(.0,1.38,-distance)
+	shell.set_blend_shape_value(0,aperture)
+	exit_rim.visible = aperture>.01
+	exit_rim.scale = Vector3(maxf(.01,aperture),maxf(.01,aperture),1.)
+	guides.albedo_color.a = smoothstep(.0,.97,-distance)
 	var spin := .0 if quiet else (t-9.6)
 	for i in pages.size():
 		var a := i*2.59+.44+spin*.86

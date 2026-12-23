@@ -130,7 +130,7 @@ function snippet(r, ts) {
 const NEWS = {
   date: '2026-12-23',
   items: [
-    { kind: 'pr', state: '复核中', title: '穿过传送门与档案精修', body: link('精修 #127', 'pull/127') + '　' + link('原帧对照', 'blob/codex/archive-art/pictures/档案精修/README.md') + '　复拍实验室三种状态和完整穿越。现场、独立布景与九档结算附同进度对照。真机表现待验。' },
+    { kind: 'pr', state: '复核中', title: '穿过传送门与档案精修', body: link('精修 #127', 'pull/127') + '　' + link('原帧对照', 'blob/codex/archive-art/pictures/档案精修/README.md') + '　复拍实验室三种状态和完整穿越，出口随镜头前进逐渐打开。现场、独立布景与九档结算附同进度对照。真机表现待验。' },
     { kind: 'pr', state: '待实机', title: '档案重播准备与镜头卡顿', body: link('#126', 'pull/126') + ' 支持加载中返回，提前准备教室与街道。' + link('分段耗时和剩余长帧', 'blob/main/docs/plan/cinematic-performance.md') },
     { kind: 'merge', state: '已发布', title: 'v0.8.4 正式版', body: link('下载与发行说明', 'releases/tag/v0.8.4') + '　' + link('合并 #100', 'pull/100') + '　' + link('结局修复 #121', 'pull/121') + '　优化切换画质、教室回放和联机重连。四个平台的 6 个安装包均有校验值和构建记录。' + link('查看发行检查', 'actions/runs/50870925096') },
     { kind: 'pr', state: '已复拍', title: '粉笔盒松手、收手和黑板书写', body: link('#100 全部 25 项模型对照', 'blob/main/pictures/正侧面逐图复核/README.md') + '　修正三处手部动作后，285 格的平均色差均低于起点，仍无一格通过逐像素门槛。' + link('查看手部对照', 'blob/main/pictures/正侧面逐图复核/quick/preview-8.jpg') },

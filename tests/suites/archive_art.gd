@@ -106,12 +106,24 @@ func inspect_cut(cut: Node) -> void:
 			check(film._coil!=null and film._coil.flux.instance_count>0,"the lab uses a physical charge gauge and particles")
 			film._apply(.28)
 			var mask := film.cam.cull_mask
+			var passage := film._transit
+			film._apply(9.615/14.)
+			check(passage.stage.visible and not passage.exit_rim.visible and is_zero_approx(passage.shell.get_blend_shape_value(0))
+				and is_zero_approx(passage.guides.albedo_color.a),"the field is still closed when the camera layer switches")
+			film._apply(9.73/14.)
+			var opening := passage.shell.get_blend_shape_value(0)
+			check(opening>.2 and opening<.8 and is_equal_approx(passage.exit_rim.scale.x,opening)
+				and passage.guides.albedo_color.a>0. and passage.guides.albedo_color.a<1.,"the room and rails emerge gradually beyond the lip")
 			film._apply(10./14.)
+			check(is_equal_approx(passage.shell.get_blend_shape_value(0),1.)
+				and passage.exit_rim.visible and passage.exit_rim.scale.is_equal_approx(Vector3.ONE),"the end of the passage is fully open")
 			var entry := film.cam.global_transform
 			var leaf := film._transit.pages[0].global_transform
 			check(film._transit.stage.visible and film.cam.cull_mask!=mask,"the passage has its own draw layer")
 			film._apply(.9)
 			check(not film._transit.stage.visible and film.cam.cull_mask==mask,"waking leaves the passage layer")
+			film._apply(9.73/14.)
+			check(is_equal_approx(passage.shell.get_blend_shape_value(0),opening),"a reverse seek restores the opening")
 			film._apply(.28)
 			check(not film._transit.stage.visible and film.cam.cull_mask==mask,"rewinding restores the lab")
 			film._apply(10./14.)
