@@ -190,6 +190,7 @@ func _ready() -> void:
 	ui.torch_charge_requested.connect(_torch_charge)
 	ui.boot_cue.connect(func(id: String) -> void: audio.play(id))
 	return_to_menu()
+	if not CampusStream.uses_dummy_renderer(): audio.read_ahead()
 	lan = LanFlow.new()
 	lan.name = "Lan"
 	lan.app = self
@@ -7216,6 +7217,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_OS_MEMORY_WARNING and is_node_ready():
+		audio.release_ahead()
 		if is_instance_valid(router.resident): router.resident.trim_memory(true)
 		else: SchoolObjectModels.release_catalogues()
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED] and is_node_ready():

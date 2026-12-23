@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
-from ci.quality import code_only, rule_errors, rendering_errors
+from ci.quality import code_only, rule_errors, rendering_errors, unrun_tests
 from ci.common import run
 
 
@@ -23,6 +23,13 @@ class BoundaryTests(unittest.TestCase):
                        project.replace('[rendering]', '[rendering]\nrendering_device/driver.windows.debug="d3d12"')]:
             with self.subTest(broken=broken):
                 self.assertTrue(rendering_errors(broken))
+
+    def test_a_test_the_full_run_leaves_out_is_reported(self):
+        suite = "func test_a():\n\tawait test_b()\nfunc test_b():\n\tpass\nfunc test_c():\n\tpass\n"
+        one = 'preload("res://tests/suites/one.gd").new(self)'
+        runner = f"var first := {one}\nawait first.test_a()\nawait other.test_c()\n"
+        self.assertEqual(unrun_tests("one", suite, runner), ["test_c"])
+        self.assertEqual(unrun_tests("one", suite, f"{runner}await {one}.test_c()\n"), [])
 
     def test_helpers_are_rules_too(self):
         self.assertTrue(rule_errors("game/features/story/helper.gd", "extends RefCounted\nvar data = FileAccess.open('x', 1)", {}))

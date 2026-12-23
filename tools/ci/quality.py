@@ -55,6 +55,15 @@ def rendering_errors(text):
     return errors
 
 
+def unrun_tests(suite, text, runner):
+    """The tests of a suite that neither the full run nor the suite itself calls."""
+    made = rf'preload\("res://tests/suites/{re.escape(suite)}\.gd"\)\.new\(self\)'
+    names = [rf"\b{name}" for name in re.findall(rf"var (\w+)\s*:?=\s*{made}", runner)]
+    called = re.findall(rf"(?:{'|'.join(names + [made])})\.(test_\w+)\(", runner)
+    return [name for name in re.findall(r"^func (test_\w+)", text, re.M)
+            if name not in called and len(re.findall(rf"\b{name}\b", text)) == 1]
+
+
 def check(root: Path):
     scripts = sorted((root / "game").rglob("*.gd"))
     errors, classes, uids = rendering_errors((root / "project.godot").read_text(encoding="utf-8")), {}, {}
@@ -103,6 +112,10 @@ def check(root: Path):
     for base in ("docs", "pictures"):
         if not (root / base / ".gdignore").exists():
             errors.append(f"{base}/ needs .gdignore to keep evidence out of Godot imports")
+    runner = (root / "tests/run_tests.gd").read_text(encoding="utf-8")
+    for path in sorted((root / "tests/suites").glob("*.gd")):
+        for name in unrun_tests(path.stem, path.read_text(encoding="utf-8"), runner):
+            errors.append(f"{path.relative_to(root)}: {name} is never run; call it in tests/run_tests.gd")
     if not scripts or not rules:
         errors.append("No runtime/rule scripts found; refusing a vacuous check")
     if errors:

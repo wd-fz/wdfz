@@ -310,6 +310,38 @@ func test_lift() -> void:
 	await _frames(1)
 
 
+## The library is read before it is needed, and given back when memory runs short.
+func test_read_ahead() -> void:
+	var fx := AudioFx.new()
+	root.add_child(fx)
+	var files := fx.recordings()
+	var disk := PackedStringArray()
+	for folder: String in ["beds", "sfx"]:
+		for name in DirAccess.get_files_at("res://assets/audio/" + folder):
+			if name.ends_with(".ogg"): disk.append(folder + "/" + name)
+	var listed := files.duplicate()
+	listed.sort()
+	disk.sort()
+	check(listed == disk and files[0].begins_with("beds/"), "every recording is in the index once, and the loops are read first")
+	var ready := func() -> int: return Array(files).filter(func(file: String) -> bool: return ResourceLoader.has_cached("res://assets/audio/" + file)).size()
+	check(ready.call() < files.size() / 2, "nothing has been read yet")
+	fx.read_ahead()
+	var reader := fx._reader
+	fx.read_ahead()
+	check(fx._reader == reader, "the library is only read once")
+	var limit := Time.get_ticks_msec() + 60000
+	while reader.is_alive() and Time.get_ticks_msec() < limit: await _frames(1)
+	check(not reader.is_alive() and ready.call() == files.size(), "a first play finds its recording in memory")
+	reader = null           # a finished thread keeps what it returned
+	fx._bed("far_wire", 0.01, 0.1, 0.1)
+	fx.get_tree().call_group(&"spare_memory", &"release_ahead")
+	check(fx._reader == null and fx.bed_playing("far_wire") and ready.call() < files.size() / 2, "short of memory, only what has been played stays")
+	fx.read_ahead()
+	fx.queue_free()
+	await _frames(2)
+	check(not is_instance_valid(fx), "it can leave in the middle of reading")
+
+
 ## The whole app: state on one side, sound on the other.
 func test_app() -> void:
 	var app: GameApp = APP.instantiate()
@@ -317,6 +349,7 @@ func test_app() -> void:
 	app.settings = GameSettings.new(app.saves.side_path("settings.json"))
 	root.add_child(app)
 	await _frames(2)
+	check((app.audio._reader != null) != CampusStream.uses_dummy_renderer(), "the menu reads the sounds ahead, wherever there is a screen")
 	app.start_new_game("hard", "none")
 	await _until_started(app)
 	app.set_process(false)

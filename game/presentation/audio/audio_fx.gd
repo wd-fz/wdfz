@@ -74,6 +74,8 @@ var played: Array[String] = []   # last plays, for tests
 
 var _index: Dictionary = {}
 var _streams: Dictionary = {}
+var _reader: Thread             # reads the library ahead and, when done, keeps it in memory
+var _halt: Semaphore
 var _pool: Array[AudioStreamPlayer] = []
 var _pool3: Array[AudioStreamPlayer3D] = []
 var _tails: Array[AudioStreamPlayer] = []
@@ -145,6 +147,7 @@ func _ready() -> void:
 		add_child(tail)
 		_tails.append(tail)
 	_apply_volume()
+	add_to_group(&"spare_memory")
 
 
 # ---- buses: ears → Sfx → AtmosWorld → Master; Room carries only reverb; the beds give way to Sfx ----
@@ -246,6 +249,42 @@ func _stream(rel: String, looped: bool) -> AudioStream:
 		(s as AudioStreamOggVorbis).loop = looped
 	_streams[key] = s
 	return s
+
+
+## Every recording the index names, the loops first: they are the large ones.
+func recordings() -> PackedStringArray:
+	var out := PackedStringArray()
+	for name: String in _index.get("beds", {}): out.append("beds/" + name + ".ogg")
+	for d: Dictionary in (_index.get("sfx", {}) as Dictionary).values() + (_index.get("bell_tails", []) as Array):
+		for take: Dictionary in d["files"]:
+			out.append("sfx/" + String(take["file"]))
+			for tail: Dictionary in (take.get("tails", {}) as Dictionary).values(): out.append("sfx/" + String(tail["file"]))
+	return out
+
+
+## Reads the library on a quiet thread while the menu is up. Otherwise a recording is read when it is
+## first played, in the middle of a frame, and the first step outdoors starts over a megabyte of loops.
+func read_ahead() -> void:
+	if _reader != null or OS.has_feature("web"): return
+	_halt = Semaphore.new()
+	_reader = Thread.new()
+	if _reader.start(_read.bind(recordings(), _halt), Thread.PRIORITY_LOW) != OK: _reader = null
+
+
+static func _read(files: PackedStringArray, halt: Semaphore) -> Array:
+	var kept: Array = []
+	for file in files:
+		if halt.try_wait(): break
+		kept.append(load("res://assets/audio/" + file))
+	return kept
+
+
+## Stops reading and lets go of everything that has not been played yet.
+func release_ahead() -> void:
+	if _reader == null: return
+	_halt.post()
+	_reader.wait_to_finish()
+	_reader = null
 
 
 func stream_of(id: String) -> AudioStream:
@@ -610,6 +649,7 @@ func _exit_tree() -> void:
 	for voice in get_children():
 		if voice is AudioStreamPlayer or voice is AudioStreamPlayer3D:
 			voice.stream = null
+	release_ahead()
 	_streams.clear()
 
 
