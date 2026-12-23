@@ -110,6 +110,22 @@ func same_space(a: String, b: String) -> bool:
 	return continuous_campus and is_instance_valid(resident) and resident.space.contains(a) and resident.space.contains(b)
 
 
+# The caller owns this detached region until it is handed to the stream.
+func detached_region(id: String) -> CampusWorld:
+	for definition: WorldDefinition in worlds:
+		if definition == null or String(definition.world_id) != id or definition.scene == null:
+			continue
+		var candidate := definition.scene.instantiate()
+		if not candidate is CampusWorld:
+			if candidate != null: candidate.free()
+			return null
+		for key: Variant in definition.properties:
+			candidate.set(String(key), definition.properties[key])
+		world_preparing.emit(candidate)
+		return candidate
+	return null
+
+
 func prepare(id: String) -> void:
 	if continuous_campus:
 		_ensure_resident()
@@ -118,41 +134,32 @@ func prepare(id: String) -> void:
 			return
 	if (current != null and String(current.world_id) == id) or stream.has(id) or stream.pending(id):
 		return
-	for definition: WorldDefinition in worlds:
-		if definition == null or String(definition.world_id) != id or definition.scene == null:
-			continue
-		var candidate := definition.scene.instantiate()
-		if not candidate is CampusWorld:
-			candidate.free()
-			return
-		for key: Variant in definition.properties:
-			candidate.set(String(key), definition.properties[key])
-		world_preparing.emit(candidate)
-		# Warm data adapters on the main thread before detached workers read their caches.
-		CampusData.rooms()
-		CampusData.layout("out")
-		CampusData.campus()
-		CampusData.rules()
-		CampusData.lift_geometry()
-		var visuals := CampusWorld.visual_ids(id)
-		if id != "out":
-			candidate.entry_views.append("out")
-		if _instance is CampusWorld:
-			var here := _instance as CampusWorld
-			if id == "out":
-				candidate.entry_views.append(here.scene_id)
+	var candidate := detached_region(id)
+	if candidate == null: return
+	# Warm data adapters on the main thread before detached workers read their caches.
+	CampusData.rooms()
+	CampusData.layout("out")
+	CampusData.campus()
+	CampusData.rules()
+	CampusData.lift_geometry()
+	var visuals := CampusWorld.visual_ids(id)
+	if id != "out":
+		candidate.entry_views.append("out")
+	if _instance is CampusWorld:
+		var here := _instance as CampusWorld
+		if id == "out":
+			candidate.entry_views.append(here.scene_id)
+			visuals.append(here.scene_id)
+		for stair: Dictionary in CampusData.campus().get("stair_layout", []):
+			if id == String(stair["id"]) and (stair["rooms"] as Array).has(here.scene_id):
+				candidate.entry_height = (stair["rooms"] as Array).find(here.scene_id) * float(stair["rise"])
 				visuals.append(here.scene_id)
-			for stair: Dictionary in CampusData.campus().get("stair_layout", []):
-				if id == String(stair["id"]) and (stair["rooms"] as Array).has(here.scene_id):
-					candidate.entry_height = (stair["rooms"] as Array).find(here.scene_id) * float(stair["rise"])
-					visuals.append(here.scene_id)
-			if visuals.has(here.scene_id) and here.get_node_or_null("Model") != null:
-				candidate.seed_visual(here.scene_id, here.get_node("Model"))
-		for source_id: String in stream.cached:
-			if visuals.has(source_id):
-				candidate.seed_visual(source_id, (stream.cached[source_id] as CampusWorld).get_node("Model"))
-		stream.prepare(candidate)
-		return
+		if visuals.has(here.scene_id) and here.get_node_or_null("Model") != null:
+			candidate.seed_visual(here.scene_id, here.get_node("Model"))
+	for source_id: String in stream.cached:
+		if visuals.has(source_id):
+			candidate.seed_visual(source_id, (stream.cached[source_id] as CampusWorld).get_node("Model"))
+	stream.prepare(candidate)
 
 
 func prepare_background(id: String, with_model: bool = true) -> void:

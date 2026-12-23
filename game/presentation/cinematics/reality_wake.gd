@@ -56,20 +56,10 @@ func _shade(t: float) -> float:
 	return maxf(fade,.113*(1.-smoothstep(.043,.312,absf(t-at))))
 
 
-# A skip can create and pose the whole classroom in one call. Send
-# its final transforms and skin poses before the off-screen draw.
-func prepare_still() -> void:
-	for part: VisualInstance3D in find_children("*","VisualInstance3D",true,false):
-		part.force_update_transform()
-	for skeleton: Skeleton3D in find_children("*","Skeleton3D",true,false):
-		skeleton.force_update_transform()
-		skeleton.notification(Skeleton3D.NOTIFICATION_UPDATE_SKELETON)
-
-
 # Photograph the actual posed classroom, with its daylight grade, without
 # reading the window's previous frame or any menus above the film. This
 # shares the existing room and only renders once at card resolution.
-func request_photo(eye: Camera3D, warmup: bool) -> void:
+func request_photo(eye: Camera3D, first_pose: bool) -> void:
 	if is_instance_valid(_photo): return
 	var size := Vector2i(eye.get_viewport().get_texture().get_size())
 	if size.x<=0 or size.y<=0: return
@@ -80,7 +70,7 @@ func request_photo(eye: Camera3D, warmup: bool) -> void:
 	_photo.world_3d = eye.get_world_3d()
 	_photo.gui_disable_input = true
 	_photo.handle_input_locally = false
-	_photo.render_target_update_mode = SubViewport.UPDATE_DISABLED if warmup else SubViewport.UPDATE_ONCE
+	_photo.render_target_update_mode = SubViewport.UPDATE_DISABLED if first_pose else SubViewport.UPDATE_ONCE
 	add_child(_photo)
 	var lens := Camera3D.new()
 	lens.environment = env
@@ -96,10 +86,15 @@ func request_photo(eye: Camera3D, warmup: bool) -> void:
 	grade.color = _post.color
 	grade.size = size
 	_photo.add_child(grade)
+	if first_pose:
+		# A direct seek or skip may build the entire room on the capture
+		# frame. Let the first draw settle its lights and posed meshes.
+		RenderingServer.frame_post_draw.connect(_expose.bind(_photo.get_instance_id()),CONNECT_ONE_SHOT)
 
 
-func expose_photo() -> void:
-	if is_instance_valid(_photo): _photo.render_target_update_mode = SubViewport.UPDATE_ONCE
+func _expose(id: int) -> void:
+	if is_instance_valid(_photo) and _photo.get_instance_id()==id:
+		_photo.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 func photo_texture() -> ViewportTexture:

@@ -6,6 +6,11 @@ func shot(label: String) -> void:
 	for _i in 4: await process_frame
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png("res://build/previews/archive/"+label+".png")
+func start_replay(flow: ArchiveFlow, id: String) -> bool:
+	if not flow.play(id): return false
+	while flow.preparing(): await process_frame
+	return flow.active() and flow.stage.on
+
 func _run() -> void:
 	root.size = Vector2i(1280,720)
 	DirAccess.make_dir_recursive_absolute("res://build/previews/archive")
@@ -29,12 +34,18 @@ func _run() -> void:
 	await shot("竖屏档案")
 	root.size = Vector2i(1280,720)
 	await process_frame
-	flow.play("x.rules.knock")
+	if not await start_replay(flow,"x.rules.knock"):
+		push_error("Cannot prepare archive entry x.rules.knock")
+		quit(1)
+		return
 	flow.stage.set_process(false)
 	flow.stage.death.update(4.7)
 	await shot("独立重播")
 	flow.stop(true)
-	flow.play("cut:void_out")
+	if not await start_replay(flow,"cut:void_out"):
+		push_error("Cannot prepare archive entry cut:void_out")
+		quit(1)
+		return
 	flow.stage.cut.set_process(false)
 	flow.stage.cut.apply_frame(.6)
 	await shot("电梯返回过场")
