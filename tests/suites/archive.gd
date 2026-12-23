@@ -105,6 +105,7 @@ func test_app() -> void:
 	var original_files := files(app.saves.path.get_base_dir())
 	var original_pose := app.player.capture_pose().duplicate(true)
 	var original_audio := app.audio._rng.state
+	var art := preload("res://tests/suites/archive_art.gd").new(_runner)
 	var list := flow.rules.entries.values()
 	list.append(ArchiveFlow.KNOCK)
 	for entry: Dictionary in list:
@@ -118,7 +119,9 @@ func test_app() -> void:
 				and gate!=null and gate._west!=null and is_equal_approx(gate._west.motion,.4),
 				"archive west-gate steps use the live camera motion percentage")
 		stage.set_process(false)
-		if is_instance_valid(stage.cut): stage.cut.set_process(false)
+		if is_instance_valid(stage.cut):
+			stage.cut.set_process(false)
+			art.inspect_cut(stage.cut)
 		check(app.session == null and app.router.world_instance() == null and stage.player != app.player,"isolated archive world and player: "+String(entry["id"]))
 		if stage.death != null:
 			var backdrop := stage.router.world_instance() as CampusWorld

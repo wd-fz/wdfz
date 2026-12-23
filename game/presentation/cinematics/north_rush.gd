@@ -8,6 +8,8 @@ const CONTACT := preload("res://game/presentation/cinematics/north_soles.gdshade
 const COUNT := 12
 const SWITCH := 3.6
 const LAYER := CampusLighting.CUT_LAYER
+const Detail := preload("res://game/presentation/cinematics/cut_detail.gd")
+var leaves: Array[Node3D] = []
 var street := Street.new()
 var slider := GateFrame.new()
 var figures: Array[OtherworldFigure] = []
@@ -29,6 +31,13 @@ func build(sound: Callable) -> void:
 	street.build(CampusData.tier<=0,false)
 	_light()
 	_crowd()
+	for i in (7 if CampusData.tier<=0 else 16):
+		var leaf := Detail.Parts.new()
+		for side: float in [-1.,1.]:
+			leaf.part(Vector3(side*.014,0,0),Vector3(.035,.006,.088),[Color("ce9749"),Color("b4b47a"),Color("855333")][i%3],Vector3(0,.18*side,.33*side),true)
+		var part := Detail.mount(self,leaf,"Wake",false,.21)
+		part.layers = CampusLighting.CUT_LAYER
+		leaves.append(part)
 	hide()
 
 
@@ -108,6 +117,14 @@ func sample(t: float, camera: Camera3D) -> void:
 	eye.y += .009*motion*sin(t*7.774)
 	_fill.position = eye+Vector3(-1.838,1.277,1.652)
 	var distance := -eye.z
+	for i in leaves.size():
+		var z := -2.41-1.338*i
+		var flight := clampf((distance+z)/5.51,0.,1.)
+		var sign_x := 1. if i%2 else -1.
+		var gust := sin(PI*flight)
+		var x := sign_x*(.62+.47*sin(i*1.77)+flight*1.76)
+		leaves[i].position = Vector3(x,.038+gust*(.41+.357*cos(i*3.47)),z-1.25*flight)
+		leaves[i].rotation = Vector3(gust*4.,i+3.*flight,sign_x*flight*TAU)
 	var aim := eye+Vector3(.028,.061-.093*surge+.072*smoothstep(4.037,6.4,u),1.)
 	if _camera==null:
 		_camera = camera

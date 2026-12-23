@@ -22,6 +22,7 @@ var signal_lamp := StandardMaterial3D.new()
 var display := ShaderMaterial.new()
 var status: Label3D
 var _case := ShaderMaterial.new()
+var optics: Node3D
 var _paper := false
 var _ready_word := ""
 
@@ -44,12 +45,38 @@ func _init(student: String, paper: bool) -> void:
 	signal_lamp.emission_energy_multiplier = .82
 	_bake(self,lights,signal_lamp,"Indicators")
 	_screen(student)
+	_optics()
 	for part: GeometryInstance3D in find_children("*","GeometryInstance3D",true,false):
 		part.layers = CampusLighting.CUT_LAYER
 
 
+func _optics() -> void:
+	var bracket := Parts.new()
+	var center := Vector3(.032,1.556,DISPLAY.z)
+	bracket.part(center,Vector3(.157,.142,.359),SEAM,Vector3(0,0,.065))
+	bracket.part(center+Vector3(.03,.072,0),Vector3(.218,.015,.382),ALLOY)
+	for side: float in [-1.,1.]:
+		for j in 4:
+			var bulb := center+Vector3(.082,0,side*(.082+.021*j))
+			bracket.spindle(bulb,bulb+Vector3.RIGHT*.003,.005,.005,LABEL,8)
+	for i in 9:
+		var edge := Vector3(.177,.032,(i-4)*.104)
+		bracket.part(edge,Vector3(.154,.022,.082),Color("c09848"))
+		for j in 3:
+			bracket.part(edge+Vector3(.044*(j-1),.013,0),Vector3(.019,.006,.069),SEAM)
+	_bake(self,bracket,_case,"SensorHood")
+	var iris := Parts.new()
+	for j in 3:
+		var start := Vector3(.009*j,0,0)
+		iris.spindle(start,start+Vector3.RIGHT*.009,.058-j*.013,.056-j*.013,[INK,STEEL,Color("152638")][j],20)
+	iris.part(Vector3(.028,.017,.009),Vector3(.004,.009,.024),Color("a4c4c5"),Vector3(.38,0,0))
+	optics = _bake(self,iris,_case,"Lens")
+	optics.position = center+Vector3.RIGHT*.069
+
+
 func sample(t: float, tint: Color) -> void:
 	var green := _paper or t>=LATCH
+	optics.rotation.z = .049+.197*smoothstep(.16,.83,t)*(1.-smoothstep(LATCH,OPEN,t))
 	var angle := smoothstep(LATCH,OPEN,t)*PI*.5
 	for i in pivots.size(): pivots[i].rotation.y = (-angle if i==0 else angle)
 	signal_lamp.albedo_color = tint

@@ -47,6 +47,14 @@ void fragment() {
 	float shade = .49 * shadow(p, tip, grip, vec2(.0018, .006))
 		+ .61 * shadow(p, grip, wrist, vec2(.029, .057));
 	vec3 albedo = mix(stock, print_color, .8 * min(lines, 1.));
+	// Two faded rules on the binding margin and a short registration
+	// stroke leave the open section of the signature line untouched.
+	float left = abs(p.x + .073);
+	float left_ink = 1. - smoothstep(.00019, .00019 + pixel, min(left, abs(p.x + .0708)));
+	float perforation = 1. - smoothstep(.00012, .00012 + pixel, abs(p.x + .065));
+	perforation *= step(.48, fract(p.y * 220.)) * (1. - step(.75, pixel * 220.));
+	float mark = rule(p, -.071, -.058, -.042, .00091, pixel);
+	albedo = mix(albedo, vec3(.409, .139, .091), .58 * clamp(left_ink + mark + perforation, 0., 1.));
 	ALBEDO = albedo * (1. + .039 * grain - shade);
 	ROUGHNESS = .91;
 }

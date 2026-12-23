@@ -47,3 +47,87 @@ func _print_hash(grade: GradeScreen) -> String:
 	ctx.start(HashingContext.HASH_SHA256)
 	ctx.update(image.get_region(area).get_data())
 	return ctx.finish().hex_encode()
+
+
+func inspect_cut(cut: Node) -> void:
+	if cut is OpeningCut:
+		check(cut._chalk_box.is_visible_in_tree() and cut._signature!=null,
+			"full playback owns its tray and writing surface")
+		return
+	if cut is MazeCut:
+		var trim = cut._trim
+		if cut.kind=="in":
+			check(trim.trim.size()==3 and trim.trim[0].get_parent()==cut.doors[0] and trim.trim[1].get_parent()==cut.doors[1],
+				"the two rubber edges retract with their own leaves")
+		else:
+			check(trim.slit.get_parent()==cut.cabin,"the door light belongs to the exit shot")
+		return
+	var film := cut as EndingCut
+	if film==null: check(false,"unhandled cut"); return
+	match film.kind:
+		"international":
+			var visit := film._visit
+			visit.sample(6.74)
+			var rig := visit.guard.skeleton
+			var head := rig.find_bone("Head")
+			var first := rig.get_bone_pose_rotation(head)
+			visit.sample(7.91)
+			visit.sample(6.74)
+			check(first.is_equal_approx(rig.get_bone_pose_rotation(head)),"the second nod returns to the exact pose")
+			visit.sample(10.32)
+			check(visit.giver.visible and not visit.hand.visible,"the clerk holds the card before delivery")
+			visit.sample(11.81)
+			check(visit.giver.visible and visit.hand.visible,"two grips overlap during delivery")
+			visit.sample(13.2)
+			check(not visit.giver.visible and visit.hand.visible,"only the student's hand remains")
+		"dismissal":
+			var bell := film._bell
+			var actor: OtherworldFigure = film._line[6]
+			bell.descend(actor,6,.0)
+			var place := actor.position
+			var longest := 0.
+			for i in range(1,81):
+				bell.descend(actor,6,i*.05)
+				longest = maxf(longest,place.distance_to(actor.position))
+				place = actor.position
+			check(longest<.065 and bell.height>0.,"no discontinuity at the return landing")
+			check(film._windows[0].material_override!=film._windows[1].material_override,"floors go out separately")
+		"cyber":
+			var rack := film._shutdown
+			rack.sample(1.,0,1.)
+			var angle := rack.spindles[0].rotation.z
+			rack.sample(2.2,0,1.)
+			var stopped := rack.spindles[0].rotation.z
+			rack.sample(2.9,0,1.)
+			check(is_equal_approx(stopped,rack.spindles[0].rotation.z) and not is_equal_approx(angle,stopped),"coasting fans settle before leaving the aisle")
+			rack.sample(1.,0,1.)
+			check(is_equal_approx(angle,rack.spindles[0].rotation.z),"seeking into the deceleration restores the blade angle")
+		"portal":
+			check(film._coil!=null and film._coil.flux.instance_count>0,"the lab uses a physical charge gauge and particles")
+		"face":
+			check(film._west.reader.optics!=null,"a tracking lens is mounted on the gate")
+		"car":
+			check(film._ignition.driver.cord!=null,"the cord is part of the interior mirror")
+		"beast":
+			check(is_instance_valid(film._beast.pool),"the doorway owns its reflected light")
+		"knife":
+			film._apply(.52)
+			check(film._knife.details.imprint.visible,"the mark remains on the page after contact")
+			film._apply(.47)
+			check(not film._knife.details.imprint.visible,"the blank form can be revisited")
+		"inception":
+			film._apply(.85)
+			var angle := film._inception.top_d.rotation.y
+			film._apply(.94)
+			film._apply(.85)
+			check(is_equal_approx(angle,film._inception.top_d.rotation.y),"the spin integrates from cut time, independent of frame count")
+		"false_normal":
+			film._apply(.62)
+			var rig := film._replacement.skeleton
+			check(rig.get_bone_global_pose(rig.find_bone("Hips")).origin.y<.68,
+				"the player remains seated during the answer")
+		"jump","boss_true":
+			check(film._branch_scene._footing!=null or film._branch_scene._rotor!=null,"the corridor owns only its selected shot")
+		EndingCut.PAPER_REVIEW:
+			check(film._paper_room.has_node("Pockets"),"clips and matching windows are in the file room")
+		_: check(false,"unhandled ending")

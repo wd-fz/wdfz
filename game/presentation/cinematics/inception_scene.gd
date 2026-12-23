@@ -7,7 +7,9 @@ var stages: Array[Node3D]=[]
 var top_b: Node3D
 var top_d: Node3D
 var window_b: MeshInstance3D
-var finger: MeshInstance3D
+const Decor := preload("res://game/presentation/cinematics/turning_room.gd")
+var reach := Decor.new()
+var student := StudentCast.DEFAULT
 var _stage := -1
 
 
@@ -90,6 +92,7 @@ func begin() -> void:
 		var ring:=Node3D.new()
 		ring.position.y=-i*3.2
 		a.add_child(ring)
+		Decor.shaft(ring,i)
 		_box(ring,Vector3(6,.12,.4),"#c9ccd0",Vector3(0,0,-2.6))
 		_box(ring,Vector3(6,.12,.4),"#c9ccd0",Vector3(0,0,2.6))
 		_box(ring,Vector3(.4,.12,5.6),"#b9bcc0",Vector3(-2.8,0,0))
@@ -107,6 +110,8 @@ func begin() -> void:
 	top_b=TopModel.make(true)
 	top_b.position=Vector3(0,.785,0)
 	b.add_child(top_b)
+	Decor.window(b,Vector3(0,1.9,-2.831),false)
+	Decor.desk(b,false)
 	var c:=stages[2]
 	_enclose(c,Vector3(6.2,3.1,6.2),"#cbbfa8")
 	_box(c,Vector3(6,.05,6),"#9a8b78",Vector3.ZERO)
@@ -125,7 +130,9 @@ func begin() -> void:
 	beam.rotation.x=-1
 	beam.position=Vector3(.6,.9,-1.6)
 	c.add_child(beam)
+	Decor.window(c,Vector3(.6,1.8,-2.877),true)
 	_build_top_desk(stages[3])
+	reach.reach(stages[3],student)
 
 
 func _build_top_desk(d: Node3D) -> void:
@@ -147,8 +154,7 @@ func _build_top_desk(d: Node3D) -> void:
 	RenderMaterials.set_override(shadow, _material("#2a2218",.55))
 	shadow.position=Vector3(.05,.787,.04)
 	d.add_child(shadow)
-	finger=_box(d,Vector3(.03,.03,.18),"#e2c3a6",Vector3(.3,.83,.25))
-	finger.rotation.y=.9
+	Decor.desk(d,true)
 
 
 func begin_card(camera: Camera3D, angle: float) -> void:
@@ -160,26 +166,29 @@ func begin_card(camera: Camera3D, angle: float) -> void:
 	camera.global_position = last["from"]
 	camera.look_at(last["to"], Vector3.UP)
 	top_d.rotation = Vector3(0,angle,last["tilt_d"])
-	finger.position = last["finger"]
 
 
 func turn_card_top(delta: float) -> void:
 	top_d.rotation.y += TOP_FINAL_SPEED * delta
 
 
-func apply(k: float, camera: Camera3D, dt: float) -> Dictionary:
+func apply(k: float, camera: Camera3D, _dt: float) -> Dictionary:
 	var f:=frame(k)
 	for i in stages.size(): stages[i].visible=i==int(f["stage"])
 	camera.global_position=f["from"]
 	camera.look_at(f["to"],Vector3.UP)
-	var step:=dt if dt>0 else .016
+	var elapsed := k*20.
 	if f.has("spin_b"):
-		top_b.rotation.y+=step*f["spin_b"]
+		top_b.rotation.y = (elapsed-4.)*float(f.spin_b)
 		window_b.material_override.albedo_color=Color.hex((int(f["window"])<<8)|255)
 	if f.has("spin_d"):
-		top_d.rotation.y+=step*f["spin_d"]
+		var seconds := elapsed-15.
+		# Integral of the slowing top. Sampling a frame twice cannot turn it.
+		top_d.rotation.y = 20.*seconds-1.7*seconds*seconds
 		top_d.rotation.z=f["tilt_d"]
-		finger.position=f["finger"]
+		var withdraw := smoothstep(18.31,19.32,elapsed)
+		reach.sample(f["finger"]+Vector3(.208,.032,.126)*withdraw)
+		reach.arm.visible = withdraw<1.
 	if _stage!=int(f["stage"]):
 		_stage=int(f["stage"])
 		f["caption"]=CAPTIONS[_stage]

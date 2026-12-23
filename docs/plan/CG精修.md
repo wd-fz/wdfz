@@ -218,6 +218,10 @@ godot --path . --resolution 844x390 --rendering-method gl_compatibility --script
 
 [九档结算对照](../../pictures/档案精修/README.md#九档结算)取自实际 [GradeScreen](../../game/presentation/ui/grade_screen.gd)。黑板的笔道、纸面水迹、档案扣线、三种批注、两种嘉奖边饰、校门外的树和屋顶分别依赖原动画进度。原有字级、揭晓音效及 1.1 秒时长不变。小窗口按插图本身裁切。窗口下运行 [archive_art.test_marks](../../tests/suites/archive_art.gd)，核对音效次数、取消、各自定格和减弱动效。Linux 软件渲染 Compatibility 窗口通过 54 项。
 
+### 开场和结局复核
+
+[分镜对照](../../pictures/档案精修/README.md#开场与结局)与 [PR #127](https://github.com/wd-fz/wdfz/pull/127) 同步。开场补全黑板托盘与试卷纸面，北门复用街道、关卡和后视镜，西门补核验装置。实验台的电量、导轨与悬浮物跟随时间轴。停机由近到远，接待证在双方同时握住以后才换手。放学楼梯改用校园通行折线，镜头可看清平台转弯。对照截图取自档案，行走、递接、断电和倒拖另由 [回放测试](../../tests/suites/archive_art.gd)检查。
+
 ## 复核方式
 
 使用 Godot 4.7.2，先导入项目。横屏回放的编号取当前档案顺序，脚本默认覆盖全部死亡条目和独立敲门条目。自选取帧比例为 0 到 1 的小数，画质设置取 0 到 4。用 `--character=lin`、`qiao`、`shen` 或 `xu` 固定演出角色，省略该参数时按条目轮换。`--size=960x540` 指定输出分辨率，`--steady` 关闭晃动、镜头动态和扭曲，`--reduced` 选择减少闪光。省略自选比例时，桌面输出五帧，`--mobile` 或 `--reduced` 单取 72% 帧。图像输出在 `build/previews/death-direction/`。
