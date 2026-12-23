@@ -41,6 +41,8 @@ var muted := false:
 ## The old "音乐／环境" switch: beds, melody and ambient events (not the game's warning sounds).
 var ambience := true
 var enabled := true
+var holding_cues := false
+var _held_cues: Array[Callable] = []
 var played: Array[String] = []   # last plays, for tests
 
 var _index: Dictionary = {}
@@ -246,6 +248,19 @@ func stop_audition() -> void:
 		_audition.stop()
 
 
+## The archive draws its opening shot before starting the clock. Hold both
+## positional cues and director-owned voices on that isolated mixer only.
+func hold_cue(cue: Callable) -> void:
+	_held_cues.append(cue)
+
+
+func release_cues() -> void:
+	holding_cues = false
+	for cue in _held_cues:
+		if cue.is_valid(): cue.call()
+	_held_cues.clear()
+
+
 ## One recipe. opts (as in sound-player.js): k loudness, pan −1…1, lp muffled (1 = clear), pitch,
 ## at delay in seconds; pos (Vector3) plays it at a place in the world instead of a pan.
 func play(id: String, opts: Dictionary = {}) -> bool:
@@ -254,6 +269,9 @@ func play(id: String, opts: Dictionary = {}) -> bool:
 		opts = opts.duplicate()
 		opts["pos"] = coordinate_frame.to_global(opts["pos"])
 		opts["world_pos"] = true
+	if holding_cues:
+		hold_cue(play.bind(id,opts.duplicate()))
+		return true
 	played.append(id)
 	if played.size() > 60:
 		played.pop_front()
@@ -397,6 +415,7 @@ func ear_pressure(intensity: float) -> void:
 
 
 func stop_all() -> void:
+	_held_cues.clear()
 	ear_pressure(0.0)
 	stop()
 	stop_audition()

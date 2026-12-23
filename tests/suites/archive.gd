@@ -68,6 +68,8 @@ func ready_for_replay(flow: ArchiveFlow) -> void:
 		if not flow.preparing(): break
 		await _frames(1)
 	check(not flow.preparing() and flow.active() and flow.stage.on,"replay starts after preparation")
+	check(flow.stage.drawn and not flow.stage.covered and not flow.stage.audio.holding_cues,
+		"only a completed draw hands the first shot to the player")
 	check(not is_instance_valid(cover) or not cover.is_visible_in_tree(),
 		"no loading footer or oil overlay obscures the first playable archive frame")
 
@@ -115,8 +117,28 @@ func test_app() -> void:
 	var original_files := files(app.saves.path.get_base_dir())
 	var original_pose := app.player.capture_pose().duplicate(true)
 	var original_audio := app.audio._rng.state
+	flow._select_entry("patrol")
+	check(flow._preview == null,"focus changes never synchronously load a shot")
+	flow._read_after = 0
+	flow._select_entry("patrol")
+	check(flow._preview != null and not flow.active() and flow.stage == null,"a settled selection can only warm resources")
+	flow._select_entry("end:car")
+	app.ui.ach_panel.hide()
+	flow._preview_selection()
+	check(flow._preview == null and not flow.is_processing(),"closing the list stops speculative reading")
+	flow.open()
+	flow._select_entry("patrol")
+	flow._read_after = 0
+	flow._select_entry("patrol")
+	flow._notification(Node.NOTIFICATION_OS_MEMORY_WARNING)
+	check(flow._preview == null and flow._selection.is_empty(),"memory pressure clears the archive selection")
+	flow._select_entry("patrol")
+	flow._read_after = 0
+	flow._select_entry("patrol")
+	var selected := flow._preview
 	check(flow.play("patrol") and flow.preparing() and app.ui.loading() and not flow.stage.on,
 		"replay acknowledges input before the stage clock starts")
+	check(flow._pending == selected and flow._preview == null,"a validated click adopts the selected read")
 	check(not flow.play("patrol"),"repeated clicks do not start another load")
 	await _frames(1)
 	var abandoned := flow.stage
@@ -124,6 +146,20 @@ func test_app() -> void:
 	await _frames(2)
 	check(not flow.active() and not app.ui.loading() and not is_instance_valid(abandoned) and app.ui.ach_panel.visible,
 		"leaving a partially prepared replay restores the archive")
+	check(flow.play("end:car"),"start a replay with an immediate sound cue")
+	for frame in 1200:
+		if flow.stage.on: break
+		await process_frame
+	var first := flow.stage
+	check(flow.preparing() and app.ui.loading() and first.covered and first.on and first.elapsed == 0.
+		and not first._skip.visible and not first.can_process() and not first.cut.can_process()
+		and first.audio.played.is_empty(), "the hidden first shot cannot advance, play sound or intercept the cancel button")
+	app.ui.loading_screen.leave_requested.emit()
+	check(flow.play("patrol"),"a replacement may start while the cancelled first shot is being disposed")
+	await ready_for_replay(flow)
+	check(not is_instance_valid(first) and flow.stage.death.fx=="patrol","the previous draw cannot reveal the replacement")
+	flow.stop(true)
+	await _frames(2)
 	var list := flow.rules.entries.values()
 	list.append(ArchiveFlow.KNOCK)
 	for entry: Dictionary in list:
@@ -138,6 +174,7 @@ func test_app() -> void:
 			check(stage.router.world_instance().has_node("Model"), "on-site cameras keep their actual backdrop")
 		if entry.get("cut","")=="car":
 			check(stage.router.warm("out"),"the road is ready before the camera leaves the garage")
+			check(stage.audio.played.count("scene.engine")==1,"the initial engine cue survives the handoff exactly once")
 		if entry["id"]=="end:face":
 			var gate := stage.cut as EndingCut
 			check(stage.player.view_motion.shake_enabled and is_equal_approx(stage.player.view_motion.shake_strength,.4)

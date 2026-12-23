@@ -723,12 +723,13 @@ func _prepare_school_entry(world_id: String, entry_pose: Variant, generation: in
 	if connected:
 		visual_ids.remove_at(visual_ids.find(world_id))
 		visual_ids.insert(0, world_id)
-	school.warm_entry_models(visual_ids)
+	school.warm_entry_models(visual_ids,connected)
+	var total := maxi(1,school.entry_models_left())
 	var shown := -1
 	while school.entry_models_left() > 0:
-		var complete := visual_ids.size() - school.entry_models_left()
+		var complete := total - school.entry_models_left()
 		if shown != complete:
-			ui.set_loading(0.45 + 0.45 * float(complete) / visual_ids.size())
+			ui.set_loading(0.45 + 0.45 * float(complete) / total)
 			shown = complete
 		await get_tree().process_frame
 		if generation != _load_generation: return

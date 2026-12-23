@@ -116,13 +116,14 @@ func activate() -> void:
 	add_child(chalk)
 	phantoms = Phantoms.new()
 	add_child(phantoms)
-	traces = Traces.new()
-	traces.ground_height=visual_ground.height
-	traces.name = "Traces"
-	add_child(traces)
-	traces.build(scene_id, layout if is_room() else null, CampusWorld.pending_traces)
-	_traces_seen = CampusWorld.pending_traces.size()
-	_trace_data=CampusWorld.pending_traces.duplicate(true)
+	if traces == null:
+		traces = Traces.new()
+		traces.name = "Traces"
+		add_child(traces)
+		_traces_seen = -1
+	traces.ground_height = visual_ground.height
+	traces.show()
+	sync_traces(CampusWorld.pending_traces)
 	ground_items = GroundItems.new()
 	ground_items.ground_height = visual_ground.height
 	add_child(ground_items)
@@ -709,6 +710,10 @@ func configure_rendering(options: Dictionary, camera: Camera3D = null, replacing
 func discard_resident_model() -> void:
 	var model := get_node_or_null("Model")
 	if model == null or runtime_active or scene_id == "out": return
+	if is_instance_valid(_garage_shadow): _garage_shadow.free()
+	if traces != null:
+		traces.free()
+		traces = null
 	visual_ground.set_model(null)
 	_door_leaves.clear()
 	_lift_leaves.clear()
@@ -1272,6 +1277,49 @@ func show_car_candidates(cells: PackedStringArray) -> void:
 
 
 var _garage_shadow: OtherworldFigure
+
+
+## Build on the detached staging region. Nothing in the destination is
+## mutated until the draw finishes. Cancelling frees these with the viewport.
+func draw_entry_props(view: SubViewport, target: CampusWorld, eye: Camera3D) -> void:
+	if target.runtime_active: return
+	if target._fixed_props == null:
+		loot_fixtures = target.loot_fixtures
+		set_fixed_props_visible(true)
+		_fixed_props.reparent(view, false)
+	if scene_id != GarageModule.ROOM: return
+	traces = Traces.new()
+	traces.name = "Traces"
+	view.add_child(traces)
+	# Only static marks. Read the actual session's leftovers on activation.
+	traces.build(scene_id, layout)
+	_garage_shadow = OtherworldFigure.garage_shadow()
+	_garage_shadow.prepare_garage_face()
+	# At the entrance the figure is in the central aisle, well outside
+	# the camera fill. A close-up compiles a different local-light variant.
+	_garage_shadow.position = Vector3(0., eye.position.y - CameraMotion.EYE, 0.)
+	_garage_shadow.rotation.y = eye.rotation.y + PI
+	view.add_child(_garage_shadow)
+
+
+func keep_entry_props(staged: CampusWorld) -> void:
+	if runtime_active: return
+	if _fixed_props == null and staged._fixed_props != null:
+		_fixed_props = staged._fixed_props
+		observation_props = staged.observation_props
+		broadcast_props = staged.broadcast_props
+		_fixed_props.hide()
+		_fixed_props.reparent(self, false)
+	if staged.traces != null and traces == null:
+		traces = staged.traces
+		traces.hide()
+		traces.reparent(self, false)
+		_traces_seen = 0
+		_trace_data = []
+	if is_instance_valid(staged._garage_shadow) and not is_instance_valid(_garage_shadow):
+		_garage_shadow = staged._garage_shadow
+		_garage_shadow.hide()
+		_garage_shadow.reparent(self, false)
 
 
 func show_garage_shadow(visible_now: bool, scene_pos: Vector2, height: float,

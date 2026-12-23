@@ -157,7 +157,10 @@ func _route() -> Array:
 			var last := before
 			var next_report := before + 5000000
 			while true:
-				await process_frame
+				# The route starts in frame_post_draw. Waiting only for process_frame
+				# can switch away from a cached model before it is ever rendered.
+				if DisplayServer.get_name() == "headless": await process_frame
+				else: await RenderingServer.frame_post_draw
 				var now := Time.get_ticks_usec()
 				times.append((now - last) / 1000.0)
 				last = now
@@ -174,7 +177,8 @@ func _route() -> Array:
 						" frames=", times.size(), " switch_ms=", (switched - before) / 1000.0,
 						" ", _route_status(school, region, collider), " pipelines=", pipelines, " -> ", _pipelines())
 					next_report = now + 5000000
-			if not region.has_node("Model") or region.get_node_or_null("Collision") != collider or school.active != id:
+			var model := region.get_node_or_null("Model") as Node3D
+			if model == null or not model.is_visible_in_tree() or region.get_node_or_null("Collision") != collider or school.active != id:
 				printerr("Route lost model, collision or destination ", origin, " -> ", id, " ", _route_status(school, region, collider))
 				return []
 			_record_residency(id)
@@ -183,6 +187,8 @@ func _route() -> Array:
 				"switch_ms": (switched - before) / 1000.0, "model_ms": (last - before) / 1000.0,
 				"frames_ms": _stats(times), "pipelines_before": pipelines, "pipelines_after": _pipelines(),
 				"phases_usec": costs if not cached and costs.get("id") == id else {}})
+			# Keep completed timings even if a later crossing fails.
+			print("ROUTE LEG ", JSON.stringify(results.back()))
 		itinerary.reverse()
 	return results
 
@@ -345,6 +351,7 @@ func _run() -> void:
 		return
 	_record_residency("out")
 	if OS.get_cmdline_user_args().has("--route"):
+		report["route_sample"] = "process_frame" if headless else "frame_post_draw"
 		report["route"] = await _route()
 		if report.route.is_empty():
 			_fail("buffered region route failed")

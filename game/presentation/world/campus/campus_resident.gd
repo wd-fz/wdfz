@@ -12,6 +12,9 @@ const PORTAL_VIEW_HEIGHT := 1.5
 const MODEL_RETRY_MS := 10000
 const EVICTION_INTERVAL_MS := 400
 const VISUAL_BUDGET_USEC := 2300
+# Interiors with expensive first-use material and light combinations.
+# These never change portal visibility or the permanent collision set.
+const ENTRY_INTERIORS := ["admin1", "garage1", "lab2"]
 const DETAIL_LIMIT := 12
 const MOBILE_DETAIL_LIMIT := 4
 const MEMORY_PROBE_INTERVAL_MS := 10000
@@ -34,6 +37,11 @@ var _visible_neighbours := PackedStringArray()
 var _preview_lights: Dictionary = {}
 var _wanted := PackedStringArray()
 var _entry_models := PackedStringArray()
+var _optional_entry := PackedStringArray()
+var _first_view: SubViewport
+var _draw_requested := 0
+var _draw_started := 0
+var _specializations := 0.
 var _retry_after: Dictionary = {}
 var _worker: Thread
 var _staging: CampusWorld
@@ -110,12 +118,25 @@ func prepare(id: String, with_model: bool = true) -> CampusWorld:
 	return world
 
 
-func warm_entry_models(ids: PackedStringArray) -> void:
+func warm_entry_models(ids: PackedStringArray, include_interiors: bool = false) -> void:
 	_warm_figure()
 	_entry_models.clear()
+	_optional_entry.clear()
+	var details := 0
 	for id: String in ids:
+		if not permanent_model(id): details += 1
 		if not _current(regions[id]):
 			_entry_models.append(id)
+	if not include_interiors or _low_memory: return
+	# Keep the spawn and its neighbours first. Leave a slot for an immediate
+	# crossing on smaller devices, even when loading a save on another floor.
+	var limit := MOBILE_DETAIL_LIMIT - 1 if mobile_streaming else DETAIL_LIMIT
+	for id: String in ENTRY_INTERIORS:
+		if details >= limit: break
+		if ids.has(id) or not regions.has(id) or _current(regions[id]): continue
+		_optional_entry.append(id)
+		_entry_models.append(id)
+		details += 1
 
 
 func has_pending_model(id: String) -> bool:
@@ -135,6 +156,7 @@ func entry_models_left() -> int:
 
 func cancel_entry_models() -> void:
 	_generation += 1
+	_optional_entry.clear()
 	_entry_models.clear()
 	_retry_after.clear()
 	_drop_detached()
@@ -353,6 +375,8 @@ func _consume_android_trim() -> void:
 func trim_memory(pressure: bool) -> void:
 	if pressure: SchoolObjectModels.release_catalogues()
 	_low_memory = _low_memory or pressure
+	for id in _optional_entry: _entry_models.erase(id)
+	_optional_entry.clear()
 	_figure_resource = null
 	_figure_path = ""
 	_figure_requested = ""
@@ -401,13 +425,14 @@ func _release_distant_model() -> bool:
 		count += 1
 		if _wanted.has(id) or id == active: continue
 		var distance := world.position.distance_squared_to(_view_at)
-		if not near_view(id, _view_at, active, 22.0): distance += 1e6
+		if not near_view(id, _view_at, active, 22.0) and id not in ENTRY_INTERIORS: distance += 1e6
 		if distance > farthest:
 			candidate = world
 			farthest = distance
 	if candidate == null: return false
 	var limit := MOBILE_DETAIL_LIMIT if mobile_streaming else DETAIL_LIMIT
-	if not _low_memory and count <= limit and near_view(candidate.scene_id, _view_at, active, 22.0): return false
+	if not _low_memory and count <= limit:
+		if candidate.scene_id in ENTRY_INTERIORS or near_view(candidate.scene_id, _view_at, active, 22.0): return false
 	# Releasing a model also frees GPU resources. Limit it to one outside the crossing.
 	candidate.discard_resident_model()
 	return true
@@ -555,7 +580,11 @@ func _drop_detached() -> void:
 		if _openings.busy(): return
 		_openings.join()
 		_openings = null
-	if _candidate != null: _candidate.free()
+	if _first_view != null:
+		# During tree exit the viewport still owns the detached visual.
+		_first_view.queue_free()
+		_first_view = null
+	elif _candidate != null: _candidate.free()
 	_candidate = null
 	_surfaces = null
 	_loaded = null
@@ -648,11 +677,68 @@ func _advance_model() -> void:
 			_phase += 1
 			if Time.get_ticks_usec() - start >= VISUAL_BUDGET_USEC: return
 		start = Time.get_ticks_usec()
+	if _first_view != null:
+		if Engine.get_frames_drawn() == _draw_requested: return
+		if _specializations >= 0. and Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_SPECIALIZATION) > _specializations:
+			# The first draw may still be using a fallback pipeline. Exercise
+			# the specialized one once before releasing the staging viewport.
+			_specializations = -1.
+			_draw_requested = Engine.get_frames_drawn()
+			_first_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+			return
+		_measure["draw_wall"] = Time.get_ticks_usec() - _draw_started
+		_first_view.remove_child(_candidate)
+		var destination: CampusWorld = regions[_staging.scene_id]
+		destination.keep_entry_props(_staging)
+		_first_view.free()
+		_first_view = null
+	elif _entry_models.has(_staging.scene_id) and _staging.scene_id in ENTRY_INTERIORS \
+			and not _low_memory and not CampusStream.uses_dummy_renderer():
+		_draw_entry()
+		return
 	var model := _candidate
 	_candidate = null
 	_accept_model(model)
 	_measure["mount"] = Time.get_ticks_usec() - start
 	last_visual_costs = _measure
+
+
+## Opening the file does not compile every light/material pipeline. Draw the
+## finished model while the loading screen is still up, then hand that
+## same node to the resident. No duplicate meshes, player or gameplay world.
+func _draw_entry() -> void:
+	_draw_started = Time.get_ticks_usec()
+	_draw_requested = Engine.get_frames_drawn()
+	_specializations = Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_SPECIALIZATION)
+	var main := get_viewport()
+	_first_view = SubViewport.new()
+	_first_view.size = Vector2i(96,54)
+	_first_view.own_world_3d = true
+	_first_view.gui_disable_input = true
+	# Mobile uses different render passes when scaling or screen-space AA
+	# prevents the post-process subpass. Keep the same pipeline as gameplay.
+	_first_view.scaling_3d_mode = main.scaling_3d_mode
+	_first_view.scaling_3d_scale = main.scaling_3d_scale
+	_first_view.screen_space_aa = main.screen_space_aa
+	_first_view.msaa_3d = main.msaa_3d
+	_first_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+	add_child(_first_view)
+	var eye := Camera3D.new()
+	var pose := CampusData.rules().default_spawn(_staging.scene_id)
+	eye.position = Vector3(pose.position[0],pose.position[1]+CameraMotion.EYE,pose.position[2])
+	eye.rotation = Vector3(pose.pitch,pose.yaw,0.)
+	eye.fov = 95.
+	_first_view.add_child(eye)
+	eye.make_current()
+	var lamps := CampusLighting.new()
+	lamps.resident = true
+	lamps.options = _staging.render_options
+	_first_view.add_child(lamps)
+	lamps.setup(_staging.scene_id,_staging.layout,null,0.)
+	if _staging.scene_id == GarageModule.ROOM: lamps.garage_depth = 1.
+	_staging.draw_entry_props(_first_view, regions[_staging.scene_id], eye)
+	lamps.update(0.,700.,eye)
+	_first_view.add_child(_candidate)
 
 
 func _accept_model(model: Node3D) -> void:
@@ -663,7 +749,9 @@ func _accept_model(model: Node3D) -> void:
 	if _requested_quality != CampusData.tier:
 		if model != null: model.free()
 		return # An entry ticket stays pending until its current detail tier is ready.
-	if entry: _entry_models.erase(id)
+	if entry:
+		_entry_models.erase(id)
+		_optional_entry.erase(id)
 	if model == null:
 		if entry or _wanted.has(id): _retry_after[id] = Time.get_ticks_msec() + MODEL_RETRY_MS
 		return

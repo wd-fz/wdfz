@@ -152,6 +152,8 @@ func _sync_progress() -> void:
 
 func show_replay() -> void:
 	_replay = true
+	fade_in = 0.0
+	modulate.a = 1.0
 	_team_status.text = "正在准备重播"
 	_leave.text = "返回档案馆"
 	_team.show()

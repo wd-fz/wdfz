@@ -60,6 +60,9 @@ static func _idle() -> AudioStreamWAV:
 
 
 func sample(t: float) -> void:
+	if is_instance_valid(_mixer) and _mixer.holding_cues:
+		_mixer.hold_cue(sample.bind(t))
+		return
 	if not is_instance_valid(_mixer) or not _mixer.enabled or _mixer.muted or t<_last:
 		stop()
 		_last = maxf(_last,t)
