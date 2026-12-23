@@ -16,7 +16,7 @@ def hits(cid, times, length=.3, low=50, high=None, clean=10):
 
 # ---- somebody, perhaps ----
 
-@sfx("dread.knock", "distant", 4, vary=(.03, .1), level=2)
+@sfx("dread.knock", "distant", 4, vary=(.03, .1), level=3)
 def knock(gen, take):
     """Three on a door, down the corridor."""
     h = [hits(412855, (1.57, 1.82, 2.05), .2), hits(151088, (.25, .57, .87), .26), hits(209221, (.78, 1.05, 1.27), .2), hits(412855, (1.82, 2.05, 2.30), .2)][take]
@@ -28,19 +28,22 @@ def knock(gen, take):
     return far(dsp.mix(1.25, parts), "hall", 13, blocked=.25)
 
 
-@sfx("dread.steps", "distant", 4, vary=(.03, .1), level=2)
+@sfx("dread.steps", "distant", 4, vary=(.03, .1), level=12)
 def walk_past(gen, take):
-    """Leather soles going away along the corridor."""
-    s = hits(118985, (3.30, 3.94, 4.50, 5.09, 5.71, 2.14, 1.56), .20, 60, 9000)
+    """Leather soles going away along the corridor. The tap of the heel is what carries."""
+    s = [dsp.shelf(dsp.shelf(x, 1000, 11), 380, -4, high=False)
+         for x in hits(118985, (3.30, 3.94, 4.50, 5.09, 5.71, 2.14, 1.56), .20, 60, 9000)]
     n, t, parts = 5 + take % 3, 0.0, []
     for i in range(n):
-        x = warp(s[(i * 2 + take) % 7], gen, .04)
-        parts.append((far(x, "hall", 7 + 1.4 * i, blocked=.1 + .04 * i), t, gen.uniform(.8, 1)))
+        x = level(warp(s[(i * 2 + take) % 7], gen, .04))
+        tap = dsp.modal([(1240, 1, .011), (1980, .8, .008), (3150, .5, .006)], .06, gen, spread=.05)
+        x = dsp.mix(.24, [(x, 0, 1), (level(tap), .004, .22)])
+        parts.append((far(x, "hall", 7 + 1.4 * i, blocked=.03 + .03 * i), t, gen.uniform(.8, 1)))
         t += gen.uniform(.41, .46)
     return join(t + .5, parts)
 
 
-@sfx("dread.chair", "distant", 3, vary=(.05, .1), level=2)
+@sfx("dread.chair", "distant", 3, vary=(.05, .1), level=7)
 def chair_above(gen, take):
     """A chair dragged across the floor above, then set down."""
     a, b = [(3.9, 4.62), (15.75, 16.5), (17.9, 18.65)][take]
@@ -66,7 +69,7 @@ def whisper_scrap(gen, take):
     return dsp.mix(t + .35, parts)
 
 
-@sfx("dread.door", "distant", 4, vary=(.05, .1), level=1)
+@sfx("dread.door", "distant", 4, vary=(.05, .1), level=5)
 def slow_door(gen, take):
     """A door pushed open slowly, until it meets the wall."""
     c, a = [(214873, .42), (104096, .06), (273466, 1.0), (377814, .55)][take]
@@ -85,7 +88,7 @@ def far_call(gen, take):
     return far(v, "stair", 9, el=20, blocked=.75, wet=1.3)
 
 
-@sfx("dread.run", "distant", 3, vary=(.02, .1), level=2)
+@sfx("dread.run", "distant", 3, vary=(.02, .1), level=6)
 def run_across(gen, take):
     """Ten quick steps from one side to the other. The voice itself moves (index `path`)."""
     s = hits(235470, (.04, .45, 2.06, 2.43, 2.89, 3.56, 3.85, 4.26), .15, 60, 7000)
@@ -160,7 +163,7 @@ def far_cry(gen, take):
     return far(v, "stair", 10, el=35, blocked=.9, wet=1.5)
 
 
-@sfx("distant.ball", "distant", 2, vary=(.02, .06), level=1)
+@sfx("distant.ball", "distant", 2, vary=(.02, .06), level=7)
 def ball(gen, take):
     """A ball let go of: each bounce sooner and softer."""
     h = hits(88499, (1.82, 2.35, 3.35, 4.2) if take == 0 else (2.35, 5.0, 4.2, 1.82), .12, 50, 6000, 14)

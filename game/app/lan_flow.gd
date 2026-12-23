@@ -852,7 +852,7 @@ func _event(e: Dictionary) -> void:
 			app.ui.show_notice(String(e.get("text", "")))
 			if panel.visible: panel.feedback(String(e.get("text", "")))
 		"sound": app.audio.play(String(e.get("cue", "dread.steps")), e.get("options", {}))
-		"steps": app.audio.play("dread.steps", {"k": 1.0})
+		"steps": app.steps_on_the_stairs()
 		"patrol_cue":
 			app._patrol_cue_sound(String(e["cue"]), {"pan": float(e["pan"])}, float(e["gain"]))
 		"garage_step":

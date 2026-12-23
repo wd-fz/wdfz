@@ -43,6 +43,10 @@ const BED_GAIN_DB := 4.0
 const STEP_TRIM_DB := 6.0
 ## One voice in space spreads its power over two ears; this makes it as loud as a flat one.
 const SPACE_DB := 3.0
+## Somebody else's feet go on growing from five metres to arm's length, by this much.
+const NEAR_DB := 6.0
+## The open air is louder than a corridor; what may be somebody still has to come through it.
+const OPEN_AIR := 1.6
 ## Sounds that travel while they last, in metres per second.
 const MOVES := {"dread.run": 5.5, "dread.steps": 1.3, "distant.ball": 0.9, "campus.car": 8.0}
 ## The building by itself: small, far and harmless.
@@ -330,6 +334,7 @@ func play(id: String, opts: Dictionary = {}) -> bool:
 	var k := maxf(0.0, float(opts.get("k", 1.0))) * (1.0 + (_rng.randf() * 2.0 - 1.0) * float(vary.get("g", 0.0)))
 	if k < 0.0005:
 		return true
+	if _space == "out" and (d["cat"] == "distant" or opts.get("place") is Dictionary): k *= OPEN_AIR
 	var db := _voice_db(take, d.cat, k)
 	var pitch := maxf(0.05, float(opts.get("pitch", 1.0)) * (1.0 + (_rng.randf() * 2.0 - 1.0) * float(vary.get("p", 0.0))))
 	var lp := float(opts.get("lp", 1.0))
@@ -387,7 +392,7 @@ func _ear() -> Camera3D:
 ## enough away that a few steps do not pass them; turning the head turns them the other way.
 func _from(opts: Dictionary, cam: Camera3D) -> Dictionary:
 	if opts.get("pos") is Vector3:
-		return {"at": opts["pos"], "unit": float(opts.get("unit", 5.0)), "max": float(opts.get("max_distance", 80.0)), "look": true, "far": 0.0}
+		return {"at": opts["pos"], "unit": float(opts.get("unit", 5.0)), "max": float(opts.get("max_distance", 80.0)), "look": true, "far": 0.0, "near": float(opts.get("near", 0.0))}
 	if cam == null: return {}
 	var bearing := 0.0
 	var metres := float(opts.get("metres", 12.0))
@@ -428,13 +433,16 @@ func _place_voice(stream: AudioStream, from: Dictionary, db: float, lp: float, c
 	p3.unit_size = float(from["unit"])
 	p3.max_distance = float(from["max"])
 	p3.volume_db = db + SPACE_DB
-	p3.max_db = p3.volume_db                # standing close to a source does not amplify it
+	# Standing close to a source does not amplify it, unless it asks for that (`near`, in dB).
+	p3.set_meta(&"near", float(from.get("near", 0.0)))
+	p3.max_db = p3.volume_db + float(from.get("near", 0.0))
 	if close:
 		p3.set_meta(&"bus", true)
 		p3.bus = &"SceneClose"
 	elif p3.has_meta(&"bus"):
 		p3.remove_meta(&"bus")
-	var shut := 0.0 if lp >= 0.98 else (0.3 if lp >= 0.5 else 0.75)
+	# "Muffled" only says it is out of sight, and round a corner is not behind a closed door.
+	var shut := 0.0 if lp >= 0.98 else (0.3 if lp >= 0.5 else 0.5)
 	p3.set_meta(&"told", shut)
 	p3.set_meta(&"look", bool(from["look"]) and not close)
 	p3.set_meta(&"unit", p3.unit_size)
@@ -626,6 +634,7 @@ func step_on(surface: String, k: float = 1.0, opts: Dictionary = {}) -> void:
 		if opts.has(key):
 			o[key] = opts[key]
 	if opts.has("bearing") or opts.has("pos"): o.erase("pan")
+	if opts.has("pos"): o["near"] = NEAR_DB
 	o["pitch"] = float(o["pitch"]) * float(opts.get("pitch", 1.0))
 	play("step." + surface if has("step." + surface) else "step.tile", o)
 	if surface == "court" and _rng.randf() < 0.12:
@@ -1078,7 +1087,9 @@ func _ambient(delta: float, ctx: Dictionary, out: bool, night: float, garage: bo
 	if _next_stinger <= 0.0:
 		_next_stinger = _rng.randf_range(26.0, 64.0)
 		if not hunted:
-			play(STINGERS[_rng.randi() % STINGERS.size()], {"bearing": _rng.randf_range(-PI, PI), "metres": _rng.randf_range(8.0, 20.0), "k": _rng.randf_range(0.75, 1.0), "lp": 0.4 if _rng.randf() < 0.4 else 1.0})
+			var id: String = STINGERS[_rng.randi() % STINGERS.size()]
+			# The patroller's own warning is dread.steps: a chance one stays as faint as a real one that far off.
+			play(id, {"bearing": _rng.randf_range(-PI, PI), "metres": _rng.randf_range(8.0, 20.0), "k": _rng.randf_range(0.75, 1.0) * (0.55 if id == "dread.steps" else 1.0), "lp": 0.4 if _rng.randf() < 0.4 else 1.0})
 	if not out and not garage and night > 0.5:
 		_next_indoor -= delta
 		if _next_indoor <= 0.0:

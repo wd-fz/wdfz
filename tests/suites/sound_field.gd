@@ -166,6 +166,42 @@ func test_walls() -> void:
 	await _frames(2)
 
 
+## What the engine makes of a voice `metres` away.
+func _heard(voice: AudioStreamPlayer3D, metres: float) -> float:
+	return minf(voice.volume_db + linear_to_db(float(voice.get_meta(&"unit")) / metres), voice.max_db)
+
+
+## Somebody coming closer can be heard to come closer, and a warning comes through the wind.
+func test_warning() -> void:
+	var before := root.get_camera_3d()
+	var camera := _ear()
+	var audio := AudioFx.new()
+	root.add_child(audio)
+	audio.step_on("tile", 1.5, {"pos": Vector3(0, 0, -5), "world_pos": true})
+	var feet := _last(audio)
+	var rise: Array[float] = []
+	for metres: float in [16.0, 8.0, 5.0, 3.5, 2.6]: rise.append(_heard(feet, metres))
+	check(range(1, rise.size()).all(func(i: int) -> bool: return rise[i] > rise[i - 1] + 2.0), "every stretch closer is louder, down to arm's length (%s)" % [rise])
+	check(is_equal_approx(_heard(feet, 0.5) - _heard(feet, 5.0), AudioFx.NEAR_DB), "but never more than that much louder")
+	audio.play("world.pipe", {"pos": Vector3(0, 0, -5), "world_pos": true})
+	check(is_equal_approx(_heard(_last(audio), 0.5), _heard(_last(audio), 5.0)), "a thing one stands next to is not amplified")
+	var heard := {}
+	for space: String in ["hall", "out"]:
+		audio._space = space
+		for id: String in ["dread.door", "threat.breath", "world.pipe"]:
+			audio._rng.seed = 7
+			audio.play(id, {"k": 0.22, "place": {"pan": 0.3, "behind": false, "muffled": false, "m": 18.0}} if id != "world.pipe" else {"k": 0.22, "bearing": 0.3})
+			heard[space + id] = _last(audio).volume_db
+	var lift := linear_to_db(AudioFx.OPEN_AIR)
+	check(is_equal_approx(heard["outdread.door"] - heard["halldread.door"], lift) and is_equal_approx(heard["outthreat.breath"] - heard["hallthreat.breath"], lift), "outdoors a warning is lifted over the wind")
+	check(is_equal_approx(heard["outworld.pipe"], heard["hallworld.pipe"]), "and the scenery is not")
+	audio.stop_all()
+	audio.queue_free()
+	camera.queue_free()
+	if is_instance_valid(before): before.make_current()
+	await _frames(2)
+
+
 ## Silence is the ground state: what is always on stays far below what happens.
 func test_stillness() -> void:
 	var before := root.get_camera_3d()
@@ -302,6 +338,15 @@ func test_app() -> void:
 	app.audio.garage_step({"x": 0.0, "y": 0.0}, Vector3.ZERO)
 	app.audio.garage_step({"x": 0.0, "y": 0.0, "coin": true}, Vector3.ZERO)
 	check(app.audio.played == ["step.garage", "foley.coin"], "a coin on the garage floor is not a footstep")
+	app.audio.played.clear()
+	app.paper()._emit("steps")
+	app._apply_paper_events()
+	var feet: Array = app.audio._pool3.filter(func(voice: AudioStreamPlayer3D) -> bool: return voice.playing and voice.stream.resource_path.get_file().begins_with("dread.steps"))
+	var stairs: Array = CampusData.rules().stair_doorways(app.session.world_id).map(func(door: Dictionary) -> Vector2: return door["center"])
+	var me := Vector2(app.player.position.x, app.player.position.z)
+	stairs.sort_custom(func(a: Vector2, b: Vector2) -> bool: return me.distance_to(a) < me.distance_to(b))
+	var at := app.audio.coordinate_frame.to_local(feet[0].global_position) if feet.size() == 1 else Vector3.INF
+	check(stairs.size() == 2 and stairs[0].distance_to(Vector2(at.x, at.z)) < 0.01, "footsteps by the stairs come from the nearest staircase")
 	app.return_to_menu()
 	app.queue_free()
 	await _frames(2)

@@ -5283,6 +5283,15 @@ func _show_plane(plane: PaperPlaneModule) -> void:
 		ui.show_paper_time(plane.read_window() - float(e["t"]), plane.read_window())
 
 
+## "Over by the stairs, footsteps start up": from the nearest staircase of this floor.
+func steps_on_the_stairs() -> void:
+	var here := Vector2(player.position.x, player.position.z)
+	var nearest := Vector2.INF
+	for door: Dictionary in CampusData.rules().stair_doorways(session.world_id):
+		if not nearest.is_finite() or here.distance_to(door["center"]) < here.distance_to(nearest): nearest = door["center"]
+	audio.play("dread.steps", {"k": 0.8, "pos": Vector3(nearest.x, player.position.y + 0.2, nearest.y), "unit": 8.0} if nearest.is_finite() else {"k": 0.45})
+
+
 func _apply_paper_events() -> void:
 	var plane := paper()
 	if plane == null:
@@ -5300,7 +5309,7 @@ func _apply_paper_events() -> void:
 				_apply_paper_events()
 			"steps":
 				ui.hide_choice()
-				audio.play("dread.steps", {"k": 1.0})
+				steps_on_the_stairs()
 			"read":
 				_choice_count += 1
 				var mine := _choice_count

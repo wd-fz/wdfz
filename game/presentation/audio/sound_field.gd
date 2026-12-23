@@ -70,7 +70,7 @@ static func point(voice: AudioStreamPlayer3D, ear: Transform3D, enclosed: float 
 	# The engine scales the shelf by how far the voice is below full level.
 	var level := voice.volume_db
 	if voice.attenuation_model == AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE:
-		level -= maxf(0.0, linear_to_db(metres / voice.unit_size))
+		level += minf(linear_to_db(voice.unit_size / maxf(metres, 0.01)), float(voice.get_meta(&"near", 0.0)))
 	voice.attenuation_filter_db = -dull * SHELF_SCALE / maxf(0.2, 1.0 - db_to_linear(minf(level, 0.0)))
 	voice.attenuation_filter_cutoff_hz = lerpf(3600.0, 850.0, shut)
 
