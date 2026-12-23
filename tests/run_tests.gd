@@ -184,6 +184,8 @@ func _run_features() -> void:
 	await sound_field.test_loops_take_turns()
 	print("CASE: sound_field.test_read_ahead")
 	await sound_field.test_read_ahead()
+	print("CASE: sound_field.test_browser")
+	await sound_field.test_browser()
 	print("CASE: sound_field.test_app")
 	await sound_field.test_app()
 	var bell_tails := preload("res://tests/suites/bell_tails.gd").new(self)

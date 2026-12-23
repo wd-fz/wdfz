@@ -14,6 +14,8 @@ else:
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 CHUNK = 16 * 1024 * 1024
+# The end of the engine's audio start-up, before it makes its first bus.
+AUDIO_READY = "GodotAudio.audioPositionWorkletPromise=ctx.audioWorklet.addModule(path);"
 
 
 def pack(source, target):
@@ -29,6 +31,13 @@ def pack(source, target):
     return parts
 
 
+def own_sound(engine):
+    """Have the engine's audio hand its voices to sound.js."""
+    if engine.count(AUDIO_READY) != 1:
+        raise ValueError("The engine's audio start-up has changed: check tools/web/sound.js against it")
+    return engine.replace(AUDIO_READY, AUDIO_READY + "globalThis.campusSound?.attach(GodotAudio);")
+
+
 def assemble(source, target):
     if target.exists() and any(target.iterdir()):
         raise SystemExit("Choose an empty output directory")
@@ -38,6 +47,9 @@ def assemble(source, target):
     for asset in source.glob("index.*"):
         if asset.suffix in (".js", ".wasm", ".png"):
             shutil.copyfile(asset, target / asset.name)
+    engine = target / "index.js"
+    engine.write_text(own_sound(engine.read_text(encoding="utf-8")), encoding="utf-8")
+    shutil.copyfile(HERE / "sound.js", target / "sound.js")
     raw = (source / "index.html").read_text(encoding="utf-8")
     config = json.loads(re.search(r"const GODOT_CONFIG = (.*);", raw)[1])
     parts = pack(source / "index.pck", target)

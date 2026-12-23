@@ -89,7 +89,8 @@ var _look := 0
 var _drive_step_t := 0.0
 var _beds: Dictionary = {}      # name → {player, gain}
 var _stands: Dictionary = {}    # name → {player, gain, at}: loops that stand in the world
-var _began := false             # a loop has started in this update
+var _began := false             # a loop has started in this picture
+var _picture := -1
 var _delayed: Array = []        # [time, id, opts]
 var _voice_fades: Dictionary = {} # pooled voice -> cancellable fade; reuse must revoke it
 var _rng := RandomNumberGenerator.new()
@@ -140,6 +141,7 @@ func _ready() -> void:
 		var p3 := AudioStreamPlayer3D.new()
 		p3.name = "Sfx3D%d" % i
 		SoundField.prepare(p3)
+		SoundField.give_ears(p3, &"Sfx")
 		add_child(p3)
 		_pool3.append(p3)
 	for i in TAILS:
@@ -156,12 +158,11 @@ func _ready() -> void:
 func _make_buses() -> void:
 	for b: String in BUSES:
 		if AudioServer.get_bus_index(b) < 0:
-			AudioServer.add_bus()
+			AudioServer.bus_count += 1        # add_bus() puts it in the wrong place in a browser
 			AudioServer.set_bus_name(AudioServer.bus_count - 1, b)
 	for pair: Array in [["AtmosWorld", "Master"], ["Beds", "AtmosWorld"], ["Room", "AtmosWorld"], ["Sfx", "AtmosWorld"],
 			["SfxSoft", "Sfx"], ["SfxMuffled", "Sfx"], ["SceneClose", "Sfx"], ["Ui", "Master"]]:
 		AudioServer.set_bus_send(AudioServer.get_bus_index(pair[0]), pair[1])
-	SoundField.make_buses(&"Sfx")
 	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Beds"), BED_GAIN_DB - OUTPUT_GAIN_DB)
 	# Muffled: audio.js chain() lowpass 350 + 9000·lp² (lp 0.35–0.55 behind a wall; 0.6–0.7 softer).
 	for pair: Array in [["SceneClose", 1100.0], ["SfxMuffled", 1800.0], ["SfxSoft", 3600.0], ["Beds", 900.0], ["AtmosWorld", 1750.0]]:
@@ -200,6 +201,7 @@ func _make_buses() -> void:
 		limiter.pre_gain_db = OUTPUT_GAIN_DB
 		limiter.ceiling_db = -1.0
 		return limiter)
+	for i in AudioServer.bus_count: WebSound.tell(AudioServer.get_bus_name(i))
 
 
 func _ensure_effect(bus: String, kind: String, make: Callable) -> void:
@@ -248,8 +250,13 @@ func _stream(rel: String, looped: bool) -> AudioStream:
 	if s is AudioStreamOggVorbis and (s as AudioStreamOggVorbis).loop != looped:
 		s = s.duplicate()
 		(s as AudioStreamOggVorbis).loop = looped
+	if looped and WebSound.page != null: s = WebSound.shortened(s, rel)
 	_streams[key] = s
 	return s
+
+
+func loop_of(bed: String) -> AudioStream:
+	return _stream("beds/" + bed + ".ogg", true)
 
 
 ## Every recording the index names, the loops first: they are the large ones.
@@ -270,6 +277,16 @@ func read_ahead() -> void:
 	_halt = Semaphore.new()
 	_reader = Thread.new()
 	if _reader.start(_read.bind(recordings(), _halt), Thread.PRIORITY_LOW) != OK: _reader = null
+
+
+## A browser has no thread to spare and decodes a loop when it first plays, which holds up a frame. Behind the
+## loading screen nobody sees that: the loops of the corridor and of the yard.
+func ready_loops() -> void:
+	if WebSound.page == null: return
+	for bed: String in ["pad_in_calm", "hum", "lamp", "pad_day_calm", "wind"] + AROUND["in"] + AROUND["out"]:
+		if AudioServer.is_stream_registered_as_sample(loop_of(bed)): continue
+		AudioServer.register_stream_as_sample(loop_of(bed))
+		await get_tree().process_frame
 
 
 static func _read(files: PackedStringArray, halt: Semaphore) -> Array:
@@ -384,7 +401,7 @@ func play(id: String, opts: Dictionary = {}) -> bool:
 	var looped := bool(opts.get("loop", false)) or (bool(opts.get("sustain", false)) and id == "distant.tinnitus")
 	var stream := _stream("sfx/" + String(take["file"]), looped)
 	if looped and id == "scene.engine":     # the recipe starts the car; this one is running
-		stream = _stream("beds/engine.ogg", true)
+		stream = loop_of("engine")
 		db = float(_index["beds"]["engine"]["db"]) - 36.0 + linear_to_db(k)
 	var voice: Node = null
 	var cam := _ear()
@@ -412,6 +429,7 @@ func play(id: String, opts: Dictionary = {}) -> bool:
 	_own_voice(voice, String(opts.get("owner","")))
 	voice.pitch_scale = pitch
 	voice.play()
+	if WebSound.page != null and voice is AudioStreamPlayer3D and cam != null: SoundField.point(voice, cam.global_transform, _enclosed * 0.45)
 	voice.remove_meta(&"tail")
 	if not looped and not bool(d.get("stereo", false)) and bus not in ["Ui", "Master"]:
 		var shut := float(voice.get_meta(&"shut", 0.0)) if voice is AudioStreamPlayer3D else 0.0
@@ -476,11 +494,7 @@ func _place_voice(stream: AudioStream, from: Dictionary, db: float, lp: float, c
 	# Standing close to a source does not amplify it, unless it asks for that (`near`, in dB).
 	p3.set_meta(&"near", float(from.get("near", 0.0)))
 	p3.max_db = p3.volume_db + float(from.get("near", 0.0))
-	if close:
-		p3.set_meta(&"bus", true)
-		p3.bus = &"SceneClose"
-	elif p3.has_meta(&"bus"):
-		p3.remove_meta(&"bus")
+	p3.bus = &"SceneClose" if close else StringName(p3.get_meta(&"ears"))
 	# "Muffled" only says it is out of sight, and round a corner is not behind a closed door.
 	var shut := 0.0 if lp >= 0.98 else (0.3 if lp >= 0.5 else 0.5)
 	p3.set_meta(&"told", shut)
@@ -626,8 +640,9 @@ func ear_pressure(intensity: float) -> void:
 	if bus < 0: return
 	var level := clampf(intensity, 0.0, 1.0)
 	AudioServer.set_bus_volume_db(bus, -9.0 * level)
-	if AudioServer.get_bus_effect_count(bus) > 0:
+	if AudioServer.get_bus_effect_count(bus) > 0 and AudioServer.is_bus_effect_enabled(bus, 0) != (level > .025):
 		AudioServer.set_bus_effect_enabled(bus, 0, level > .025)
+		WebSound.tell(&"AtmosWorld")
 
 
 func stop_all() -> void:
@@ -762,7 +777,7 @@ func _bed(name: String, target: float, tc: float, dt: float) -> void:
 		var p := AudioStreamPlayer.new()
 		p.name = "Bed_" + name
 		p.bus = "Beds"
-		p.stream = _stream("beds/" + name + ".ogg", true)
+		p.stream = loop_of(name)
 		add_child(p)
 		b = {"player": p, "gain": 0.0, "db": float(info["db"])}
 		_beds[name] = b
@@ -798,7 +813,8 @@ func _stand(name: String, file: String, target: float, tc: float, dt: float, at:
 		var made := AudioStreamPlayer3D.new()
 		made.name = "Stand_" + name
 		SoundField.prepare(made)
-		made.stream = _stream("beds/" + file + ".ogg", true)
+		SoundField.give_ears(made, &"Sfx")
+		made.stream = loop_of(file)
 		made.max_distance = 0.0
 		add_child(made)
 		s = {"player": made, "gain": 0.0, "db": float(info["db"])}
@@ -875,6 +891,7 @@ func _set_space(kind: String) -> void:
 	r.room_size = float(s["size"])
 	r.damping = float(s["damp"])
 	r.predelay_msec = float(s["pre"])
+	WebSound.tell(&"Room")
 
 
 ## One floor is a corridor and its classrooms: how far one can look tells them apart.
@@ -894,19 +911,23 @@ func _place_kind(dt: float, ctx: Dictionary, scene: String, out: bool) -> String
 
 ## Inside a locker the world is behind a steel door.
 func _enclose(dt: float, on: bool) -> void:
+	var was := _enclosed
 	_enclosed = move_toward(_enclosed, 1.0 if on else 0.0, dt / 0.35)
 	var beds := AudioServer.get_bus_index("Beds")
 	AudioServer.set_bus_effect_enabled(beds, 0, _enclosed > 0.05)
 	(AudioServer.get_bus_effect(beds, 0) as AudioEffectLowPassFilter).cutoff_hz = lerpf(9000.0, 700.0, _enclosed)
+	if _enclosed != was: WebSound.tell(&"Beds")
 
 
 ## Per frame. ctx: menu, dead, scene, out, night (0..1), surface, san, viol, anomaly (id or ""),
 ## shelter (indoors while it rains), moving, running, hiding, body (sensory 0..1), bpm, chase,
 ## threat, patrol_pos (Vector3 or null), big (a large floor), stairwell, lift (riding one),
-## tubes (the lamps nearby), blackout, period.
+## tubes (the lamps nearby), blackout, period, picture (the number of the frame being drawn).
 func update(delta: float, ctx: Dictionary) -> void:
 	_t += delta
-	_began = false
+	# After a slow picture the game catches up with several steps in the next one: they share one start.
+	if _picture < 0 or int(ctx.get("picture", -1)) != _picture: _began = false
+	_picture = int(ctx.get("picture", -1))
 	for e: Array in _delayed.duplicate():
 		if _t >= float(e[0]):
 			_delayed.erase(e)

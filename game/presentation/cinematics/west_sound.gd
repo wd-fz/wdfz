@@ -2,8 +2,6 @@ extends RefCounted
 ## The outdoor beds are local to this shot; ArchiveStage intentionally
 ## keeps ordinary gameplay ambience off. Use its actual ambience option.
 const Street := preload("res://game/presentation/cinematics/west_street.gd")
-const HUM := preload("res://assets/audio/beds/hum.ogg")
-const WIND := preload("res://assets/audio/beds/wind.ogg")
 const PASSING := preload("res://assets/audio/sfx/scene.carPass.0.ogg")
 const DISTANT := preload("res://assets/audio/sfx/scene.carPass.1.ogg")
 const BELL := preload("res://assets/audio/sfx/scene.bikeBell.0.ogg")
@@ -23,9 +21,9 @@ var _last := -.1
 
 func setup(street: Street, mixer: AudioFx) -> void:
 	_mixer = mixer
-	hum = _bed(street,HUM)
+	hum = _bed(street,mixer.loop_of("hum"))
 	hum.pitch_scale = .842
-	wind = _bed(street,WIND)
+	wind = _bed(street,mixer.loop_of("wind"))
 	near_car = _source(street.near_car(),PASSING,Vector3(0,.386,0),5.49)
 	far_car = _source(street.far_car(),DISTANT,Vector3(0,.386,0),8.06)
 	bell = _source(street.bike,BELL,GRIP+Vector3(.142,.037,0),12.65)
@@ -43,12 +41,12 @@ func _bed(host: Node3D, stream: AudioStream) -> AudioStreamPlayer:
 func _source(host: Node3D, stream: AudioStream, point: Vector3, reference: float) -> AudioStreamPlayer3D:
 	var player := AudioStreamPlayer3D.new()
 	player.process_mode = Node.PROCESS_MODE_ALWAYS
-	player.bus = "Sfx"
 	player.stream = stream
 	player.unit_size = reference
 	player.position = point
 	player.max_distance = 62.
 	SoundField.prepare(player)
+	SoundField.give_ears(player, &"Sfx")
 	host.add_child(player)
 	return player
 
@@ -80,6 +78,7 @@ func _take(voice: Node, t: float, start: float, end: float, level: float, gain: 
 		return
 	if t<start: return
 	voice.volume_db = level+linear_to_db(maxf(.00001,gain))
+	if voice is AudioStreamPlayer3D: SoundField.point(voice,voice.get_viewport().get_camera_3d().global_transform)
 	if _last<start:
 		voice.play((t-start)*voice.pitch_scale)
 
