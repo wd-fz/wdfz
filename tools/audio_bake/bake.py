@@ -13,6 +13,7 @@ import glob
 import importlib
 import json
 import os
+import struct
 import subprocess
 import sys
 
@@ -29,6 +30,8 @@ PEAK_DB = -1.0
 # Encoder quality: a whole scene is mostly room, and a tail is nothing else.
 STEREO_Q = -2.5
 TAIL_Q = 0.5
+# Two sides coded apart cost more. This much lower, the bank stays its size and still errs less in every band.
+APART_Q = -1.25
 TAIL_FLOOR_DB = -46
 # The engine fades a voice in space in over its first 512 samples. An attack in there loses up to
 # 17 dB, so nothing loud may begin earlier than this.
@@ -44,12 +47,18 @@ def load():
 
 
 def encode(x, path, q):
-    x = np.clip(x, -1, 1).astype("<f4")
-    ch = 1 if x.ndim == 1 else 2
+    data = np.clip(x, -1, 1).astype("<f4").tobytes()
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(dsp.SR), "-ac", str(ch), "-i", "-",
-                    "-map_metadata", "-1", "-fflags", "+bitexact", "-flags:a", "+bitexact", "-c:a", "libvorbis",
-                    "-q:a", str(q), path], input=x.tobytes(), check=True)
+    if x.ndim == 1:
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(dsp.SR), "-ac", "1", "-i", "-",
+                        "-map_metadata", "-1", "-fflags", "+bitexact", "-flags:a", "+bitexact", "-c:a", "libvorbis",
+                        "-q:a", str(q), path], input=data, check=True)
+        return
+    # At these rates Vorbis folds the two sides above 1 kHz into one: rain that was 0.1 alike in both ears
+    # came out 0.7 alike. ffmpeg cannot switch that off, oggenc can.
+    head = b"RIFF" + struct.pack("<I", 36 + len(data)) + b"WAVEfmt " + struct.pack("<IHHIIHH", 16, 3, 2, dsp.SR, dsp.SR * 8, 8, 32)
+    subprocess.run(["oggenc", "-Q", "-s", "1", "-q", str(max(-1, q + APART_Q)), "--advanced-encode-option", "disable_coupling",
+                    "-o", path, "-"], input=head + b"data" + struct.pack("<I", len(data)) + data, check=True, capture_output=True)
 
 
 def finish(x, tail=0.012):
@@ -59,7 +68,7 @@ def finish(x, tail=0.012):
 
 
 def late(x, sec):
-    return np.concatenate([np.zeros((dsp.n_of(sec),) + x.shape[1:]), x])
+    return np.concatenate([np.zeros((round(sec * dsp.SR),) + x.shape[1:]), x])
 
 
 def lead(x):
@@ -155,7 +164,8 @@ def main():
                              "vary": {"p": r["vary"][0], "g": r["vary"][1]}, "wet": r["wet"], "files": files}
     bells = [f for f in (index["sfx"].get("event.bellEnd", {}).get("files", []))]
     if hasattr(registry, "BELL_TAILS") and any(want("event.bellEnd") for _ in (0,)) and bells:
-        index["bell_tails"] = registry.BELL_TAILS(a.out, encode, finish)
+        # Coded like the usual bell, so the seven notes they share decode to the same samples.
+        index["bell_tails"] = registry.BELL_TAILS(a.out, lambda x, to, q: encode(x, to, q + STEREO_Q), finish)
     order = {k: i for i, k in enumerate(list(registry.SFX))}
     index["sfx"] = {k: index["sfx"][k] for k in sorted((k for k in index["sfx"] if k in registry.SFX), key=order.get)}
     index["beds"] = {k: index["beds"][k] for k in registry.BEDS if k in index["beds"]}

@@ -122,7 +122,7 @@ def end_bell(tail=None, length=1.0):
     return speakers(x + hiss, sec)
 
 
-@sfx("event.bellEnd", "event", 1, level=-7, vary=(0, 0), q=6, fade=.02)
+@sfx("event.bellEnd", "event", 1, level=-7, vary=(0, 0), q=7, fade=.02)
 def bell_end(gen, take):
     return end_bell()
 
@@ -133,11 +133,13 @@ VARIANTS = [("day2", .9715319411536059, 1), ("day3", .9438743126816935, 1), ("ni
 def bell_tails(out, encode, finish):
     """The same bell with another last note, at exactly the gain of the usual one."""
     r = registry.SFX["event.bellEnd"]
-    base = dsp.loudest(finish(end_bell(), r["fade"]))
+    usual, same = finish(end_bell(), r["fade"]), n_of(AT[-1])
+    base = dsp.loudest(usual)
     target = registry.CATS["event"]["target"] + r["level"]
     rows = []
     for name, tail, length in VARIANTS:
         x = finish(end_bell(tail, length), r["fade"])
+        x[:same] = usual[:same]                  # to the last bit, or the encoder decides differently
         g = dsp.norm(x, -1.0)
         k = dsp.to_db(np.abs(g).max() / np.abs(x).max())
         file = f"event.bellEnd.{name}.ogg"

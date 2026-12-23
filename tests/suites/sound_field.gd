@@ -75,6 +75,10 @@ func test_direction() -> void:
 		audio.play("world.pipe", {"pos": side[0], "world_pos": true})
 		var ear := SoundField.EARS.find(_last(audio).bus)
 		check(ear >= 5 if side[1] == "right" else (ear <= 1 if side[1] == "left" else ear == 3), "a sound to the %s reaches the nearer ear first (bus %d)" % [side[1], ear])
+	var right := AudioServer.get_bus_effect(AudioServer.get_bus_index(&"Ear6"), 0) as AudioEffectChorus
+	check(right.get_voice_pan(0) == -1.0 and right.get_voice_delay_ms(0) - right.get_voice_delay_ms(1) > 0.6 and right.get_voice_depth_ms(0) == 0.0
+		and right.get_voice_cutoff_hz(0) < 2500.0 and right.get_voice_cutoff_hz(1) >= 16000.0, "from the right, the left ear hears it later and without its top")
+	check(AudioServer.get_bus_effect_count(AudioServer.get_bus_index(&"Ear3")) == 0, "from ahead both ears hear the same")
 	audio.play("dread.hum", {"bearing": PI * 0.5, "metres": 10.0})
 	var voice := _last(audio)
 	var spot := voice.global_position

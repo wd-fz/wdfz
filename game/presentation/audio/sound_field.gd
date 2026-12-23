@@ -1,14 +1,22 @@
 class_name SoundField
 extends RefCounted
 ## How a place and a head change a sound. The engine's own 3D voice only pans, and its default distance
-## filter took 13 dB off everything above 3 kHz at our levels. Here the far ear hears a sound later, one
-## from behind is duller, distance and walls take the top off, and the room is measured by looking around.
+## filter took 13 dB off everything above 3 kHz at our levels. Here the far ear hears a sound later and
+## without its top, one from behind is duller, distance and walls take the top off, and the room is
+## measured by looking around.
 
-## Seven buses: the same sound with one ear up to 0.65 ms late (0–2 left, 3 centre, 4–6 right).
+## Seven buses, one per direction: 0–2 left, 3 ahead or behind, 4–6 right. The ones to the side hold a
+## chorus that does not waver: one voice per ear, the far one late and in the shadow of the head.
 const EARS: Array[StringName] = [&"Ear0", &"Ear1", &"Ear2", &"Ear3", &"Ear4", &"Ear5", &"Ear6"]
 const EAR_STEP_MS := 0.218
+## The effect answers after ten samples at the soonest, so both ears wait a little.
+const EAR_BASE_MS := 0.3
+## The far ear's low-pass, one, two and three steps to the side. Measured, a sound at the side is 7 dB
+## louder in the near ear at 300 Hz, 14 dB at 4 kHz and 22 dB at 10 kHz; the head the scenes are baked
+## with has 4, 16 and 30.
+const SHADOW_HZ: Array[float] = [3000.0, 2200.0, 1800.0]
 ## 1.0 is the engine's 6 dB between the ears for a sound at the side.
-const PANNING := 1.35
+const PANNING := 1.2
 ## The voice's shelf removes twice what it is set to (measured on 4.7.2).
 const SHELF_SCALE := 0.5
 const FAR_M := 30.0
@@ -21,18 +29,19 @@ static func make_buses(send: StringName) -> void:
 		var bus := AudioServer.bus_count - 1
 		AudioServer.set_bus_name(bus, EARS[i])
 		AudioServer.set_bus_send(bus, send)
-		var ears := AudioEffectDelay.new()
+		if i == 3: continue                                 # both ears alike
+		var ears := AudioEffectChorus.new()
 		ears.dry = 0.0
-		ears.feedback_active = false
-		# Two taps, one per ear. Turned fully to one side, a tap passes that ear at unity.
-		ears.tap1_active = true
-		ears.tap1_pan = -1.0
-		ears.tap1_level_db = 0.0
-		ears.tap1_delay_ms = maxf(0.0, (i - 3) * EAR_STEP_MS)
-		ears.tap2_active = true
-		ears.tap2_pan = 1.0
-		ears.tap2_level_db = 0.0
-		ears.tap2_delay_ms = maxf(0.0, (3 - i) * EAR_STEP_MS)
+		ears.wet = 1.0
+		ears.voice_count = 2
+		for ear in 2:                                       # 0 is the left one
+			var round_the_head := (i - 3) * (1 if ear == 0 else -1)
+			ears.set_voice_pan(ear, -1.0 if ear == 0 else 1.0)
+			ears.set_voice_level_db(ear, 0.0)
+			ears.set_voice_depth_ms(ear, 0.0)
+			ears.set_voice_rate_hz(ear, 0.1)
+			ears.set_voice_delay_ms(ear, EAR_BASE_MS + maxi(round_the_head, 0) * EAR_STEP_MS)
+			ears.set_voice_cutoff_hz(ear, 16000.0 if round_the_head <= 0 else SHADOW_HZ[round_the_head - 1])
 		AudioServer.add_bus_effect(bus, ears)
 
 

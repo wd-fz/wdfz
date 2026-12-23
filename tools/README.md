@@ -14,7 +14,7 @@
 | `python tools/benchmarks/campus_load.py --renderer mobile --quality 2 --samples 3` | 在 Linux 上分别启动新进程，测量新开局、读取该局存档和从教学楼穿门到室外。 |
 | [export_scenes](export_scenes/README.md) | 从旧 Web 版导出建筑、贴图、布局与世界登记 |
 | [remodel](remodel/README.md) | 用旧版人形的基本体重新生成连续曲面的人形与巡察者模型，以及死亡演出用的穿衣人形（`dress.py`）；需 numpy、scikit-image、fast-simplification |
-| `audio_bake/bake.cjs` | 按旧版配方烘焙音频；需 Node、ffmpeg 与旧版源码 |
+| [audio_bake](audio_bake/README.md) | 用 CC0 实录、物理建模和按房间尺寸计算的回响制作全部音效与环境循环；需 numpy、scipy、soundfile、h5py 与 ffmpeg |
 
 截图脚本集中在 `capture/`。CI 内部模块在 `ci/`，对开发者保留两个短入口 `check.py`、`export.py`。详细命令、日志位置与 Actions 下载方式见[项目结构与持续集成](../docs/项目结构与持续集成.md)。
 
