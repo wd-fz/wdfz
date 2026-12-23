@@ -18,6 +18,14 @@ class LoadReportTests(unittest.TestCase):
                                "frames_ms": {"samples": 2, "max": 25_495.9}})
             origin = target
 
+    def test_windowed_crossing_waits_for_draw(self):
+        row = {"display": "X11", "route": self.route}
+        for boundary in (None, "process_frame"):
+            with self.assertRaisesRegex(ValueError, "destination draw"):
+                validate_route(dict(row, route_sample=boundary))
+        validate_route(dict(row, route_sample="frame_post_draw"))
+        validate_route(dict(row, display="headless", route_sample="process_frame"))
+
     def test_budget_includes_first_presentation(self):
         validate_route({"route": self.route})
         for duration in (30_000.001, 35_267, float("nan")):

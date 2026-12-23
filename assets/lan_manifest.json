@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "digest": "5d7be2734225e10dff0487d534ef09d490ca3a297eb4f67eef52fa1ceb75e38b",
+  "digest": "b64c5b29de17614238683e8e8c89d3b57704988e6082aec90e7b068810a1e2e9",
   "files": {
     "assets/campus/architecture/courtyard_collision.tscn": "1bd06375b4157430215bc1826bb5c3f6572d5ee9b58aa00e30343c13687034a7",
     "assets/campus/archive.json": "fed4ab6f0975137feb9fd8d90c5bda76f8c862e6d1381e4a3f3a17b682ffa5d0",
@@ -231,12 +231,12 @@
     "game/presentation/world/campus/campus_lighting.gd": "3059fc2b0e114440c166b0d982c85699a45bc12eeb0567da9d7b91a19e70cc1a",
     "game/presentation/world/campus/campus_mesh_cells.gd": "2ccf679b6119c54b11171a6948dc25f80ec80d8cc09fde451add1a7ab7485d5c",
     "game/presentation/world/campus/campus_preview.gd": "06588d1f9fa5a0929d619ada897cba7d17c78babc7abba2e51ffad0b13983f51",
-    "game/presentation/world/campus/campus_resident.gd": "37f5a0281e1a57a4a0005273d6449ec1290b35b18d27599f8f6a16b77832ee2f",
+    "game/presentation/world/campus/campus_resident.gd": "99df1487bcaa017cddc8e2069fa61f573dc8527552cfb5393e9a082eaeb4bd45",
     "game/presentation/world/campus/campus_shell.gd": "65fab90c0e731bca0e345a384cd095dc0e907c17364a5a8189ab6974c025f8c5",
     "game/presentation/world/campus/campus_snow.gd": "0712bc2fea7c796526f8cb3362de1828444d7de055f4143cf55f60fed2de8099",
     "game/presentation/world/campus/campus_stream.gd": "be32134e7c047475c2327dc9301e4c71417237af2a93eb6e575c058c72f01727",
     "game/presentation/world/campus/campus_surface_slots.gd": "91b65819f1a3e628aa5a563cf5c96894ad2817948d3515b2b7f6ff3d5c326eb9",
-    "game/presentation/world/campus/campus_world.gd": "f026bbcae6a907a866ac94b0f051e00a63898e7f39887bdcc2f86f327774354a",
+    "game/presentation/world/campus/campus_world.gd": "6dcbc20bf8b99380d3b297ebf53b50d1ba32d5aeb0b6347be912cdeff114973d",
     "game/presentation/world/campus/canteen_view.gd": "8eb40820120122584f9b080e05554bc1ef4c08ebc1bdde6abed38da61fb60e14",
     "game/presentation/world/campus/car_chase_cabin.gd": "3c15977a5e6057fbc67111fa53f38c035347935c398f19aa424dc67a7c85d0cd",
     "game/presentation/world/campus/car_chase_highway.gd": "957e40a070883f2b0cd88174d0378c907eff5a99da40c2e056d6066e405a3e7e",

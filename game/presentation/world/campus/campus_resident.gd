@@ -40,6 +40,8 @@ var _entry_models := PackedStringArray()
 var _optional_entry := PackedStringArray()
 var _first_view: SubViewport
 var _draw_requested := 0
+var _draw_started := 0
+var _specializations := 0.
 var _retry_after: Dictionary = {}
 var _worker: Thread
 var _staging: CampusWorld
@@ -677,7 +679,17 @@ func _advance_model() -> void:
 		start = Time.get_ticks_usec()
 	if _first_view != null:
 		if Engine.get_frames_drawn() == _draw_requested: return
+		if _specializations >= 0. and Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_SPECIALIZATION) > _specializations:
+			# The first draw may still be using a fallback pipeline. Exercise
+			# the specialized one once before releasing the staging viewport.
+			_specializations = -1.
+			_draw_requested = Engine.get_frames_drawn()
+			_first_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+			return
+		_measure["draw_wall"] = Time.get_ticks_usec() - _draw_started
 		_first_view.remove_child(_candidate)
+		var destination: CampusWorld = regions[_staging.scene_id]
+		destination.keep_entry_props(_staging)
 		_first_view.free()
 		_first_view = null
 	elif _entry_models.has(_staging.scene_id) and _staging.scene_id in ENTRY_INTERIORS \
@@ -692,15 +704,23 @@ func _advance_model() -> void:
 
 
 ## Opening the file does not compile every light/material pipeline. Draw the
-## finished model once while the loading screen is still up, then hand that
+## finished model while the loading screen is still up, then hand that
 ## same node to the resident. No duplicate meshes, player or gameplay world.
 func _draw_entry() -> void:
+	_draw_started = Time.get_ticks_usec()
 	_draw_requested = Engine.get_frames_drawn()
+	_specializations = Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_SPECIALIZATION)
+	var main := get_viewport()
 	_first_view = SubViewport.new()
 	_first_view.size = Vector2i(96,54)
 	_first_view.own_world_3d = true
 	_first_view.gui_disable_input = true
-	_first_view.msaa_3d = get_viewport().msaa_3d
+	# Mobile uses different render passes when scaling or screen-space AA
+	# prevents the post-process subpass. Keep the same pipeline as gameplay.
+	_first_view.scaling_3d_mode = main.scaling_3d_mode
+	_first_view.scaling_3d_scale = main.scaling_3d_scale
+	_first_view.screen_space_aa = main.screen_space_aa
+	_first_view.msaa_3d = main.msaa_3d
 	_first_view.render_target_update_mode = SubViewport.UPDATE_ONCE
 	add_child(_first_view)
 	var eye := Camera3D.new()
@@ -715,7 +735,8 @@ func _draw_entry() -> void:
 	lamps.options = _staging.render_options
 	_first_view.add_child(lamps)
 	lamps.setup(_staging.scene_id,_staging.layout,null,0.)
-	if _staging.scene_id == "garage1": lamps.garage_depth = 1.
+	if _staging.scene_id == GarageModule.ROOM: lamps.garage_depth = 1.
+	_staging.draw_entry_props(_first_view, regions[_staging.scene_id], eye)
 	lamps.update(0.,700.,eye)
 	_first_view.add_child(_candidate)
 

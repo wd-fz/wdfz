@@ -44,6 +44,8 @@ def measure(command, env, profile, stream, timeout):
 
 def validate_route(row):
     """Reject incomplete routes and late first presentations, even in reports from older players."""
+    if row.get("display", "").lower() not in ("", "headless") and row.get("route_sample") != "frame_post_draw":
+        raise ValueError("windowed route must wait for the destination draw")
     route = row.get("route", [])
     outward = [step["to"] for step in route if step["direction"] == "outbound"]
     inward = [step["to"] for step in route if step["direction"] == "inbound"]

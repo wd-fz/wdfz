@@ -123,6 +123,13 @@ func test_app() -> void:
 	flow._select_entry("patrol")
 	check(flow._preview != null and not flow.active() and flow.stage == null,"a settled selection can only warm resources")
 	flow._select_entry("end:car")
+	app.ui.ach_panel.hide()
+	flow._preview_selection()
+	check(flow._preview == null and not flow.is_processing(),"closing the list stops speculative reading")
+	flow.open()
+	flow._select_entry("patrol")
+	flow._read_after = 0
+	flow._select_entry("patrol")
 	flow._notification(Node.NOTIFICATION_OS_MEMORY_WARNING)
 	check(flow._preview == null and flow._selection.is_empty(),"memory pressure clears the archive selection")
 	flow._select_entry("patrol")
