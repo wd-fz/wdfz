@@ -58,10 +58,6 @@ static func point(scene: String, x: float, y: float, fy: float = 0.0) -> Diction
 	return {"scene": scene, "x": x, "y": y, "fy": fy}
 
 
-static func same_point(a: Dictionary, b: Dictionary) -> bool:
-	return a["scene"] == b["scene"] and a["x"] == b["x"] and a["y"] == b["y"] and float(a.get("fy", 0.0)) == float(b.get("fy", 0.0))
-
-
 func is_stairwell(id: String) -> bool:
 	return _stair_cfg.has(id)
 

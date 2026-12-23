@@ -776,7 +776,20 @@ func test_ending_direction() -> void:
 		var cut := EndingCut.new()
 		stage.add_child(cut)
 		cut.begin(id,world,CampusData.campus(),player,ui,Callable(),{"character":"xu"})
-		cut.tick(float(EndingCut.DEFS[id].dur)-2.98)
+		if id=="portal" and CampusStream.uses_dummy_renderer():
+			var lead := cut._dur-RealityWake.SECONDS
+			cut.tick(lead-4.)
+			var hidden := cut._wake
+			check(is_instance_valid(hidden) and not hidden.visible and hidden.students.is_empty(),
+				"room starts hidden and does not create its whole cast at once")
+			cut.tick(.02)
+			check(hidden.students.size()==1 and not ui.scene_post()._daylight,"one pupil is dressed without cutting the picture")
+			for frame in 12: cut.tick(.02)
+			check(hidden.desk!=null and not hidden.visible and cut._class_models==null,"finished hidden stage releases imports")
+			cut.tick(lead+.02-cut.k*cut._dur)
+			check(cut._wake==hidden,"the transition reveals the same classroom")
+		else:
+			cut.tick(float(EndingCut.DEFS[id].dur)-2.98)
 		wake.inspect(cut,ui)
 		cut.tick(1.6)
 		check(is_instance_valid(cut._wake) and cut._wake.visible and cut._wake._name == OpeningStory.student_name("xu"), "each true ending reaches its own selected student's classroom")

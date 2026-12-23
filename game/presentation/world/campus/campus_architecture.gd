@@ -227,6 +227,18 @@ static func _furniture_at(room: Dictionary, p: Vector3) -> String:
 	return ""
 
 
+# The resident export already contains the facade proxies. The live
+# campus supplies the other decks as separate regions, a replay does not.
+static func add_bridges(model: Node3D, space: CampusSpace, quality: int, baked: bool) -> void:
+	for id: String in CampusSpace.BRIDGES:
+		if baked and id in BRIDGE_PROXIES: continue
+		var bridge := CampusData.instantiate_model(id) if id == "link2_1" else _bridge_model(id)
+		if bridge == null: continue
+		SceneMaterials.apply(bridge, quality)
+		bridge.transform = space.frame(id)
+		model.add_child(bridge)
+
+
 static func add_courtyard(model: Node3D, resident: bool, quality: int = 2, space: CampusSpace = null) -> void:
 	if space == null:
 		space = CampusSpace.new(CampusData.rooms(), CampusData.layout("out"), CampusData.campus())
@@ -247,12 +259,7 @@ static func add_courtyard(model: Node3D, resident: bool, quality: int = 2, space
 		openings.append_array(space.bridge_openings())
 		openings.append_array(space.shaft_openings())
 		CampusShell.carve_boxes(model, openings)
-		for id: String in CampusSpace.BRIDGES:
-			var bridge := CampusData.instantiate_model(id) if id == "link2_1" else _bridge_model(id)
-			if bridge == null: continue
-			SceneMaterials.apply(bridge, quality)
-			bridge.transform = space.frame(id)
-			model.add_child(bridge)
+		add_bridges(model,space,quality,false)
 	var use_low := CampusData.tier < 2 and ResourceLoader.exists(COURTYARD_LOW_PATH)
 	var asset := load(COURTYARD_LOW_PATH if use_low else COURTYARD_PATH) as PackedScene
 	var courtyard := asset.instantiate() as Node3D

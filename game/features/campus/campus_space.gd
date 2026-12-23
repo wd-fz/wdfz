@@ -17,6 +17,7 @@ const SEPARATE := ["dream_top", "lift_dream", "portal_tunnel"] + OtherworldBranc
 const SECONDARY_STAIRS := ["stair_admin_e", "stair_lab_e"]
 const RESTORE_CLEARANCE := CampusGeometry.PRAD * CampusGeometry.U2M + .02
 var frames: Dictionary = {"out": Transform3D.IDENTITY}
+var _lift_mounts: Dictionary[String, Transform3D] = {}
 var rooms: Dictionary
 var outside: Dictionary
 var campus: Dictionary
@@ -90,23 +91,28 @@ func update_lifts(lifts: ElevatorModule, only_host: String = "") -> void:
 		var car := "lift_" + host
 		var floor_id := host + "1"
 		if not rooms.has(car) or not frames.has(floor_id): continue
-		var car_f := lifts.frame(car)
-		var floor_f := lifts.frame(floor_id)
-		if car_f.is_empty() or floor_f.is_empty(): continue
-		var a: Vector2 = car_f["out"]
-		var b: Vector2 = floor_f["out"]
-		var yaw := atan2(a.y, a.x) - atan2(b.y, b.x)
-		var basis := Basis(Vector3.UP, yaw)
-		var from := CampusGeometry.to_scene(rooms[car], car_f["j"])
-		var to := CampusGeometry.to_scene(rooms[floor_id], floor_f["j"])
+		# Only height changes as the lift moves. The two door anchors are
+		# immutable for this campus, even when replacing the live lift state.
+		if not _lift_mounts.has(host):
+			var car_f := lifts.frame(car)
+			var floor_f := lifts.frame(floor_id)
+			if car_f.is_empty() or floor_f.is_empty(): continue
+			var a: Vector2 = car_f["out"]
+			var b: Vector2 = floor_f["out"]
+			var yaw := atan2(a.y, a.x) - atan2(b.y, b.x)
+			var basis := Basis(Vector3.UP, yaw)
+			var from := CampusGeometry.to_scene(rooms[car], car_f["j"])
+			var to := CampusGeometry.to_scene(rooms[floor_id], floor_f["j"])
+			_lift_mounts[host] = Transform3D(basis,Vector3(to.x,0,to.y) - basis * Vector3(from.x,0,from.y))
 		var floor_value := float(lifts.lifts.get(host, {}).get("floor", 1))
 		if lifts.ride.get("host") == host and lifts.ride.get("phase") == "moving":
 			var first := float(lifts.ride["origin"])
 			var last := float(lifts.ride["target"])
 			var duration := float(ElevatorModule.CFG["travel"]) + absf(last - first) * float(ElevatorModule.CFG["per_floor"])
 			floor_value = lerpf(first, last, clampf(1.0 - float(lifts.ride["remaining"]) / duration, 0, 1))
-		frames[car] = frame(floor_id) * Transform3D(basis,
-			Vector3(to.x, (floor_value - 1) * 3.2, to.y) - basis * Vector3(from.x, 0, from.y))
+		var mount := _lift_mounts[host]
+		mount.origin.y = (floor_value - 1) * 3.2
+		frames[car] = frame(floor_id) * mount
 
 
 func local_bounds(id: String) -> Rect2:

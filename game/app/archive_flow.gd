@@ -6,18 +6,25 @@ var app: GameApp
 var rules: ArchiveRules
 var store: ArchiveStore
 var stage: ArchiveStage
+const Warmup := preload("res://game/presentation/cinematics/archive_warmup.gd")
+var _pending: Warmup
+var _entry: Dictionary
+var _character := StudentCast.DEFAULT
+var _omen_only := false
+var _requested_frame := 0
 var section := "死亡"
 var _last_id := ""
 var _grade_open := false
 
 func setup(owner_app: GameApp) -> void:
+	set_process(false)
 	app = owner_app
 	app.ui.connect("archive_omen_requested",play.bind(true))
 	rules = ArchiveRules.new(CampusData.archive())
 	store = ArchiveStore.new(app.saves.side_path("archive.json"))
 	store.read(rules,app._read_death_log())
 
-func active() -> bool: return _grade_open or (is_instance_valid(stage) and stage.on)
+func active() -> bool: return _grade_open or preparing() or (is_instance_valid(stage) and stage.on)
 
 func _ends() -> Dictionary:
 	var raw: Variant = app._read_side("ends.json")
@@ -137,16 +144,57 @@ func play(id: String, omen_only: bool = false) -> bool:
 	var character := StudentCast.DEFAULT
 	if _opening():
 		character = StudentCast.resolve(FileAccess.get_file_as_string(app.saves.side_path("opening_seen")).strip_edges())
-	var error := stage.begin(entry,app.router.worlds,app.ui,app.settings,app.audio.muted,character,omen_only)
+	_entry = entry
+	_character = character
+	_omen_only = omen_only
+	_pending = Warmup.new()
+	_requested_frame = Engine.get_process_frames()
+	var cover := app.ui.show_loading()
+	cover.show_replay()
+	cover.leave_requested.connect(stop.bind(true),CONNECT_ONE_SHOT)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	set_process(true)
+	return true
+
+
+func preparing() -> bool:
+	return _pending != null
+
+
+func _process(_delta: float) -> void:
+	if not preparing() or Engine.get_process_frames() == _requested_frame: return
+	if stage.router == null:
+		_pending.plan(_entry,_character)
+		stage.setup_router(_entry,app.router.worlds,app.settings)
+		return
+	if not _pending.step(stage.router):
+		app.ui.set_loading(_pending.progress())
+		return
+	# Only start the clock and audio once all sites are ready. Keep the
+	# packed sources until begin() has finished dressing the actors.
+	var error := stage.begin(_entry,app.router.worlds,app.ui,app.settings,app.audio.muted,_character,_omen_only)
+	_end_loading()
 	if error != "":
 		stop(true)
 		app.ui.show_notice("档案读取失败："+error)
-		return false
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	return true
+
+
+func _end_loading() -> void:
+	set_process(false)
+	if not preparing(): return
+	_pending.release()
+	_pending = null
+	_entry = {}
+	app.ui.hide_loading()
+
+
+func _exit_tree() -> void:
+	if preparing(): _pending.release()
+
 
 func stop(reopen: bool = false) -> void:
 	if not is_instance_valid(stage) and not _grade_open: return
+	_end_loading()
 	if _grade_open:
 		_grade_open = false
 		app.ui.hide_results()

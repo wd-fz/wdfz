@@ -38,6 +38,8 @@ var _calibration_view: SubViewport
 var _brightness_probe: SubViewport
 var _probe_age := 0.0
 var _read_light := false
+var _pending_probe := 0
+var _probe_supported := true
 var _velocity := Vector2.ZERO
 var _weather_key := PackedFloat32Array()
 var panorama_transform := Vector4(1,1,0,0)
@@ -191,10 +193,11 @@ func _refresh() -> void:
 	if copies and not _probe_done:
 		_probe_done = true
 		_benchmark.call_deferred()
-	if copies and _brightness_probe==null: _make_light_probe()
+	if copies and _probe_supported and _brightness_probe==null: _make_light_probe()
 	elif not copies and _brightness_probe!=null:
 		_brightness_probe.queue_free()
 		_brightness_probe=null
+		_pending_probe=0
 		_read_light=false
 
 func _apply(s: GlassSurface) -> void:
@@ -214,7 +217,7 @@ func _apply(s: GlassSurface) -> void:
 
 func environment_light(daylight: float, outdoors: bool) -> void:
 	# The already-rendered daylight signal provides darkening without reading the scene on low tiers.
-	if copies==0 and mode=="play" and not overlay:
+	if (copies==0 or not _probe_supported) and mode=="play" and not overlay:
 		_target_brightness=1.0 if outdoors and daylight>0.6 else 0.0
 
 
@@ -235,12 +238,13 @@ func _process(delta: float) -> void:
 	state.step(delta,mode=="play" and not overlay)
 	brightness = move_toward(brightness,_target_brightness,delta/0.4)
 	_velocity = _velocity.move_toward(Vector2.ZERO,delta*200.0)
-	if capable and _brightness_probe!=null and DisplayServer.get_name()!="headless":
+	if capable and _probe_supported and _brightness_probe!=null and _pending_probe==0:
 		_probe_age += delta
 		if _read_light:
-			var pixels := _brightness_probe.get_texture().get_image()
-			if pixels!=null and not pixels.is_empty(): _target_brightness=float(_sample_light(pixels)>0.6)
 			_read_light = false
+			_pending_probe = _brightness_probe.get_instance_id()
+			var rid := _brightness_probe.get_texture().get_rid()
+			RenderingServer.call_on_render_thread(_request_sample.bind(rid,_receive_sample.bind(_pending_probe)))
 		elif _probe_age>=0.6:
 			_probe_age=0.0
 			_brightness_probe.render_target_update_mode=SubViewport.UPDATE_ONCE
@@ -268,6 +272,35 @@ func _process(delta: float) -> void:
 		_sample_accum=0.0
 		_time_spent=0
 		_sample_frames=0
+
+# The shared probe is a 4x4 non-HDR viewport. Avoid synchronously draining
+# the entire GPU queue on the gameplay thread for a 64-byte brightness hint.
+static func _request_sample(texture: RID, deliver: Callable) -> void:
+	var device := RenderingServer.get_rendering_device()
+	if device != null:
+		var source := RenderingServer.texture_get_rd_texture(texture)
+		if source.is_valid() and device.texture_is_valid(source):
+			var format := device.texture_get_format(source)
+			if format.format in [RenderingDevice.DATA_FORMAT_R8G8B8A8_UNORM,RenderingDevice.DATA_FORMAT_R8G8B8A8_SRGB] and format.usage_bits & RenderingDevice.TEXTURE_USAGE_CAN_COPY_FROM_BIT:
+				if device.texture_get_data_async(source,0,_forward_sample.bind(deliver)) == OK: return
+	_forward_sample(PackedByteArray(),deliver)
+
+
+static func _forward_sample(bytes: PackedByteArray, deliver: Callable) -> void:
+	if deliver.is_valid(): deliver.call_deferred(bytes)
+
+
+func _receive_sample(bytes: PackedByteArray, probe: int) -> void:
+	if _pending_probe != probe: return # A menu or a change of tier retired this viewport.
+	_pending_probe = 0
+	if bytes.size() != 64:
+		_probe_supported = false
+		_brightness_probe.queue_free()
+		_brightness_probe = null
+		return
+	var pixels := Image.create_from_data(4,4,false,Image.FORMAT_RGBA8,bytes)
+	_target_brightness = float(_sample_light(pixels) > 0.6)
+
 
 static func _sample_light(pixels: Image) -> float:
 	var total := 0.0

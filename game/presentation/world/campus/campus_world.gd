@@ -207,6 +207,7 @@ func hide_run_props() -> Array[Node3D]:
 
 
 func deactivate(keep_lighting: bool = false) -> void:
+	_scatter_materials.clear()
 	if not runtime_active: return
 	runtime_active = false
 	set_process(false)
@@ -249,9 +250,9 @@ func prepare_geometry() -> void:
 	layout = CampusData.layout(scene_id)
 	# Preserve the startup loader's figure warm-up; the first patrol must not introduce
 	# a fresh disk read in the middle of an otherwise smooth walk.
-	if ResourceLoader.exists(PATROL_FIGURE):
+	if archive_view == ArchiveView.NONE and ResourceLoader.exists(PATROL_FIGURE):
 		_patrol_asset = load(PATROL_FIGURE) as PackedScene
-	_build_model()
+	if not has_node("Model"): _build_model()
 	if not has_node("Model"): return
 	prepare_collision()
 	if resident:
@@ -260,7 +261,8 @@ func prepare_geometry() -> void:
 	if is_room():
 		_build_link_preview()
 	_build_stair_preview()
-	_build_door_preview()
+	# These invisible door holders are only activated by player movement.
+	if archive_view == ArchiveView.NONE: _build_door_preview()
 	_build_gallery_view()
 	# The view back through the entry must be ready with the region itself, not appear
 	# several frames after crossing. Other outdoor entrances remain distance-driven.
@@ -1019,6 +1021,7 @@ func apply_lift_doors(lift: ElevatorModule) -> void:
 				floor_no = roundi(lerpf(floor_no, end, clampf(1.0 - float(lift.ride.remaining) / duration, 0, 1)))
 			display.text = "%02d F" % floor_no
 	set_lift_doors(float(lift.lifts.get(scene_id.trim_prefix("lift_"), {}).get("door", 0)) if resident and scene_id in ElevatorModule.CARS else lift.door_amount_in(scene_id))
+	if _preview_lifts.is_empty(): return
 	_preview_lifts = _preview_lifts.filter(func(entry: Dictionary) -> bool: return is_instance_valid(entry["node"]))
 	for entry: Dictionary in _preview_lifts:
 		var leaf: Node3D = entry["node"]
@@ -1051,6 +1054,7 @@ var _silhouette_dirs: Array = []
 var _scatter: Node3D
 var _scatter_t := 0.0
 var _scatter_dirs: Array = []
+var _scatter_materials: Array[StandardMaterial3D] = []
 const SCATTER_SECONDS := 0.8
 const SCATTER_SPEED := 1.5
 
@@ -1065,14 +1069,13 @@ func _process(delta: float) -> void:
 		var dir: Vector2 = _scatter_dirs[i]
 		f.position += Vector3(dir.x, 0.0, dir.y) * delta * SCATTER_SPEED
 		FigureGait.step(f, delta * SCATTER_SPEED, delta)
-		for mi: Node in f.find_children("*", "MeshInstance3D", true, false):
-			var m := (mi as MeshInstance3D).material_override as StandardMaterial3D
-			if m != null:
-				m.albedo_color.a = alpha
 		i += 1
+	for material in _scatter_materials:
+		material.albedo_color.a = alpha
 	if _scatter_t >= SCATTER_SECONDS:
 		_scatter.queue_free()
 		_scatter = null
+		_scatter_materials.clear()
 
 
 func sync_ground_items(list: Array, focus: int) -> void:
@@ -1108,10 +1111,12 @@ func show_silhouettes(points: Array, room: Variant, height: float) -> void:
 			_scatter = _silhouettes
 			_scatter_t = 0.0
 			_scatter_dirs = _silhouette_dirs.duplicate()
+			_scatter_materials.clear()
 			for f: Node in _scatter.get_children():
 				for mi: Node in f.find_children("*", "MeshInstance3D", true, false):
 					var m := (mi as MeshInstance3D).material_override as StandardMaterial3D
-					if m != null:
+					if m != null and not _scatter_materials.has(m):
+						_scatter_materials.append(m)
 						m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		else:
 			_silhouettes.queue_free()
@@ -2071,24 +2076,6 @@ func update_lighting(dt: float, tsec: float, camera: Camera3D, patrol_flick: flo
 		lighting.blackout = blackout
 		lighting.overcast_target = overcast
 		lighting.update(dt, tsec, camera)
-
-
-func _build_placeholder_lighting() -> void:
-	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.55, 0.6, 0.65) if not is_room() else Color(0.05, 0.06, 0.07)
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.85, 0.86, 0.88)
-	env.ambient_light_energy = 0.55 if is_room() else 0.7
-	var world_env := WorldEnvironment.new()
-	world_env.name = "PlaceholderEnvironment"
-	world_env.environment = env
-	add_child(world_env)
-	var sun := DirectionalLight3D.new()
-	sun.name = "PlaceholderSun" if not is_room() else "PlaceholderCeiling"
-	sun.rotation_degrees = Vector3(-55, 30, 0) if not is_room() else Vector3(-90, 0, 0)
-	sun.light_energy = 0.9 if not is_room() else 0.45
-	add_child(sun)
 
 
 func _build_resident_car(body: StaticBody3D) -> void:

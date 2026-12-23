@@ -51,6 +51,9 @@ var animation: AnimationPlayer
 var skeleton: Skeleton3D
 var clip := ""
 var _goal := ""
+# Keep the packed rig alive only while the avatar uses it. Another pupil
+# can then share the import without sharing animations or skin poses.
+var _source: PackedScene
 var _model: Node3D
 var _reading_book: Node3D
 var _props := {}
@@ -98,8 +101,8 @@ func _load_actor(id: String, height: float) -> void:
 	_reading_book = null
 	animation = null
 	skeleton = null
-	var scene := CampusData.actor_scene(base)
-	_model = scene.instantiate() as Node3D if scene != null else null
+	_source = CampusData.actor_scene(base)
+	_model = _source.instantiate() as Node3D if _source != null else null
 	if _model == null: return
 	for part: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
 		RenderMaterials.apply_character_palette(part.mesh)
