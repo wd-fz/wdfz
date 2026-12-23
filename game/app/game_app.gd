@@ -1272,6 +1272,16 @@ func _campus_world() -> CampusWorld:
 	return router.world_instance() as CampusWorld
 
 
+func _sync_lift_frames(lift: ElevatorModule) -> void:
+	if not is_instance_valid(router.resident): return
+	router.resident.update_lifts(lift)
+	if router.resident.space.contains(session.world_id):
+		var frame := router.resident.space.frame(session.world_id)
+		# Assigning even an identical frame dirties the player, camera and
+		# every child transform on each physics tick.
+		if router.coordinate_frame.transform != frame: router.coordinate_frame.transform = frame
+
+
 func _sync_world(seed_view: bool = true, senses_enabled: bool = true) -> void:
 	var world := _campus_world()
 	var rules := campus()
@@ -1281,11 +1291,7 @@ func _sync_world(seed_view: bool = true, senses_enabled: bool = true) -> void:
 		if not world.resident: world.apply_doors(doors)
 		world.set_player_scene(player.position)
 	var lift := elevator()
-	if lift != null and is_instance_valid(router.resident):
-		router.resident.update_lifts(lift)
-		if router.resident.space.contains(session.world_id):
-			var frame := router.resident.space.frame(session.world_id)
-			if router.coordinate_frame.transform != frame: router.coordinate_frame.transform = frame
+	if lift != null: _sync_lift_frames(lift)
 	if world != null and lift != null and not world.resident:
 		world.apply_lift_doors(lift)
 	if world != null and world.broadcast_props != null and broadcast() != null:
@@ -1418,14 +1424,12 @@ func _campus_step(delta: float) -> void:
 	var lift := elevator()
 	if lift != null:
 		var stepped := lift.step(delta, session.world_id, player.capture_pose())
-		if is_instance_valid(router.resident):
-			router.resident.update_lifts(lift)
-			if router.resident.space.contains(session.world_id): router.coordinate_frame.transform = router.resident.space.frame(session.world_id)
+		_sync_lift_frames(lift)
 		_apply_result(stepped)
 		for text: String in lift.take_notices():
 			ui.show_notice(text)
 		var world := _campus_world()
-		if world != null:
+		if world != null and not world.resident:
 			world.apply_lift_doors(lift)
 		ui.set_lift_close(lift.show_close_button(session.world_id, player.capture_pose()) and not ui.choice_open())
 		if player.enabled and Input.is_action_just_pressed("lift_close"):
@@ -4694,7 +4698,6 @@ var _runlog := RunLog.new(CampusData.rooms())
 var _last_result: Dictionary = {}
 var _runs_store: RunRecords
 var _runs_path := ""
-var _ach_logged := 0
 
 
 ## The clear records of this device (next to the saves).

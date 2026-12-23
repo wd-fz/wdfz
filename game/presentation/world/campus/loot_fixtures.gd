@@ -3,6 +3,7 @@ extends RefCounted
 ## The same exported handles and leaf shapes drive the local view and LAN authority.
 
 var _sites: Array
+var _handles: Array[Dictionary] = []
 var _opened := {}
 var _leaves := {}
 var _model_parts := {}
@@ -10,11 +11,12 @@ var _model_parts := {}
 
 func _init(layout: Dictionary) -> void:
 	_sites = layout.get("loot_sites", [])
+	for site: Dictionary in _sites:
+		if site.has("handle"): _handles.append(site)
 
 
 func build_collision(body: StaticBody3D) -> void:
-	for site: Dictionary in _sites:
-		if not site.has("handle"): continue
+	for site: Dictionary in _handles:
 		var leaves: Array = []
 		for part: Dictionary in site.parts:
 			var shapes: Array[CollisionShape3D] = []
@@ -69,8 +71,7 @@ func add_signs(parent: Node3D) -> void:
 
 
 func apply(opened: Dictionary, animate: bool = true) -> void:
-	for site: Dictionary in _sites:
-		if not site.has("handle"): continue
+	for site: Dictionary in _handles:
 		var open := opened.has(site.id)
 		if open == _opened.has(site.id): continue
 		if open: _opened[site.id] = true
@@ -84,8 +85,7 @@ func apply(opened: Dictionary, animate: bool = true) -> void:
 func target(feet: Vector3, eye: Vector3, look: Vector3, visible: Callable) -> Dictionary:
 	var best := {}
 	var angle := .24
-	for site: Dictionary in _sites:
-		if not site.has("handle"): continue
+	for site: Dictionary in _handles:
 		var opened := _opened.has(site.id)
 		var stand := CampusLoot.point(site.stand)
 		if Vector2(feet.x - stand.x, feet.z - stand.z).length() > .62 or absf(feet.y - stand.y) > .35: continue

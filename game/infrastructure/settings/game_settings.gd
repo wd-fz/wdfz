@@ -41,7 +41,6 @@ const QUALITY_LABELS := ["流畅", "均衡", "精细", "高清", "极清", "自�
 ## Compatibility helpers for UI/tests. RenderQuality applies the actual pixel budget;
 ## desktop Forward+ offers 4x MSAA on the highest preset.
 const QUALITY_SCALE := [1.0, 1.0, 1.0, 1.0, 1.0]
-const QUALITY_MSAA := [0, 0, 0, 1, 2]
 ## Default 精细 (2) retains tier-2 geometry.
 const QUALITY_SHADOW := [false, false, true, true, true]
 const SUB_MULT := [0.6, 1.0, 1.6]

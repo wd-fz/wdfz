@@ -15,7 +15,34 @@ func _fill_single_cells(bag: InventoryModule, except: Array = []) -> void:
 			bag.add(id)
 
 
+func _drawer_reach() -> void:
+	var bag := _bag()
+	var sites := bag._sites_for("teach1")
+	var room := CampusData.layout("teach1")
+	var all_desks := []
+	for key: String in sites:
+		if not bag._student_site(key,room): continue
+		var at: Vector3 = sites[key]
+		all_desks.append({"site":key,"x":at.x,"y":at.y,"z":at.z})
+	var matches := not all_desks.is_empty()
+	for desk: Dictionary in all_desks:
+		var at := Vector3(desk.x,desk.y,desk.z)
+		for offset: Vector3 in [Vector3.LEFT,Vector3.RIGHT,Vector3.BACK,Vector3.FORWARD]:
+			var feet := at+offset*(InventoryModule.LOOT_REACH-.001)
+			feet.y = 0
+			var eye := feet+Vector3.UP*1.45
+			var look := (at+Vector3.UP*.04-eye).normalized()
+			var target := CooperativeGround.target(all_desks,feet,eye,look)
+			var cell := bag.target_student_drawer("teach1",feet,eye,look,Callable())
+			if target<0 or cell.is_empty() or CampusGeometry.door_key(room,cell[0],cell[1])!=all_desks[target].site:
+				matches = false
+				break
+		if not matches: break
+	check(matches,"the nearby drawer index matches a full scan across reach and cell boundaries")
+
+
 func test_rules() -> void:
+	_drawer_reach()
 	var bag := _bag()
 	bag.add("torch")
 	bag.add("chalk")

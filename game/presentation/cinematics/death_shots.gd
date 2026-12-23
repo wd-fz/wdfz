@@ -2644,14 +2644,6 @@ func _env_grid(cols: int, rows: int, f: Callable, wrap: bool = false, tint: Call
 	st.generate_normals()
 	return st.commit()
 
-## A surface of revolution about +Y: profile points (radius, y) from one end to the other.
-func _env_lathe(profile: PackedVector2Array, segments: int) -> ArrayMesh:
-	return _env_grid(segments,profile.size()-1,func(u: float, v: float) -> Vector3:
-		var k := v*(profile.size()-1)
-		var i := mini(int(k),profile.size()-2)
-		var at := profile[i].lerp(profile[i+1],k-i)
-		return Vector3(cos(u*TAU)*at.x,at.y,sin(u*TAU)*at.x),true)
-
 func _env_segments(base: int) -> int:
 	return maxi(8,int(base*(.5+.125*clampi(CampusData.tier,0,4))))
 
@@ -2705,10 +2697,6 @@ func _env_room(width: float, depth: float, upper: Color, lower: Color, floor_col
 	if back:
 		_env_box(Vector3(width,2.3,.08),Vector3(0,.75,depth-1),top)
 		_env_box(Vector3(width,1.3,.09),Vector3(0,-.95,depth-1),dado)
-
-## Pin a node to the camera (call after the last _pose of the frame): offset is camera-local.
-func _env_on_camera(node: Node3D, offset: Transform3D) -> void:
-	node.global_transform = c.cam.global_transform*offset
 
 # ---- Environment-shot helpers of the environment tickets (_b_ prefix) ----
 
