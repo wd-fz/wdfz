@@ -858,7 +858,7 @@ func _event(e: Dictionary) -> void:
 		"garage_step":
 			if app.session.world_id == GarageModule.ROOM:
 				var p := CampusGeometry.to_scene(CampusData.rooms()[GarageModule.ROOM], Vector2(e["x"], e["y"]))
-				app.audio.step_on("garage", 1.1, {"pos": Vector3(p.x, app.player.position.y + .2, p.y)})
+				app.audio.garage_step(e, Vector3(p.x, app.player.position.y + .2, p.y))
 		"gaze_pull":
 			app.player.rotation.y = wrapf(app.player.rotation.y - float(e["yaw"]), -PI, PI)
 			app.player._look_pitch = clampf(app.player._look_pitch + float(e["pitch"]), -1.4, 1.4)

@@ -1,34 +1,53 @@
 class_name AudioFx
 extends Node
-## Sound, ported from the Web version (reference wd-fz.github.io@0bf508a): audio.js (SFX:
-## category buses → master → compressor, reverb by place, the continuous beds, step surfaces,
-## stingers and the small ambient events), modules/sensory (heart and breath) and the one-shot
-## recipes of sound-bank.js, baked by tools/audio_bake/bake.cjs into assets/audio with the old
-## loudness calibration. Every play re-picks a baked take and adds the recipe's pitch and gain
-## variation. The rule layer never touches this node: the app feeds it a context each frame and
+## Sound. What plays when follows the Web version (reference wd-fz.github.io@0bf508a: audio.js and
+## modules/sensory); the recordings, models and room tails are baked by tools/audio_bake into
+## assets/audio (sources and licences: assets/audio/CREDITS.md). Every play re-picks a take and varies
+## it a little. A sound with a place is one dry voice standing in the world plus, separately, what the
+## room answers. The rule layer never touches this node: the app feeds it a context each frame and
 ## calls play() for events. Sound never changes a rule.
 
 signal ambient_caption(text: String)
 
 const INDEX := "res://assets/audio/index.json"
 const POOL := 14
-const POOL_3D := 10
-## audio.js SPACES (the "real" reverb per place) mapped onto Godot's reverb.
+const POOL_3D := 16
+const TAILS := 12
+## The room around the listener for sounds without a baked tail: size, damping, first answer (ms).
 const SPACES := {
-	"room": {"size": 0.35, "damp": 0.6, "pre": 8.0},
-	"hall": {"size": 0.65, "damp": 0.45, "pre": 12.0},
-	"garage": {"size": 0.85, "damp": 0.35, "pre": 20.0},
-	"bell": {"size": 0.95, "damp": 0.45, "pre": 30.0},
-	"out": {"size": 0.2, "damp": 0.15, "pre": 45.0},
-	"dorm": {"size": 0.25, "damp": 0.55, "pre": 6.0}}
+	"room": {"size": 0.34, "damp": 0.55, "pre": 7.0},
+	"hall": {"size": 0.77, "damp": 0.45, "pre": 14.0},
+	"stair": {"size": 0.88, "damp": 0.35, "pre": 12.0},
+	"garage": {"size": 0.93, "damp": 0.4, "pre": 22.0},
+	"bell": {"size": 0.95, "damp": 0.45, "pre": 26.0},
+	"out": {"size": 0.3, "damp": 0.3, "pre": 60.0},
+	"void": {"size": 0.97, "damp": 0.25, "pre": 40.0},
+	"locker": {"size": 0.02, "damp": 0.7, "pre": 1.0}}
+## Which other room's tail stands in when a recipe has none for this one.
+const ROOMS_LIKE := {"room": ["room", "hall"], "hall": ["hall", "room"], "stair": ["stair", "hall"], "garage": ["garage", "hall"],
+	"bell": ["stair", "hall"], "out": ["out"], "void": ["void"], "locker": []}
+## Baked tails sit at their true level for a source one step away; a step needs less of it.
+const TAIL_DB := {"step": -9.0}
 const STINGERS := ["dread.knock", "dread.whisper", "dread.steps", "distant.aah",
 	"dread.chair", "distant.ball", "dread.door", "dread.run"]
 const MEL := [[220.0, 261.6, 293.7, 311.1, 392.0, 440.0, 523.3], [207.7, 246.9, 277.2, 311.1, 370.0, 415.3, 493.9]]
-const BUSES := ["AtmosWorld", "Sfx", "SfxSoft", "SfxMuffled", "SceneClose", "Ui", "Beds"]
-## The baked Web takes have quiet transients. Give cues headroom above the continuous pads.
+## In this order: a bus can only send to one before it, and the beds listen to Sfx.
+const BUSES := ["AtmosWorld", "Beds", "Room", "Sfx", "SfxSoft", "SfxMuffled", "SceneClose", "Ui"]
+## The takes are levelled low. Give cues headroom above the continuous layers.
 const OUTPUT_GAIN_DB := 16.0
 const BED_GAIN_DB := 4.0
-const STEP_TRIM_DB := 8.0
+const STEP_TRIM_DB := 6.0
+## One voice in space spreads its power over two ears; this makes it as loud as a flat one.
+const SPACE_DB := 3.0
+## Sounds that travel while they last, in metres per second.
+const MOVES := {"dread.run": 5.5, "dread.steps": 1.3, "distant.ball": 0.9, "campus.car": 8.0}
+## The building by itself: small, far and harmless.
+const SETTLING := {"in": ["world.settle", "world.pipe", "world.duct", "world.window", "world.creak"],
+	"garage": ["world.pipe", "world.duct", "world.settle"], "out": ["world.flagpole", "world.window"]}
+## Quiet loops that stand around the listener at fixed compass points.
+const AROUND := {"in": ["far_window", "far_shaft", "far_pipe"], "garage": ["far_shaft", "far_pipe"],
+	"out": ["far_trees", "far_wire"], "bell": ["far_wire", "far_shaft"]}
+const AROUND_M := 9.0
 
 var volume := 0.7:
 	set(value):
@@ -47,13 +66,17 @@ var _index: Dictionary = {}
 var _streams: Dictionary = {}
 var _pool: Array[AudioStreamPlayer] = []
 var _pool3: Array[AudioStreamPlayer3D] = []
+var _tails: Array[AudioStreamPlayer] = []
 var _audition: AudioStreamPlayer
 var _audition_rng := RandomNumberGenerator.new()
 var _preview_voices: Array[AudioStreamPlayer] = []
 var _next := 0
 var _next3 := 0
+var _next_tail := 0
+var _look := 0
 var _drive_step_t := 0.0
 var _beds: Dictionary = {}      # name → {player, gain}
+var _stands: Dictionary = {}    # name → {player, gain, at}: loops that stand in the world
 var _delayed: Array = []        # [time, id, opts]
 var _voice_fades: Dictionary = {} # pooled voice -> cancellable fade; reuse must revoke it
 var _rng := RandomNumberGenerator.new()
@@ -72,6 +95,13 @@ var _next_drip := 1.0
 var _next_stinger := 30.0
 var _next_indoor := 2.0
 var _next_menu := 2.5
+var _next_settle := 8.0
+var _next_reach := 0.0
+var _reach := SoundField.FAR_M
+var _enclosed := 0.0            # 1 inside a locker
+var _scene := ""
+var _points: Dictionary = {}    # fixed points of a place
+var _tubes: Array[Vector3] = [Vector3.INF, Vector3.INF]
 var _duck_until := 0.0
 var _space := ""
 var coordinate_frame: Node3D
@@ -96,55 +126,52 @@ func _ready() -> void:
 	for i in POOL_3D:
 		var p3 := AudioStreamPlayer3D.new()
 		p3.name = "Sfx3D%d" % i
+		SoundField.prepare(p3)
 		add_child(p3)
 		_pool3.append(p3)
+	for i in TAILS:
+		var tail := AudioStreamPlayer.new()
+		tail.name = "Tail%d" % i
+		add_child(tail)
+		_tails.append(tail)
 	_apply_volume()
 
 
-# ---- buses: category → (muffled) → Sfx (reverb) → Master (compressor, limiter) ----
+# ---- buses: ears → Sfx → AtmosWorld → Master; Room carries only reverb; the beds give way to Sfx ----
 
 func _make_buses() -> void:
 	for b: String in BUSES:
 		if AudioServer.get_bus_index(b) < 0:
 			AudioServer.add_bus()
 			AudioServer.set_bus_name(AudioServer.bus_count - 1, b)
-	AudioServer.set_bus_send(AudioServer.get_bus_index("AtmosWorld"), "Master")
-	AudioServer.set_bus_send(AudioServer.get_bus_index("Sfx"), "AtmosWorld")
-	AudioServer.set_bus_send(AudioServer.get_bus_index("SfxSoft"), "Sfx")
-	AudioServer.set_bus_send(AudioServer.get_bus_index("SfxMuffled"), "Sfx")
-	AudioServer.set_bus_send(AudioServer.get_bus_index("SceneClose"), "Sfx")
-	_ensure_effect("SceneClose","AudioEffectLowPassFilter",func() -> AudioEffect:
-		var filter := AudioEffectLowPassFilter.new()
-		filter.cutoff_hz = 1100.0
-		return filter)
-	AudioServer.set_bus_send(AudioServer.get_bus_index("Ui"), "Master")
-	var beds_bus := AudioServer.get_bus_index("Beds")
-	AudioServer.set_bus_send(beds_bus, "AtmosWorld")
-	AudioServer.set_bus_volume_db(beds_bus, BED_GAIN_DB - OUTPUT_GAIN_DB)
+	for pair: Array in [["AtmosWorld", "Master"], ["Beds", "AtmosWorld"], ["Room", "AtmosWorld"], ["Sfx", "AtmosWorld"],
+			["SfxSoft", "Sfx"], ["SfxMuffled", "Sfx"], ["SceneClose", "Sfx"], ["Ui", "Master"]]:
+		AudioServer.set_bus_send(AudioServer.get_bus_index(pair[0]), pair[1])
+	SoundField.make_buses(&"Sfx")
+	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Beds"), BED_GAIN_DB - OUTPUT_GAIN_DB)
 	# Muffled: audio.js chain() lowpass 350 + 9000·lp² (lp 0.35–0.55 behind a wall; 0.6–0.7 softer).
-	_ensure_effect("SfxMuffled", "AudioEffectLowPassFilter", func() -> AudioEffect:
-		var lp := AudioEffectLowPassFilter.new()
-		lp.cutoff_hz = 1800.0
-		return lp)
-	_ensure_effect("SfxSoft", "AudioEffectLowPassFilter", func() -> AudioEffect:
-		var lp := AudioEffectLowPassFilter.new()
-		lp.cutoff_hz = 3600.0
-		return lp)
-	_ensure_effect("Sfx", "AudioEffectReverb", func() -> AudioEffect:
+	for pair: Array in [["SceneClose", 1100.0], ["SfxMuffled", 1800.0], ["SfxSoft", 3600.0], ["Beds", 900.0], ["AtmosWorld", 1750.0]]:
+		_ensure_effect(pair[0], "AudioEffectLowPassFilter", func() -> AudioEffect:
+			var lp := AudioEffectLowPassFilter.new()
+			lp.cutoff_hz = pair[1]
+			return lp)
+	AudioServer.set_bus_effect_enabled(AudioServer.get_bus_index("Beds"), 0, _enclosed > 0.05)
+	_ensure_effect("Room", "AudioEffectReverb", func() -> AudioEffect:
 		var r := AudioEffectReverb.new()
-		r.dry = 1.0
-		r.wet = 0.15
+		r.dry = 0.0
+		r.wet = 1.0
+		r.hipass = 0.12
+		r.predelay_feedback = 0.1
 		return r)
-	_ensure_effect("Beds", "AudioEffectReverb", func() -> AudioEffect:
-		var r := AudioEffectReverb.new()
-		r.dry = 1.0
-		r.wet = 0.12
-		r.room_size = 0.7
-		return r)
-	_ensure_effect("AtmosWorld", "AudioEffectLowPassFilter", func() -> AudioEffect:
-		var filter := AudioEffectLowPassFilter.new()
-		filter.cutoff_hz = 1750.0
-		return filter)
+	# After something happens the place holds its breath, then comes back.
+	_ensure_effect("Beds", "AudioEffectCompressor", func() -> AudioEffect:
+		var c := AudioEffectCompressor.new()
+		c.sidechain = &"Sfx"
+		c.threshold = -34.0
+		c.ratio = 2.0
+		c.attack_us = 20000.0
+		c.release_ms = 900.0
+		return c)
 	ear_pressure(0.0)
 	# Master: the old DynamicsCompressor (threshold −18 dB, ratio 4, attack 4 ms, release 250 ms).
 	_ensure_effect("Master", "AudioEffectCompressor", func() -> AudioEffect:
@@ -170,7 +197,7 @@ func _ensure_effect(bus: String, kind: String, make: Callable) -> void:
 
 
 func _reverb() -> AudioEffectReverb:
-	var b := AudioServer.get_bus_index("Sfx")
+	var b := AudioServer.get_bus_index("Room")
 	for i in AudioServer.get_bus_effect_count(b):
 		var e := AudioServer.get_bus_effect(b, i)
 		if e is AudioEffectReverb:
@@ -247,7 +274,8 @@ func stop_audition() -> void:
 
 
 ## One recipe. opts (as in sound-player.js): k loudness, pan −1…1, lp muffled (1 = clear), pitch,
-## at delay in seconds; pos (Vector3) plays it at a place in the world instead of a pan.
+## at delay in seconds. Where it comes from, if anywhere: pos (Vector3), a place from DreadModule
+## (`place`), or a `bearing` from the gaze in radians. Without one it is at the listener.
 func play(id: String, opts: Dictionary = {}) -> bool:
 	# Capture the source frame now, including delayed cues across a doorway.
 	if opts.get("pos") is Vector3 and not opts.get("world_pos", false) and is_instance_valid(coordinate_frame):
@@ -274,7 +302,8 @@ func play(id: String, opts: Dictionary = {}) -> bool:
 			if is_equal_approx(variant["tail"],float(opts["tail"])) and is_equal_approx(variant["tailLength"],float(opts.get("tailLength",1))):
 				files = variant["files"]
 				break
-	var take: Dictionary = files[_rng.randi() % files.size()]
+	var pick := _rng.randi() % files.size()
+	var take: Dictionary = files[pick]
 	var vary: Dictionary = d["vary"]
 	var k := maxf(0.0, float(opts.get("k", 1.0))) * (1.0 + (_rng.randf() * 2.0 - 1.0) * float(vary.get("g", 0.0)))
 	if k < 0.0005:
@@ -287,41 +316,158 @@ func play(id: String, opts: Dictionary = {}) -> bool:
 	if id == "distant.tinnitus": bus = "Master"
 	var looped := bool(opts.get("loop", false)) or (bool(opts.get("sustain", false)) and id == "distant.tinnitus")
 	var stream := _stream("sfx/" + String(take["file"]), looped)
-	var pan := float(opts.get("pan", 0.0))
-	var pos: Variant = opts.get("pos")
-	var cam := get_viewport().get_camera_3d() if get_viewport() != null else null
-	if cam != null and (pos is Vector3 or absf(pan) > 0.01):
-		var p3 := _pool3[_next3]
-		_next3 = (_next3 + 1) % _pool3.size()
-		_own_voice(p3,String(opts.get("owner","")))
-		p3.stop()
-		p3.stream = stream
-		p3.bus = bus
-		p3.pitch_scale = pitch
-		if pos is Vector3:
-			p3.global_position = pos
-			p3.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
-			p3.unit_size = float(opts.get("unit", 5.0))
-			p3.max_distance = float(opts.get("max_distance", 80.0))
-			p3.volume_db = db
-		else:
-			var az := clampf(pan, -1.0, 1.0) * PI * 0.5
-			p3.global_position = cam.global_position + cam.global_basis * (Vector3(sin(az), 0.0, -cos(az)) * 1.6)
-			p3.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED
-			p3.max_distance = 0.0
-			p3.volume_db = db
-		p3.play()
-		return true
-	var p := _pool[_next]
-	_next = (_next + 1) % _pool.size()
-	_own_voice(p,String(opts.get("owner","")))
-	p.stop()
-	p.stream = stream
-	p.bus = bus
-	p.volume_db = db
-	p.pitch_scale = pitch
-	p.play()
+	if looped and id == "scene.engine":     # the recipe starts the car; this one is running
+		stream = _stream("beds/engine.ogg", true)
+		db = float(_index["beds"]["engine"]["db"]) - 36.0 + linear_to_db(k)
+	var voice: Node = null
+	var cam := _ear()
+	var from := _from(opts, cam)
+	if opts.get("place") is Dictionary: lp = 0.35 if bool(opts["place"].get("muffled", false)) else 1.0
+	var far_db := 0.0
+	if not from.is_empty() and cam != null:
+		var metres := cam.global_position.distance_to(from["at"])
+		far_db = -maxf(0.0, linear_to_db(maxf(metres, 0.01) / float(from["unit"])))
+	if not from.is_empty() and not bool(d.get("stereo", false)):
+		voice = _place_voice(stream, from, db, lp, bus == "SceneClose", MOVES.get(id, 0.0))
+	else:
+		# A stereo take is a whole moment around the listener: it keeps its own directions.
+		var flat := _pool[_free(_pool, _next)]
+		_next = (_pool.find(flat) + 1) % _pool.size()
+		_own_voice(flat, "")
+		flat.stop()
+		flat.stream = stream
+		flat.bus = bus
+		flat.volume_db = db + far_db
+		voice = flat
+	_own_voice(voice, String(opts.get("owner","")))
+	voice.pitch_scale = pitch
+	voice.play()
+	voice.remove_meta(&"tail")
+	if not looped and not bool(d.get("stereo", false)) and bus not in ["Ui", "Master"]:
+		var shut := float(voice.get_meta(&"shut", 0.0)) if voice is AudioStreamPlayer3D else 0.0
+		var tail := _answer(d, files, pick, k, pitch, far_db * 0.45, "SfxMuffled" if shut > 0.6 or lp < 0.5 else ("SfxSoft" if shut > 0.2 or lp < 0.98 else "Sfx"))
+		if tail != null:
+			_own_voice(tail, String(opts.get("owner","")))
+			tail.play()
+			voice.set_meta(&"tail", tail)
 	return true
+
+
+func _ear() -> Camera3D:
+	return get_viewport().get_camera_3d() if is_inside_tree() and get_viewport() != null else null
+
+
+## Where a request is heard from: {at, unit, look} or nothing. Directions become points in the world,
+## far enough away that a few steps do not pass them; turning the head turns them the other way.
+func _from(opts: Dictionary, cam: Camera3D) -> Dictionary:
+	if opts.get("pos") is Vector3:
+		return {"at": opts["pos"], "unit": float(opts.get("unit", 5.0)), "max": float(opts.get("max_distance", 80.0)), "look": true}
+	if cam == null: return {}
+	var bearing := 0.0
+	var metres := float(opts.get("metres", 12.0))
+	if opts.get("place") is Dictionary:
+		var spot: Dictionary = opts["place"]
+		bearing = asin(clampf(float(spot["pan"]) / 0.9, -1.0, 1.0))
+		if bool(spot.get("behind", false)): bearing = PI - bearing
+		metres = clampf(float(spot.get("m", metres)), 2.0, 40.0)
+	elif opts.has("bearing"):
+		bearing = float(opts["bearing"])
+	elif absf(float(opts.get("pan", 0.0))) > 0.01:
+		bearing = clampf(float(opts["pan"]), -1.0, 1.0) * PI * 0.5
+	else:
+		return {}
+	# How loud it is at that distance is already in k.
+	return {"at": SoundField.toward(cam.global_transform, bearing, metres), "unit": 200.0, "max": 0.0, "look": false}
+
+
+## The first idle voice from the next one on; a fading voice may be taken, otherwise the oldest goes.
+func _free(pool: Array, from: int) -> int:
+	for i in pool.size():
+		var at := (from + i) % pool.size()
+		if not pool[at].playing or _voice_fades.has(pool[at]): return at
+	return from
+
+
+func _place_voice(stream: AudioStream, from: Dictionary, db: float, lp: float, close: bool, speed: float) -> AudioStreamPlayer3D:
+	var cam := _ear()
+	var p3 := _pool3[_free(_pool3, _next3)]
+	_next3 = (_pool3.find(p3) + 1) % _pool3.size()
+	_own_voice(p3, "")
+	p3.stop()
+	p3.stream = stream
+	p3.global_position = from["at"]
+	p3.unit_size = float(from["unit"])
+	p3.max_distance = float(from["max"])
+	p3.volume_db = db + SPACE_DB
+	p3.max_db = p3.volume_db                # standing close to a source does not amplify it
+	if close:
+		p3.set_meta(&"bus", true)
+		p3.bus = &"SceneClose"
+	elif p3.has_meta(&"bus"):
+		p3.remove_meta(&"bus")
+	var shut := 0.0 if lp >= 0.98 else (0.3 if lp >= 0.5 else 0.75)
+	p3.set_meta(&"told", shut)
+	p3.set_meta(&"look", bool(from["look"]) and not close)
+	p3.set_meta(&"unit", p3.unit_size)
+	if bool(from["look"]) and not close and cam != null:
+		shut = maxf(shut, 0.9 * SoundField.walls(cam.get_world_3d(), cam.global_position, from["at"]))
+	p3.set_meta(&"shut", shut)
+	var going := Vector3.ZERO
+	if speed > 0.0 and not bool(from["look"]):
+		going = (p3.global_position - cam.global_position).cross(Vector3.UP).normalized() * speed * (1.0 if _rng.randf() < 0.5 else -1.0)
+		p3.global_position -= going * stream.get_length() * 0.5
+	p3.set_meta(&"going", going)
+	if cam != null: SoundField.point(p3, cam.global_transform, _enclosed * 0.45)
+	return p3
+
+
+## What the building adds: this room's baked tail if the recipe has one, otherwise the recipe itself
+## through the reverb. It comes from everywhere and loses less to distance than the source does.
+func _answer(d: Dictionary, files: Array, pick: int, k: float, pitch: float, far_db: float, bus: String) -> AudioStreamPlayer:
+	var same: Dictionary = files[pick]
+	var tails: Dictionary = files[pick].get("tails", {})
+	while tails.is_empty() and pick > 0:            # not every take has its own
+		pick -= 1
+		tails = files[pick].get("tails", {})
+	var tail: Dictionary = tails.get("own", {})
+	for room: String in ROOMS_LIKE.get(_space, []):
+		if tail.is_empty(): tail = tails.get(room, {})
+	var wet := float(d.get("wet", 0.0))
+	if tail.is_empty() and wet <= 0.0: return null
+	var voice := _tails[_free(_tails, _next_tail)]
+	_next_tail = (_tails.find(voice) + 1) % _tails.size()
+	_own_voice(voice, "")
+	voice.stop()
+	voice.pitch_scale = pitch
+	if tail.is_empty():
+		voice.stream = _stream("sfx/" + String(same["file"]), false)
+		voice.bus = &"Room"
+		voice.volume_db = _voice_db(same, d.cat, k) + linear_to_db(wet) + far_db - (0.0 if bus == "Sfx" else 5.0)
+	else:
+		voice.stream = _stream("sfx/" + String(tail["file"]), false)
+		voice.bus = bus
+		voice.volume_db = _voice_db(tail, d.cat, k) + float(TAIL_DB.get(d.cat, 0.0)) + far_db
+	return voice
+
+
+func _process(delta: float) -> void:
+	var cam := _ear()
+	if cam == null: return
+	var ear := cam.global_transform
+	for voice: AudioStreamPlayer3D in _pool3:
+		if not voice.playing: continue
+		voice.global_position += (voice.get_meta(&"going", Vector3.ZERO) as Vector3) * delta
+		SoundField.point(voice, ear, _enclosed * 0.45)
+	# One voice a frame looks again for what stands between.
+	_look = (_look + 1) % _pool3.size()
+	var one := _pool3[_look]
+	if one.playing and bool(one.get_meta(&"look", false)) and one.stream != null and one.stream.get_length() > 0.8:
+		var now := maxf(float(one.get_meta(&"told", 0.0)), 0.9 * SoundField.walls(cam.get_world_3d(), ear.origin, one.global_position))
+		one.set_meta(&"shut", lerpf(float(one.get_meta(&"shut", 0.0)), now, 0.5))
+	for name: String in _stands:
+		var stand: Dictionary = _stands[name]
+		if (stand["player"] as AudioStreamPlayer3D).playing:
+			SoundField.point(stand["player"], ear, _enclosed * 0.6)
 
 
 func _own_voice(voice: Node, owner_id: String) -> void:
@@ -342,24 +488,29 @@ func fade_owned(owner_id: String) -> void:
 			var fade := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 			_voice_fades[voice] = fade
 			fade.tween_property(voice,"volume_db",float(voice.volume_db)-20.0*8.0/log(10),.32)
+			var tail: AudioStreamPlayer = voice.get_meta(&"tail") if voice.has_meta(&"tail") else null
+			if tail != null and tail.playing and tail.get_meta("sound_owner","") == owner_id:
+				fade.parallel().tween_property(tail,"volume_db",tail.volume_db-20.0*8.0/log(10),.32)
 			fade.tween_callback(func() -> void:
+				if tail != null and tail.get_meta("sound_owner","") == owner_id: tail.stop()
 				voice.stop()
 				voice.set_meta("sound_owner","")
 				_voice_fades.erase(voice))
 
 
 func set_owned_pitch(owner_id: String, pitch: float) -> void:
-	for voice in _pool:
-		if voice.playing and voice.get_meta("sound_owner", "") == owner_id:
-			voice.pitch_scale = pitch
-			return
+	for pool: Array in [_pool, _pool3]:
+		for voice: Node in pool:
+			if voice.playing and voice.get_meta("sound_owner", "") == owner_id:
+				voice.pitch_scale = pitch
+				return
 
 
 ## Stop every one-shot of a category (or all), revoking pending fades and delayed plays.
 ## Stop just the voices belonging to a completed local cinematic.
 func stop_owned(owner_id: String) -> void:
 	if owner_id.is_empty(): return
-	for voices in [_pool,_pool3]:
+	for voices in [_pool,_pool3,_tails]:
 		for voice in voices:
 			if voice.get_meta("sound_owner","") == owner_id:
 				voice.stop()
@@ -367,7 +518,7 @@ func stop_owned(owner_id: String) -> void:
 
 
 func stop(cat: String = "") -> void:
-	for p in _pool:
+	for p: AudioStreamPlayer in _pool + _tails:
 		if cat == "" or _cat_of(p.stream) == cat:
 			_own_voice(p,"")
 			p.stop()
@@ -404,6 +555,9 @@ func stop_all() -> void:
 		var b: Dictionary = _beds[name]
 		(b["player"] as AudioStreamPlayer).stop()
 		b["gain"] = 0.0
+	for name: String in _stands:
+		(_stands[name]["player"] as AudioStreamPlayer3D).stop()
+		_stands[name]["gain"] = 0.0
 
 
 func _exit_tree() -> void:
@@ -432,9 +586,11 @@ func playing_ids() -> Array:
 func step_on(surface: String, k: float = 1.0, opts: Dictionary = {}) -> void:
 	_foot = 1 - _foot
 	var o := {"k": k, "pitch": 0.97 if _foot == 1 else 1.0, "pan": clampf(float(opts.get("pan", 0.0)) + (0.05 if _foot == 1 else -0.05), -1.0, 1.0)}
-	for key: String in ["lp", "pos", "at", "max_distance"]:
+	for key: String in ["lp", "pos", "at", "max_distance", "world_pos", "bearing"]:
 		if opts.has(key):
 			o[key] = opts[key]
+	if opts.has("bearing") or opts.has("pos"): o.erase("pan")
+	o["pitch"] = float(o["pitch"]) * float(opts.get("pitch", 1.0))
 	play("step." + surface if has("step." + surface) else "step.tile", o)
 	if surface == "court" and _rng.randf() < 0.12:
 		var squeak := o.duplicate()
@@ -442,6 +598,12 @@ func step_on(surface: String, k: float = 1.0, opts: Dictionary = {}) -> void:
 		play("step.squeak", squeak)
 	if bool(opts.get("wet", false)):
 		play("step.wet", o)
+
+
+## GarageModule's "step": whatever walks down there, or the coin that was thrown to draw it away.
+func garage_step(e: Dictionary, at: Vector3) -> void:
+	if bool(e.get("coin", false)): play("foley.coin", {"pos": at, "unit": 6.0, "at": 0.5})
+	else: step_on("garage", 1.1, {"pos": at})
 
 
 func drive_pursuit(delta: float, near: float, intensity: float) -> void:
@@ -452,7 +614,7 @@ func drive_pursuit(delta: float, near: float, intensity: float) -> void:
 	_drive_step_t -= delta
 	if _drive_step_t > 0.0: return
 	_drive_step_t = lerpf(.9, .28, near)
-	play("step.road", {"owner": "car_pursuit", "pan": _rng.randf_range(-.3, .3),
+	play("step.road", {"owner": "car_pursuit", "bearing": PI + _rng.randf_range(-.6, .6),
 		"lp": lerpf(.45, .75, near), "pitch": lerpf(.84, .98, near),
 		"k": intensity * lerpf(.35, 1.0, near)})
 
@@ -536,13 +698,85 @@ func bed_playing(name: String) -> bool:
 	return _beds.has(name) and ((_beds[name] as Dictionary)["player"] as AudioStreamPlayer).playing
 
 
-## The space for the reverb and its amount (spaceWet / spaceKind).
-func _set_space(kind: String, wet: float) -> void:
-	var r := _reverb()
-	if r == null:
+## A loop that stands at a point in the world instead of around the head.
+func _stand(name: String, file: String, target: float, tc: float, dt: float, at: Vector3, unit: float = 200.0) -> void:
+	var s: Dictionary = _stands.get(name, {})
+	if s.is_empty():
+		var info: Dictionary = (_index.get("beds", {}) as Dictionary).get(file, {})
+		if target <= 0.0001 or info.is_empty(): return
+		var made := AudioStreamPlayer3D.new()
+		made.name = "Stand_" + name
+		SoundField.prepare(made)
+		made.stream = _stream("beds/" + file + ".ogg", true)
+		made.max_distance = 0.0
+		add_child(made)
+		s = {"player": made, "gain": 0.0, "db": float(info["db"])}
+		_stands[name] = s
+	var g := target + (float(s["gain"]) - target) * exp(-dt / maxf(0.01, tc))
+	s["gain"] = g
+	var p: AudioStreamPlayer3D = s["player"]
+	if g < 0.0002 and target <= 0.0001:
+		if p.playing: p.stop()
 		return
-	r.wet = clampf(wet * 0.2, 0.0, 0.5)
-	if kind == _space:
+	p.global_position = at
+	p.unit_size = unit
+	p.volume_db = float(s["db"]) + linear_to_db(maxf(g, 0.00001)) + BED_GAIN_DB - OUTPUT_GAIN_DB + SPACE_DB
+	p.max_db = p.volume_db
+	if not p.playing and enabled:
+		p.play(_rng.randf() * maxf(0.0, p.stream.get_length() - 0.1))
+
+
+## A layer's gain for how loud it should come out (LUFS at full volume): `db` in the index brings
+## every loop to 0, and its bus and the master add 4 dB.
+static func loud(lufs: float) -> float:
+	return db_to_linear(lufs - BED_GAIN_DB)
+
+
+## The volume that makes a loop come out at `lufs`, for a cutscene's own player on Beds or on Sfx.
+func bed_level(name: String, lufs: float, on_beds: bool = true) -> float:
+	return float((_index.get("beds", {}) as Dictionary).get(name, {}).get("db", 0.0)) + lufs - (BED_GAIN_DB if on_beds else OUTPUT_GAIN_DB)
+
+
+## The same for one take of a recipe, as play() would set it.
+func take_level(id: String, take: int = 0, k: float = 1.0) -> float:
+	var d: Dictionary = (_index.get("sfx", {}) as Dictionary).get(id, {})
+	return _voice_db(d["files"][take], d["cat"], k) if not d.is_empty() else -80.0
+
+
+## Window, stairwell, pipes; trees and wires: fixed compass points of this place.
+func _around(dt: float, kind: String, gain: float) -> void:
+	var cam := _ear()
+	if cam == null: return
+	var here: Array = AROUND.get(kind, [])
+	for name: String in ["far_window", "far_shaft", "far_pipe", "far_trees", "far_wire"]:
+		var i := here.find(name)
+		if i < 0 and not _stands.has(name): continue
+		var heading := deg_to_rad(hash(_scene) % 360) + TAU * maxi(i, 0) / maxf(here.size(), 1.0)
+		_stand(name, name, gain if i >= 0 else 0.0, 1.6, dt, cam.global_position + Vector3(sin(heading), 0.0, cos(heading)) * AROUND_M)
+
+
+## The two nearest tubes ({at, k}, nearest first) buzz where they hang and drop out as they flicker.
+func _buzz(dt: float, tubes: Array, duck_k: float) -> void:
+	for i in _tubes.size():
+		var mine: Dictionary = {}
+		for t: Dictionary in tubes:
+			if (t["at"] as Vector3).distance_to(_tubes[i]) < 0.1: mine = t
+		var name := "tube%d" % i
+		if mine.is_empty():
+			_stand(name, "lamp", 0.0, 0.08, dt, _tubes[i], 1.6)
+			if float((_stands.get(name, {}) as Dictionary).get("gain", 0.0)) > 0.0005: continue
+			for t: Dictionary in tubes:
+				if (t["at"] as Vector3).distance_to(_tubes[1 - i]) >= 0.1:
+					_tubes[i] = t["at"]
+					break
+			continue
+		_stand(name, "lamp", loud(-37.0) * float(mine["k"]) * duck_k, 0.05, dt, _tubes[i], 1.6)
+
+
+## The room for the reverb and for picking a baked tail.
+func _set_space(kind: String) -> void:
+	var r := _reverb()
+	if r == null or kind == _space:
 		return
 	_space = kind
 	var s: Dictionary = SPACES.get(kind, SPACES["room"])
@@ -551,9 +785,33 @@ func _set_space(kind: String, wet: float) -> void:
 	r.predelay_msec = float(s["pre"])
 
 
+## One floor is a corridor and its classrooms: how far one can look tells them apart.
+func _place_kind(dt: float, ctx: Dictionary, scene: String, out: bool) -> String:
+	if bool(ctx.get("hiding", false)): return "locker"
+	if out or scene == "teach6": return "out"
+	if scene == "garage1": return "garage"
+	if scene == "bell1": return "bell"
+	if bool(ctx.get("stairwell", false)): return "stair"
+	var cam := _ear()
+	_next_reach -= dt
+	if cam != null and _next_reach <= 0.0:
+		_next_reach = 0.4
+		_reach = SoundField.reach(cam.get_world_3d(), cam.global_position)
+	return "hall" if (_reach > 13.0 if cam != null and _reach < SoundField.FAR_M else bool(ctx.get("big", false))) else "room"
+
+
+## Inside a locker the world is behind a steel door.
+func _enclose(dt: float, on: bool) -> void:
+	_enclosed = move_toward(_enclosed, 1.0 if on else 0.0, dt / 0.35)
+	var beds := AudioServer.get_bus_index("Beds")
+	AudioServer.set_bus_effect_enabled(beds, 0, _enclosed > 0.05)
+	(AudioServer.get_bus_effect(beds, 0) as AudioEffectLowPassFilter).cutoff_hz = lerpf(9000.0, 700.0, _enclosed)
+
+
 ## Per frame. ctx: menu, dead, scene, out, night (0..1), surface, san, viol, anomaly (id or ""),
 ## shelter (indoors while it rains), moving, running, hiding, body (sensory 0..1), bpm, chase,
-## threat, patrol_pos (Vector3 or null), patrol_behind, big (a large floor), blackout, period.
+## threat, patrol_pos (Vector3 or null), big (a large floor), stairwell, lift (riding one),
+## tubes (the lamps nearby), blackout, period.
 func update(delta: float, ctx: Dictionary) -> void:
 	_t += delta
 	for e: Array in _delayed.duplicate():
@@ -567,11 +825,13 @@ func update(delta: float, ctx: Dictionary) -> void:
 		_legacy_loops["dismissal"] = _t + 12.0
 		play("event.dismissal")
 	var duck_k := 0.05 if ducking() else 1.0
+	_enclose(delta, bool(ctx.get("hiding", false)))
 	if bool(ctx.get("menu", false)):
 		_menu(delta, duck_k)
 		return
 	var on := ambience and not bool(ctx.get("dead", false))
 	var scene := String(ctx.get("scene", ""))
+	_scene = scene
 	if scene == "lift_dream":
 		_maze_audio(delta, ctx, on, duck_k)
 		return
@@ -582,26 +842,34 @@ func update(delta: float, ctx: Dictionary) -> void:
 	var san := clampf(float(ctx.get("san", 100.0)), 0.0, 100.0)
 	var tension := clampf((0.55 if an != "" else 0.0) + (100.0 - san) / 160.0 + float(ctx.get("viol", 0.0)) / 220.0, 0.0, 1.0)
 	var garage := scene == "garage1"
-	# Reverb follows the place (spaceWet / SPACES).
-	var kind := "out" if out else ("garage" if garage else ("bell" if scene == "bell1" else ("out" if scene == "teach6" else ("dorm" if scene.begins_with("dorm") else ("hall" if bool(ctx.get("big", false)) else "room")))))
-	_set_space(kind, 0.35 if out else (1.7 if garage else (1.9 if scene == "bell1" else (0.4 if scene == "teach6" else (1.15 if bool(ctx.get("big", false)) else 0.9)))))
-	# The pad: root by place, calm ↔ tense by tension; the tension cluster above 0.45.
+	var roof := scene == "teach6"
+	_set_space(_place_kind(delta, ctx, scene, out))
+	var level := duck_k if on else 0.0
+	# The air of the place, close to silence when nothing is wrong; tension lets metal and voices into it.
 	var root := "garage" if garage else ("night" if out and night > 0.5 else ("day" if out else "in"))
-	var pad := (0.045 + 0.05 * tension) * duck_k if on else 0.0
 	var mix := clampf((tension - 0.15) / 0.7, 0.0, 1.0)
 	for r: String in ["in", "day", "night", "garage"]:
-		_bed("pad_%s_calm" % r, pad * (1.0 - mix) if r == root else 0.0, 1.5, delta)
-		_bed("pad_%s_tense" % r, pad * mix if r == root else 0.0, 1.5, delta)
+		_bed("pad_%s_calm" % r, loud(-36.0) * level * (1.0 - mix) if r == root else 0.0, 1.5, delta)
+		_bed("pad_%s_tense" % r, loud(-30.5) * level * mix if r == root else 0.0, 1.5, delta)
 	_bed("pad_menu", 0.0, 0.6, delta)
-	_bed("tension", maxf(0.0, tension - 0.45) * 0.05 * duck_k if on else 0.0, 0.8, delta)
+	_bed("lift", loud(-27.0) * level if bool(ctx.get("lift", false)) else 0.0, 0.25, delta)
+	_bed("tension", loud(-33.0) * clampf((tension - 0.45) / 0.55, 0.0, 1.0) * level, 0.8, delta)
 	var rain_on := on and an in ["rain", "raindots"]
 	var cover := rain_on and not out
-	_bed("wind", ((0.020 + 0.012 * night + (0.02 if rain_on else 0.0)) if on and out else (0.03 if on and scene == "teach6" else 0.0)) * duck_k, 1.0, delta)
-	_bed("rain", (0.03 if cover else 0.11) if rain_on else 0.0, 0.6, delta)
-	_bed("rain2", (0.005 if cover else 0.035) if rain_on else 0.0, 0.6, delta)
-	var hum_on := on and not out and not garage and scene != "bell1" and scene != "teach6" and not bool(ctx.get("blackout", false))
-	_bed("hum", (0.010 + 0.006 * absf(sin(_t * 0.7))) * duck_k if hum_on else 0.0, 0.5, delta)
-	_bed("rumble", (0.09 if on and garage else (0.12 if on and an == "shifting" else 0.0)) * duck_k, 0.8, delta)
+	var under := rain_on and out and bool(ctx.get("brolly", false))
+	_bed("wind", (loud(lerpf(-37.0, -32.0, night)) if out else (loud(-31.0) if roof else 0.0)) * (1.7 if rain_on else 1.0) * level, 1.0, delta)
+	_bed("rain", loud(-23.0 if under else -21.0) if rain_on and out else 0.0, 0.6, delta)
+	_bed("rain2", loud(-33.0 if under else -27.0) if rain_on and out else 0.0, 0.6, delta)
+	_bed("rain_in", loud(-30.0) if cover else 0.0, 0.9, delta)
+	_bed("brolly", loud(-25.0) if under else 0.0, 0.25, delta)
+	var lit := on and not out and not garage and scene != "bell1" and not roof and not bool(ctx.get("blackout", false))
+	_bed("hum", loud(-46.0) * (0.8 + 0.2 * sin(_t * 0.7)) * duck_k if lit else 0.0, 0.25, delta)
+	_buzz(delta, ctx.get("tubes", []) if lit else [], duck_k)
+	_bed("rumble", (loud(-35.0) if on and garage else (loud(-29.0) if on and an == "shifting" else 0.0)) * duck_k, 0.8, delta)
+	# The field goes quiet before anything else does.
+	var hush := bool(ctx.get("threat", false)) or bool(ctx.get("chase", false)) or an != ""
+	_bed("insects", loud(-37.0) * level if out and night > 0.6 and not hush else 0.0, 0.35 if hush else 4.0, delta)
+	_around(delta, "garage" if garage else ("bell" if scene == "bell1" else ("out" if out or roof else "in")), loud(-37.0 + 3.0 * tension) * level)
 	_body(delta, ctx)
 	_steps(delta, ctx)
 	_patrol(delta, ctx)
@@ -614,8 +882,9 @@ func _maze_audio(dt: float, ctx: Dictionary, on: bool, duck_k: float) -> void:
 	for name: String in _beds.keys():
 		if name != "void":
 			_bed(name, 0.0, 0.4, dt)
-	_bed("void", 0.075 * duck_k if on else 0.0, 0.5, dt)
-	_set_space("hall", 1.7)
+	_leave_stands(dt)
+	_bed("void", loud(-31.0) * duck_k if on else 0.0, 0.5, dt)
+	_set_space("void")
 	_body(dt, ctx)
 	var local := ctx.duplicate()
 	local["surface"] = "void"
@@ -626,27 +895,37 @@ func _maze_audio(dt: float, ctx: Dictionary, on: bool, duck_k: float) -> void:
 	_void_moan -= dt
 	if _void_ping <= 0.0:
 		_void_ping = _rng.randf_range(9.0, 24.0)
-		play("void.ping", {"pan": _rng.randf_range(-0.8, 0.8), "pitch": _rng.randf_range(0.65, 1.45)})
+		play("void.ping", {"bearing": _rng.randf_range(-PI, PI), "metres": 30.0, "pitch": _rng.randf_range(0.65, 1.45)})
 	if _void_moan <= 0.0:
 		_void_moan = _rng.randf_range(40.0, 90.0)
-		play("void.moan", {"pan": _rng.randf_range(-0.6, 0.6)})
+		play("void.moan", {"bearing": _rng.randf_range(-PI, PI), "metres": 30.0})
+
+
+func _leave_stands(dt: float) -> void:
+	for name: String in _stands:
+		_stand(name, "", 0.0, 0.5, dt, (_stands[name]["player"] as AudioStreamPlayer3D).global_position)
 
 
 func _menu(delta: float, duck_k: float) -> void:
 	for name: String in _beds:
 		if name != "pad_menu":
 			_bed(name, 0.0, 0.8, delta)
-	_bed("pad_menu", 0.058 * duck_k if ambience else 0.0, 2.4, delta)
-	_set_space("hall", 1.6)
+	_leave_stands(delta)
+	_bed("pad_menu", loud(-28.0) * duck_k if ambience else 0.0, 2.4, delta)
+	_set_space("hall")
 	if not ambience:
 		return
 	_next_menu -= delta
 	if _next_menu <= 0.0:
-		_next_menu = _rng.randf_range(6.0, 12.0)
-		var sc: Array = MEL[0]
-		for j in 2 + _rng.randi() % 3:
-			var f := float(sc[_rng.randi() % sc.size()]) * (2.0 if _rng.randf() < 0.25 else 1.0)
-			play("music.box", {"pitch": f / 440.0, "at": j * _rng.randf_range(0.45, 0.9)})
+		_next_menu = _rng.randf_range(9.0, 18.0)
+		_tune(MEL[0], 2 + _rng.randi() % 3, 0.45, 0.9, {})
+
+
+## A few notes of a music box, somewhere.
+func _tune(scale: Array, notes: int, soon: float, late: float, where: Dictionary) -> void:
+	for j in notes:
+		var f := float(scale[_rng.randi() % scale.size()]) * (2.0 if _rng.randf() < 0.28 else 1.0)
+		play("music.box", where.merged({"pitch": f / 440.0, "at": j * _rng.randf_range(soon, late)}))
 
 
 ## Heart and breath (modules/sensory): the heart at the sensory rate, breath when shaken.
@@ -680,12 +959,12 @@ func _steps(delta: float, ctx: Dictionary) -> void:
 			step_on(String(ctx.get("surface", "tile")), 1.35, {"wet": wet})
 			# A revisit's echo: the same step again, quiet, behind and late (dread.js DREAD.echo).
 			if bool(ctx.get("echo", false)):
-				step_on(String(ctx.get("surface", "tile")), 0.32, {"pan": 0.25, "lp": 0.55, "at": 0.19})
+				step_on(String(ctx.get("surface", "tile")), 0.32, {"bearing": 2.8, "lp": 0.55, "at": 0.19})
 	else:
 		_step_t = 0.0
 
 
-## The patroller's steps in space (patStep): louder when locked, muffled behind.
+## The patroller's steps in space (patStep): heavier than the player's, louder when it has locked on.
 func _patrol(delta: float, ctx: Dictionary) -> void:
 	var pp: Variant = ctx.get("patrol_pos")
 	if pp is Vector3:
@@ -694,69 +973,81 @@ func _patrol(delta: float, ctx: Dictionary) -> void:
 			var locked := bool(ctx.get("chase", false))
 			var ability := String(ctx.get("patrol_ability", ""))
 			_patrol_t = (0.4 if locked else 0.62) / (1.25 if ability == "haste" else 1.0)
-			var opts := {"pos": pp, "lp": 0.55 if bool(ctx.get("patrol_behind", false)) else 1.0,
-				"max_distance": 40.0 if ability == "quiet" else 80.0}
-			step_on(String(ctx.get("surface", "tile")), 1.5 if locked else 1.1, opts)
+			step_on(String(ctx.get("surface", "tile")), 1.5 if locked else 1.1, {"pos": pp, "pitch": 0.89, "max_distance": 40.0 if ability == "quiet" else 80.0})
 			if ability == "haste":
 				play("dread.chair", {"pos": pp, "k": 0.17, "lp": 0.5, "at": 0.12})
 	else:
 		_patrol_t = 0.0
 
 
+## A point that stays where it is while the player is in this place, the same on every visit.
+func _fixed(name: String, metres: float) -> Dictionary:
+	var cam := _ear()
+	if cam == null: return {}
+	if not _points.has(_scene + name):
+		var heading := deg_to_rad(hash(_scene + name) % 360)
+		_points[_scene + name] = cam.global_position + Vector3(sin(heading), 0.4, cos(heading)) * metres
+	var at: Vector3 = _points[_scene + name]
+	if cam.global_position.distance_to(at) > metres * 2.5: _points.erase(_scene + name)
+	return {"pos": at, "world_pos": true, "unit": 6.0}
+
+
 func _ambient(delta: float, ctx: Dictionary, out: bool, night: float, garage: bool, an: String, tension: float, rain_on: bool, cover: bool) -> void:
+	var hunted := bool(ctx.get("chase", false)) or bool(ctx.get("threat", false))
 	_next_mel -= delta
 	if _next_mel <= 0.0:
-		_next_mel = _rng.randf_range(5.0, 11.0) * (1.0 - tension * 0.4)
-		var sc: Array = MEL[1 if tension > 0.5 else 0]
-		for j in 1 + _rng.randi() % 3:
-			var f := float(sc[_rng.randi() % sc.size()]) * (2.0 if _rng.randf() < 0.3 else 1.0)
-			play("music.box", {"pitch": f / 440.0, "at": j * _rng.randf_range(0.35, 0.7)})
-	if out and night > 0.6 and not rain_on:
+		_next_mel = _rng.randf_range(45.0, 100.0) * (1.0 - tension * 0.4)
+		if not hunted: _tune(MEL[1 if tension > 0.5 else 0], 1 + _rng.randi() % 3, 0.5, 1.1, _fixed("music", 17.0))
+	if out and night > 0.6 and not rain_on and not hunted:
 		_next_cricket -= delta
 		if _next_cricket <= 0.0:
-			_next_cricket = _rng.randf_range(0.25, 1.1)
-			if sin(_t * 0.05) > -0.7:
-				play("world.cricket", {"pitch": _rng.randf_range(0.9, 1.1), "pan": _rng.randf_range(-0.8, 0.8)})
+			_next_cricket = _rng.randf_range(1.5, 6.0)
+			play("world.cricket", _fixed("cricket%d" % (_rng.randi() % 3), 9.0).merged({"pitch": _rng.randf_range(0.95, 1.05)}))
 	if garage or an == "leak":
 		_next_drip -= delta
 		if _next_drip <= 0.0:
 			_next_drip = _rng.randf_range(0.8, 3.0) if garage else _rng.randf_range(0.3, 0.8)
-			if play("world.drip", {"pan": _rng.randf_range(-0.7, 0.7)} if garage else {"k": 1.3, "pan": _rng.randf_range(-0.4, 0.4)}):
+			if play("world.drip", _fixed("drip%d" % (_rng.randi() % 3), 7.0) if garage else {"k": 1.3, "pan": _rng.randf_range(-0.4, 0.4)}):
 				ambient_caption.emit("滴水声" if garage else "天花板滴水")
 	elif rain_on and not cover and bool(ctx.get("brolly", false)):
-		# audio.js: under the open umbrella the rain patters on the canopy (about 28 a second).
-		var n := floori(delta * 28.0 + _rng.randf())
-		for _i in n:
-			play("world.patter", {"at": _rng.randf() * delta, "pan": _rng.randf_range(-0.6, 0.6)})
+		# The canopy itself is a loop; these are the drops that hit right above.
+		if _rng.randf() < delta * 3.0:
+			play("world.patter", {"pan": _rng.randf_range(-0.6, 0.6)})
 	elif rain_on and not cover and bool(ctx.get("shelter", false)):
 		_next_drip -= delta
 		if _next_drip <= 0.0:
 			_next_drip = _rng.randf_range(0.15, 0.6)
 			play("world.drip", {"k": 0.7, "pitch": 1.2, "pan": _rng.randf_range(-0.6, 0.6)})
-	if an == "chalk" and _rng.randf() < delta * 3.0:
-		play("world.chalkScratch")
+	if an == "chalk" and _rng.randf() < delta * 2.2:
+		play("world.chalkScratch", _fixed("board", 6.0))
 	if an == "lamps" and _rng.randf() < delta * 1.2:
-		play("world.lampFlicker", {"pan": _rng.randf_range(-0.8, 0.8)})
+		var tubes: Array = ctx.get("tubes", [])
+		play("world.lampFlicker", {"pan": _rng.randf_range(-0.8, 0.8)} if tubes.is_empty() else {"pos": tubes[_rng.randi() % tubes.size()]["at"], "world_pos": true, "unit": 3.0})
 	if an == "rite" and _rng.randf() < delta * 0.4:
 		play("world.chant")
 	if an == "moth":
 		var mk := clampf(float(ctx.get("moth_near", 0.0)), 0.0, 1.0)
-		if _rng.randf() < delta * (5.0 + mk * 40.0):
-			play("world.moth", {"k": 0.2 + mk, "pan": _rng.randf_range(-1.0, 1.0)})
-		if mk > 0.6 and _rng.randf() < delta * 6.0:
+		if _rng.randf() < delta * (2.0 + mk * 7.0):
+			play("world.moth", {"k": 0.2 + mk, "bearing": _rng.randf_range(-PI, PI), "metres": 2.0})
+		if mk > 0.6 and _rng.randf() < delta * 3.0:
 			play("world.mothThump", {"k": 0.4 + mk * 0.6})
-	# Distant stingers: one every 16–40 s (sooner when tense), a random kind and side, 40 % muffled.
+	# The building settles: something small, far off, every now and then.
+	_next_settle -= delta
+	if _next_settle <= 0.0:
+		_next_settle = _rng.randf_range(9.0, 26.0)
+		var small: Array = SETTLING["garage" if garage else ("out" if out else "in")]
+		play(small[_rng.randi() % small.size()], {"bearing": _rng.randf_range(-PI, PI), "metres": _rng.randf_range(8.0, 24.0), "k": _rng.randf_range(0.45, 0.9)})
+	# False threats: a random kind and side, rare enough to be believed; none while the real one hunts.
 	_next_stinger -= delta * (1.0 + tension * 1.5)
 	if _next_stinger <= 0.0:
-		_next_stinger = _rng.randf_range(16.0, 40.0)
-		play(STINGERS[_rng.randi() % STINGERS.size()], {"pan": _rng.randf_range(-0.9, 0.9), "k": _rng.randf_range(0.75, 1.0), "lp": 0.4 if _rng.randf() < 0.4 else 1.0})
+		_next_stinger = _rng.randf_range(26.0, 64.0)
+		if not hunted:
+			play(STINGERS[_rng.randi() % STINGERS.size()], {"bearing": _rng.randf_range(-PI, PI), "metres": _rng.randf_range(8.0, 20.0), "k": _rng.randf_range(0.75, 1.0), "lp": 0.4 if _rng.randf() < 0.4 else 1.0})
 	if not out and not garage and night > 0.5:
 		_next_indoor -= delta
 		if _next_indoor <= 0.0:
-			_next_indoor = _rng.randf_range(2.5, 7.0)
-			play("world.drip", {"k": 0.35, "pitch": 1.3, "pan": _rng.randf_range(-0.9, 0.9)})
-		if _rng.randf() < delta * 0.03:
-			play("world.creak", {"pan": _rng.randf_range(-1.0, 1.0)})
+			_next_indoor = _rng.randf_range(3.5, 11.0)
+			play("world.drip", _fixed("tap", 14.0).merged({"k": 0.5, "pitch": 1.15}))
 
 
 ## Footing (stepSurface): garage concrete, roof gravel, spiral stairs, tile indoors; outdoors the

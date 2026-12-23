@@ -25,6 +25,7 @@ var speedrun := Speedrun.new()
 var audio: AudioFx
 var _seen_anomaly := ""
 var _seen_lock := false
+var foley := Foley.new()
 var _seen_phase := 0
 var _seen_day := 1
 var _seen_hide := false
@@ -1665,8 +1666,7 @@ func _campus_interact() -> void:
 		var handle := LootFixtures.handle_position(fixture, opened)
 		var drawer: bool = fixture.type == "drawer"
 		items().toggle_loot_fixture(fixture.id)
-		_play_hand_action("drawer" if drawer else "door", "", {"position": [handle.x, handle.y, handle.z]})
-		audio.play("dread.desk" if drawer else "foley.door")
+		_play_hand_action("drawer" if drawer else "door", "", {"position": [handle.x, handle.y, handle.z], "shut": opened})
 		world.loot_fixtures.apply(items().open_loot_sites)
 		_ground_step(items())
 		return
@@ -1739,10 +1739,10 @@ func _apply_result(result: Dictionary, unit: int = 0) -> void:
 		return
 	if result.has("hand_action"):
 		_play_hand_action(result.hand_action, result.hand_action)
+	if result.has("locked"): _hear([Foley.LOCKED])
 	if result.has("door"):
 		var key_item := String(result.door.get("item", ""))
 		_play_hand_action("key" if not key_item.is_empty() else "door", key_item, {"door": result.door})
-		audio.play("foley.door")
 		var dk := String(result["door"]["key"]).rsplit(":", true, 2)
 		if atmos() != null and dk.size() == 3:
 			atmos().set_context(_atmos_context())
@@ -3242,12 +3242,13 @@ func _patrol_precursor_step(delta: float, watcher: PatrolModule) -> void:
 	var dir: Variant = metric.get("direction")
 	var w := Vector2(float(dir["x"]), float(dir["y"])) if dir is Dictionary else Vector2(float(d._c.get("x", 0.0)), float(d._c.get("y", 0.0)))
 	var pl := d.place(w)
-	audio.play(String(cue["id"]), {"pan": float(pl["pan"]), "k": float(cue["k"]), "lp": (0.35 if bool(pl["muffled"]) else 1.0) * (0.7 if bool(pl["behind"]) else 1.0)})
+	audio.play(String(cue["id"]), {"k": float(cue["k"]), "place": pl})
 
 
 ## Sound layers and cues from the current state (AudioFx never changes a rule).
 func _audio_step(delta: float, watcher: PatrolModule, day_rules: SchoolModule, room: Variant, p: Array) -> void:
 	if audio == null or story().over():
+		foley.forget()
 		return
 	var weird := anomaly()
 	var an_id := weird.active_id() if weird != null else ""
@@ -3270,10 +3271,6 @@ func _audio_step(delta: float, watcher: PatrolModule, day_rules: SchoolModule, r
 	if cw != null and cw.lighting != null:
 		night = 1.0 - float(cw.lighting.sun_at(day_rules.tsec / 60.0)["day"])
 	ui.glass.environment_light(1.0-night,scene=="out")
-	var behind := false
-	if patrol_pos is Vector3:
-		var to_p: Vector3 = (patrol_pos as Vector3) - player.scene_camera_transform().origin
-		behind = (-player.scene_camera_transform().basis.z).dot(to_p.normalized()) < -0.2
 	var big := false
 	if room is Dictionary and (room as Dictionary).has("cols"):
 		big = int(room["cols"]) * int(room["rows"]) > 900
@@ -3283,9 +3280,17 @@ func _audio_step(delta: float, watcher: PatrolModule, day_rules: SchoolModule, r
 		"hiding": player.hiding, "body": float(_sense_view.get("breath", 0.0)), "bpm": float(_sense_view.get("bpm", 0.0)),
 		"horror_audio": float(settings.get_int("horror_audio")) / 100.0,
 		"chase": watcher != null and watcher.chasing(), "threat": watcher != null and watcher.local_threat(),
-		"patrol_pos": patrol_pos, "patrol_behind": behind, "patrol_ability": watcher.nightmare_ability() if watcher != null else "", "big": big, "blackout": weird != null and weird.blackout_now(),
+		"patrol_pos": patrol_pos, "patrol_ability": watcher.nightmare_ability() if watcher != null else "", "big": big, "blackout": weird != null and weird.blackout_now(),
 		"moth_near": cw.anomaly_fx.moth_nearness() if cw != null and cw.anomaly_fx != null and an_id in ["moth", "rain"] else 0.0,
-		"echo": dread() != null and dread().echo})
+		"echo": dread() != null and dread().echo, "stairwell": campus().is_stairwell(scene), "lift": foley.riding(),
+		"tubes": cw.lighting.lit_near(player.camera.global_position) if cw != null and cw.lighting != null else []})
+	var bag := items()
+	var together := lan.playing()
+	_hear(foley.turns({"run": session.get_instance_id(), "hidden": player.hiding, "seated": player.seated, "bag": ui.bag_open(), "phone": phone_open(),
+		"torch": bag != null and bag.torch_on, "cell": bag.battery("torch") if bag != null else 0.0, "brolly": bag != null and bag.brolly_up, "coat": bag != null and bag.coat_on,
+		"search": float(lan.current.get("search_progress", 0.0)) > 0.0 if together else bag != null and bag.searching(),
+		"trying": not (lan.current.get("car_job", {}) as Dictionary).is_empty() if together else garage() != null and garage().job != null}, delta))
+	_hear(foley.lift(elevator(), scene))
 	_patrol_precursor_step(delta, watcher)
 	# fx/weather.js: in the rain a bolt every 6–14 s, the screen whitens twice and the thunder comes late.
 	if an_id in ["rain", "raindots"]:
@@ -3302,7 +3307,7 @@ func _audio_step(delta: float, watcher: PatrolModule, day_rules: SchoolModule, r
 		cw.lighting.crackle_from = player.camera
 		for c: Dictionary in cw.lighting.crackles:
 			if float(c["k"]) >= 0.05:
-				audio.play("world.crackle", {"k": float(c["k"]), "pan": float(c["pan"])})
+				audio.play("world.crackle", {"k": float(c["k"]), "pos": c["at"], "world_pos": true, "unit": 200.0})
 		cw.lighting.crackles.clear()
 	# tickSchoolBell: the bell when the period changes (outdoors quieter and muffled).
 	var period := String(SchoolClock.period_at(day_rules.tsec)[2])
@@ -3735,8 +3740,7 @@ func _apply_dread_events() -> void:
 		match e["kind"]:
 			"dread":
 				var pl: Dictionary = e["place"]
-				audio.play("dread." + String(e["cue"]), {"pan": float(pl["pan"]), "k": float(pl["k"]),
-					"lp": (0.35 if bool(pl["muffled"]) else 1.0) * (0.7 if bool(pl["behind"]) else 1.0), "place": pl})
+				audio.play("dread." + String(e["cue"]), {"k": float(pl["k"]), "place": pl})
 			"duck":
 				audio.duck(float(e["sec"]))
 			"precursor":
@@ -3978,7 +3982,7 @@ func _apply_atmos_events() -> void:
 				audio.duck(float(e["sec"]))
 			"dread":
 				var pl: Dictionary = e["place"]
-				audio.play("dread." + String(e["cue"]), {"pan": float(pl["pan"]), "k": float(pl["k"]), "lp": 0.7 if bool(pl["behind"]) else 1.0, "owner": String(e.get("owner", ""))})
+				audio.play("dread." + String(e["cue"]), {"k": float(pl["k"]), "place": pl, "owner": String(e.get("owner", ""))})
 			"scene_stop":
 				audio.fade_owned("atmos.scene")
 			"say":
@@ -4112,6 +4116,7 @@ func _apply_invest_events() -> void:
 				if items() != null and items().add("pill"):
 					if bool(e["pay"]):
 						items().remove("coin")
+						audio.play("foley.coin", {"k": .5})
 					else:
 						school().advance_game_time(6.0)
 			"continue":
@@ -5921,6 +5926,7 @@ func _apply_phone_events() -> void:
 				if not _dread_context().busy and dread().allow(1):
 					net.warned_wave = e.wave
 					dread().note("radio",1)
+					audio.play("foley.phone", {"k": .6})
 					audio.play("dread.radio",{"k":.4+float(e.stage)*.15})
 					ui.show_notice(e.text)
 			"sweep":
@@ -6233,7 +6239,7 @@ func _apply_garage_events() -> void:
 			"step":
 				var room: Variant = campus().room(session.world_id)
 				var s := CampusGeometry.to_scene(room, Vector2(float(e["x"]), float(e["y"])))
-				audio.step_on("garage", 1.1, {"pos": Vector3(s.x, float(player.capture_pose()["position"][1]) + 0.2, s.y)})
+				audio.garage_step(e, Vector3(s.x, float(player.capture_pose()["position"][1]) + 0.2, s.y))
 			"fact":
 				fact({"kind": "garage", "what": e["what"], "tried": int(e.get("tried", 0))})
 			"save":
@@ -6297,6 +6303,7 @@ func _enter_drive(tune_radio: bool = false) -> void:
 	if session.world_id != "out" or player.position.y > 100.0:
 		travel("out", {"position": [at.x, 0.05, at.y], "yaw": CampusGeometry.yaw_from_ang(-PI * 0.5), "pitch": 0.0}, false)
 	_show_drive(true)
+	foley.forget()
 	if tune_radio: _tune_car_radio()
 
 
@@ -6328,7 +6335,7 @@ func _show_drive(driver: bool) -> void:
 	_drive_view.shake_enabled = player.view_motion.shake_enabled
 	_drive_view.shake_strength = player.view_motion.shake_strength
 	_drive_view.camera.make_current()
-	audio.play("scene.engine", {"owner": "car_engine", "loop": true, "pitch": .68})
+	audio.play("scene.engine", {"owner": "car_engine", "loop": true})
 
 
 func _leave_drive() -> void:
@@ -6398,7 +6405,7 @@ func _drive_incident(kind: String) -> void:
 			"road_repeat": audio.play("dread.radio", {"k": .24, "owner":"car_radio"})
 			"rear_tap": audio.play("dread.knock", {"k": .48, "pan": -.36})
 			"rear_breath", "reply_missed": audio.play("threat.breath", {"k": .46, "pan": .48})
-			"bump_contact": audio.play("step.garage", {"k": .40})
+			"bump_contact": audio.play("foley.bump", {"k": .60})
 	_drive_view.incident_impact(kind)
 
 
@@ -6946,6 +6953,7 @@ func _play_hand_action(action: String, item: String = "", contact: Dictionary = 
 	_attach_hands()
 	var target := _hand_contact(contact, action)
 	_hands.play_action(action, item, target)
+	_hear(Foley.hand(action, item, contact, target))
 	if action in ["pickup", "drop"] and target.is_finite():
 		var point := router.coordinate_frame.to_local(target)
 		var uid := String(contact.get("uid", ""))
@@ -6958,6 +6966,10 @@ func _play_hand_action(action: String, item: String = "", contact: Dictionary = 
 	elif not _ground_handoff.is_empty():
 		_ground_handoff.clear()
 		_ground_step(items())
+
+
+func _hear(sounds: Array) -> void:
+	for sound: Array in sounds: audio.play(String(sound[0]), sound[1])
 
 
 ## The authoritative target is in its room's coordinates. Only the local camera
@@ -7055,7 +7067,7 @@ func _process(delta: float) -> void:
 		if in_car and garage() != null and garage().chase is Dictionary:
 			var drive: Dictionary = garage().chase
 			steer = float(drive.get("steering", 0.0))
-			audio.set_owned_pitch("car_engine", lerpf(.68, 1.54, float(drive["speed"]) / CarChaseRules.MAX_SPEED))
+			audio.set_owned_pitch("car_engine", lerpf(1.0, 2.2, float(drive["speed"]) / CarChaseRules.MAX_SPEED))
 			var pursuit := clampf(float(drive["pursuit"]) / CarChaseRules.PURSUIT_LIMIT, 0.0, 1.0)
 			audio.drive_pursuit(delta, pursuit if shown else 0.0, float(settings.get_int("horror_audio")) / 100.0)
 		_hands.set_driving(in_car and _at_wheel, steer)

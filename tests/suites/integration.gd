@@ -178,7 +178,7 @@ func _test_stair_walk(app: GameApp) -> void:
 
 func _test_audio(app: GameApp) -> void:
 	var fx := app.audio
-	check(fx.ids().size() == 158, "the baked bank contains the 150 original recipes and eight cinematic cues (%d)" % fx.ids().size())
+	check(fx.ids().size() == 216, "the baked bank keeps the 158 names of the old one and adds the hands, the lift and the road (%d)" % fx.ids().size())
 	check(fx.ids().has("void.ping") and fx.ids().has("death.void") and fx.ids().has("step.void"), "the playable maze has its own soundscape and death cues")
 	for id: String in ["step.tile", "step.garage", "threat.heartLow", "event.bellEnd", "event.dismissal", "death.generic", "ui.click", "anomaly.bell13", "music.box",
 			"death2.patrol.strike", "scene.fanStop", "scene.gateBeep", "scene.page", "scene.relay", "scene.swallow", "scene.tick", "scene.wiper"]:

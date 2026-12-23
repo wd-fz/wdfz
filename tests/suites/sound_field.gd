@@ -1,0 +1,299 @@
+extends "res://tests/support/test_suite.gd"
+## Where sounds are, what stands between, and which gesture makes which noise.
+
+const AUDIO := "res://assets/audio/"
+
+
+func _ear(at: Vector3 = Vector3.ZERO) -> Camera3D:
+	var camera := Camera3D.new()
+	root.add_child(camera)
+	camera.global_position = at
+	camera.make_current()
+	return camera
+
+
+func _wall(size: Vector3, at: Vector3) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	shape.shape = box
+	body.add_child(shape)
+	root.add_child(body)
+	body.global_position = at
+	return body
+
+
+func _last(audio: AudioFx) -> AudioStreamPlayer3D:
+	return audio._pool3[posmod(audio._next3 - 1, AudioFx.POOL_3D)]
+
+
+## The index, the files and the names the code asks for agree.
+func test_bank() -> void:
+	var audio := AudioFx.new()
+	root.add_child(audio)
+	var index: Dictionary = audio._index
+	var missing: Array = []
+	var looping: Array = []
+	var named := {}
+	for id: String in index["sfx"]:
+		var d: Dictionary = index["sfx"][id]
+		var files: Array = d["files"].duplicate()
+		for take: Dictionary in d["files"]: files.append_array((take.get("tails", {}) as Dictionary).values())
+		for f: Dictionary in files:
+			named[f["file"]] = true
+			if not ResourceLoader.exists(AUDIO + "sfx/" + String(f["file"])): missing.append(f["file"])
+	for name: String in index["beds"]:
+		var stream := audio._stream("beds/" + name + ".ogg", true) as AudioStreamOggVorbis
+		if stream == null or not stream.loop or absf(stream.get_length() - float(index["beds"][name]["len"])) > 0.03: looping.append(name)
+	for b: Dictionary in index["bell_tails"]:
+		for f: Dictionary in b["files"]: named[f["file"]] = true
+	check(missing.is_empty(), "every take and tail in the index is in the bank: %s" % [missing])
+	check(looping.is_empty(), "every bed loads as a loop of its length: %s" % [looping])
+	var stray: Array = []
+	for f: String in ResourceLoader.list_directory(AUDIO + "sfx"):
+		if f.ends_with(".ogg") and not named.has(f): stray.append(f)
+	check(stray.is_empty(), "no recording is left over from an older bank: %s" % [stray])
+	var asked: Array = AudioFx.STINGERS + AudioFx.LEGACY.values() + ["ui.beep", "threat.deep", "music.box", Foley.LOCKED[0]] + Foley.GESTURES.values()
+	for list: Array in AudioFx.SETTLING.values() + Foley.TURNS.values(): asked.append_array(list)
+	for stuff: String in ["paper", "metal", "glass", "cloth", "wrap", "hard"]: asked.append_array(["take." + stuff, "drop." + stuff])
+	check(asked.all(func(id: String) -> bool: return id.is_empty() or audio.has(id)), "every name the player and the hands ask for has a sound")
+	var beds: Array = ["lamp", "lift", "brolly", "rain_in", "insects", "engine"]
+	for list: Array in AudioFx.AROUND.values(): beds.append_array(list)
+	check(beds.all(func(name: String) -> bool: return index["beds"].has(name)), "every standing loop is in the bank")
+	audio.queue_free()
+	await _frames(1)
+
+
+## A sound keeps its place in the world while the head turns.
+func test_direction() -> void:
+	var before := root.get_camera_3d()
+	var camera := _ear()
+	var audio := AudioFx.new()
+	root.add_child(audio)
+	for side: Array in [[Vector3(6, 0, 0), "right"], [Vector3(-6, 0, 0), "left"], [Vector3(0, 0, -6), "ahead"]]:
+		audio.play("world.pipe", {"pos": side[0], "world_pos": true})
+		var ear := SoundField.EARS.find(_last(audio).bus)
+		check(ear >= 5 if side[1] == "right" else (ear <= 1 if side[1] == "left" else ear == 3), "a sound to the %s reaches the nearer ear first (bus %d)" % [side[1], ear])
+	audio.play("dread.hum", {"bearing": PI * 0.5, "metres": 10.0})
+	var voice := _last(audio)
+	var spot := voice.global_position
+	check(spot.distance_to(Vector3(10, 0, 0)) < 0.01, "a bearing is a direction from the eyes, clockwise")
+	camera.rotation.y = PI
+	await _frames(2)
+	check(voice.playing and voice.global_position.is_equal_approx(spot) and SoundField.EARS.find(voice.bus) <= 1, "turning round leaves it where it was: now it is on the other side")
+	camera.rotation.y = PI * 0.5
+	audio._process(0.0)
+	var behind := voice.attenuation_filter_db
+	camera.rotation.y = -PI * 0.5
+	audio._process(0.0)
+	check(behind < voice.attenuation_filter_db - 0.5, "the same sound is duller from behind than from ahead")
+	camera.rotation.y = 0.0
+	audio.play("dread.knock", {"place": {"pan": 0.45, "behind": true, "muffled": false, "m": 8.0}})
+	var knock := _last(audio).global_position
+	check(knock.x > 1.0 and knock.z > 1.0 and absf(knock.length() - 8.0) < 0.01, "a place behind and to the right is behind and to the right, at its distance")
+	audio.play("dread.run", {"bearing": 0.4, "metres": 12.0})
+	var runner := _last(audio)
+	var from := runner.global_position
+	audio._process(0.5)
+	check(absf(from.distance_to(runner.global_position) - 0.5 * float(AudioFx.MOVES["dread.run"])) < 0.05, "running feet cross the place while they are heard")
+	audio.play("threat.crowd", {"bearing": 1.0})
+	check((audio._pool[posmod(audio._next - 1, AudioFx.POOL)] as AudioStreamPlayer).playing, "a take that already has its own directions is not turned into a point")
+	audio.stop_all()
+	audio.queue_free()
+	camera.queue_free()
+	if is_instance_valid(before): before.make_current()
+	await _frames(2)
+
+
+## Walls take the top and some of the level; a corridor answers longer than a classroom; a locker shuts all of it out.
+func test_walls() -> void:
+	var before := root.get_camera_3d()
+	var far := Vector3(900, 0, 900)
+	var camera := _ear(far)
+	var wall := _wall(Vector3(12, 4, 0.2), far + Vector3(0, 0, -3))
+	await _frames(2)
+	var world := camera.get_world_3d()
+	check(SoundField.walls(world, far, far + Vector3(0, 0, -8)) == 1.0 and SoundField.walls(world, far, far + Vector3(0, 0, 8)) == 0.0, "a wall is between or it is not")
+	var edge := SoundField.walls(world, far + Vector3(6.2, 0, 0), far + Vector3(6.2, 0, -8))
+	check(edge > 0.0 and edge < 1.0, "past the edge of a wall it is half open")
+	var audio := AudioFx.new()
+	root.add_child(audio)
+	audio.play("dread.steps", {"pos": far + Vector3(0, 0, 8), "world_pos": true})
+	var open := _last(audio)
+	audio.play("dread.steps", {"pos": far + Vector3(0, 0, -8), "world_pos": true})
+	var shut := _last(audio)
+	check(float(shut.get_meta(&"shut")) > 0.8 and float(open.get_meta(&"shut")) == 0.0 and shut.unit_size < open.unit_size * 0.7
+		and shut.attenuation_filter_db < open.attenuation_filter_db - 4.0 and shut.attenuation_filter_cutoff_hz < 1500.0, "behind the wall it is quieter and only the low end is left")
+	var room := [wall]
+	for side: Array in [[Vector3(12, 4, 0.2), Vector3(0, 0, 3)], [Vector3(0.2, 4, 12), Vector3(5, 0, 0)], [Vector3(0.2, 4, 12), Vector3(-5, 0, 0)]]: room.append(_wall(side[0], far + side[1]))
+	await _frames(2)
+	var reach := SoundField.reach(world, far)
+	check(reach > 4.0 and reach < 8.0, "the longest look in a closed room is its size (%.1f m)" % reach)
+	var ctx := {"scene": "teach1", "out": false, "san": 100.0, "surface": "tile"}
+	audio.stop_all()
+	audio.update(0.5, ctx)
+	check(audio._space == "room", "a closed room of ten metres is a classroom")
+	audio.step_on("tile")
+	check(_last(audio).has_meta(&"tail"), "a step in it is answered")
+	for body: Node in room.slice(1): body.queue_free()
+	var long := [_wall(Vector3(0.2, 4, 60), far + Vector3(5, 0, 0)), _wall(Vector3(0.2, 4, 60), far + Vector3(-5, 0, 0)), _wall(Vector3(12, 4, 0.2), far + Vector3(0, 0, 20))]
+	await _frames(2)
+	audio.update(0.5, ctx)
+	check(audio._space == "hall", "twenty metres down the same floor is the corridor")
+	audio.step_on("tile")
+	var tail := _last(audio).get_meta(&"tail") as AudioStreamPlayer
+	check(tail != null and tail.playing and tail.stream.resource_path.contains(".hall"), "and the corridor's own tail answers the step")
+	var beds := AudioServer.get_bus_index("Beds")
+	check(not AudioServer.is_bus_effect_enabled(beds, 0), "out in the open the air is not filtered")
+	ctx["hiding"] = true
+	for i in 6: audio.update(0.1, ctx)
+	check(audio._space == "locker" and AudioServer.is_bus_effect_enabled(beds, 0) and (AudioServer.get_bus_effect(beds, 0) as AudioEffectLowPassFilter).cutoff_hz < 1000.0, "inside a locker the building is behind steel")
+	ctx["hiding"] = false
+	for i in 6: audio.update(0.1, ctx)
+	check(not AudioServer.is_bus_effect_enabled(beds, 0), "stepping out opens it again")
+	audio.stop_all()
+	audio.queue_free()
+	camera.queue_free()
+	for body: Node in long + [wall]: body.queue_free()
+	if is_instance_valid(before): before.make_current()
+	await _frames(2)
+
+
+## Silence is the ground state: what is always on stays far below what happens.
+func test_stillness() -> void:
+	var before := root.get_camera_3d()
+	var camera := _ear(Vector3(-900, 0, 900))
+	var audio := AudioFx.new()
+	root.add_child(audio)
+	var calm := {"scene": "teach1", "out": false, "san": 100.0, "surface": "tile", "tubes": [{"at": Vector3(-900, 2, 899), "k": 1.0, "m": 2.2}]}
+	for i in 60: audio.update(0.1, calm)
+	var air := audio.bed_gain("pad_in_calm")
+	check(air > 0.0 and air <= AudioFx.loud(-35.9) and audio.bed_gain("pad_in_tense") < 0.001 and audio.bed_gain("tension") < 0.001, "with nothing wrong the building is close to silence")
+	check((audio._stands["tube0"]["player"] as AudioStreamPlayer3D).playing and (audio._stands["tube0"]["player"] as AudioStreamPlayer3D).global_position.is_equal_approx(Vector3(-900, 2, 899)), "the nearest tube buzzes where it hangs")
+	check((audio._stands["far_window"]["player"] as AudioStreamPlayer3D).playing, "a window, somewhere")
+	var worse := calm.duplicate()
+	worse["anomaly"] = "chalk"
+	worse["san"] = 30.0
+	for i in 60: audio.update(0.1, worse)
+	check(audio.bed_gain("pad_in_tense") > air and audio.bed_gain("tension") > 0.001, "tension lets the metal into it")
+	var dark := calm.duplicate()
+	dark["blackout"] = true
+	for i in 20: audio.update(0.1, dark)
+	check(not (audio._stands["tube0"]["player"] as AudioStreamPlayer3D).playing, "a blackout takes the tube with it")
+	var field := {"scene": "out", "out": true, "san": 100.0, "night": 1.0}
+	for i in 160: audio.update(0.1, field)
+	var insects := audio.bed_gain("insects")
+	field["threat"] = true
+	for i in 20: audio.update(0.1, field)
+	check(insects > AudioFx.loud(-38.5) and audio.bed_gain("insects") < insects * 0.05, "the insects stop before anything is seen")
+	audio.duck(2.0)
+	field["threat"] = false
+	for i in 15: audio.update(0.1, field)
+	check(audio.bed_gain("pad_night_calm") < AudioFx.loud(-42.0), "a sudden quiet takes the air away")
+	audio.stop_all()
+	check(audio._stands.values().all(func(s: Dictionary) -> bool: return not (s["player"] as AudioStreamPlayer3D).playing), "stop_all stops the loops that stand in the world")
+	audio.queue_free()
+	camera.queue_free()
+	if is_instance_valid(before): before.make_current()
+	await _frames(2)
+
+
+func _names(sounds: Array) -> Array:
+	return sounds.map(func(s: Array) -> String: return s[0])
+
+
+## Hands and state changes name their sounds; the first look and a loaded game are silent.
+func test_foley() -> void:
+	var audio := AudioFx.new()
+	root.add_child(audio)
+	var silent: Array = []
+	for item: String in (CampusData.campus()["items"] as Dictionary):
+		for action: String in ["pickup", "drop"]:
+			var made := Foley.hand(action, item, {}, Vector3.ONE)
+			if made.size() != 1 or not audio.has(made[0][0]) or not (made[0][1] as Dictionary).has("at"): silent.append(action + " " + item)
+	check(silent.is_empty(), "taking and putting down any item is heard when the hand closes on it: %s" % [silent])
+	check(_names(Foley.hand("door", "", {"door": {"open": true}})) == ["foley.doorOpen"] and _names(Foley.hand("door", "", {"door": {"open": false}})) == ["foley.doorClose"]
+		and _names(Foley.hand("drawer", "", {"shut": true})) == ["foley.drawerShut"] and _names(Foley.hand("drawer", "", {"cell": [1, 1]})) == ["foley.drawer"], "opening and closing are different sounds")
+	check(_names(Foley.hand("key", "archivekey", {"door": {"open": true}})) == ["foley.key", "foley.lockTurn", "foley.doorOpen"] and _names(Foley.hand("key", "key", {})) == ["foley.key"], "a key turns the lock before the door opens")
+	check(_names(Foley.hand("card", "seat_card", {})) == ["foley.paper"] and _names(Foley.hand("card", "receipt", {"fixture": "west_reader"})) == ["foley.paper"]
+		and _names(Foley.hand("card", "card", {"fixture": "west_reader"})) == ["foley.card"], "paper rustles, a card runs through the reader")
+	check(Foley.hand("chalk", "chalk", {}).is_empty() and Foley.hand("no such gesture", "", {}).is_empty(), "a gesture without a sound of its own stays silent")
+	var foley := Foley.new()
+	var still := {"run": 1, "hidden": false, "seated": true, "bag": false, "phone": false, "torch": true, "cell": 40.0, "brolly": false, "coat": false, "search": false, "trying": false}
+	var with := func(change: Dictionary) -> Dictionary: return still.merged(change, true)
+	check(foley.turns(still, 0.1).is_empty() and foley.turns(still, 0.1).is_empty(), "the first look only remembers")
+	check(_names(foley.turns(with.call({"torch": false}), 0.1)) == ["foley.torchOff"] and _names(foley.turns(still, 0.1)) == ["foley.torchOn"], "a switch clicks both ways")
+	check(foley.turns(with.call({"torch": false, "cell": 0.0}), 0.1).is_empty(), "a torch that dies has no click")
+	check(_names(foley.turns(with.call({"torch": false, "cell": 90.0}), 0.1)) == ["foley.battery"], "new cells go in")
+	foley.turns(still, 0.1)
+	check(_names(foley.turns(with.call({"seated": false, "hidden": true}), 0.1)) == ["foley.lockerIn", "foley.stand"], "getting up and into the locker")
+	foley.forget()
+	check(foley.turns(still, 0.1).is_empty(), "after a cut nothing is caught up on")
+	check(foley.turns(with.call({"run": 2, "torch": false, "hidden": true}), 0.1).is_empty(), "a loaded game starts silent")
+	foley.forget()
+	foley.turns(still, 0.1)
+	var heard: Array = []
+	for i in 9: heard.append(_names(foley.turns(with.call({"search": i < 8}), 0.1)))
+	check(heard.find(["foley.search"]) in [2, 3, 4] and heard.count(["foley.search"]) == 1 and heard[8] == ["foley.drawerShut"], "one 0.8 s search: the drawer runs out, the hand goes in, the drawer shuts: %s" % [heard])
+	audio.queue_free()
+	await _frames(1)
+
+
+## A ride heard from the floor it is called to and from inside the car.
+func test_lift() -> void:
+	var module := ElevatorModule.new(CampusData.rooms())
+	module.reset()
+	var foley := Foley.new()
+	foley.lift(module, "teach1")
+	var state: Dictionary = module.lifts["teach"]
+	state.merge({"floor": 3, "phase": "waiting", "target": 1}, true)
+	check(_names(foley.lift(module, "teach1")) == ["lift.button"], "calling it presses the button")
+	check(foley.lift(module, "teach1").is_empty(), "waiting is quiet")
+	state.merge({"floor": 1, "phase": "idle", "dir": 1}, true)
+	var arrive := foley.lift(module, "teach1")
+	check(_names(arrive) == ["lift.ding", "lift.doors"] and arrive[1][1].get("owner") == "lift.doors", "it rings, then the leaves run back")
+	state["dir"] = 0
+	foley.lift(module, "teach1")
+	state["dir"] = -1
+	check(_names(foley.lift(module, "teach1")) == ["lift.doorsClose"] and foley.lift(module, "lab1").is_empty(), "closing has its own sound; another building's lift has none here")
+	foley.forget()
+	module.ride = {"host": "teach", "phase": "moving"}
+	foley.lift(module, "lift_teach")
+	check(foley.riding(), "between floors the car is heard")
+	module.ride = {}
+	check(_names(foley.lift(module, "lift_teach")).has("lift.ding") and not foley.riding(), "and it rings when it arrives")
+	await _frames(1)
+
+
+## The whole app: state on one side, sound on the other.
+func test_app() -> void:
+	var app: GameApp = APP.instantiate()
+	app.saves = SaveStore.new(_test_path.get_base_dir() + "/sound-field/slot.json")
+	app.settings = GameSettings.new(app.saves.side_path("settings.json"))
+	root.add_child(app)
+	await _frames(2)
+	app.start_new_game("hard", "none")
+	await _until_started(app)
+	app.set_process(false)
+	app.set_physics_process(false)
+	app.player.set_physics_process(false)
+	app._stand_up()
+	var look := func() -> Array:
+		app.audio.played.clear()
+		app._audio_step(0.1, app.patrol(), app.school(), app.campus().room(app.session.world_id), app.player.capture_pose()["position"])
+		return app.audio.played.duplicate()
+	look.call()
+	if not app.items().has("torch"): app.items().add("torch")
+	app.items().torch_on = not app.items().torch_on
+	check((look.call() as Array).any(func(id: String) -> bool: return id.begins_with("foley.torch")), "switching the torch is heard")
+	app.audio.played.clear()
+	app._apply_result({"notice": "", "locked": "lab3:41:15"})
+	check(app.audio.played == ["foley.locked"], "a locked door gives a handle that will not turn")
+	app.audio.played.clear()
+	app.audio.garage_step({"x": 0.0, "y": 0.0}, Vector3.ZERO)
+	app.audio.garage_step({"x": 0.0, "y": 0.0, "coin": true}, Vector3.ZERO)
+	check(app.audio.played == ["step.garage", "foley.coin"], "a coin on the garage floor is not a footstep")
+	app.return_to_menu()
+	app.queue_free()
+	await _frames(2)

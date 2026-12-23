@@ -613,8 +613,7 @@ func interact(a: CooperativeActor) -> void:
 			var drawer: bool = fixture.type == "drawer"
 			a.bag().toggle_loot_fixture(fixture.id)
 			region.loot_fixtures.apply(a.bag().open_loot_sites, false)
-			a.hand_action("drawer" if drawer else "door", "", {"position": [handle.x, handle.y, handle.z]})
-			a.event("sound", {"cue": "dread.desk" if drawer else "foley.door", "options": {}})
+			a.hand_action("drawer" if drawer else "door", "", {"position": [handle.x, handle.y, handle.z], "shut": opened})
 			sim.inventory.revision += 1
 			return
 	if pick >= 0:
@@ -656,6 +655,7 @@ func interact(a: CooperativeActor) -> void:
 
 func apply_result(a: CooperativeActor, result: Dictionary, unit: int = 0) -> void:
 	if result.is_empty(): return
+	if result.has("locked"): a.event("sound", {"cue": Foley.LOCKED[0], "options": Foley.LOCKED[1]})
 	if result.has("charge_phone"):
 		var phone := a.feature(&"phone.network") as PhoneModule
 		a.event("notice", {"text": a.bag().charge_from_bank(phone)})
@@ -1015,7 +1015,9 @@ func apply_event(a: CooperativeActor, source: String, e: Dictionary) -> void:
 		"outing": a.school().grant_outing(false)
 		"chalk": a.bag().add("chalk")
 		"supply":
-			if a.bag().add("pill") and e.get("pay", false): a.bag().remove("coin")
+			if a.bag().add("pill") and e.get("pay", false):
+				a.bag().remove("coin")
+				a.event("sound", {"cue": "foley.coin", "options": {"k": .5}})
 		"spots":
 			for name: String in e["names"]: (a.feature(&"campus.facilities") as FacilitiesModule).spots[name] = true
 		"anomaly_lock": (a.feature(&"anomaly.world") as AnomalyModule).lock_forecast()
@@ -1041,6 +1043,7 @@ func apply_event(a: CooperativeActor, source: String, e: Dictionary) -> void:
 					receiver.warned_wave = e.wave
 					budget.note("radio",1)
 					member.event("notice",{"text":e.text})
+					member.event("sound",{"cue":"foley.phone","options":{"k":.6}})
 					member.event("sound",{"cue":"dread.radio","options":{"k":.4+float(e.stage)*.15}})
 		"reveal": sim.patrol.report(a)
 		"sync":
