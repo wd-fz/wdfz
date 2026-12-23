@@ -11,6 +11,9 @@ var settings: GameSettings
 var cut: Node
 var death: DeathCG
 var on := false
+var covered := false
+var drawn := false
+var _specializations := 0.0
 var elapsed := 0.0
 var duration := 0.0
 var _lift: ElevatorModule
@@ -141,6 +144,7 @@ func begin(entry: Dictionary, worlds: Array[WorldDefinition], view: GameUI, opti
 	RenderQuality.apply_torch(player.camera.get_node("Torch"),settings.get_int("lighting_detail"),settings.graphics())
 	player.camera.make_current()
 	audio = AudioFx.new()
+	audio.holding_cues = covered
 	add_child(audio)
 	audio.volume = settings.get_int("vol") / 100.0
 	audio.muted = muted
@@ -299,7 +303,38 @@ func begin(entry: Dictionary, worlds: Array[WorldDefinition], view: GameUI, opti
 	_stop.size = Vector2(170,50)
 	_stop.pressed.connect(_done)
 	_skip.add_child(_stop)
+	if covered:
+		# ALWAYS directors run even when their parent is disabled. Hold both,
+		# without overwriting the caller's own set_process(false) for captures.
+		process_mode = Node.PROCESS_MODE_DISABLED
+		if cut != null: cut.process_mode = Node.PROCESS_MODE_DISABLED
+		_skip.hide()
+		if CampusStream.uses_dummy_renderer(): drawn = true
+		else:
+			_specializations = Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_SPECIALIZATION)
+			RenderingServer.frame_post_draw.connect(_first_draw)
 	return ""
+
+
+func _first_draw() -> void:
+	# A cold draw can request a specialized pipeline that only runs on the
+	# following draw. Cover that swap once, never wait for a global idle GPU.
+	if _specializations >= 0. and Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_SPECIALIZATION) > _specializations:
+		_specializations = -1.
+		return
+	RenderingServer.frame_post_draw.disconnect(_first_draw)
+	drawn = true
+
+
+func reveal() -> void:
+	if not on or not covered or not drawn: return
+	covered = false
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	if cut != null: cut.process_mode = Node.PROCESS_MODE_ALWAYS
+	_stop.disabled = true
+	_skip.show()
+	audio.release_cues()
+
 
 ## Saved records identify a cause, not the road seed or an exact position.
 ## Stage one stationary frame of the existing road, without starting a chase.
@@ -392,6 +427,8 @@ func _done() -> void:
 
 func cancel() -> void:
 	if not on: return
+	if RenderingServer.frame_post_draw.is_connected(_first_draw):
+		RenderingServer.frame_post_draw.disconnect(_first_draw)
 	if _reading_paper and is_instance_valid(ui): ui.hide_ending()
 	_reading_paper = false
 	on = false

@@ -115,10 +115,84 @@ func test_mesh_loading_backend() -> void:
 			"garage materials ready at tier %d" % tier)
 		garage.free()
 	CampusData.tier = 0
+	_check_entry_budget()
 	await _check_crossing_priority(resident)
 	await _check_approach(resident)
 	resident.free()
 	CampusData.tier = previous_tier
+
+
+func _check_entry_budget() -> void:
+	var school := CampusResident.new()
+	school.space = CampusSpace.new(CampusData.rooms(),CampusData.layout("out"),CampusData.campus())
+	root.add_child(school)
+	for id in ["teach1","admin1","garage1","lab2","stair_teach_e"]: school.prepare(id,false)
+	var spawn := PackedStringArray(["teach1","stair_teach_e"])
+	school.mobile_streaming = true
+	school.warm_entry_models(spawn,true)
+	check(school._entry_models == PackedStringArray(["teach1","stair_teach_e","admin1"]),
+		"a mobile load keeps the spawn first and leaves a free slot for the next crossing")
+	school.mobile_streaming = false
+	school.warm_entry_models(spawn,true)
+	check(school._entry_models == PackedStringArray(["teach1","stair_teach_e","admin1","garage1","lab2"]),
+		"a desktop load prepares costly entrances after the required neighbours")
+	var room: CampusWorld = school.regions.admin1
+	var body := room.get_node("Collision")
+	var old_eye := root.get_camera_3d()
+	school._staging = school._make("admin1")
+	school._staging.layout = room.layout
+	school._candidate = Node3D.new()
+	school._draw_entry()
+	var view := school._first_view
+	check(view.own_world_3d and view.get_camera_3d() != null and root.get_camera_3d() == old_eye
+		and school._candidate.get_parent() == view and not room.has_node("Model")
+		and view.has_node("FixedProps") and room._fixed_props == null,
+		"the entry draw borrows only the candidate, never the current camera or live region")
+	school.cancel_entry_models()
+	check(view.is_queued_for_deletion() and school._first_view == null and school._candidate == null
+		and room.get_node("Collision") == body, "cancelling during the draw releases the temporary view and keeps collision")
+	var garage: CampusWorld = school.regions.garage1
+	school.warm_entry_models(PackedStringArray(["garage1"]))
+	school._staging = school._make("garage1")
+	school._staging.layout = garage.layout
+	school._staging_tier = CampusData.tier
+	school._requested_quality = CampusData.tier
+	school._candidate = Node3D.new()
+	school._phase = CampusWorld.VISUAL_PHASES.size()
+	school._draw_entry()
+	var figure := school._first_view.get_node("GarageShadow") as OtherworldFigure
+	check(figure.is_visible_in_tree() and not garage.garage_shadow_shown() and not garage.runtime_active,
+		"the garage material draw is isolated from gameplay")
+	var cycle := figure._face_cycle
+	check(cycle != null and cycle.material != null and cycle._amount == 0.,
+		"the live garage skin is drawn without starting the face animation")
+	school._draw_requested = -1
+	school._specializations = -1.
+	school._advance_model()
+	check(garage.geometry_ready and figure.get_parent() == garage and not garage.garage_shadow_shown(),
+		"the prepared garage figure stays hidden until simulation reveals it")
+	var marks := garage.traces
+	check(not marks.visible and marks.count() > 0 and not garage._fixed_props.visible,
+		"the garage props and static marks are stored out of sight")
+	garage.show_garage_shadow(true, Vector2(3.,2.),0.)
+	check(figure._face_cycle == cycle,"the live shader is not replaced on the first tick")
+	check(garage.garage_shadow_shown() and garage._garage_shadow == figure and figure.position == Vector3(3.,0.,2.),
+		"the first garage tick reuses the drawn figure at the real position")
+	garage.discard_resident_model()
+	check(not is_instance_valid(figure) and not is_instance_valid(marks),
+		"eviction drops the prepared garage figure and marks")
+	garage.activate()
+	check(garage.traces.visible and garage.traces.count() > 0 and garage._fixed_props.visible,
+		"returning to an evicted garage rebuilds its static marks")
+	garage.deactivate()
+	school.warm_entry_models(spawn,true)
+	school.trim_memory(true)
+	check(school._entry_models == spawn,"memory pressure cancels only speculative entry tickets")
+	school.warm_entry_models(spawn,true)
+	check(school._entry_models == spawn,"a low-memory session stays within the mandatory entry set")
+	school.cancel_entry_models()
+	check(school.entry_models_left() == 0 and school._optional_entry.is_empty(),"cancellation drops entry tickets")
+	school.free()
 
 
 func _check_crossing_priority(school: CampusResident) -> void:

@@ -11,7 +11,8 @@
 | `python tools/ci/install_godot.py --templates` | Linux 上安装固定版本官方引擎和两个桌面 release 模板 |
 | `python tools/ci/install_godot.py --android-debug` | 安装同版本 Android Gradle 模板与预编译引擎库 |
 | `godot --windowed --path . --script res://tools/capture/capture_campus.gd` | 实际渲染校园截图，需要显示服务 |
-| `python tools/benchmarks/campus_load.py --renderer mobile --quality 2 --samples 3` | 在 Linux 上分别启动新进程，测量新开局、读取该局存档和从教学楼穿门到室外。 |
+| `python tools/benchmarks/campus_load.py --renderer mobile --quality 2 --samples 3` | 在 Linux 上分别启动新进程，测量新开局、读取该局存档和从教学楼穿门到室外。增加 `--route` 检查双向 45 次跨区，有窗口时每段至少等待一次绘制完成。 |
+| `godot --script res://tools/benchmarks/replay_entry.gd -- patrol,end:face,end:car 0` | 在独立测试存档测量点击到首次可见、准备最长帧、遮罩下的绘制及五个可见帧。第一个参数为公开档案编号，第二个为画质档位。 |
 | [export_scenes](export_scenes/README.md) | 从旧 Web 版导出建筑、贴图、布局与世界登记 |
 | [remodel](remodel/README.md) | 用旧版人形的基本体重新生成连续曲面的人形与巡察者模型，以及死亡演出用的穿衣人形（`dress.py`）；需 numpy、scikit-image、fast-simplification |
 | [audio_bake](audio_bake/README.md) | 用 CC0 实录、物理建模和按房间尺寸计算的回响制作全部音效与环境循环；需 numpy、scipy、soundfile、h5py 与 ffmpeg |

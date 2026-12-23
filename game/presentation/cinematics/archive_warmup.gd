@@ -9,17 +9,28 @@ var _surfaces: SceneMaterials.MaterialPass
 var _total := 0
 
 
+# A settled selection may start one immutable site read while the player
+# is still reading its description. Never build a scene or run a director here.
+func prime(entry: Dictionary) -> void:
+	if ArchiveStage.view_for(entry) == CampusWorld.ArchiveView.LIGHT_ONLY: return
+	enqueue(_site_path(ArchiveStage.location(entry)))
+	advance(1)
+
+
+func _site_path(site: String) -> String:
+	if site == "out" and _has_exterior(): return CampusWorld.BakedExterior.PATH % CampusData.tier
+	return CampusData.scene_path(site)
+
+
 func plan(entry: Dictionary, character: String) -> void:
 	var kind := String(entry.get("cut",""))
 	if ArchiveStage.view_for(entry) != CampusWorld.ArchiveView.LIGHT_ONLY:
 		_sites.append(ArchiveStage.location(entry))
 		if kind == "car" and not _sites.has("out"): _sites.append("out")
 		for site in _sites:
-			if site=="out" and _has_exterior():
-				enqueue(CampusWorld.BakedExterior.PATH % CampusData.tier)
-				enqueue(CampusData.scene_path("link2_1"))
-			else:
-				enqueue(CampusData.scene_path(site))
+			var source := _site_path(site)
+			if not _reading.has(source): enqueue(source)
+			if site=="out" and _has_exterior(): enqueue(CampusData.scene_path("link2_1"))
 			for neighbour in CampusWorld.visual_ids(site):
 				if neighbour != "out": enqueue(CampusData.scene_path(neighbour))
 	var actors := []

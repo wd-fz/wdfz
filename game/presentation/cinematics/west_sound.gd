@@ -54,6 +54,9 @@ func _source(host: Node3D, stream: AudioStream, point: Vector3, reference: float
 
 
 func sample(t: float) -> void:
+	if is_instance_valid(_mixer) and _mixer.holding_cues:
+		_mixer.hold_cue(sample.bind(t))
+		return
 	if _last>=STILL: return
 	if not is_instance_valid(_mixer) or not _mixer.enabled or _mixer.muted or t<_last or t>=STILL:
 		stop()
