@@ -18,7 +18,7 @@ SFX = {}
 BEDS = {}
 
 
-def sfx(key, cat, takes=3, level=0.0, vary=(0.02, 0.06), wet=None, q=5.0, fade=0.012, tails=(), tail_takes=2):
+def sfx(key, cat, takes=3, level=0.0, vary=(0.02, 0.06), wet=None, q=4.0, fade=0.012, tails=(), tail_takes=2):
     def wrap(fn):
         SFX[key] = dict(fn=fn, cat=cat, takes=takes, level=level, vary=vary, q=q, fade=fade,
                         wet=CATS[cat]["wet"] if wet is None else wet, tails=tuple(tails), tail_takes=tail_takes)
@@ -26,7 +26,7 @@ def sfx(key, cat, takes=3, level=0.0, vary=(0.02, 0.06), wet=None, q=5.0, fade=0
     return wrap
 
 
-def bed(key, q=4.0):
+def bed(key, q=0.0):
     def wrap(fn):
         BEDS[key] = dict(fn=fn, q=q)
         return fn

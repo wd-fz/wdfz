@@ -125,7 +125,7 @@ def night_wind(sec, gen):
 
 # ---- pads ----
 
-SEC = 56.0
+SEC = 48.0
 
 
 @bed("pad_in_calm")
@@ -133,7 +133,7 @@ def pad_in_calm(gen):
     air = leveled(corridor_air(SEC, gen), -30)
     wind = breathe(leveled(draught(SEC, gen), -36), SEC, gen, .07, -16, 3, 2.0, .7)
     ring = breathe(leveled(stairwell_ring(SEC, gen, -7), -40), SEC, gen, .045, -14, 2, 1.6, .5)
-    far = ghost(SEC, gen, [17.0, 43.5]) * db(-28)
+    far = ghost(SEC, gen, [15.0, 36.5]) * db(-28)
     return air + wind + ring + far + sub(SEC, gen, [(38, .012), (52, .008)])
 
 
@@ -143,7 +143,7 @@ def pad_in_tense(gen):
     wind = breathe(leveled(draught(SEC, gen, 180, 2200), -34), SEC, gen, .09, -10, 3, 1.6, .7)
     ring = breathe(leveled(stairwell_ring(SEC, gen, -12), -33), SEC, gen, .06, -8, 3, 1.3, .6)
     high = breathe(leveled(stairwell_ring(SEC, gen, 6), -44), SEC, gen, .08, -18, 3, 2.0, .8)
-    far = ghost(SEC, gen, [6.0, 21.0, 33.5, 47.0], -9) * db(-20)
+    far = ghost(SEC, gen, [5.0, 18.0, 28.5, 40.0], -9) * db(-20)
     beat = sub(SEC, gen, [(36.5, .030), (39.0, .030), (54.6, .016), (57.9, .014)], .08)
     return air + wind + ring + high + far + beat
 
@@ -160,14 +160,14 @@ def pad_day_tense(gen):
     air = leveled(outside_air(SEC, gen), -32)
     wind = breathe(leveled(night_wind(SEC, gen), -35), SEC, gen, .08, -10, 4, 1.6, .7)
     ring = breathe(leveled(stairwell_ring(SEC, gen, -12), -36), SEC, gen, .06, -10, 3, 1.4, .6)
-    return air + wind + ring + ghost(SEC, gen, [12.0, 38.0], -9) * db(-24) + sub(SEC, gen, [(37, .022), (40, .02)], .07)
+    return air + wind + ring + ghost(SEC, gen, [10.0, 32.0], -9) * db(-24) + sub(SEC, gen, [(37, .022), (40, .02)], .07)
 
 
 @bed("pad_night_calm")
 def pad_night_calm(gen):
     air = leveled(outside_air(SEC, gen), -34)
     wind = breathe(leveled(night_wind(SEC, gen), -34), SEC, gen, .06, -16, 4, 2.0, .7)
-    return air + wind + ghost(SEC, gen, [26.0], -10) * db(-28) + sub(SEC, gen, [(41, .008)])
+    return air + wind + ghost(SEC, gen, [22.0], -10) * db(-28) + sub(SEC, gen, [(41, .008)])
 
 
 @bed("pad_night_tense")
@@ -175,7 +175,7 @@ def pad_night_tense(gen):
     air = leveled(outside_air(SEC, gen), -36)
     wind = breathe(leveled(night_wind(SEC, gen), -32), SEC, gen, .08, -10, 4, 1.6, .7)
     ring = breathe(leveled(stairwell_ring(SEC, gen, -14), -33), SEC, gen, .06, -8, 3, 1.3, .6)
-    return air + wind + ring + ghost(SEC, gen, [8.0, 29.0, 44.0], -10) * db(-21) + sub(SEC, gen, [(35.5, .03), (38.3, .03)], .07)
+    return air + wind + ring + ghost(SEC, gen, [7.0, 25.0, 38.0], -10) * db(-21) + sub(SEC, gen, [(35.5, .03), (38.3, .03)], .07)
 
 
 @bed("pad_garage_calm")
@@ -193,7 +193,7 @@ def pad_garage_tense(gen):
     x = pad_garage_calm(gen)
     ring = breathe(leveled(stairwell_ring(SEC, gen, -20), -31), SEC, gen, .06, -8, 3, 1.2, .6)
     high = breathe(leveled(stairwell_ring(SEC, gen, 3), -42), SEC, gen, .08, -18, 3, 2.0, .8)
-    return x * db(-2) + ring + high + ghost(SEC, gen, [14.0, 36.0], -12) * db(-22) + sub(SEC, gen, [(33.2, .035), (35.9, .035)], .08)
+    return x * db(-2) + ring + high + ghost(SEC, gen, [12.0, 31.0], -12) * db(-22) + sub(SEC, gen, [(33.2, .035), (35.9, .035)], .08)
 
 
 # ---- weather and machines ----
@@ -210,7 +210,7 @@ def wind(gen):
     return x
 
 
-@bed("rain", 4.5)
+@bed("rain", 1)
 def rain(gen):
     """Not a shower: water coming down by the bucket, with no gap between the drops."""
     sec = 40.0
@@ -221,7 +221,7 @@ def rain(gen):
     return x + breathe(leveled(roar, -31), sec, gen, .12, -5, 3, 1.4)
 
 
-@bed("rain2", 4.5)
+@bed("rain2", 1)
 def rain2(gen):
     """The near ground: heavy single drops, puddles filling."""
     sec = 32.0
@@ -233,7 +233,7 @@ def rain2(gen):
     return np.tanh(x / k) * k
 
 
-@bed("brolly", 4.5)
+@bed("brolly", 1)
 def brolly(gen):
     """Under one's own umbrella: every drop on tight cloth, a hand above the head; the rain further out."""
     sec = 32.0
@@ -263,7 +263,7 @@ def splice(x, sec, gen, run=(.5, 1.1), xf=.12):
     return out[:n]
 
 
-@bed("engine", 4.0)
+@bed("engine", 3)
 def engine(gen):
     """The saloon's engine from inside, running. Its pitch follows the speed."""
     sec = 11.0
@@ -284,7 +284,7 @@ def engine(gen):
     return leveled(out, -24) + leveled(np.stack([rattle, np.roll(rattle, n_of(1.7))], 1), -45)
 
 
-@bed("lift", 4.0)
+@bed("lift", 1)
 def lift(gen):
     """Between floors: the ropes, a guide rail, the fan in the ceiling."""
     sec = 20.0
@@ -292,7 +292,7 @@ def lift(gen):
     return breathe(leveled(x, -28), sec, gen, .1, -2, 1)
 
 
-@bed("rain_in", 4.0)
+@bed("rain_in", 1)
 def rain_in(gen):
     """The same rain from inside: the roof and the windows take the top off it."""
     sec = 40.0
@@ -305,8 +305,8 @@ def rain_in(gen):
 
 @bed("hum")
 def hum(gen):
-    """Old ballasts: 100 Hz and its overtones, never quite steady, with a thin sizzle on top."""
-    sec = 24.0
+    """Every ballast on the floor at once: 100 Hz and its overtones, never quite steady."""
+    sec = 16.0
     t = np.arange(n_of(sec)) / SR
     out = np.zeros((len(t), 2))
     amps = [(100, 1), (200, .55), (300, .42), (400, .20), (500, .22), (600, .12), (700, .13), (900, .07), (1100, .06), (1300, .035), (1700, .03), (2300, .018)]
@@ -316,7 +316,7 @@ def hum(gen):
         for c in range(2):                       # one circuit, so one phase; the ears part company higher up
             wob = both * slow(sec, gen, .5, .8, 1.0)
             out[:, c] += a * wob * np.sin(dsp.TAU * f * t + ph + gen.uniform(-1, 1) * min(1.4, f / 700))
-    lamp = loop(np.stack([dsp.bp(dsp.white(sec + XF, gen), 2600, 7800) for _ in range(2)], 1), sec)
+    lamp = loop(np.stack([dsp.bp(dsp.white(sec + XF, gen), 1800, 4200) for _ in range(2)], 1), sec)
     gate = np.abs(np.sin(dsp.TAU * 50 * t))[:, None] ** 3
     real = loop(wide(clip(434344, 4.0, 14.5), sec + XF, gen, 2.6, 3, .3), sec)
     return leveled(out, -30) + leveled(lamp * gate, -46) + leveled(steady(lambda q: dsp.bp(q, 80, 3000), real), -38)
@@ -334,7 +334,7 @@ def rumble(gen):
 @bed("insects")
 def insects(gen):
     """A summer night's field, thin and even. It is the layer that stops when something is near."""
-    sec = 44.0
+    sec = 32.0
     field = loop(wide(clip(424871, .3, 11.2, low=2200, high=12000), sec + XF, gen, 3.0, 3, .05), sec)
     lone = loop(wide(clip(146033, .3, 12.2, low=2600, high=9000), sec + XF, gen, 5.5, 2, .0), sec)
     x = breathe(leveled(field, -34), sec, gen, .06, -7, 2, 1.0, .7)
@@ -358,21 +358,21 @@ def tension(gen):
     return a + b + leveled(cl, -38) + sub(sec, gen, [(43.6, .04), (46.2, .04), (32.7, .03)], .1)
 
 
-@bed("pad_menu", 4.5)
+@bed("pad_menu", 1)
 def pad_menu(gen):
     """The title screen: the school from across the road, at night."""
-    sec = 60.0
+    sec = 52.0
     air = leveled(outside_air(sec, gen), -35)
     ring = breathe(leveled(stairwell_ring(sec, gen, -9), -30), sec, gen, .05, -8, 2, 1.3, .6)
     high = breathe(leveled(stairwell_ring(sec, gen, 3), -41), sec, gen, .06, -14, 3, 1.7, .8)
     wnd = breathe(leveled(night_wind(sec, gen), -37), sec, gen, .06, -14, 4, 1.8, .7)
-    return air + ring + high + wnd + ghost(sec, gen, [11.0, 34.0, 50.0], -7) * db(-22) + sub(sec, gen, [(36.7, .022), (55, .014)], .06)
+    return air + ring + high + wnd + ghost(sec, gen, [10.0, 30.0, 43.0], -7) * db(-22) + sub(sec, gen, [(36.7, .022), (55, .014)], .06)
 
 
-@bed("void", 4.5)
+@bed("void", 1)
 def void(gen):
     """The white structure: too large to have walls. Hardly anything, and it never settles."""
-    sec = 60.0
+    sec = 48.0
     src = np.zeros(n_of(7.0))
     src[:n_of(7.0)] = dsp.bp(dsp.pink(7.0, gen, 1.2), 60, 900)
     low = np.stack([sum(dsp.stretch(src, (sec + XF) / 7.0 * 1.02, w, dsp.rng("void", c, w)) for w in (.7, 1.0, 1.4)) for c in range(2)], 1)
@@ -381,3 +381,73 @@ def void(gen):
     glass = breathe(leveled(steady(lambda q: dsp.hp(q, 900), stairwell_ring(sec, gen, 14)), -46), sec, gen, .07, -20, 3, 2.2, .9)
     ring = breathe(leveled(stairwell_ring(sec, gen, -5), -38), sec, gen, .05, -14, 2, 1.8, .7)
     return x + glass + ring + sub(sec, gen, [(29, .03), (31.4, .03), (47, .012)], .05)
+
+
+# ---- places around the listener ----
+# One channel each: audio_fx.gd stands them in the world, so they stay where they are when the head turns.
+
+def swell(x, sec, gen, rate, lo_db, hi_db, power=1.5):
+    return x * dsp.db_arr(lo_db + (hi_db - lo_db) * slow(sec, gen, rate, 0, 1, power))
+
+
+def one_ear(src, sec, gen, grain, lo, hi, cents=20):
+    return loop(dsp.bp(dsp.texture(src, sec + XF, grain, gen, 3, pitch_cents=cents), lo, hi, 2), sec)
+
+
+@bed("far_window")
+def far_window(gen):
+    """A window that does not close, at the end of the corridor."""
+    sec = 36.0
+    gap = one_ear(np.concatenate([clip(113173, .3, 10.9), clip(113176, .3, 7.3)]), sec, gen, 3.4, 170, 2400)
+    sing = one_ear(clip(361414, 1.0, 17.5, 260, 3000, 6), sec, gen, 4.2, 300, 2600)
+    return swell(leveled(gap, -26), sec, gen, .08, -12, 3) + swell(leveled(sing, -31), sec, gen, .06, -24, 4, 2.4)
+
+
+@bed("far_shaft")
+def far_shaft(gen):
+    """The stairwell: four floors of air that rings a little by itself."""
+    sec = 40.0
+    ring = dsp.mono(stairwell_ring(sec, gen, -8))
+    air = one_ear(clip(362431, .3, 13.2, 35), sec, gen, 3.0, 50, 420)
+    return swell(leveled(ring, -28), sec, gen, .05, -10, 2) + swell(leveled(air, -28), sec, gen, .07, -4, 1)
+
+
+@bed("far_pipe")
+def far_pipe(gen):
+    """A pump two floors down, heard through the pipes."""
+    sec = 30.0
+    t = np.arange(n_of(sec)) / SR
+    hum = sum(a * np.sin(dsp.TAU * f * t + p) for f, a, p in ((49.0, .6, 0), (98.0, 1, 1), (147.0, .3, 2), (196.0, .35, .4), (294.0, .12, 1.7)))
+    hum = hum * (1 + .25 * np.sin(dsp.TAU * round(.6 * sec) / sec * t)) * slow(sec, gen, .1, .35, 1)
+    duct = one_ear(clip(273620, .5, 15.5), sec, gen, 3.0, 110, 900)
+    return leveled(hum, -31) + swell(leveled(duct, -29), sec, gen, .06, -6, 2)
+
+
+@bed("far_trees")
+def far_trees(gen):
+    """The camphor trees behind the wall, when the wind gets into them."""
+    sec = 38.0
+    leaves = one_ear(clip(182921, 2.8, 12.0), sec, gen, 2.6, 500, 6500, 40)
+    body = one_ear(clip(422859, .5, 10.8), sec, gen, 2.8, 120, 900, 30)
+    return swell(leveled(leaves, -28), sec, gen, .10, -18, 5, 2.0) + swell(leveled(body, -28), sec, gen, .10, -10, 3)
+
+
+@bed("far_wire")
+def far_wire(gen):
+    """Wires and railings that find a note."""
+    sec = 34.0
+    w = one_ear(clip(422863, .3, None, 300, 5000, 4), sec, gen, 3.0, 420, 3200)
+    air = one_ear(np.concatenate([clip(407013, .4, 12.2), clip(422974, .3, 5.2)]), sec, gen, 3.2, 200, 2200, 40)
+    return swell(leveled(w, -31), sec, gen, .08, -26, 5, 2.2) + swell(leveled(air, -28), sec, gen, .09, -14, 3)
+
+
+@bed("lamp", 1)
+def lamp(gen):
+    """One tube and its choke, from below."""
+    from recipes.common import buzz
+    sec = 12.0
+    core = buzz(sec, gen, 100.0, .55)
+    t = np.arange(n_of(sec)) / SR
+    arc = loop(dsp.bp(dsp.white(sec + XF, gen), 2200, 9000), sec) * np.abs(np.sin(dsp.TAU * 50 * t)) ** 4
+    x = leveled(steady(lambda q: dsp.bp(q, 95, 3600), core), -26) + leveled(arc, -39)
+    return swell(x, sec, gen, .5, -2, 1, 1.0)

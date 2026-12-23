@@ -21,9 +21,28 @@ def handle(gen, take, g=0.0):
     return warp(seg(c, a, b, 60, g=g), gen)
 
 
-def shut(gen, take, g=0.0):
+def landing(take):
+    """A leaf falling into its frame. The one recorded in a small room loses that room's 60 Hz boom."""
     c, a, b = SHUT[take % len(SHUT)]
-    return warp(seg(c, a, b, 38, g=g), gen)
+    x = seg(c, a, b, 45)
+    if c == 195849:
+        x = level(dsp.fir_eq(x, [(20, -20), (45, -13), (75, -9), (110, -2), (160, 0), (12000, 0)]))
+    return x
+
+
+def shut(gen, take, g=0.0):
+    return warp(landing(take), gen) * db(g)
+
+
+def strike_of(x):
+    """When a cut lands: the first moment it reaches half of its loudest 10 ms."""
+    e = dsp.follower(x, .001, .01)
+    return np.argmax(e > e.max() * .5) / dsp.SR
+
+
+def by(x, sec):
+    """The same cut, landing no later than `sec`: the leaf in the game does not wait."""
+    return dsp.fade(x[n_of(max(0.0, strike_of(x) - sec)):], .006, .01)
 
 
 def hinge(gen, take, g=0.0, sec=.55):
@@ -36,27 +55,22 @@ def hinge(gen, take, g=0.0, sec=.55):
 def door_open(gen, take):
     """Lever down, the tongue lets go, a dry hinge, the leaf moving air."""
     air = dsp.bp(dsp.pink(.55, gen, 1.2), 70, 420) * dsp.env([(0, 0), (.25, 1), (.55, 0)], curve="cos")
-    return dsp.mix(1.05, [(handle(gen, take), 0, 1), (hinge(gen, take, -13), .24 + gen.uniform(0, .05), 1),
-                          (level(air) * db(-17), .26, 1), (cloth(.4, gen, -19), .1, 1)])
+    return dsp.mix(1.05, [(by(handle(gen, take), .13), 0, 1), (hinge(gen, take, -16), .2 + gen.uniform(0, .05), 1),
+                          (level(air) * db(-17), .18, 1), (cloth(.4, gen, -19), .1, 1)])
 
 
 @sfx("foley.doorClose", "foley", 6, level=0, vary=(.03, .1), tails=("hall",), tail_takes=2)
 def door_close(gen, take):
     """The leaf comes home: tongue over the strike plate, wood into the frame."""
-    air = dsp.bp(dsp.pink(.3, gen, 1.2), 60, 360) * dsp.env([(0, 0), (.22, 1), (.3, 0)], curve="cos")
-    return dsp.mix(1.0, [(level(air) * db(-19), 0, 1), (shut(gen, take), .16, 1), (low_thud(gen, gen.uniform(74, 88)), .175 + gen.uniform(0, .02), .5)])
-
-
-def strike_of(x):
-    """When a cut lands: the first moment it reaches half of its loudest 10 ms."""
-    e = dsp.follower(x, .001, .01)
-    return np.argmax(e > e.max() * .5) / dsp.SR
+    air = dsp.bp(dsp.pink(.2, gen, 1.2), 60, 360) * dsp.env([(0, 0), (.12, 1), (.2, 0)], curve="cos")
+    x = by(shut(gen, take), .12)
+    return dsp.mix(1.0, [(level(air) * db(-17), 0, 1), (x, 0, 1), (low_thud(gen, gen.uniform(74, 88)), strike_of(x), .5)])
 
 
 @sfx("foley.door", "foley", 3, vary=(.04, .1), tails=("hall",), tail_takes=2)
 def door(gen, take):
     """In or out of a room, the door falling shut behind. The cutscenes show it landing at .67 s."""
-    x = seg(*SHUT[[0, 3, 1][take]], 38, g=-1)
+    x = landing([0, 3, 1][take]) * db(-1)
     at = .67 - strike_of(x)
     return dsp.mix(1.45, [(dsp.fade(handle(gen, take + 1), 0, .12)[:n_of(.5)], 0, 1), (hinge(gen, take + 2, -12, .42), .15, 1), (cloth(.4, gen, -17), .2, 1),
                           (x, max(0, at), 1), (low_thud(gen, 80), .672, .4)])
@@ -70,22 +84,29 @@ def lock_turn(gen, take):
     return dsp.mix(1.05, [(seg(*k, 200, g=-9), 0, 1), (seg(433669, .5 + take * .7, 1.0 + take * .7, 1500, g=-17), .08, 1), (seg(*t, 60), .58, 1)])
 
 
+@sfx("foley.locked", "foley", 3, level=-1, vary=(.03, .08))
+def locked(gen, take):
+    """The handle goes down, the bolt stays where it is, and the leaf knocks against its stop."""
+    a, b = [(.94, 1.50), (3.14, 3.90), (10.12, 10.95)][take]
+    return dsp.mix(1.0, [(seg(345312, a, b, 60, 12000, 5), 0, 1), (low_thud(gen, 118, .14), [.02, .02, .06][take], .5)])
+
+
 # ---- furniture ----
 
-@sfx("foley.drawer", "foley", 4, level=-2, vary=(.03, .1))
+@sfx("foley.drawer", "foley", 3, level=-2, vary=(.04, .1))
 def drawer(gen, take):
-    """Wood runs on wood and stops; what is left inside rolls to the front."""
-    c, a, b = [(319635, .05, 1.0), (365492, .14, 1.12), (421030, 1.55, 2.60), (185838, .18, 1.16)][take]
-    x = warp(seg(c, a, b, 55, 13000), gen, .02)
+    """Wood runs on wood and stops against its peg; what is left inside rolls to the front."""
+    c, a, b = [(319635, .13, .62), (365492, .76, 1.24), (185838, .62, 1.22)][take]
+    x = dsp.fade(warp(seg(c, a, b, 55, 13000), gen, .02), .015, .1)
     s = strokes(391344, 6, .1, .16, 700)
-    bits = [(warp(pick(s, int(gen.integers(0, len(s)))), gen, .1), .42 + i * gen.uniform(.05, .11) + .08 * i, db(-14 - 3 * i)) for i in range(3)]
-    return dsp.mix(1.15, [(x, 0, 1)] + bits)
+    bits = [(warp(pick(s, int(gen.integers(0, len(s)))), gen, .1), .24 + i * gen.uniform(.05, .11) + .07 * i, db(-14 - 3 * i)) for i in range(3)]
+    return dsp.mix(.85, [(x, 0, 1)] + bits)
 
 
 @sfx("foley.drawerShut", "foley", 3, level=-1, vary=(.03, .1))
 def drawer_shut(gen, take):
-    c, a, b = [(319636, 0, .60), (421030, 1.95, 2.62), (185838, 2.15, 3.16)][take]
-    return warp(seg(c, a, b, 50, 13000), gen, .02)
+    c, a, b = [(319636, 0, .60), (421030, 2.10, 2.70), (185838, 2.66, 3.20)][take]
+    return dsp.fade(warp(seg(c, a, b, 50, 13000), gen, .02), .02, .08)
 
 
 @sfx("foley.search", "foley", 4, level=-5, vary=(.04, .12))
@@ -104,8 +125,8 @@ def locker_in(gen, take):
     shutt = [(426585, .64, 1.55), (209656, 0, .62), (426585, .80, 1.55)][take]
     creak = level(dsp.fade(warp(clip(379748, .4 + take * .5, 1.0 + take * .5, 300, 7000, 14), gen, .1), .05, .15)) * db(-14)
     inside = dsp.shelf(seg(*shutt, 50, g=-3), 2600, -6)
-    return dsp.mix(2.3, [(seg(*latch, 60, g=-2), 0, 1), (creak, .28, 1), (cloth(.7, gen, -9), .52, 1), (level(sheet_metal(gen)) * db(-11), .95 + gen.uniform(0, .08), 1),
-                         (creak[::-1] * .8, 1.12, 1), (inside, 1.45, 1), (level(sheet_metal(gen, .4, 96)) * db(-13), 1.47, 1)])
+    return dsp.mix(1.7, [(by(seg(*latch, 60, g=-2), .08), 0, 1), (creak, .12, 1), (cloth(.7, gen, -9), .26, 1), (level(sheet_metal(gen)) * db(-11), .52 + gen.uniform(0, .06), 1),
+                         (creak[::-1] * .8, .56, 1), (inside, .86, 1), (level(sheet_metal(gen, .4, 96)) * db(-13), .88, 1)])
 
 
 @sfx("foley.lockerOut", "foley", 3, level=0, vary=(.02, .06), tails=("room",), tail_takes=1)

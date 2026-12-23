@@ -45,7 +45,7 @@ def click(gen, take):
 @sfx("ui.blink", "ui", 3, level=-2, vary=(.04, .1))
 def blink(gen, take):
     """The eyes shut and the world with them: a breath of air, drawn in."""
-    air = dsp.sweep_filter(dsp.pink(.34, gen, .5), "band", dsp.env([(0, 300), (.17, 1500), (.34, 260)], .34, "exp"), 1.1)
+    air = dsp.sweep_filter(dsp.pink(.34, gen, .5), "band", dsp.env([(0, 240), (.17, 950), (.34, 200)], .34, "exp"), .8)
     air = level(dsp.shape(air, dsp.env([(0, 0), (.16, 1), (.19, .5), (.34, 0)], .34, "cos")))
     return dsp.mix(.36, [(air, 0, 1), (low_thud(gen, 82, .16), .16, .8)])
 
@@ -139,7 +139,7 @@ def alarm(gen, take):
 
 # ---- instruments ----
 
-@sfx("music.box", "music", 3, level=-10, vary=(.002, .08))
+@sfx("music.box", "music", 3, level=-10, vary=(.002, .08), tails=("hall",), tail_takes=1)
 def box(gen, take):
     """One tooth of a comb, A4: the pin lets go of it, and the lid answers."""
     x = clip(157263, .02, 2.95, 330)
@@ -147,18 +147,17 @@ def box(gen, take):
     pin = seg(336606, [.268, .488, .728][take], [.285, .505, .745][take], 1500, None, 6, -9, .0003, .008)
     lid = level(dsp.modal([(410, 1, .06), (760, .7, .05), (1240, .5, .04)], .2, gen, .0008, .1) * .1)
     upper = level(ring([(440 * 6.27, 1, .35), (440 * 17.5, .3, .1)], .6, gen, .001, .0003))      # the first overtone of a clamped reed
-    y = dsp.mix(3.2, [(dsp.fade(level(x), .0006, .8), .004, 1), (pin, 0, 1), (lid, .004, .16), (upper, .004, .10)])
-    return small_room(y, -15)[:n_of(3.4)]
+    return dsp.mix(3.2, [(dsp.fade(level(x), .0006, .8), .004, 1), (pin, 0, 1), (lid, .004, .16), (upper, .004, .10)])
 
 
-@sfx("music.piano", "music", 3, vary=(.002, .06))
+@sfx("music.piano", "music", 3, vary=(.002, .06), tails=("room",), tail_takes=1)
 def piano(gen, take):
-    """A4 on the upright in the music room. Nobody has tuned it for years."""
-    x = clip(83118, .012, 7.0, 90)
-    a = dsp.resample(x, 440 / 882.0)
-    two = dsp.resample(x, 440 / 882.0 * [1.0045, .9958, 1.006][take])              # the second string of the choir has slipped
-    n = min(len(a), len(two), n_of(4.4))
+    """A4 on the upright in the music room. Nobody has tuned it for years: the strings of one key have
+    drifted apart, and the case knocks along."""
+    x = clip(261288, .325, 5.0, 60, None, 4)
+    a = dsp.resample(x, 440 / 220.05)
+    b = dsp.resample(x, 440 / 220.05 * [1.0038, .9964, 1.0052][take])
+    n = min(len(a), len(b), n_of(3.6))
     knock = level(dsp.modal([(118, 1, .07), (205, .7, .05), (390, .4, .03)], .2, gen, .0015, .08) * .1)
-    y = dsp.mix(n / dsp.SR, [(level(a[:n]), 0, .8), (level(two[:n]), .0012, .5), (knock, 0, .3)])
-    y = dsp.shape(y, dsp.env([(0, 1), (n / dsp.SR - 1.6, .7), (n / dsp.SR, 0)], n / dsp.SR, "cos"))
-    return small_room(y, -13)[:n_of(4.6)]
+    y = dsp.mix(3.6, [(level(a[:n]), 0, .9), (level(b[:n]), .0012, .36), (knock, 0, .14)])
+    return dsp.shape(y, dsp.env([(0, 1), (1.6, .8), (3.6, 0)], 3.6, "cos"))

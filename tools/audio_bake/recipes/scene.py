@@ -38,15 +38,16 @@ def charge(gen, take):
         x = dsp.sweep_filter(np.tanh(x * .9), "low", dsp.env([(0, 160), (2.6, 1600), (6.6, 4200), (sec, 500)], sec, "exp"), .8)
         s.at(level(dsp.shape(x, e)), 0, az, 1.6, 0, .5)
     up = np.linspace(0, 1, n_of(sec)) ** 1.4
-    for i, r in enumerate((1.0, 1.335, 1.782, 2.39)):
-        g = dsp.osc(np.interp(up, [0, 1], [430 * r, 660 * r]) * (1 + .002 * dsp.slow(sec, gen, 5, -1, 1))) * dsp.slow(sec, gen, 1.6, .15, 1, 1.5)
-        s.at(level(dsp.shape(g, dsp.env([(0, 0), (2.0, 0), (4.6, .8), (6.7, 1), (sec, 0)], sec, "cos"))), 0, [-100, 95, -20, 150][i], 1.4, 25, .07)
+    for az, r, g in ((-100, 1.0, .05), (95, 1.061, .04)):              # two coils that whine against each other
+        f = np.interp(up, [0, 1], [900 * r, 2350 * r]) * (1 + .003 * dsp.slow(sec, gen, 7, -1, 1))
+        x = (dsp.osc(f) + .3 * dsp.osc(f * 2.01)) * dsp.slow(sec, gen, 3, .3, 1, 1.5)
+        s.at(level(dsp.shape(x, dsp.env([(0, 0), (1.6, .1), (4.6, .8), (6.7, 1), (sec, 0)], sec, "cos"))), 0, az, 1.4, 25, g)
     air = dsp.sweep_filter(dsp.pink(sec, gen, .5), "band", dsp.env([(0, 200), (3, 600), (6.8, 1900), (sec, 700)], sec, "exp"), 1.2)
-    s.add(space.wash(level(dsp.shape(air, e)), "server", .8), 0, .16)
+    s.add(space.wash(level(dsp.shape(air, e)), "server", .8), 0, .20)
     s.add(level(dsp.shape(dsp.soften(dsp.osc(dsp.env([(0, 31), (sec, 43)], sec)) * 1.6, 1.3), e)), 0, .36)
-    for t in np.sort(gen.uniform(2.2, 6.8, 26)):
-        a = [.745, 1.043, 1.532, 1.612, 1.795, 2.862, 3.066][int(gen.integers(0, 7))]
-        s.at(level(dsp.fade(clip(396240, a, a + .05, 900), .0005, .02)), t, gen.uniform(-90, 90), 1.2, gen.uniform(-20, 40), gen.uniform(.08, .26))
+    for t in (3.1, 4.25, 4.33, 5.6, 6.35):                                  # it arcs, now and then
+        a = [.745, 1.043, 1.532, 1.612, 1.795][int(gen.integers(0, 5))]
+        s.at(level(dsp.fade(clip(396240, a, a + .05, 700), .0005, .02)), t, gen.uniform(-90, 90), 1.2, gen.uniform(-20, 40), gen.uniform(.05, .12))
     return s.done(.5)
 
 
@@ -97,28 +98,29 @@ def beep(gen, take):
 @sfx("scene.page", "scene", 4, vary=(.04, .1))
 def page(gen, take):
     """One sheet of an exercise book goes over."""
-    a = [(426224, .2, .62), (426224, 2.3, 2.75), (426224, 4.1, 4.55), (426224, 5.0, 5.42)][take]
-    x = seg(*a, 220, None, 6)
+    c, a, b = [(426224, 2.24, 2.80), (405320, .02, .62), (426224, 4.02, 4.58), (332112, .46, 1.02)][take]
+    x = clip(c, a, b, 70, None, 3)
     n = len(x) / dsp.SR
+    x = dsp.shape(level(x), dsp.env([(0, 0), (.03, .8), (n * .7, 1), (n, 0)], n, "cos"))
     land = dsp.modal([(190, 1, .05), (330, .5, .04)], .12, gen, .003, .08) * .1
-    return dsp.mix(n + .14, [(dsp.shape(x, dsp.env([(0, 0), (n * .3, .8), (n * .75, 1), (n, 0)], n, "cos")), 0, 1), (level(land), n * .82, .22)])
+    return dsp.mix(n + .1, [(x, 0, 1), (level(land), n * .72, .12)])
 
 
 @sfx("scene.tick", "scene", 2, vary=(.02, .06))
 def tick(gen, take):
     """The wall clock."""
-    a = [1.185, 2.185][take]
-    return dsp.mix(.16, [(seg(418012, a, a + .1, 260, None, 10), 0, 1), (level(dsp.modal([(520, 1, .04), (1180, .5, .02)], .12, gen, .0004) * .1), 0, .3)])
+    c, a = [(363623, .117), (370337, .095)][take]
+    return dsp.mix(.2, [(seg(c, a, a + .14, 180, None, 4), 0, 1), (level(dsp.modal([(520, 1, .04), (1180, .5, .02)], .12, gen, .0004) * .1), 0, .3)])
 
 
 @sfx("scene.wiper", "scene", 2, vary=(.02, .05))
 def wiper(gen, take):
     """One wipe over wet glass, .70 s: the motor takes the load, rubber, and the turn at the end."""
-    a, b = [(.17, .95), (1.80, 2.58)][take]
-    x = dsp.resample(clip(50904, a, b, 70, None, 6), (b - a) / .70)
-    x = dsp.shape(level(x), dsp.env([(0, 0), (.04, .7), (.35, 1), (.62, 1), (.70, 0)], .70, "cos"))
-    motor = dsp.bp(buzz(.7, gen, 92, .4), 80, 900) * dsp.env([(0, 0), (.08, 1), (.58, .9), (.7, 0)], .7, "cos")
-    return dsp.pad_to(dsp.mix(.70, [(x, 0, 1), (level(motor), 0, .16)]), .70)
+    c, a, b = [(50903, .62, 1.44), (50903, .56, 1.46)][take]
+    x = dsp.resample(clip(c, a, b, 50, None, 3), (b - a) / .70)
+    x = dsp.shape(level(x), dsp.env([(0, 0), (.03, .8), (.35, 1), (.64, 1), (.70, 0)], .70, "cos"))
+    motor = dsp.lp(buzz(.7, gen, 46, .2), 500) * dsp.env([(0, 0), (.08, 1), (.58, .9), (.7, 0)], .7, "cos")
+    return dsp.pad_to(dsp.mix(.70, [(x, 0, 1), (level(motor), 0, .10)]), .70)
 
 
 @sfx("scene.swallow", "scene", 2, level=2, vary=(.03, .08))
@@ -189,13 +191,10 @@ def keystrokes():
 @sfx("foley.keyboard", "foley", 3, level=-6, vary=(.03, .1))
 def keyboard(gen, take):
     """A few words on an old membrane keyboard, and the return key."""
+    a = [1.02, 3.12, 5.30][take]
     k = keystrokes()
-    t, parts = .06, []
-    for i in range(6):
-        parts.append((warp(pick(k, take * 9 + i * 4), gen, .05), t, gen.uniform(.6, 1)))
-        t += gen.uniform(.07, .14)
-    parts += [(pick(k, take + 2), t + .09, 1.25), (low_thud(gen, 145, .1), t + .09, .5)]
-    return dsp.mix(1.1, parts)
+    x = dsp.fade(level(clip(395239, a, a + .74, 60, None, 3)), .004, .05)
+    return dsp.mix(1.12, [(x, .03, 1), (pick(k, take + 2), .86, 1.1), (low_thud(gen, 145, .1), .86, .45)])
 
 
 @sfx("foley.usb", "foley", 2, level=-4, vary=(.03, .08))
@@ -219,9 +218,9 @@ def card(gen, take):
 def phone(gen, take):
     """It buzzes against the palm, twice."""
     a = [.42, 2.42][take]
-    x = seg(369839, a, a + 1.0, 90, 6000, 10)[:n_of(.42)]
-    x = dsp.fade(dsp.shelf(x, 2500, -9), .008, .02)
-    return dsp.mix(1.2, [(x, 0, 1), (x, .60, .95)])
+    x = level(clip(369839, a, a + .9, 70, None, 3)[:n_of(.44)])
+    x = dsp.fade(dsp.shelf(x, 3000, -5), .012, .03)
+    return dsp.mix(1.25, [(x, 0, 1), (x, .62, .95), (cloth(.3, gen, -20), .1, 1)])
 
 
 @sfx("foley.phoneTap", "foley", 3, level=-14, vary=(.04, .12))
@@ -233,12 +232,13 @@ def phone_tap(gen, take):
 
 @sfx("foley.radio", "foley", 2, level=-5, vary=(.02, .08))
 def radio_knob(gen, take):
-    """The knob clicks over, and the speaker wakes up with nothing on it."""
-    sec = 1.5
+    """The knob clicks over, the speaker thumps, and the set wakes up between two stations."""
+    sec = 1.7
     st = speech.speaker(speech.static(sec, gen, 1.6), 300, 4200, 2)
-    e = dsp.env([(0, 0), (.02, 1), (.5, .5), (sec, 0)], sec, "cos")
-    return dsp.mix(1.75, [(seg(262510, 7.11, 7.17, 400, None, 6), .06, .8), (low_thud(gen, 190, .08), .06, .5), (dsp.shape(level(st), e), .12, .5),
-                          (dsp.shape(level(speech.speaker(speech.heterodyne(sec, gen, 500, 1500), 300, 4200, 1.5)), e), .12, .10)])
+    e = dsp.env([(0, 0), (.10, .5), (.32, 1), (1.0, .8), (sec, 0)], sec, "cos")
+    het = speech.speaker(speech.heterodyne(sec, gen, 500, 1500), 300, 4200, 1.5)
+    return dsp.mix(1.95, [(seg(262510, 7.11, 7.17, 250, None, 4, -4), .05, .7), (low_thud(gen, 150, .12), .055, .6), (dsp.shape(level(st), e), .10, .8),
+                          (dsp.shape(level(het), e), .12, .16)])
 
 
 @sfx("lift.button", "foley", 2, level=-7, vary=(.02, .06))
@@ -255,24 +255,26 @@ def lift_ding(gen, take):
     return dsp.mix(1.9, [(level(dsp.resample(x, 1244 / 844)), 0, .5), (y, 0, .7), (level(dsp.modal([(210, 1, .1), (460, .5, .07)], .3, gen) * .1), 0, .15)])
 
 
-@sfx("lift.doors", "foley", 2, level=-3, vary=(.02, .06), tails=("hall",), tail_takes=1)
+def leaves(fsid, start, end, gen, thud):
+    """A door that takes as long as the one in the game: how it starts, straight into how it arrives."""
+    a, b = (level(clip(fsid, *t, 50, 11000, 5)) for t in (start, end))
+    lap = n_of(.12)
+    ramp = np.sqrt(np.linspace(0, 1, lap))
+    y = np.concatenate([a[:-lap], a[-lap:] * ramp[::-1] + b[:lap] * ramp, b[lap:]])
+    home = len(a) - lap + np.argmax(dsp.follower(b, .002, .03))
+    return dsp.mix(len(y) / dsp.SR, [(dsp.fade(y, .02, .35), 0, 1), (low_thud(gen, thud, .3), max(0, home / dsp.SR - .01), .8)])
+
+
+@sfx("lift.doors", "foley", 2, level=-3, vary=(.02, .04), tails=("hall",), tail_takes=1)
 def lift_doors(gen, take):
-    """The leaves run apart; the last hand's breadth rattles."""
-    x = [(413450, .75, 3.7), (257905, 1.05, 3.75)][take]
-    y = seg(*x, 50, 11000, 5, 0, .05, .4)
-    return dsp.mix(3.0, [(y, 0, 1), (low_thud(gen, 72, .3), .14, .6)])
+    """The lock lets go, the leaves run apart and knock home. Nine tenths of a second, like the picture."""
+    return leaves(*[(413450, (.80, 1.36), (2.74, 3.75)), (257905, (1.14, 1.66), (2.86, 3.85))][take], gen, 72)
 
 
-@sfx("lift.doorsClose", "foley", 2, level=-3, vary=(.02, .06), tails=("hall",), tail_takes=1)
+@sfx("lift.doorsClose", "foley", 2, level=-3, vary=(.02, .04), tails=("hall",), tail_takes=1)
 def lift_doors_close(gen, take):
-    """And together again: the chain, the rubber lips, the lock."""
-    if take == 0:
-        x = clip(413451, 1.30, 4.0, 50, 11000, 5)
-    else:
-        x = clip(257900, 1.0, 4.2, 50, 11000, 5)
-    x = dsp.fade(level(x), .05, .3)
-    k = np.argmax(dsp.follower(x[n_of(1.0):], .001, .02)) / dsp.SR + 1.0
-    return dsp.mix(len(x) / dsp.SR, [(x, 0, 1), (low_thud(gen, 64, .35) * 1.4, k, 1)])
+    """And together again: the chain, the rubber lips, the lock, one second on."""
+    return leaves(*[(413451, (1.44, 1.98), (2.86, 3.90)), (257900, (1.04, 1.60), (3.0, 4.30))][take], gen, 64)
 
 
 CAR_OPEN = [(387983, .38, .80), (387983, .86, 1.25), (118248, .03, .60)]
@@ -290,3 +292,20 @@ def car_shut(gen, take):
     """Thin steel, a rubber seal, and the air inside pressed against the ears."""
     x = warp(seg(*CAR_SHUT[take], 32, None, 6), gen, .03)
     return dsp.mix(1.0, [(x, 0, 1), (sub_hit(88, 42, .3), 0, .5)])
+
+
+@sfx("scene.carPass", "scene", 2, level=-7, vary=(.02, .06), wet=0)
+def car_pass(gen, take):
+    """A car goes by outside the west gate, loudest at 1.22 s; how far away it is comes from the scene."""
+    c, a, b, top = [(275164, 4.08, 7.60, 9000), (371200, 6.38, 9.70, 3500)][take]
+    sec = b - a
+    x = level(clip(c, a, b, 55, top, 8))
+    return dsp.shape(x, dsp.env([(0, 0), (.5, .7), (1.22, 1), (sec * .75, .7), (sec, 0)], sec, "cos"))
+
+
+@sfx("scene.bikeBell", "scene", 1, level=-6, vary=(.01, .04), wet=.3)
+def bike_bell(gen, take):
+    """Two strikes on a handlebar bell."""
+    from recipes.anomaly import bike_bells
+    b = bike_bells()
+    return dsp.mix(1.5, [(b[6], 0, .85), (b[7], .166, 1)])

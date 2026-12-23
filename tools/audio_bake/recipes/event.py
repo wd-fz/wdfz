@@ -36,7 +36,7 @@ def tower(gen, take, hz, sec, hum=.5):
     return dsp.mix(sec, [(x, 0, 1), (bright, 0, .55), (level(low), 0, hum), (dsp.fade(clap, 0, .2), 0, .3)])
 
 
-@sfx("event.bigBell", "event", 3, level=6, vary=(.004, .04), q=5)
+@sfx("event.bigBell", "event", 2, level=6, vary=(.004, .04), q=5)
 def big_bell(gen, take):
     """The clock tower. It comes from above the roofs and the whole campus answers."""
     sec = 9.0
@@ -69,7 +69,7 @@ def electric(gen, sec, ratio, run, early=0.0):
     return dsp.mix(sec, [(x, 0, 1), (level(first), run - .03, .16)])
 
 
-@sfx("event.bellStart", "event", 2, level=-7, vary=(.004, .04), q=5)
+@sfx("event.bellStart", "event", 2, level=-7, vary=(0, 0), q=5)
 def bell_start(gen, take):
     """Lessons begin. The bell at the end of this corridor, the one behind, and the ones on the other
     floors, each a little off; then the ringing goes on by itself in an empty building."""
@@ -169,16 +169,11 @@ def dismissal(gen, take):
 
 @sfx("event.liftOverload", "event", 1, vary=(0, .03), q=5)
 def lift_overload(gen, take):
-    """Too many people. A piezo buzzer behind a pierced steel plate, half a metre from the ear."""
+    """Too many people. A beeper behind a pierced steel plate, half a metre from the ear."""
     s = Scene(1.35, "lift", .8)
-    f = 2350.0
-    n = n_of(.2)
-    t = np.arange(n) / dsp.SR
-    sq = sum(np.sin(dsp.TAU * f * k * t + k) / k for k in (1, 3, 5, 7)) * np.exp(-t * .8)
-    sq = dsp.peak(dsp.peak(sq, 2350, 6, 6), 4700, 5, 4) + dsp.reson(dsp.white(.2, gen), 2380, 9) * .012
-    sq = dsp.fade(sq, .0012, .004)
+    beep = level(dsp.fade(clip(345489, 1.02, 1.22, 400), .002, .006))
     for i in range(3):
-        s.at(level(sq), .34 * i, 35, .55, 8, 1.0)
+        s.at(beep, .34 * i, 35, .55, 8, 1.0)
         s.at(seg(262510, 7.12, 7.16, 300, g=-14), .34 * i, 35, .55, 8, 1.0)      # the relay behind it
     return s.done(.2)
 

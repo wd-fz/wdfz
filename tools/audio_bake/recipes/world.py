@@ -324,21 +324,18 @@ def chant(gen, take):
 @sfx("world.moth", "world", 6, vary=(.1, .25), level=-2)
 def moth(gen, take):
     """Wings, close by."""
-    a = [.02, .2, .38, .52, .12, .3][take]
-    x = clip(390733, a, a + .24, 180, 9000, 8)
-    if take % 2:
-        x = dsp.resample(clip(409643, .05, .33, 160, 9000, 8), 1.7 + .2 * take)
-    return dsp.fade(level(x), .012, .06)
+    from recipes.anomaly import flutter
+    return dsp.fade(flutter(gen, [.42, .30, .52, .36, .46, .28][take], [15, 19, 13, 17, 21, 16][take]), .02, .08)
 
 
 @sfx("world.mothThump", "world", 3, vary=(.06, .12), level=2)
 def moth_thump(gen, take):
     """A handful of them running into you."""
-    soft = seg(264653, .14, .42, 40, 1400, 8)
-    parts = [(soft, .02, 1), (low_thud(gen, 66, .2), .02, .9)]
-    for i in range(6):
-        parts.append((dsp.fade(level(dsp.resample(clip(409643, .05, .3, 160, 9000, 8), gen.uniform(1.4, 2.4))), .01, .05), gen.uniform(0, .22), gen.uniform(.2, .55)))
-    return dsp.mix(.5, parts)
+    from recipes.anomaly import flutter
+    parts = [(cloth(.16, gen, -3), .02, 1), (low_thud(gen, 66, .2), .02, .5)]
+    for i in range(3):
+        parts.append((flutter(gen, .34, gen.uniform(16, 24)), .10 * i + gen.uniform(0, .05), gen.uniform(.35, .6)))
+    return dsp.fade(dsp.lp(dsp.mix(.62, parts), 3800), .001, .1)
 
 
 @sfx("world.cricket", "world", 5, vary=(.05, .15), level=-3)

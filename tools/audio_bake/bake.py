@@ -26,6 +26,10 @@ import registry  # noqa: E402
 ROOT = os.path.dirname(os.path.dirname(HERE))
 MODULES = ["beds", "steps", "foley", "world", "threat", "event", "anomaly", "death", "scene", "ui"]
 PEAK_DB = -1.0
+# Encoder quality: a whole scene is mostly room, and a tail is nothing else.
+STEREO_Q = -2.5
+TAIL_Q = 0.5
+TAIL_FLOOR_DB = -46
 
 
 def load():
@@ -72,7 +76,7 @@ def one(job):
     g = dsp.norm(x, PEAK_DB)
     k = dsp.to_db(np.abs(g).max() / max(1e-12, np.abs(x).max()))
     name = f"{key}.{take}.ogg"
-    encode(g, f"{out}/sfx/{name}", r["q"])
+    encode(g, f"{out}/sfx/{name}", r["q"] + (STEREO_Q if x.ndim == 2 else 0))
     entry = {"file": name, "db": round(target - loud - k, 2)}
     entry["_"] = {"len": round(len(x) / dsp.SR, 3), "stereo": x.ndim == 2}
     tails = {}
@@ -85,12 +89,12 @@ def one(job):
         entry["tails"] = {}
     for room, w in tails.items():
         w = dsp.hp(w, 60)
-        on = np.nonzero(np.abs(w).max(1) > np.abs(w).max() * dsp.db(-56))[0]
+        on = np.nonzero(np.abs(w).max(1) > np.abs(w).max() * dsp.db(TAIL_FLOOR_DB))[0]
         w = dsp.fade(w[:on[-1] + 1], 0.0, 0.3)       # the lead-in stays: it is the distance
         gw = dsp.norm(w, PEAK_DB)
         kw = dsp.to_db(np.abs(gw).max() / max(1e-12, np.abs(w).max()))
         tn = f"{key}.{room}{take}.ogg"
-        encode(gw, f"{out}/sfx/{tn}", 3.5)
+        encode(gw, f"{out}/sfx/{tn}", TAIL_Q)
         # Same reference as the dry take: played together they are one source in one place.
         entry["tails"][room] = {"file": tn, "db": round(target - loud - kw, 2)}
     return key, take, entry

@@ -66,21 +66,27 @@ def rain(gen, take):
     return s.done(1.0)
 
 
-def flutter(gen, sec, rate=34.0):
-    """One moth: dry papery beats, thirty or so a second, never even, with the short bumps against things."""
-    src = [clip(390733, .78, 1.02, 260, 11000, 8), clip(414671, .05, .75, 300, 11000, 8), clip(409643, .13, .24, 260, 11000, 6)]
-    out, t = np.zeros(n_of(sec + .1)), 0.0
-    k = gen.integers(0, 3)
+def flutter(gen, sec, rate=17.0):
+    """One big moth: soft papery strokes that overlap, every second one weaker, never even, and now and
+    then it stops to climb."""
+    src = [clip(382654, a, a + .5, 220, 8500, 6) for a in (.02, .30, 1.50, 2.25, 4.0, 5.0)]
+    out, t, k = np.zeros(n_of(sec + .2)), 0.0, 0
+    drift = dsp.slow(sec + .2, gen, 2.5, .8, 1.25)
     while t < sec:
-        q = src[k]
-        n = n_of(gen.uniform(.010, .019))
+        q = src[int(gen.integers(0, len(src)))]
+        n = n_of(gen.uniform(.75, 1.05) / rate)
         i = int(gen.integers(0, max(1, len(q) - n)))
-        w = q[i:i + n] * np.hanning(n) ** .6 * np.exp(-np.arange(n) / (n * .4))
-        w = w / (np.abs(w).max() + 1e-9) * gen.uniform(.45, 1) * (.55 if int(t * rate) % 2 else 1)
+        w = level(q[i:i + n]) * np.sin(np.pi * np.linspace(0, 1, n) ** .7) ** 1.6
         j = n_of(t)
+        w = w * gen.uniform(.5, 1) * (.6 if k % 2 else 1)
         out[j:j + n] += w[:len(out) - j]
-        t += gen.normal(1, .10) / rate
-    return level(dsp.fade(out, .02, .06))
+        t += gen.normal(1, .12) / (rate * drift[min(j, len(drift) - 1)])
+        k += 1
+        if gen.uniform() < .03:
+            t += gen.uniform(.05, .14)
+    # the air a wing that size pushes
+    low = dsp.bp(dsp.pink(len(out) / dsp.SR, gen, 1.0), 70, 240)[:len(out)] * dsp.follower(out, .004, .03)
+    return level(dsp.fade(out + level(low) * .16, .02, .06)[:n_of(sec)])
 
 
 @sfx("anomaly.moth", "event", 2, vary=(.03, .06))
@@ -88,16 +94,16 @@ def moth(gen, take):
     """Not a cluster: a wall of them, and it comes this way."""
     sec = 3.6
     s = Scene(sec, "hall", .5)
-    for i in range(34):                                       # the far side of it
+    for i in range(15):                                       # the far side of it
         t = gen.uniform(0, 2.4)
-        s.at(flutter(gen, gen.uniform(.35, .9), gen.uniform(24, 46)), t, (i % 7 - 3) * 14, [6, 3.5][int(t > 1.2)], [8, 26][i % 2], gen.uniform(.10, .22) * (.5 + .3 * t))
+        s.at(flutter(gen, gen.uniform(.35, .9), gen.uniform(13, 24)), t, (i % 7 - 3) * 14, [6, 3.5][int(t > 1.2)], [8, 26][i % 2], gen.uniform(.05, .12) * (.5 + .3 * t))
     for i in range(9):                                        # and those that already are here
         t = .7 + 2.1 * (i / 9) ** .8
         n = gen.uniform(.45, .9)
         a = gen.choice([-1, 1]) * gen.uniform(60, 170)
-        s.path(flutter(gen, n, gen.uniform(26, 44)), t, [(0, a), (n, a * -gen.uniform(.1, .8))], [(0, .5), (n * .5, gen.uniform(.14, .3)), (n, .6)], [(0, -10), (n, 40)], gen.uniform(.05, .10), .1)
+        s.path(flutter(gen, n, gen.uniform(12, 20)), t, [(0, a), (n, a * -gen.uniform(.1, .8))], [(0, .5), (n * .5, gen.uniform(.14, .3)), (n, .6)], [(0, -10), (n, 40)], gen.uniform(.07, .13), .1)
     for i in range(5):
-        s.ear(low_thud(gen, 170, .1) * .8, 1.1 + .42 * i + gen.uniform(0, .2), gen.choice([-1, 1]) * gen.uniform(30, 150), .2, 20, .6, .1)
+        s.ear(low_thud(gen, 170, .1) * .3, 1.1 + .42 * i + gen.uniform(0, .2), gen.choice([-1, 1]) * gen.uniform(30, 150), .2, 20, .6, .1)
     return s.done(.6)
 
 
@@ -276,13 +282,16 @@ def chalk(gen, take):
 
 @sfx("anomaly.loop", "event", 2, vary=(0, .03))
 def loop_(gen, take):
-    """Eight steps that are one step, eight times."""
+    """Four steps, a shoe that squeaks on the third; and then the same four again, to the grain."""
     sec = 8 * .45 + 1.0
     s = Scene(sec, "hall", 1.0)
-    x = made("step.tile", take * 3)
-    y = space.put(x, "hall", 3.0, 0, -28, .6) * 3.0
-    for i in range(8):
-        s.add(y, i * .45, 1.0)
+    one = []
+    for i, t in enumerate((0, .47, .89, 1.37)):
+        one += [(made("step.tile", (i * 3 + take) % 8), t, 5 - 10 * (i % 2), gen.uniform(.85, 1.05)), (cloth(.32, gen, -11), max(0, t - .16), 0, .5)]
+    one.append((made("step.squeak", take), .95, 5, .16))
+    for lap in (0, 1.8):
+        for x, t, az, g in one:
+            s.at(x, t + lap, az, 3.0, -28, g)
     return s.done(.5)
 
 
@@ -467,8 +476,8 @@ def shadow(gen, take):
     sec = 2.9
     s = Scene(sec, "hall", 1.0)
     for i, t in enumerate((.3, .8, 1.3)):
-        x = made("step.tile", (i + take * 3) % 8)
-        s.at(x, t, 0, 1.4, -75, .7)
+        x = dsp.mix(.7, [(made("step.tile", (i + take * 3) % 8), .1, 1), (cloth(.34, gen, -9), 0, .6)])
+        s.at(x, t - .1, 6 - 12 * (i % 2), 1.4, -75, .7)
         late = dsp.lp(dsp.resample(x, .86), 620)
         s.at(late, t + .25 + .03 * i, 178, 1.9, -45, .95, wet=1.5)
     s.at(dsp.lp(dsp.resample(made("step.tile", 5), .84), 620), 1.95, 178, 1.3, -40, 1.1, wet=1.5)                      # one more than I took

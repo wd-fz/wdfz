@@ -60,7 +60,7 @@ def deep_water(gen, sec):
     return x / dsp.rms(x) * .1
 
 
-@sfx("death.drown", "death", 2, vary=(.02, .04))
+@sfx("death.drown", "death", 1, vary=(.02, .04))
 def drown(gen, take):
     """Under. The rain goes on up there, the last air comes out past the ears."""
     sec = 3.6
@@ -82,7 +82,7 @@ def drown(gen, take):
     return s.done(1.0)
 
 
-@sfx("death.water", "death", 2, vary=(.02, .04))
+@sfx("death.water", "death", 1, vary=(.02, .04))
 def water(gen, take):
     """Drops, then more drops, then there is no more between them."""
     s = Scene(3.6, "tiles", .9)
@@ -97,7 +97,7 @@ def water(gen, take):
 
 # ---- wings, circles, voices ----
 
-@sfx("death.swarm", "death", 2, vary=(.02, .05))
+@sfx("death.swarm", "death", 1, vary=(.02, .05))
 def swarm(gen, take):
     """They land. Lids, ears, mouth."""
     sec = 3.0
@@ -115,7 +115,7 @@ def swarm(gen, take):
     return s.done(.5)
 
 
-@sfx("death.ring", "death", 2, vary=(.01, .03))
+@sfx("death.ring", "death", 1, vary=(.01, .03))
 def ritual(gen, take):
     """The circle closes: a bell at .40 s, and the voices on one breath around it."""
     sec = 5.0
@@ -131,7 +131,7 @@ def ritual(gen, take):
     return s.done(1.2)
 
 
-@sfx("death.neck", "death", 2, vary=(.02, .05))
+@sfx("death.neck", "death", 1, vary=(.02, .05))
 def neck(gen, take):
     """Joint after joint, closer and higher, over the bars of the fence."""
     sec = 3.6
@@ -148,7 +148,7 @@ def neck(gen, take):
     return s.done(.8)
 
 
-@sfx("death.laugh", "death", 2, vary=(.02, .05))
+@sfx("death.laugh", "death", 1, vary=(.02, .05))
 def laugh(gen, take):
     """All of them laugh, higher and quicker; and all of them stop."""
     sec = 3.4
@@ -185,7 +185,7 @@ def through_radio(name, gen, g=1.0):
     return level(v) * db(g)
 
 
-@sfx("death.voice", "death", 2, vary=(.01, .04))
+@sfx("death.voice", "death", 1, vary=(.01, .04))
 def on_air(gen, take):
     """Between two stations, somebody."""
     sec = 3.6
@@ -200,7 +200,7 @@ def on_air(gen, take):
     return s.done(.5)
 
 
-@sfx("death.names", "death", 2, vary=(.01, .04))
+@sfx("death.names", "death", 1, vary=(.01, .04))
 def names(gen, take):
     """Twelve voices call the register at once, from the left row to the right."""
     s = Scene(3.4, "room", 1.0)
@@ -233,36 +233,38 @@ def misread(gen, take):
 
 # ---- steps ----
 
-@sfx("death.follow", "death", 2, vary=(.0, .03))
+@sfx("death.follow", "death", 1, vary=(.0, .03))
 def follow(gen, take):
     """Seven pairs of feet come down together, on every half second."""
     sec = 4.6
     s = Scene(sec, "out", .8)
     for i in range(8):
         for j in range(7):
-            x = made("step.track", (i + j * 2 + take) % 8)
-            s.at(dsp.resample(x, .86 + .045 * j), .5 * i + (0 if j == 0 else gen.uniform(0, .012)), 180 + (j - 3) * 26, 2.6 - .19 * i, -28, .42)
-        s.at(low_thud(gen, 72, .22) * 2, .5 * i, 180, 2.6 - .19 * i, -28, .6)
+            x = made(["step.road", "step.track", "step.grass"][(j + i) % 3], (i + j * 2 + take) % 8)
+            s.at(dsp.resample(x, .86 + .045 * j), .5 * i + (0 if j == 0 else gen.uniform(0, .034)), 180 + (j - 3) * 26, 2.6 - .19 * i, -28, .42)
+        s.at(cloth(.36, gen, -4), max(0, .5 * i - .14), 180, 2.6 - .19 * i, -5, .5)
+        s.at(low_thud(gen, 72, .22) * 2, .5 * i, 180, 2.6 - .19 * i, -28, .22)
     return s.done(.6)
 
 
-@sfx("death.loop", "death", 2, vary=(.0, .03))
+@sfx("death.loop", "death", 1, vary=(.0, .03))
 def loop_(gen, take):
     """The same step, the same corridor, quicker and nearer."""
     sec = 3.6
     s = Scene(sec, "hall", 1.0)
-    x = made("step.tile", take * 3)
-    t, dt = .0, .45
-    for i in range(10):
-        s.at(x, t, 180 - 4 * i, max(.7, 6.5 - .65 * i), -20, .5 + .06 * i)
-        t += dt
-        dt *= .82
-    s.at(made("foley.doorClose", take), t + .1, 0, 1.6, 0, .9)
-    s.add(sub_hit(60, 32, 1.2), t + .1, .45)
+    # a walk that turns into a run: two feet, the coat, and at the end the breath of whoever it is
+    t = [0, .45, .81, 1.11, 1.37, 1.59, 1.79, 1.98]
+    for i, at in enumerate(t):
+        d = max(.8, 6.2 - .78 * i)
+        s.at(made("step.tile", (i % 2) * 3 + take), at, 176 + 8 * (i % 2), d, -20, .5 + .07 * i)
+        s.at(cloth(.3, gen, -8), max(0, at - .12), 180, d, -5, .3 + .06 * i)
+    s.ear(exhale(gen, 1 + take, .12, .30), 1.80, [165, -165][take], .3, 0, .22, .1)
+    s.at(made("foley.doorClose", take), 2.14, 0, 1.6, 0, .9)
+    s.add(sub_hit(60, 32, 1.2), 2.256, .45)
     return s.done(.8)
 
 
-@sfx("death.twin", "death", 2, vary=(.0, .02))
+@sfx("death.twin", "death", 1, vary=(.0, .02))
 def twin(gen, take):
     """Two people walk as one, .09 s apart. The second one is behind the skin."""
     sec = 3.6
@@ -275,7 +277,7 @@ def twin(gen, take):
     return s.done(.6)
 
 
-@sfx("death.shadow", "death", 2, vary=(.02, .04))
+@sfx("death.shadow", "death", 1, vary=(.02, .04))
 def shadow(gen, take):
     """Steps in the garage that do not limp until you listen; then a breath from above."""
     s = Scene(3.6, "garage", 1.0)
@@ -289,7 +291,7 @@ def shadow(gen, take):
     return s.done(.8)
 
 
-@sfx("death.lamps", "death", 2, vary=(.02, .04))
+@sfx("death.lamps", "death", 1, vary=(.02, .04))
 def lamps(gen, take):
     """The tubes burst one after the other, towards here. The last one falls."""
     s = Scene(3.6, "hall", 1.0)
@@ -315,7 +317,7 @@ def glass_note(gen, sec, f0, f1, take=0):
     return level(dsp.varispeed(x, np.linspace(f0, f1, n_of(sec * 1.2)))[:n_of(sec)])
 
 
-@sfx("death.gaze", "death", 2, vary=(.02, .04))
+@sfx("death.gaze", "death", 1, vary=(.02, .04))
 def gaze(gen, take):
     """A palm on the pane, dragged down; the glass sings, and gives."""
     sec = 3.0
@@ -332,7 +334,7 @@ def gaze(gen, take):
     return s.done(.5)
 
 
-@sfx("death.stare", "death", 2, vary=(.02, .04))
+@sfx("death.stare", "death", 1, vary=(.02, .04))
 def stare(gen, take):
     """Thirty people turn round. This time they stand up as well."""
     s = Scene(3.0, "room", .9)
@@ -349,7 +351,7 @@ def stare(gen, take):
     return s.done(.7)
 
 
-@sfx("death.face", "death", 2, vary=(.02, .04))
+@sfx("death.face", "death", 1, vary=(.02, .04))
 def face(gen, take):
     """An inhalation that does not end, right in front; and then nothing is let out."""
     s = Scene(2.8, "hall", .6)
@@ -362,7 +364,7 @@ def face(gen, take):
     return s.done(.8)
 
 
-@sfx("death.vignette", "death", 2, vary=(.02, .04))
+@sfx("death.vignette", "death", 1, vary=(.02, .04))
 def vignette(gen, take):
     """Breath behind the back, five times, each one nearer, until it is one's own."""
     s = Scene(3.4, "hall", .6)
@@ -376,7 +378,7 @@ def vignette(gen, take):
 
 # ---- hands ----
 
-@sfx("death.grip", "death", 2, vary=(.02, .04))
+@sfx("death.grip", "death", 1, vary=(.02, .04))
 def grip(gen, take):
     """An arm from behind. The jacket, the shoes on the floor, the breath that cannot."""
     s = Scene(3.0, "hall", .7)
@@ -397,7 +399,7 @@ def grip(gen, take):
     return s.done(.7)
 
 
-@sfx("death.hand", "death", 2, vary=(.02, .04))
+@sfx("death.hand", "death", 1, vary=(.02, .04))
 def hand(gen, take):
     """It drags itself up; the palm comes down beside the head."""
     s = Scene(2.8, "cabin", .8)
@@ -412,7 +414,7 @@ def hand(gen, take):
     return s.done(.6)
 
 
-@sfx("death.slit", "death", 2, vary=(.02, .04))
+@sfx("death.slit", "death", 1, vary=(.02, .04))
 def slit(gen, take):
     """The door opens the width of an eye."""
     sec = 3.4
@@ -428,7 +430,7 @@ def slit(gen, take):
     return s.done(.7)
 
 
-@sfx("death.trash", "death", 2, vary=(.02, .04))
+@sfx("death.trash", "death", 1, vary=(.02, .04))
 def trash(gen, take):
     """From inside the bin: the lid, the wheels over the edge, the lid again, held."""
     s = Scene(3.6, "locker", .9)
@@ -454,7 +456,7 @@ def cut_(x, a, n):
 
 # ---- things that break ----
 
-@sfx("death.shatter", "death", 2, vary=(.02, .04))
+@sfx("death.shatter", "death", 1, vary=(.02, .04))
 def shatter(gen, take):
     """The windscreen: one crack, the whole sheet, and crumbs for a long time."""
     s = Scene(3.4, "cabin", .7)
@@ -470,7 +472,7 @@ def shatter(gen, take):
     return s.done(.6)
 
 
-@sfx("death.freeze", "death", 2, vary=(.02, .04))
+@sfx("death.freeze", "death", 1, vary=(.02, .04))
 def freeze(gen, take):
     """Frost goes over everything at once, and then the ice carries weight."""
     sec = 3.2
@@ -488,7 +490,7 @@ def freeze(gen, take):
     return s.done(.8)
 
 
-@sfx("death.squeeze", "death", 2, vary=(.02, .04))
+@sfx("death.squeeze", "death", 1, vary=(.02, .04))
 def squeeze(gen, take):
     """The brick walls take the last hand's breadth."""
     sec = 3.6
@@ -506,7 +508,7 @@ def squeeze(gen, take):
     return s.done(.6)
 
 
-@sfx("death.floor", "death", 2, vary=(.02, .04))
+@sfx("death.floor", "death", 1, vary=(.02, .04))
 def floor(gen, take):
     """Something small, from four floors up. It is heard coming."""
     sec = 3.4
@@ -523,7 +525,7 @@ def floor(gen, take):
     return s.done(1.0)
 
 
-@sfx("death.chalk", "death", 2, vary=(.02, .04))
+@sfx("death.chalk", "death", 1, vary=(.02, .04))
 def chalk(gen, take):
     """Four strokes through a name; the chalk breaks on the last."""
     from recipes.foley import chalk_strokes
@@ -540,7 +542,7 @@ def chalk(gen, take):
     return s.done(.7)
 
 
-@sfx("death.deep", "death", 2, vary=(.02, .04))
+@sfx("death.deep", "death", 1, vary=(.02, .04))
 def deep(gen, take):
     """The draught under the tables rises, and the whole table comes down."""
     sec = 3.8
