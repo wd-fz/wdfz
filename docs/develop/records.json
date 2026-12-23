@@ -42,7 +42,9 @@
       "帧耗时代码": "commit/0a4c38aa78f76aa5331284b91da2cde99de7e9f2",
       "首绘与冷缓存复查": "blob/main/docs/plan/first-draw.md",
       "首批实现": "commit/754209cbb2ff1ceed7f10ee27524e3c4a8c120f3",
-      "本轮检查": "pull/128/checks"
+      "本轮检查": "pull/128/checks",
+      "入口道具和计时修正": "commit/3aa253ef723cf5dd24116dea2b946de44e21fde0",
+      "重播逐帧数据": "blob/main/review/evidence/entry-first-render/replay.json"
     },
     "reply": "重播加载时立即遮住菜单，直到首帧就绪再移除。可随时取消，普通入校和联机过渡不变。仍需移动端观察。",
     "criteria": "横屏 Android/iOS 及桌面验证进度不倒退、取消可返回、多人慢加载不死锁、减少闪烁可用；记录音画过渡和帧时间，若发现问题修复复测。"
@@ -111,7 +113,10 @@
       "首批实现": "commit/754209cbb2ff1ceed7f10ee27524e3c4a8c120f3",
       "本轮检查": "pull/128/checks",
       "首轮无窗口回归": "actions/runs/51244659227",
-      "首轮联机回归": "actions/runs/51244659195"
+      "首轮联机回归": "actions/runs/51244659195",
+      "入口道具和计时修正": "commit/3aa253ef723cf5dd24116dea2b946de44e21fde0",
+      "联机检查": "actions/runs/51249631967",
+      "道具和计时回归": "actions/runs/51249631977"
     },
     "reply": "入校队列按余量准备行政楼、地下车库和实验楼入口。保留碰撞、画质切换和内存回收。移动端长局仍待验。",
     "criteria": "横屏真机连续探索楼层、连廊、车库、电梯，记录首次加载、帧时间、平均帧率、1% low、内存及温度/降频；确认无阻塞与穿模，记录设备、画质与测试时间。"
@@ -158,7 +163,9 @@
       "声音": "blob/main/docs/plan/声音.md",
       "首绘与冷缓存复查": "blob/main/docs/plan/first-draw.md",
       "首批实现": "commit/754209cbb2ff1ceed7f10ee27524e3c4a8c120f3",
-      "本轮检查": "pull/128/checks"
+      "本轮检查": "pull/128/checks",
+      "入口道具和计时修正": "commit/3aa253ef723cf5dd24116dea2b946de44e21fde0",
+      "重播逐帧数据": "blob/main/review/evidence/entry-first-render/replay.json"
     },
     "reply": "重播暂存片头音效和现场声音，画面就绪后释放。仍需真机实听和检查声画同步。",
     "criteria": "实际监听远近方向、遮挡、环境底噪、真假预兆、追逐与过场衔接；记录场景及设备，确认静音模式亦有可读反馈。"
@@ -199,9 +206,12 @@
       "首绘与冷缓存复查": "blob/main/docs/plan/first-draw.md",
       "首批实现": "commit/754209cbb2ff1ceed7f10ee27524e3c4a8c120f3",
       "本轮检查": "pull/128/checks",
-      "首轮无窗口回归": "actions/runs/51244659227"
+      "首轮无窗口回归": "actions/runs/51244659227",
+      "入口道具和计时修正": "commit/3aa253ef723cf5dd24116dea2b946de44e21fde0",
+      "重播逐帧数据": "blob/main/review/evidence/entry-first-render/replay.json",
+      "道具和计时回归": "actions/runs/51249631977"
     },
-    "reply": "档案预读选中的场景，等待首绘与管线切换后再播放。准备时可取消和换片。软件渲染仍有长帧，点击后的总等待未必缩短。",
+    "reply": "三段重播均缩短了首个可见帧的耗时。软件渲染下，两段点击到画面出现的等待变长，仍有秒级长帧。可在准备时取消、换片，真机声画同步待验。",
     "criteria": "自然触发公开演出及档案回放，检查镜头、音画同步、跳过、暂停、现场恢复、减少特效、重复结算；在移动端记录帧时间、截图和限制。"
   },
   "R-011": {
@@ -421,9 +431,11 @@
       "首绘与冷缓存复查": "blob/main/docs/plan/first-draw.md",
       "首批实现": "commit/754209cbb2ff1ceed7f10ee27524e3c4a8c120f3",
       "本轮检查": "pull/128/checks",
-      "首轮无窗口回归": "actions/runs/51244659227"
+      "首轮无窗口回归": "actions/runs/51244659227",
+      "入口道具和计时修正": "commit/3aa253ef723cf5dd24116dea2b946de44e21fde0",
+      "道具和计时回归": "actions/runs/51249631977"
     },
-    "reply": "按余量预绘行政楼、地下车库和实验楼入口。车库复用预绘角色。跨楼计时覆盖目标首帧，保留 30 秒门槛，冷启动和读档分开记录。",
+    "reply": "预绘行政楼、地下车库和实验楼入口。车库提前准备角色的面部材质和车道痕迹。数字覆盖实际首绘，软件渲染仍有明显长帧。",
     "criteria": "独立冷缓存各方向至少五轮无超时，记录最大帧、P95、内存及分段耗时；保留碰撞、取消、当前目标优先及热缓存独立数据。"
   },
   "R-025": {

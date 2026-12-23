@@ -163,6 +163,9 @@ func _check_entry_budget() -> void:
 	var figure := school._first_view.get_node("GarageShadow") as OtherworldFigure
 	check(figure.is_visible_in_tree() and not garage.garage_shadow_shown() and not garage.runtime_active,
 		"the garage material draw is isolated from gameplay")
+	var cycle := figure._face_cycle
+	check(cycle != null and cycle.material != null and cycle._amount == 0.,
+		"the live garage skin is drawn without starting the face animation")
 	school._draw_requested = -1
 	school._specializations = -1.
 	school._advance_model()
@@ -172,6 +175,7 @@ func _check_entry_budget() -> void:
 	check(not marks.visible and marks.count() > 0 and not garage._fixed_props.visible,
 		"the garage props and static marks are stored out of sight")
 	garage.show_garage_shadow(true, Vector2(3.,2.),0.)
+	check(figure._face_cycle == cycle,"the live shader is not replaced on the first tick")
 	check(garage.garage_shadow_shown() and garage._garage_shadow == figure and figure.position == Vector3(3.,0.,2.),
 		"the first garage tick reuses the drawn figure at the real position")
 	garage.discard_resident_model()

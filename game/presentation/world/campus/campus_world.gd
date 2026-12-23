@@ -1294,8 +1294,10 @@ func draw_entry_props(view: SubViewport, target: CampusWorld, eye: Camera3D) -> 
 	# Only static marks. Read the actual session's leftovers on activation.
 	traces.build(scene_id, layout)
 	_garage_shadow = OtherworldFigure.garage_shadow()
-	_garage_shadow.position = eye.position - eye.basis.z * 3.
-	_garage_shadow.position.y = eye.position.y - CameraMotion.EYE
+	_garage_shadow.prepare_garage_face()
+	# At the entrance the figure is in the central aisle, well outside
+	# the camera fill. A close-up compiles a different local-light variant.
+	_garage_shadow.position = Vector3(0., eye.position.y - CameraMotion.EYE, 0.)
 	_garage_shadow.rotation.y = eye.rotation.y + PI
 	view.add_child(_garage_shadow)
 

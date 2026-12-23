@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "digest": "b64c5b29de17614238683e8e8c89d3b57704988e6082aec90e7b068810a1e2e9",
+  "digest": "0bbfe7531342a4627f35efaae7a577a34ce7d750ab877487303dad85fbce81c0",
   "files": {
     "assets/campus/architecture/courtyard_collision.tscn": "1bd06375b4157430215bc1826bb5c3f6572d5ee9b58aa00e30343c13687034a7",
     "assets/campus/archive.json": "fed4ab6f0975137feb9fd8d90c5bda76f8c862e6d1381e4a3f3a17b682ffa5d0",
@@ -211,7 +211,7 @@
     "game/presentation/actors/hands_view.gd": "6790d33c43006ae182b8a6bd4dea0ce8f7acf2227f5d0dffb83052820cc816f6",
     "game/presentation/actors/interactable.gd": "791bac13fe22459d1cbb50822f46fc0cdfdf30eec405c65ea4d3b8009230e3d9",
     "game/presentation/actors/lan_prediction.gd": "b96e28a8f594d952b70e9c55b1153314368ff886f5b080ed60717a8c2bdd8d5a",
-    "game/presentation/actors/otherworld_figure.gd": "5d020163e5ad6d52db0cbfd5752a87ba51455ab6d398f862fc22a7a65dae40e7",
+    "game/presentation/actors/otherworld_figure.gd": "241947f08c276b0ae10861149c4024d5ffad13380da74300827e6067d0c8b295",
     "game/presentation/actors/patrol_footing.gd": "08f089f1cba7669f0524d99ad50bc3df33d43cbdeed3defae30648a2cf3046ea",
     "game/presentation/actors/patrol_motion_view.gd": "cdcec1eb35eb0bf35e542c0dda1b953314955cc06638a960f801f50080f5459b",
     "game/presentation/actors/player_controller.gd": "59a79c732515cdd4f535da8c2086162ed2b6c7f06bcd1f59239de6b9d3db16d5",
@@ -236,7 +236,7 @@
     "game/presentation/world/campus/campus_snow.gd": "0712bc2fea7c796526f8cb3362de1828444d7de055f4143cf55f60fed2de8099",
     "game/presentation/world/campus/campus_stream.gd": "be32134e7c047475c2327dc9301e4c71417237af2a93eb6e575c058c72f01727",
     "game/presentation/world/campus/campus_surface_slots.gd": "91b65819f1a3e628aa5a563cf5c96894ad2817948d3515b2b7f6ff3d5c326eb9",
-    "game/presentation/world/campus/campus_world.gd": "6dcbc20bf8b99380d3b297ebf53b50d1ba32d5aeb0b6347be912cdeff114973d",
+    "game/presentation/world/campus/campus_world.gd": "d1e12fa37ad454427f065aefe445df3ccddec2e4f4cfebb438f3bbd9c0112141",
     "game/presentation/world/campus/canteen_view.gd": "8eb40820120122584f9b080e05554bc1ef4c08ebc1bdde6abed38da61fb60e14",
     "game/presentation/world/campus/car_chase_cabin.gd": "3c15977a5e6057fbc67111fa53f38c035347935c398f19aa424dc67a7c85d0cd",
     "game/presentation/world/campus/car_chase_highway.gd": "957e40a070883f2b0cd88174d0378c907eff5a99da40c2e056d6066e405a3e7e",
