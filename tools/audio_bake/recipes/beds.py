@@ -41,6 +41,12 @@ def loop(x, sec, xf=XF):
     return seamless(x, sec, xf)
 
 
+def steady(fn, x, pre=2.0):
+    """Filter a loop so that it still is one: the filter has already heard its end when it begins."""
+    k = n_of(pre)
+    return fn(np.concatenate([x[-k:], x]))[k:]
+
+
 def drift(sec, gen, make, times, gain=1.0):
     """Rare events folded around the loop point."""
     n = n_of(sec)
@@ -222,7 +228,68 @@ def rain2(gen):
     big = loop(wide(clip(396483, .2, 9.7, low=70, clean=10), sec + XF, gen, 1.4, 3, .05, 60), sec)
     can = loop(wide(clip(348024, .2, 7.0, low=90), sec + XF, gen, 1.3, 3, .05), sec)
     plink = dsp.grains(sec, gen, 34, lambda g: dsp.bubble(g, g.uniform(900, 4200)) * g.uniform(.05, .5) ** 1.6)
-    return leveled(big, -25) + leveled(can, -28) + leveled(plink, -31)
+    x = leveled(big, -25) + leveled(can, -28) + leveled(plink, -31)
+    k = 5.5 * dsp.rms(x)                         # the hardest drops give way, like the ground does
+    return np.tanh(x / k) * k
+
+
+@bed("brolly", 4.5)
+def brolly(gen):
+    """Under one's own umbrella: every drop on tight cloth, a hand above the head; the rain further out."""
+    sec = 32.0
+    cloth_ = loop(wide(clip(141440, .3, None, low=90, high=11000), sec + XF, gen, 1.3, 3, .25, 60), sec)
+    tent = loop(wide(clip(117625, .3, None, low=110, high=9000), sec + XF, gen, 1.4, 3, .2, 60), sec)
+    drum = dsp.grains(sec, gen, 26, lambda g: dsp.modal([(g.uniform(130, 210), 1, .05), (g.uniform(280, 420), .6, .035), (g.uniform(900, 1700), .25, .012)], .12, g, .0008) * g.uniform(.1, .8) ** 1.5)
+    x = leveled(cloth_, -26) + leveled(tent, -29) + leveled(drum, -30)
+    k = 5.0 * dsp.rms(x)
+    return breathe(np.tanh(x / k) * k, sec, gen, .14, -2, 2)
+
+
+def splice(x, sec, gen, run=(.5, 1.1), xf=.12):
+    """More of a running engine: pieces of it joined where the strokes line up."""
+    n, k = n_of(sec), n_of(xf)
+    out = x[:n_of(run[1])].copy()
+    look = n_of(.09)
+    while len(out) < n:
+        m = n_of(gen.uniform(*run))
+        i = int(gen.uniform(0, len(x) - m - look - k))
+        tail = out[-k:]
+        c = [float(np.dot(tail, x[i + j:i + j + k])) for j in range(0, look, 8)]
+        i += int(np.argmax(c)) * 8
+        w = np.sin(np.pi / 2 * np.arange(k) / k) ** 2
+        s = x[i:i + m].copy()
+        s[:k] = s[:k] * w + tail * (1 - w)
+        out = np.concatenate([out[:-k], s])
+    return out[:n]
+
+
+@bed("engine", 4.0)
+def engine(gen):
+    """The saloon's engine from inside, running. Its pitch follows the speed."""
+    sec = 11.0
+    raw = clip(401550, .05, 3.08, 28, 7000)
+    x = splice(raw, sec + 1.2, gen)
+    k = n_of(.09)
+    # close the loop on a stroke
+    head, end = x[:n_of(.3)], n_of(sec)
+    c = [float(np.dot(head, x[end + j:end + j + len(head)])) for j in range(0, k, 4)]
+    n = end + int(np.argmax(c)) * 4
+    y = x[:n].copy()
+    f = n_of(.12)
+    w = np.sin(np.pi / 2 * np.arange(f) / f) ** 2
+    y[:f] = y[:f] * w + x[n:n + f] * (1 - w)
+    rattle = dsp.texture(clip(152661, 9.5, 14.0, 900, 6000), len(y) / SR + 1.2, .8, gen, 3)
+    rattle = seamless(rattle, len(y) / SR, 1.0)[:len(y)]
+    out = np.stack([y, np.roll(y, n_of(.0007))], 1)
+    return leveled(out, -24) + leveled(np.stack([rattle, np.roll(rattle, n_of(1.7))], 1), -45)
+
+
+@bed("lift", 4.0)
+def lift(gen):
+    """Between floors: the ropes, a guide rail, the fan in the ceiling."""
+    sec = 20.0
+    x = loop(wide(clip(166698, 9.0, 20.5, low=35, high=6000), sec + XF, gen, 2.4, 3, .35), sec)
+    return breathe(leveled(x, -28), sec, gen, .1, -2, 1)
 
 
 @bed("rain_in", 4.0)
@@ -232,7 +299,7 @@ def rain_in(gen):
     roof = loop(wide(clip(232731, .3, 16.0), sec + XF, gen, 2.6, 3, .2), sec)
     attic = loop(wide(clip(333509, .3, 24.0, clean=6), sec + XF, gen, 2.0, 3, .1), sec)
     pane = loop(wide(clip(202636, .4, 25.6), sec + XF, gen, 2.4, 3, .1), sec)
-    x = leveled(dsp.lp(roof, 1500), -25) + leveled(dsp.lp(attic, 2600), -31) + leveled(dsp.bp(pane, 200, 5200), -33)
+    x = leveled(steady(lambda q: dsp.lp(q, 1500), roof), -25) + leveled(steady(lambda q: dsp.lp(q, 2600), attic), -31) + leveled(steady(lambda q: dsp.bp(q, 200, 5200), pane), -33)
     return breathe(x, sec, gen, .1, -2, 2)
 
 
@@ -244,14 +311,15 @@ def hum(gen):
     out = np.zeros((len(t), 2))
     amps = [(100, 1), (200, .55), (300, .42), (400, .20), (500, .22), (600, .12), (700, .13), (900, .07), (1100, .06), (1300, .035), (1700, .03), (2300, .018)]
     for f, a in amps:
-        for c in range(2):
-            ph = gen.uniform(0, dsp.TAU)
-            wob = slow(sec, gen, .5, .55, 1.0)
-            out[:, c] += a * wob * np.sin(dsp.TAU * f * t + ph)
-    lamp = np.stack([dsp.bp(dsp.white(sec, gen), 2600, 7800) for _ in range(2)], 1)
+        ph = gen.uniform(0, dsp.TAU)
+        both = slow(sec, gen, .5, .55, 1.0)
+        for c in range(2):                       # one circuit, so one phase; the ears part company higher up
+            wob = both * slow(sec, gen, .5, .8, 1.0)
+            out[:, c] += a * wob * np.sin(dsp.TAU * f * t + ph + gen.uniform(-1, 1) * min(1.4, f / 700))
+    lamp = loop(np.stack([dsp.bp(dsp.white(sec + XF, gen), 2600, 7800) for _ in range(2)], 1), sec)
     gate = np.abs(np.sin(dsp.TAU * 50 * t))[:, None] ** 3
     real = loop(wide(clip(434344, 4.0, 14.5), sec + XF, gen, 2.6, 3, .3), sec)
-    return leveled(out, -30) + leveled(lamp * gate, -46) + leveled(dsp.bp(real, 80, 3000), -38)
+    return leveled(out, -30) + leveled(lamp * gate, -46) + leveled(steady(lambda q: dsp.bp(q, 80, 3000), real), -38)
 
 
 @bed("rumble")
@@ -280,14 +348,14 @@ def tension(gen):
     """Slow metal over a held breath; close partials that beat against each other."""
     sec = 40.0
     a = breathe(leveled(stairwell_ring(sec, gen, -10), -30), sec, gen, .09, -8, 3, 1.3, .6)
-    b = breathe(leveled(dsp.hp(stairwell_ring(sec, gen, 9), 500), -39), sec, gen, .1, -14, 3, 1.8, .8)
+    b = breathe(leveled(steady(lambda q: dsp.hp(q, 500), stairwell_ring(sec, gen, 9)), -39), sec, gen, .1, -14, 3, 1.8, .8)
     t = np.arange(n_of(sec)) / SR
     cl = np.zeros((len(t), 2))
     for f, g in ((233, 1), (247.5, .8), (262.4, .7), (466.9, .3), (494.6, .25)):
         k = round(f * sec) / sec
         for c in range(2):
             cl[:, c] += g * np.sin(dsp.TAU * k * t + gen.uniform(0, 6)) * slow(sec, gen, .15, .0, 1, 2.2)
-    return a + b + leveled(dsp.lp(cl, 900), -38) + sub(sec, gen, [(43.6, .04), (46.2, .04), (32.7, .03)], .1)
+    return a + b + leveled(cl, -38) + sub(sec, gen, [(43.6, .04), (46.2, .04), (32.7, .03)], .1)
 
 
 @bed("pad_menu", 4.5)
@@ -310,6 +378,6 @@ def void(gen):
     low = np.stack([sum(dsp.stretch(src, (sec + XF) / 7.0 * 1.02, w, dsp.rng("void", c, w)) for w in (.7, 1.0, 1.4)) for c in range(2)], 1)
     low = dsp.flat(low[:n_of(sec + XF)])
     x = breathe(leveled(loop(low, sec), -31), sec, gen, .05, -7, 2, 1.3, .7)
-    glass = breathe(leveled(dsp.hp(stairwell_ring(sec, gen, 14), 900), -46), sec, gen, .07, -20, 3, 2.2, .9)
+    glass = breathe(leveled(steady(lambda q: dsp.hp(q, 900), stairwell_ring(sec, gen, 14)), -46), sec, gen, .07, -20, 3, 2.2, .9)
     ring = breathe(leveled(stairwell_ring(sec, gen, -5), -38), sec, gen, .05, -14, 2, 1.8, .7)
     return x + glass + ring + sub(sec, gen, [(29, .03), (31.4, .03), (47, .012)], .05)

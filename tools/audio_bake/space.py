@@ -8,7 +8,7 @@ import functools
 import os
 
 import numpy as np
-from scipy import signal
+from scipy import signal, spatial
 
 from dsp import SR, TAU, db, n_of, rng, stereo
 
@@ -19,8 +19,8 @@ CACHE = os.environ.get("WDFZ_AUDIO_CACHE", os.path.expanduser("~/.cache/wdfz-aud
 
 # size x (across), y (up), z (along) in metres; absorption per band; the late decay follows from them.
 ROOMS = {
-    # terrazzo, painted plaster, a row of doors and windows
-    "hall": dict(size=(2.9, 3.3, 38.0), a=(.080, .062, .050, .046, .050, .062, .085, .14), scatter=.30),
+    # terrazzo and painted plaster; the panes and the wooden doors along it swallow the low end
+    "hall": dict(size=(2.9, 3.3, 38.0), a=(.20, .14, .085, .062, .058, .066, .090, .14), scatter=.30),
     "room": dict(size=(7.2, 3.3, 9.0), a=(.19, .16, .14, .13, .14, .16, .20, .28), scatter=.45),
     "stair": dict(size=(3.2, 15.0, 6.0), a=(.055, .045, .040, .040, .045, .055, .080, .13), scatter=.45),
     "garage": dict(size=(34.0, 2.9, 58.0), a=(.050, .050, .055, .060, .070, .085, .12, .18), scatter=.35),
@@ -46,7 +46,7 @@ def _hrirs():
     ir *= 160 / 147 / np.sqrt(np.mean(np.sum(ir ** 2, 2)))          # unit energy on average
     az, el = np.radians(pos[:, 0]), np.radians(pos[:, 1])           # SOFA: anticlockwise, 0 = ahead
     d = np.stack([-np.sin(az) * np.cos(el), np.sin(el), -np.cos(az) * np.cos(el)], 1)  # x right, y up, -z ahead
-    return d, ir
+    return spatial.cKDTree(d), ir
 
 
 def direction(az, el=0.0):
@@ -56,12 +56,9 @@ def direction(az, el=0.0):
 
 
 def hrir(d):
-    """Weighted mean of the nearest measured responses. d: (k, 3) unit vectors → (k, 2, taps)."""
-    dirs, ir = _hrirs()
-    d = np.atleast_2d(d)
-    dot = d @ dirs.T
-    i = np.argpartition(-dot, 2, axis=1)[:, :1]
-    return ir[i[:, 0]]
+    """The nearest measured responses. d: (k, 3) unit vectors → (k, 2, taps)."""
+    tree, ir = _hrirs()
+    return ir[tree.query(np.atleast_2d(d))[1]]
 
 
 def head(x, az, el=0.0):
@@ -160,7 +157,7 @@ def diffuse(sec, rt, gen, spread=1.0):
     return out
 
 
-@functools.lru_cache(64)
+@functools.lru_cache(160)
 def ir(room, dist=4.0, az=0.0, el=0.0, direct=True, sec=None, seed=0, early_ms=80.0, blocked=0.0):
     """Stereo response for a source `dist` metres away at azimuth az. The direct sound at 1 m has
     unit gain. direct=False leaves only the room; blocked (0…1) hides the direct path behind a wall
@@ -245,7 +242,7 @@ def ir(room, dist=4.0, az=0.0, el=0.0, direct=True, sec=None, seed=0, early_ms=8
     return res
 
 
-@functools.lru_cache(16)
+@functools.lru_cache(64)
 def ir_out(dist=20.0, az=0.0, sec=2.6, direct=True, seed=0, blocked=0.0, walls=((31, -68, .5), (46, 40, .55), (74, 160, .42), (118, -20, .3), (163, 95, .22))):
     """Between the school buildings: the direct path over the ground, single slaps from the façades
     (distance m, azimuth, strength) smeared by windows and balconies, and a thin long wash."""
@@ -300,6 +297,19 @@ def put(x, room, dist=4.0, az=0.0, el=0.0, wet=1.0, direct=True, **kw):
         h[:m] += d[:m] * (wet - 1)
     y = np.stack([signal.fftconvolve(x, h[:, c]) for c in range(2)], 1)
     return y
+
+
+GRID = np.array([.3, .6, 1.1, 1.8, 3.0, 5.0, 8.0, 12.0, 18.0, 27.0, 40.0])
+
+
+def around(x, room, dist, az, el=0.0):
+    """What a source leaves in the room, without its direct sound, starting when that arrives. Taken
+    from the nearest of a few places, so that a scene with fifty sources needs only a few responses."""
+    q = float(GRID[np.argmin(np.abs(np.log(GRID / max(dist, .2))))])
+    a = float((round(az / 45) * 45 + 180) % 360 - 180)
+    h = ir_out(q, a, direct=False) if room == "out" else ir(room, q, a, float(np.clip(round(el / 40) * 40, -80, 80)), direct=False)
+    h = h[max(0, n_of(q / C) - 32):]
+    return np.stack([signal.fftconvolve(x, h[:, c]) for c in range(2)], 1)
 
 
 def wash(x, room, sec=None, seed=0):

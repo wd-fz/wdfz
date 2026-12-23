@@ -24,7 +24,7 @@ import dsp  # noqa: E402
 import registry  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(HERE))
-MODULES = ["beds", "steps", "foley", "world", "threat", "event", "death", "scene", "ui"]
+MODULES = ["beds", "steps", "foley", "world", "threat", "event", "anomaly", "death", "scene", "ui"]
 PEAK_DB = -1.0
 
 

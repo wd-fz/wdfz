@@ -1,26 +1,31 @@
 #!/usr/bin/env python3
-"""Check encoded bell variants against original note fixtures (requires NumPy and ffmpeg)."""
+"""Check encoded bell variants against original note fixtures (requires NumPy and ffmpeg).
+
+    python tools/audio_bake/check_bell_tails.py [audio folder]
+"""
 import gzip
 import json
 from pathlib import Path
 import subprocess
+import sys
 
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
-RATE = 22050
+RATE = 44100
+AUDIO = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "assets/audio"
 
 
 def decode(name):
     raw = subprocess.check_output([
-        "ffmpeg", "-v", "error", "-i", str(ROOT / "assets/audio/sfx" / name),
+        "ffmpeg", "-v", "error", "-i", str(AUDIO / "sfx" / name),
         "-f", "f32le", "-ac", "1", "-ar", str(RATE), "-",
     ])
     return np.frombuffer(raw, dtype="<f4")
 
 
 def main():
-    index = json.loads((ROOT / "assets/audio/index.json").read_text())
+    index = json.loads((AUDIO / "index.json").read_text())
     data = json.loads(gzip.decompress((ROOT / "tests/fixtures/bell_tails-reference.json.gz").read_bytes()))
     original = index["sfx"]["event.bellEnd"]["files"][0]
     base = decode(original["file"]) * 10 ** (original["db"] / 20)
@@ -40,10 +45,11 @@ def main():
         spectrum = np.abs(np.fft.rfft(segment * np.hanning(len(segment)), n=262144))
         hz = np.fft.rfftfreq(262144, 1 / RATE)
         expected = note["frequency"]
-        region = (hz > expected * .95) & (hz < expected * 1.05)
-        peak = float(hz[region][np.argmax(spectrum[region])])
+        # A corridor smears a line over a few hertz: its centre of gravity is the pitch.
+        region = (hz > expected * .985) & (hz < expected * 1.015)
+        peak = float(np.sum(hz[region] * spectrum[region] ** 2) / np.sum(spectrum[region] ** 2))
         duration = len(decoded) / RATE
-        # The original bell recipe detunes individual partials by up to 0.1%.
+        # The fundamental is a pair of modes at most half a hertz apart.
         if correlation <= .999 or abs(gain_db) >= .02 or abs(peak - expected) >= 1 or abs(duration - variant["len"]) >= .02:
             raise ValueError(f"Bell differs: {take['file']}: {correlation=}, {gain_db=}, {peak=}, {expected=}, {duration=}")
         reports.append({"file": take["file"], "prefix_correlation": correlation,

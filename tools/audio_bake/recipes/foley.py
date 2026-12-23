@@ -11,8 +11,8 @@ from registry import sfx
 
 # ---- doors ----
 
-HANDLE = [(72676, .04, .60), (371050, .17, .72), (119077, .31, .78), (237403, .17, .98), (72676, 2.10, 2.62)]
-SHUT = [(72676, 4.05, 4.75), (371050, 3.02, 4.00), (261465, 4.72, 5.30), (72676, 6.86, 7.46), (324504, 1.60, 2.25), (402523, .97, 1.62)]
+HANDLE = [(195849, 1.18, 1.78), (195849, 7.44, 8.02), (72676, .04, .60), (371050, .17, .72), (119077, .31, .78), (237403, .17, .98), (72676, 2.10, 2.62)]
+SHUT = [(195849, 4.12, 4.80), (195849, 10.6, 11.4), (72676, 4.05, 4.75), (371050, 3.02, 4.00), (261465, 4.72, 5.30), (72676, 6.86, 7.46), (324504, 1.60, 2.25), (402523, .97, 1.62)]
 HINGE = [(214873, .55, 1.15), (273466, 1.2, 1.9), (104098, .8, 1.5), (377814, .6, 1.3), (250103, 1.18, 1.9)]
 
 
@@ -47,11 +47,19 @@ def door_close(gen, take):
     return dsp.mix(1.0, [(level(air) * db(-19), 0, 1), (shut(gen, take), .16, 1), (low_thud(gen, gen.uniform(74, 88)), .175 + gen.uniform(0, .02), .5)])
 
 
+def strike_of(x):
+    """When a cut lands: the first moment it reaches half of its loudest 10 ms."""
+    e = dsp.follower(x, .001, .01)
+    return np.argmax(e > e.max() * .5) / dsp.SR
+
+
 @sfx("foley.door", "foley", 3, vary=(.04, .1), tails=("hall",), tail_takes=2)
 def door(gen, take):
-    """In or out of a room, the door falling shut behind."""
-    return dsp.mix(1.5, [(handle(gen, take + 1), 0, 1), (hinge(gen, take + 2, -12), .22, 1), (cloth(.45, gen, -17), .3, 1),
-                         (shut(gen, take, -1), .78 + gen.uniform(0, .05), 1)])
+    """In or out of a room, the door falling shut behind. The cutscenes show it landing at .67 s."""
+    x = seg(*SHUT[[0, 3, 1][take]], 38, g=-1)
+    at = .67 - strike_of(x)
+    return dsp.mix(1.45, [(dsp.fade(handle(gen, take + 1), 0, .12)[:n_of(.5)], 0, 1), (hinge(gen, take + 2, -12, .42), .15, 1), (cloth(.4, gen, -17), .2, 1),
+                          (x, max(0, at), 1), (low_thud(gen, 80), .672, .4)])
 
 
 @sfx("foley.lockTurn", "foley", 3, vary=(.02, .08))
@@ -453,7 +461,7 @@ def stairs(gen, take):
     from recipes.steps import one
     parts, t = [], 0.0
     for i in range(6):
-        x = one(273113, take * 6 + i, gen, .24, low=60)
+        x = one(365544, take * 6 + i, gen, .34, low=60)
         parts += [(x * gen.uniform(.75, 1), t, db(-.5 * i)), (low_thud(gen, 118 + 8 * (i % 2), .12), t, .22)]
         t += .17 + gen.uniform(-.012, .012)
     return dsp.mix(1.35, parts + [(cloth(1.1, gen, -13), 0, 1)])
