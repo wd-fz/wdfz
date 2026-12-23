@@ -3,6 +3,10 @@ extends Node3D
 ## Live nine-second path from cutscene.js CUT_DEF.beast. The player state is never
 ## used as an animation target; all motion belongs to the ending camera and props.
 
+const Detail := preload("res://game/presentation/cinematics/cut_detail.gd")
+var pool: OmniLight3D
+var spill: OmniLight3D
+var footprint: MultiMesh
 var room: Dictionary
 var figure: OtherworldFigure
 var light: MeshInstance3D
@@ -49,6 +53,18 @@ func begin(r: Dictionary) -> void:
 	RenderMaterials.set_override(light, material)
 	light.position = cell(room,59.5,16.6)+Vector3(0,1.05,.42)
 	add_child(light)
+	var frame_kit := Detail.Parts.new()
+	for side: float in [-1.,1.]:
+		frame_kit.part(Vector3(side*.47,1.075,0),Vector3(.045,2.15,.075),Detail.STEEL)
+		frame_kit.part(Vector3(0,2.152,.012*side),Vector3(.997,.051,.042),Detail.INK)
+		for y in [.28,1.74]:
+			frame_kit.part(Vector3(side*.45,y,.05),Vector3(.057,.15,.026),Detail.BRASS)
+	frame_kit.part(Vector3(0,.015,.03),Vector3(1.02,.028,.131),Detail.STEEL)
+	var opening := light.position-Vector3.UP*1.05
+	Detail.mount(self,frame_kit,"Jamb",false,.18).position = opening
+	pool = Detail.point(self,opening+Vector3(.0,1.42,.78),Color("ffe4af"),3.8,1.67)
+	spill = Detail.point(self,opening,Color("abcde3"),3.25,.72)
+	footprint = Detail.contacts(self,1)
 
 
 func apply(k: float, camera: Camera3D, shake: bool) -> Dictionary:
@@ -56,6 +72,10 @@ func apply(k: float, camera: Camera3D, shake: bool) -> Dictionary:
 	figure.position = state["figure"]
 	figure.position.y = 0.0
 	figure.visible = state["visible"]
+	pool.light_energy = state["light"]*4.
+	spill.position = figure.position+Vector3(.58,1.63,.36)
+	spill.light_energy = .36+.57*smoothstep(.35,.61,k)
+	Detail.shadow(footprint,0,figure.position+Vector3.UP*.017,.65,1.16,.85 if figure.visible else 0.,1.)
 	if figure.visible:
 		var moving := (k > .16 and k < .3) or (k > .36 and k < .88)
 		FigureGait.sample_clip(figure.animation, "walk" if moving else "idle", k * 9.0)
@@ -68,4 +88,5 @@ func apply(k: float, camera: Camera3D, shake: bool) -> Dictionary:
 	material.albedo_color.a = state["light"]
 	camera.global_position = to_global(state["from"])
 	camera.look_at(to_global(state["to"]),Vector3.UP)
+	camera.fov = 54.+7.*smoothstep(.21,.29,k)-13.*smoothstep(.51,.74,k)
 	return state

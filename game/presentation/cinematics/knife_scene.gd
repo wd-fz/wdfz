@@ -2,6 +2,8 @@ class_name KnifeScene
 extends Node3D
 ## Original four-stage, sixteen-second knife-cut.js; only the ending camera moves.
 const CAPTIONS := ["（压在头顶的手停住了。）","「管制刀具。」","门外是正常的日光。登记单上盖了章，刀锁进了柜子。","上课铃响了。东西被收走了。你还在这里。"]
+const Register := preload("res://game/presentation/cinematics/cut_register.gd")
+var details: Register
 var stages: Array[Node3D]=[]
 var blade: MeshInstance3D
 var hand: Node3D
@@ -75,6 +77,7 @@ func _form(g: Node3D, lines: Array, size: Vector2, at: Vector3) -> Node3D:
 	var n:=Node3D.new()
 	n.position=at
 	g.add_child(n)
+	Register.bind(n,size)
 	_box(n,Vector3(size.x,size.y,.001),"#f2efe4",Vector3.ZERO)
 	for i in lines.size():
 		var text:=Label3D.new()
@@ -142,6 +145,7 @@ func begin() -> void:
 	_box(d,Vector3(2.4,1.2,.05),"#9fb3bd",Vector3(1.5,1.7,-2.94))
 	clock = RealityWake.wall_clock(d,Vector3(-.66,1.12,-2.89))
 	clock.get_parent_node_3d().scale = Vector3.ONE * 1.65
+	details = Register.new(stages,sheet,stamp)
 
 
 func _write_strokes(form_node: Node3D) -> void:
@@ -170,6 +174,9 @@ func apply(k: float, camera: Camera3D) -> Dictionary:
 	if f.has("form_x"): form.position.x=f["form_x"]
 	if f.has("stamp_y"): stamp.position.y=f["stamp_y"]
 	var t := k*16
+	details.imprint.visible = t>=7.97
+	details.rim.light_energy = .24+.32*smoothstep(.56,1.55,t)
+	camera.fov = [64.,42.,44.,69.][f.stage]
 	for i in writing.size():
 		var part := clampf((t-7.65)*writing.size()/1.8-i,0,1)
 		writing[i].visible = part > 0

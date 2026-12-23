@@ -28,6 +28,7 @@ func _same_frames(a: Array,b: Array) -> bool:
 	return true
 
 func test_scenes() -> void:
+	var art := preload("res://tests/suites/archive_art.gd").new(_runner)
 	var app:=await _app("scenes")
 	app._stand_up()
 	var saved_size:=root.size
@@ -54,6 +55,7 @@ func test_scenes() -> void:
 			sounds.clear()
 			cg.sound_output=func(sound: String,_opts: Dictionary) -> void: sounds.append(sound)
 			cg.begin(id,app.player,app._campus_world(),app.ui,DeathCG.duration(id,0),seated)
+			art.inspect_death(cg)
 			for fraction: float in [.0,.2,.58,.81]: cg.update(cg.dur*fraction)
 			cg.update(cg.dur*.58)
 			if DisplayServer.get_name()!="headless":

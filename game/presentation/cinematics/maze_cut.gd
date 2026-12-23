@@ -5,6 +5,9 @@ extends Node3D
 
 signal finished
 
+const Trim := preload("res://game/presentation/cinematics/lift_trim.gd")
+var _trim := Trim.new()
+
 var on := false
 var kind := "in"
 var k := 0.0
@@ -157,6 +160,7 @@ func _build_cabin() -> void:
 		var leaf := _box(cabin, Vector3(0.47,2.1,0.03), Vector3(side*0.235,1.05,0.02), Color("#8e979a"))
 		doors.append(leaf)
 		walls.append(leaf)
+	_trim.enter(cabin,doors)
 	var display := Node3D.new()
 	display.position = Vector3(0,2.22,-0.04)
 	display.rotation.y = PI
@@ -178,6 +182,7 @@ func _build_exit() -> void:
 	cabin.rotation.y = atan2(n.x,n.z)
 	door_light = _box(cabin, Vector3(.98,2.08,.01), Vector3(0,1.04,-.024), Color("#0b0d10"))
 	panel = _box(cabin, Vector3(.98,2.08,.03), Vector3(0,1.04,0), Color("#15181c"))
+	_trim.escape(panel,cabin)
 
 
 func _process(dt: float) -> void:
@@ -217,6 +222,7 @@ func _entry_frame() -> void:
 		lights[i].material_override.albedo_color = Color("#f4f1e6") if enabled else Color("#2b2d2e")
 		lit += 1 if enabled else 0
 		if not enabled and k < .34: _sound("relay%d"%i,"scene.relay")
+	_trim.dim(lit)
 	var opacity := 1.0 - phase(k,.86,.92)
 	for mesh: Node in cabin.find_children("*", "MeshInstance3D", true, false):
 		var mat: BaseMaterial3D = mesh.material_override
@@ -276,6 +282,7 @@ func _transfer_once() -> void:
 	var dir: Vector2 = frame["out"]
 	strip.position = Vector3(dc.x+dir.x*.1,2.42,dc.y+dir.y*.1)
 	strip.rotation.y = atan2(dir.x,dir.y)
+	_trim.arrival(strip)
 	var floor_label := Label3D.new()
 	floor_label.name = "ArrivalFloor"
 	var arrived := maxi(1,int(room.get("floor",1)))
@@ -296,6 +303,7 @@ func _exit_frame() -> void:
 	var flash := .55 if stage.settings.get_int("reduce_flash") != 0 else 1.0
 	if k < .44:
 		var push := phase(k,.06,.3)
+		_trim.slit.material_override.albedo_color = Color.WHITE*(.09+.91*push)
 		var sw := cos(1.2*push)
 		panel.scale.x = maxf(.02,sw)
 		panel.position.x = -.49*(1.0-sw)
