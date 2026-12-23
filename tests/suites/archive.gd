@@ -62,6 +62,13 @@ func files(dir: String) -> Dictionary:
 	for child: String in DirAccess.get_directories_at(dir): out[child] = files(dir.path_join(child))
 	return out
 
+func _ready_for_replay(flow: ArchiveFlow) -> void:
+	for frame in 1200:
+		if not flow.preparing(): break
+		await _frames(1)
+	check(not flow.preparing() and flow.active() and flow.stage.on,"replay starts after preparation")
+
+
 func test_app() -> void:
 	var app: GameApp = APP.instantiate()
 	app.saves = SaveStore.new(_test_path.get_base_dir()+"/archive/slot.json")
@@ -105,13 +112,29 @@ func test_app() -> void:
 	var original_files := files(app.saves.path.get_base_dir())
 	var original_pose := app.player.capture_pose().duplicate(true)
 	var original_audio := app.audio._rng.state
+	check(flow.play("patrol") and flow.preparing() and app.ui.loading() and not flow.stage.on,
+		"replay acknowledges input before the stage clock starts")
+	check(not flow.play("patrol"),"repeated clicks do not start another load")
+	await _frames(1)
+	var abandoned := flow.stage
+	app.ui.loading_screen.leave_requested.emit()
+	await _frames(2)
+	check(not flow.active() and not app.ui.loading() and not is_instance_valid(abandoned) and app.ui.ach_panel.visible,
+		"leaving a partially prepared replay restores the archive")
 	var list := flow.rules.entries.values()
 	list.append(ArchiveFlow.KNOCK)
 	for entry: Dictionary in list:
 		print("ARCHIVE: ",entry["id"])
 		check(flow.play(entry["id"]),"unlocked entry starts: "+String(entry["id"]))
+		await _ready_for_replay(flow)
 		if not flow.active(): continue
 		var stage := flow.stage
+		if entry.get("cut","") in ["jump","boss_true","false_normal","inception","knife"]:
+			check(not stage.router.world_instance().has_node("Model"), "private sets do not build a second campus")
+		if entry.get("cut","") in ["portal","dismissal","cyber","international","face"] and entry.id!="end:facePaper":
+			check(stage.router.world_instance().has_node("Model"), "on-site cameras keep their actual backdrop")
+		if entry.get("cut","")=="car":
+			check(stage.router.warm("out"),"the road is ready before the camera leaves the garage")
 		if entry["id"]=="end:face":
 			var gate := stage.cut as EndingCut
 			check(stage.player.view_motion.shake_enabled and is_equal_approx(stage.player.view_motion.shake_strength,.4)
@@ -154,6 +177,7 @@ func test_app() -> void:
 	app.ui.results_panel.back_pressed.emit()
 	flow.open("死亡")
 	check(flow.play("patrol"),"replay starts for skip lifecycle")
+	await _ready_for_replay(flow)
 	flow.stage.elapsed = .5
 	var key := InputEventKey.new()
 	key.physical_keycode = KEY_ESCAPE
@@ -181,6 +205,7 @@ func test_app() -> void:
 		marker.close()
 		flow.open("演出")
 		check(flow.play("cut:opening"),"recorded opening can be replayed from the menu")
+		await _ready_for_replay(flow)
 		var replay:=flow.stage.cut as OpeningCut
 		check(replay._me.character==StudentCast.resolve(value) and flow.stage.player.seated,"archive restores the selected character and seat, including legacy markers")
 		var chair := SchoolModule.new(CampusData.rooms(),{},CampusData.campus())

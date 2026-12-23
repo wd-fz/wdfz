@@ -83,6 +83,34 @@ static func seconds_for(entry: Dictionary) -> float:
 	var effect := String(entry.get("fx",""))
 	return DeathCG.duration(DeathCG.resolve(String(entry.get("id","")),effect),0.0)
 
+static func location(entry: Dictionary) -> String:
+	return "out" if entry.get("cut")=="face" else String(entry.get("stage",""))
+
+
+static func view_for(entry: Dictionary) -> CampusWorld.ArchiveView:
+	var kind := String(entry.get("cut",""))
+	if kind.is_empty():
+		var scene := DeathCG.resolve(String(entry.get("id","")),String(entry.get("fx","")))
+		if not DeathSceneCatalog.uses_live_world(scene): return CampusWorld.ArchiveView.LIGHT_ONLY
+	# Only these cuts own every shot. Dismissal, cyber and the car return
+	# to the campus, and portal borrows the laboratory's actual device.
+	if kind in ["jump","boss_true","false_normal","inception","knife"] or entry.get("end") == "facePaper":
+		return CampusWorld.ArchiveView.LIGHT_ONLY
+	return CampusWorld.ArchiveView.SITE
+
+
+func setup_router(entry: Dictionary, worlds: Array[WorldDefinition], options: GameSettings) -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	router = WorldRouter.new()
+	router.worlds = worlds
+	var mode := view_for(entry)
+	router.world_preparing.connect(func(world: Node3D) -> void:
+		if world is CampusWorld:
+			world.render_options = options.graphics()
+			world.archive_view = mode)
+	add_child(router)
+
+
 func begin(entry: Dictionary, worlds: Array[WorldDefinition], view: GameUI, options: GameSettings, muted: bool = false, character: String = StudentCast.DEFAULT, omen_only: bool = false) -> String:
 	var kind := String(entry.get("cut",""))
 	# Archive records carry a persistent source ID. Direct previews can use just a world and effect.
@@ -90,17 +118,9 @@ func begin(entry: Dictionary, worlds: Array[WorldDefinition], view: GameUI, opti
 	var scene := DeathCG.resolve(source,String(entry.get("fx",""))) if kind.is_empty() else ""
 	var shot_duration := DeathCG.duration(scene,0.0) if kind.is_empty() else seconds_for(entry)
 	if shot_duration <= 0: return "未找到档案演出。"
-	var stage := "out" if kind=="face" else String(entry.get("stage",""))
+	var stage := location(entry)
 	var caller_camera := get_viewport().get_camera_3d()
-	process_mode = Node.PROCESS_MODE_ALWAYS
-	router = WorldRouter.new()
-	router.worlds = worlds
-	router.world_preparing.connect(func(world: Node3D) -> void:
-		if world is CampusWorld:
-			world.render_options = options.graphics()
-			if kind.is_empty():
-				world.archive_view = CampusWorld.ArchiveView.SITE if DeathSceneCatalog.uses_live_world(scene) else CampusWorld.ArchiveView.LIGHT_ONLY)
-	add_child(router)
+	if router == null: setup_router(entry,worlds,options)
 	var error := router.switch_to(stage)
 	if not error.is_empty():
 		router.free()

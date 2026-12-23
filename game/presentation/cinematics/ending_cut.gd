@@ -84,9 +84,6 @@ var _lamps: Node3D
 var _tall: OtherworldFigure
 var _sky: MeshInstance3D
 var _sky_mat: StandardMaterial3D
-var _log_n := -1
-var _arch_n := -1
-var _flash: ColorRect
 var _beast: BeastScene
 var _knife: KnifeScene
 var _inception: InceptionScene
@@ -246,7 +243,7 @@ func begin(id: String, world: Node3D, campus: Dictionary, player: PlayerControll
 	var evidence: Dictionary = opts.get("evidence", {})
 	var character := StudentCast.resolve(opts.get("character"))
 	_character = character
-	if id in RealityWake.ROUTES:
+	if id in RealityWake.ROUTES or id=="beast":
 		_class_models = ClassroomScene.Models.new()
 		_class_models.prepare(id,character)
 	if id in ["jump", "boss_true"]:
@@ -372,6 +369,18 @@ func _cue(key: String, id: String, gain := .6) -> void:
 	snd(id,{"k":gain})
 
 
+func _build_wake() -> bool:
+	if not is_instance_valid(_wake):
+		_wake = RealityWake.new()
+		_wake.name = "RealityWake"
+		_wake.position = Vector3(0,-240,0)
+		_wake.prepare(kind,_character,snd)
+		_root.add_child(_wake)
+	if not _wake.build_step(): return false
+	_release_class_models()
+	return true
+
+
 func _apply(kk: float) -> void:
 	var seconds := kk * _dur
 	if is_instance_valid(_branch_scene):
@@ -388,24 +397,28 @@ func _apply(kk: float) -> void:
 		return
 	if RealityWake.ROUTES.has(kind):
 		var lead := _dur - RealityWake.SECONDS
-		if _class_models!=null and seconds>=lead-ClassroomScene.Models.LEAD and seconds<lead:
-			_class_models.advance()
+		if seconds < lead and _class_models != null:
+			# Start I/O early. Only put nodes in the tree in the last few
+			# seconds, one pupil or room component per rendered frame.
+			if _class_models.advance():
+				if kind=="dismissal" and not _room_models.has(1):
+					_dis_room(1)
+				elif kind=="dismissal" and not _room_models.has(2):
+					_dis_room(2)
+				elif seconds >= lead-ClassroomScene.Models.LEAD:
+					_build_wake()
 		if seconds >= lead:
 			if is_instance_valid(_west): _west.active(false)
 			if is_instance_valid(_tail): _tail.park()
 			if _motor!=null: _motor.stop()
-			if not is_instance_valid(_wake):
+			# A direct seek or instant skip must still produce the complete shot.
+			while _class_models != null:
+				_build_wake()
+			if not _wake.visible:
 				_film_env = cam.environment
-				_wake = RealityWake.new()
-				_wake.name = "RealityWake"
-				_root.add_child(_wake)
-				_wake.position = Vector3(0, -240, 0)
 				_wake.ambience = _ambience
 				_wake.reduced = _reduced
 				_wake.steady = not _player.view_motion.shake_enabled or _player.view_motion.shake_strength<=0.
-				_class_models.collect()
-				_wake.begin(kind,_character,snd)
-				_release_class_models()
 				if not _rendering_still and is_instance_valid(audio):
 					audio.stop_owned("ending_%s"%get_instance_id())
 					audio.duck(RealityWake.SECONDS)
@@ -466,12 +479,15 @@ func _apply(kk: float) -> void:
 		_live_lighting.update(0,_cut_clock,cam)
 		_ui.scene_post().parameter("exposure",_live_lighting.post_exposure)
 	if kind == "beast":
-		if seconds >= 9.0:
-			if not is_instance_valid(_beast_campus):
-				_beast_campus = EndingClassroom.stage_model("out")
-				if _beast_campus != null:
-					_root.add_child(_beast_campus)
-					_beast_campus.position.y = -380
+		if _class_models != null and ((_class_models.advance() and seconds>1.) or seconds>=9.):
+			_beast_campus = EndingClassroom.stage_model("out")
+			if _beast_campus != null:
+				_beast_campus.position.y = -380
+				_beast_campus.hide()
+				_root.add_child(_beast_campus)
+			_release_class_models()
+		if is_instance_valid(_beast_campus): _beast_campus.visible = seconds >= 9.
+		if seconds >= 9.:
 			var facade := DayBanner.facade(CampusData.layout("out")).translated(Vector3.DOWN*380)
 			_look(facade*Vector3(0,1.65,5),facade*Vector3(sin((seconds-9)*.28)*12,2.4,38))
 			_ui.cut_fade(maxf(1-smoothstep(9.0,9.45,seconds),smoothstep(11.55,12.0,seconds)))
@@ -532,9 +548,7 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not on:
-		return
-	if (event is InputEventKey and event.pressed and not event.echo) or (event is InputEventMouseButton and event.pressed) or (event is InputEventScreenTouch and event.pressed):
+	if on and OpeningCut.is_skip_input(event):
 		end(true)
 		get_viewport().set_input_as_handled()
 
@@ -1091,20 +1105,23 @@ func _setup_dis(character: String) -> void:
 		_dis_model_props = (_world as CampusWorld).hide_run_props()
 
 
+func _dis_room(index: int) -> void:
+	var source: String = ["admin2","teach1","stair_teach_w"][index]
+	var model := EndingClassroom.stage_model(source)
+	if model != null:
+		_st[index].add_child(model)
+		if index == 1: CutClassmate.bind_chairs(model,_students)
+	_room_models[index] = model
+
+
 func _apply_dis(kk: float) -> void:
 	var t := kk * 18.0
 	var s := dis_stage(t)
 	for i in _st.size():
 		(_st[i] as Node3D).visible = i == s
 	var at_gate := s == 3
+	if s < 3 and not _room_models.has(s): _dis_room(s)
 	var stage: Node3D = _st[s]
-	if s < 3 and not _room_models.has(s):
-		var source: String = ["admin2","teach1","stair_teach_w"][s]
-		var model := EndingClassroom.stage_model(source)
-		if model != null:
-			stage.add_child(model)
-			if s == 1: CutClassmate.bind_chairs(model,_students)
-		_room_models[s] = model
 	_ui.cut_caption(dis_caption(t))
 	if s == 0:
 		if not _dis_said.has("radio"):
@@ -1228,12 +1245,18 @@ func _apply_portal(kk: float) -> void:
 	var eye: Vector3 = path["from"]
 	var target: Vector3 = path["to"]
 	var turn := smoothstep(5,5.9,t)*(1-smoothstep(7.8,8.52,t))
-	if turn > 0 and not is_instance_valid(_portal_figures):
+	if not is_instance_valid(_portal_figures):
 		_portal_figures = Node3D.new()
+		_portal_figures.hide()
 		_root.add_child(_portal_figures)
-		for i in 9:
-			var pupil := _other(_portal_figures,"sit",_device_at+Vector3(-4.6+i%3*.95,0,3.4+floori(i/3.)*.84),PI/2,i)
-			pupil.set_face_pose(Vector3(-.28, pupil.face.rotation.y, pupil.face.rotation.z))
+	# Dress one pupil at a time before the camera turns. A direct seek
+	# can still complete the row without ever showing a partial group.
+	var count := _portal_figures.get_child_count()
+	var limit := 9 if t>5. else mini(9,count+int(t>1.))
+	for i in range(count,limit):
+		var pupil := _other(_portal_figures,"sit",_device_at+Vector3(-4.6+i%3*.95,0,3.4+floori(i/3.)*.84),PI/2,i)
+		pupil.set_face_pose(Vector3(-.28, pupil.face.rotation.y, pupil.face.rotation.z))
+	_portal_figures.visible = t>5.
 	var yaw := PI*.83*turn
 	var look := (target-eye).rotated(Vector3.UP,yaw)
 	_look(eye,eye+look)
@@ -1305,29 +1328,6 @@ static func cy_fade(t: float) -> float:
 	if t > 11.2:
 		f = maxf(f, 1.0 - clampf((t - 11.2) / 0.5, 0.0, 1.0))
 	return clampf(maxf(f, clampf((t - 15.1) / 0.85, 0.0, 1.0)), 0.0, 1.0)
-
-
-func _cy_archive_text(t: float) -> String:
-	var steps := cy_archive_steps(t)
-	var out := ""
-	if steps >= 1:
-		out += "AnthroPrank AI · 安超派智能　校园试点档案\n控制系统：已终止\n\n"
-	if steps >= 2:
-		out += "公司报告　　　　　　↔　　　　　　原始记录（扫描件）\n\n"
-	var rows := 0
-	for r: float in [7.9, 8.6, 9.3]:
-		if t >= r:
-			rows += 1
-	var marks := 0
-	for r: float in [8.25, 8.95, 9.65]:
-		if t >= r:
-			marks += 1
-	for i in rows:
-		var p: Array = CutScreen.PAIRS[i]
-		out += "%s　%s　%s\n%s　　%s　　%s\n\n" % [p[0], "≠" if i < marks else "　", p[2], p[1], "　", p[3]]
-	if t >= 10.25:
-		out += CutScreen.FIELD_RESULT + ("" if int((t - 10.25) / 0.45) % 2 == 1 else " ▌")
-	return out
 
 
 func _setup_cyber() -> void:

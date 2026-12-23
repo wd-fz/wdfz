@@ -17,6 +17,9 @@ var students: Array[StudentAvatar] = []
 var _detail := ""
 var _name := ""
 var _sound: Callable
+var _character_id := ""
+const SEATS := [[47,10],[47,11],[47,13],[47,8],[48,13],[48,10],[49,11],[50,10]]
+const FALSE_SEATS := [[47,8],[50,11],[48,13],[49,10],[52,14],[51,7]]
 
 
 static func stage_model(id: String, tier := -1) -> Node3D:
@@ -63,13 +66,39 @@ static func paper_text(parent: Node3D, words: String, at: Vector3, height: float
 
 
 func begin(id: String, character: String, sound: Callable) -> void:
-	# The live campus can already have lights in this world. Keep the
-	# room out of the renderer until every surface has its final layer.
 	var reveal := visible
+	prepare(id,character,sound)
+	while not build_step(): pass
+	visible = reveal
+
+
+# A hidden room can be assembled during the previous shot. No camera,
+# campus lighting, captions or sounds change until the director reveals it.
+func prepare(id: String, character: String, sound: Callable) -> void:
 	hide()
 	_detail = id
+	_character_id = character
 	_name = OpeningStory.student_name(character)
 	_sound = sound
+
+
+func build_step() -> bool:
+	if desk != null: return true
+	if env == null:
+		_room()
+		return false
+	var seats := FALSE_SEATS if _detail=="false_normal" else SEATS
+	if students.size() < seats.size():
+		_pupil(seats[students.size()])
+		return false
+	if _detail in ["portal","international"] and reader == null:
+		_speaker(_detail=="international")
+		return false
+	_furnish()
+	return true
+
+
+func _room() -> void:
 	var room := CampusData.layout("teach1")
 	var at: Dictionary = room.start.seated
 	seat = Vector3(at.scene_x,0,at.scene_z)
@@ -96,48 +125,49 @@ func begin(id: String, character: String, sound: Callable) -> void:
 		_window(seat+Vector3(-1.451,2.032,.544),4.1,1.27)
 	clock = wall_clock(self, Vector3(seat.x-3.746,2.592,seat.z-2.14))
 	clock.get_parent_node_3d().rotation.y = PI / 2
-	var seats := [[47,10],[47,11],[47,13],[47,8],[48,13],[48,10],[49,11],[50,10]]
-	if id=="false_normal": seats = [[47,8],[50,11],[48,13],[49,10],[52,14],[51,7]]
-	# Keep both packed sources resident while dressing this row. A skinned
-	# instance alone holds its meshes and clips, not the source scene.
-	var cast := [CampusData.actor_scene("cast/class_boy"),CampusData.actor_scene("cast/class_girl")]
-	for placement in seats:
-		var pupil := StudentAvatar.new()
-		add_child(pupil)
-		pupil.dress_classmate(students.size())
-		pupil.position = seat_at(room,placement[0],placement[1])
-		pupil.rotation.y = PI/2
-		pupil.advance("sit",0)
-		students.append(pupil)
-		group.add(pupil)
-	cast.clear()
-	if id in ["portal","international"]:
-		var roll_call := id=="international"
-		var speaker := Group.Speaker.new()
-		speaker.addressed = character
-		reader = speaker
-		if roll_call:
-			reader.dress_teacher()
-			reader.position = seat + Vector3(-2.972,0,-.39)
-		else:
-			reader.dress(Models.neighbour(character))
-			reader.position = BeastScene.cell(room,46,14)
-		add_child(reader)
-		# Both points belong to the isolated classroom, which may be
-		# several storeys below a moving or translated play world.
-		reader.basis = Basis.looking_at(seat-reader.position,Vector3.UP)
-		reader.advance("read" if roll_call else "idle",0.)
-		group.lead(speaker,roll_call)
-	book = Primer.new(_name,id=="face")
+
+
+func _pupil(placement: Array) -> void:
+	var room := CampusData.layout("teach1")
+	var pupil := StudentAvatar.new()
+	add_child(pupil)
+	pupil.dress_classmate(students.size())
+	pupil.position = seat_at(room,placement[0],placement[1])
+	pupil.rotation.y = PI/2
+	pupil.advance("sit",0)
+	students.append(pupil)
+	group.add(pupil)
+
+
+func _speaker(roll_call: bool) -> void:
+	var room := CampusData.layout("teach1")
+	var speaker := Group.Speaker.new()
+	speaker.addressed = _character_id
+	reader = speaker
+	if roll_call:
+		reader.dress_teacher()
+		reader.position = seat + Vector3(-2.972,0,-.39)
+	else:
+		reader.dress(Models.neighbour(_character_id))
+		reader.position = BeastScene.cell(room,46,14)
+	add_child(reader)
+	# Both points belong to the isolated classroom, which may be
+	# several storeys below a moving or translated play world.
+	reader.basis = Basis.looking_at(seat-reader.position,Vector3.UP)
+	reader.advance("read" if roll_call else "idle",0.)
+	group.lead(speaker,roll_call)
+
+
+func _furnish() -> void:
+	book = Primer.new(_name,_detail=="face")
 	add_child(book)
-	desk = Desk.new(id,character,book)
+	desk = Desk.new(_detail,_character_id,book)
 	add_child(desk)
 	desk.rotation.y = PI / 2
 	desk.position = seat
 	book.position = desk.transform*Desk.OPEN
 	book.rotation.y = desk.rotation.y
 	isolate(self)
-	visible = reveal
 
 
 static func isolate(branch: Node3D) -> void:

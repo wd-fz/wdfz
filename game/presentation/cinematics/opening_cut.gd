@@ -16,7 +16,6 @@ const C0 := 45.0
 const R0 := 7.0
 const MID := 11.0
 const AISLE_N := 9.5
-const AISLE_S := 12.5
 const CAPTION_TIMES := [[0.03, 0.21], [0.24, 0.41], [0.42, 0.58], [0.59, 0.76], [0.78, 0.925], [0.93, 1.01]]
 
 var on := false
@@ -465,10 +464,12 @@ func _process(delta: float) -> void:
 	tick(delta)
 
 
+static func is_skip_input(event: InputEvent) -> bool:
+	return (event is InputEventKey and event.pressed and not event.echo) or (event is InputEventMouseButton and event.pressed) or (event is InputEventScreenTouch and event.pressed)
+
+
 func _unhandled_input(event: InputEvent) -> void:
-	if not on:
-		return
-	if (event is InputEventKey and event.pressed and not event.echo) or (event is InputEventMouseButton and event.pressed) or (event is InputEventScreenTouch and event.pressed):
+	if on and is_skip_input(event):
 		end(true)
 		get_viewport().set_input_as_handled()
 

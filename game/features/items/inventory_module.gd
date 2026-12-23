@@ -67,6 +67,9 @@ var hw_taken := false
 var ground: Array = []
 var _loot_sites: Dictionary = {}
 var _student_drawer_targets: Dictionary = {}
+var _student_desks := {}
+var _fixtures := {}
+var _fixed_sites := {}
 var _legacy_pickup_sites: Dictionary = {}
 var _rng := RandomNumberGenerator.new()
 var _notices: PackedStringArray = []
@@ -1036,7 +1039,31 @@ func step(dt: float) -> float:
 
 func _sites_for(world: String) -> Dictionary:
 	if not _loot_sites.has(world):
-		_loot_sites[world] = CampusLoot.sites(_rooms.get(world, {}), _campus)
+		var room: Dictionary = _rooms.get(world, {})
+		_loot_sites[world] = CampusLoot.sites(room, _campus)
+		var desks := {}
+		var targets := {}
+		# Each cell keeps the original iteration order, including equal-angle
+		# ties. Include neighbours so aiming across a cell edge still works.
+		for key: String in _loot_sites[world]:
+			if not _student_site(key,room): continue
+			desks[key] = true
+			var point: Vector3 = _loot_sites[world][key]
+			var cell := key.split(":")
+			var entry := {"site":key,"cell":[int(cell[1]),int(cell[2])],"x":point.x,"y":point.y,"z":point.z}
+			var home := _drawer_cell(point)
+			for dx in range(-1,2):
+				for dz in range(-1,2):
+					var near := home+Vector2i(dx,dz)
+					if not targets.has(near): targets[near] = []
+					targets[near].append(entry)
+		_student_desks[world] = desks
+		_student_drawer_targets[world] = targets
+		_fixtures[world] = {}
+		_fixed_sites[world] = []
+		for site: Dictionary in room.get("loot_sites", []):
+			_fixtures[world][site.id] = site
+			if site.has("fixed"): _fixed_sites[world].append(site)
 	return _loot_sites[world]
 
 
@@ -1046,10 +1073,10 @@ func _sites_for(world: String) -> Dictionary:
 func stock_room(world: String, already_owns: Callable = Callable()) -> void:
 	if not _rooms.has(world): return
 	var room: Dictionary = _rooms[world]
-	_align_legacy_route_sites(room)
+	var sites := _sites_for(world)
+	_align_legacy_route_sites(world)
 	if stocked_rooms.has(world): return
 	stocked_rooms[world] = true
-	var sites := _sites_for(world)
 	var free: Array[String] = []
 	for key: String in sites:
 		if not desk_used.has(key) and not pending_loot.has(key): free.append(key)
@@ -1087,11 +1114,11 @@ func stock_room(world: String, already_owns: Callable = Callable()) -> void:
 		if not item.is_empty() and item != "usb": pending_loot[site] = item
 
 
-func _align_legacy_route_sites(room: Dictionary) -> void:
-	for site: Dictionary in room.get("loot_sites", []):
-		if not site.has("fixed") or pending_loot.has(site.id): continue
+func _align_legacy_route_sites(world: String) -> void:
+	for site: Dictionary in _fixed_sites[world]:
+		if pending_loot.has(site.id): continue
 		var previous: Variant = pending_loot.find_key(site.fixed)
-		if previous is String and previous.begins_with(String(room.id) + ":"):
+		if previous is String and previous.begins_with(world + ":"):
 			pending_loot.erase(previous)
 			pending_loot[site.id] = site.fixed
 
@@ -1161,19 +1188,15 @@ func _student_site(key: String, room: Dictionary) -> bool:
 		and CampusLoot.is_student_desk(room, int(cell[1]), int(cell[2]))
 
 
+static func _drawer_cell(point: Vector3) -> Vector2i:
+	return Vector2i(floori(point.x / LOOT_REACH),floori(point.z / LOOT_REACH))
+
+
 func target_student_drawer(world: String, feet: Vector3, eye: Vector3, look: Vector3, visible: Callable, seat_query: Callable = Callable()) -> Array:
 	var room: Dictionary = _rooms.get(world, {})
 	if room.get("host") != "teach": return []
-	if not _student_drawer_targets.has(world):
-		var targets: Array = []
-		var sites := _sites_for(world)
-		for key: String in sites:
-			if not _student_site(key, room): continue
-			var point: Vector3 = sites[key]
-			var cell := key.split(":")
-			targets.append({"site": key, "cell": [int(cell[1]), int(cell[2])], "x": point.x, "y": point.y, "z": point.z})
-		_student_drawer_targets[world] = targets
-	var targets: Array = _student_drawer_targets[world]
+	_sites_for(world)
+	var targets: Array = _student_drawer_targets[world].get(_drawer_cell(feet), [])
 	var index := CooperativeGround.target(targets, feet, eye, look, visible)
 	if index < 0: return []
 	var cell: Array = targets[index].cell
@@ -1243,13 +1266,14 @@ func toggle_loot_fixture(site: String) -> void:
 func pickup_entries(world: String, space: CampusSpace = null) -> Array:
 	var entries := CooperativeGround.local_entries(ground, world, space)
 	var room: Dictionary = _rooms.get(world, {})
-	var fixtures := {}
-	for site: Dictionary in room.get("loot_sites", []): fixtures[site.id] = site
 	var sites := _sites_for(world)
+	var fixtures: Dictionary = _fixtures[world]
+	var desks: Dictionary = _student_desks[world]
+	var catalog := _items()
 	for key: String in sites:
+		if desks.has(key) and not desk_used.has(key): continue
 		var item: Variant = pending_loot.get(key)
-		if not item is String or (not _items().has(item) and not is_pack(item)): continue
-		if not desk_used.has(key) and _student_site(key, room): continue
+		if not item is String or (not catalog.has(item) and not is_pack(item)): continue
 		var fixture: Dictionary = fixtures.get(key, {})
 		var covered := fixture.has("handle") and not open_loot_sites.has(key)
 		if covered and fixture.type != "glass": continue

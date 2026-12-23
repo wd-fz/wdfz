@@ -39,6 +39,8 @@ var _footer: VBoxContainer
 var _percent: Label
 var _team: BoxContainer
 var _team_status: Label
+var _leave: Button
+var _replay := false
 var _oil: ShaderMaterial
 
 
@@ -79,11 +81,11 @@ func _ready() -> void:
 	_team_status.add_theme_color_override("font_outline_color", Color("111111"))
 	_team_status.add_theme_constant_override("outline_size", 4)
 	_team.add_child(_team_status)
-	var leave := Button.new()
-	leave.text = "离开房间"
-	leave.custom_minimum_size.y = 44
-	leave.pressed.connect(leave_requested.emit)
-	_team.add_child(leave)
+	_leave = Button.new()
+	_leave.text = "离开房间"
+	_leave.custom_minimum_size.y = 44
+	_leave.pressed.connect(leave_requested.emit)
+	_team.add_child(_leave)
 	_footer.add_child(_team)
 	_team.hide()
 
@@ -148,6 +150,13 @@ func _sync_progress() -> void:
 	if _percent.text != text: _percent.text = text
 
 
+func show_replay() -> void:
+	_replay = true
+	_team_status.text = "正在准备重播"
+	_leave.text = "返回档案馆"
+	_team.show()
+
+
 func set_team(ready: int, total: int, minimum: int) -> void:
 	_team_status.text = "队员就绪  %d/%d" % [ready, total] if total >= minimum else "队员不足，等待重连"
 	if not _finish_requested:
@@ -192,6 +201,10 @@ func _gui_input(_event: InputEvent) -> void:
 
 func _input(event: InputEvent) -> void:
 	if (closing() and not finishing()) or not (event is InputEventKey or event is InputEventJoypadButton): return
+	if _replay and event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		leave_requested.emit()
+		return
 	# A panel built during the load can grab focus even when it is behind the cover.
 	var focus := get_viewport().gui_get_focus_owner()
 	if focus != self and (focus == null or not is_ancestor_of(focus)):

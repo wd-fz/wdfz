@@ -290,10 +290,6 @@ func vital_recovery_mul() -> float:
 	return _perk_factor(0.2)
 
 
-static func sanity_stage(value: float) -> int:
-	return 0 if value > 60 else (1 if value > 30 else (2 if value > 12 else 3))
-
-
 func change_san(amount: float, minimum: float = -INF, maximum: float = INF) -> void:
 	var multiplier := vital_recovery_mul() if amount > 0.0 else vital_drain_mul()
 	san = clampf(san + amount * multiplier, minimum, maximum)
