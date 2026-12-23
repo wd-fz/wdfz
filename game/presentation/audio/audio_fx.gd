@@ -26,8 +26,12 @@ const SPACES := {
 ## Which other room's tail stands in when a recipe has none for this one.
 const ROOMS_LIKE := {"room": ["room", "hall"], "hall": ["hall", "room"], "stair": ["stair", "hall"], "garage": ["garage", "hall"],
 	"bell": ["stair", "hall"], "out": ["out"], "void": ["void"], "locker": []}
-## Baked tails sit at their true level for a source one step away; a step needs less of it.
-const TAIL_DB := {"step": -9.0}
+## Baked tails sit at their true level for a source one step away. An empty place is heard in how it
+## answers, so the large ones answer louder than they would.
+const ROOM_DB := {"garage": 5.0}
+const STEP_ROOM_DB := {"hall": -1.0, "stair": -1.0, "garage": 5.0, "out": 8.0, "void": 6.0}
+## A classroom without a tail of its own borrows the corridor's, quietly.
+const BORROWED_DB := {"room": -6.0}
 const STINGERS := ["dread.knock", "dread.whisper", "dread.steps", "distant.aah",
 	"dread.chair", "distant.ball", "dread.door", "dread.run"]
 const MEL := [[220.0, 261.6, 293.7, 311.1, 392.0, 440.0, 523.3], [207.7, 246.9, 277.2, 311.1, 370.0, 415.3, 493.9]]
@@ -324,9 +328,12 @@ func play(id: String, opts: Dictionary = {}) -> bool:
 	var from := _from(opts, cam)
 	if opts.get("place") is Dictionary: lp = 0.35 if bool(opts["place"].get("muffled", false)) else 1.0
 	var far_db := 0.0
+	var room_db := 0.0
 	if not from.is_empty() and cam != null:
 		var metres := cam.global_position.distance_to(from["at"])
 		far_db = -maxf(0.0, linear_to_db(maxf(metres, 0.01) / float(from["unit"])))
+		# The further off, the more of what arrives is the building: distance takes little from its answer.
+		room_db = far_db * 0.2 if from["look"] else clampf(linear_to_db(float(from["far"]) / 2.0) * 0.5, 0.0, 6.0)
 	if not from.is_empty() and not bool(d.get("stereo", false)):
 		voice = _place_voice(stream, from, db, lp, bus == "SceneClose", MOVES.get(id, 0.0))
 	else:
@@ -345,7 +352,7 @@ func play(id: String, opts: Dictionary = {}) -> bool:
 	voice.remove_meta(&"tail")
 	if not looped and not bool(d.get("stereo", false)) and bus not in ["Ui", "Master"]:
 		var shut := float(voice.get_meta(&"shut", 0.0)) if voice is AudioStreamPlayer3D else 0.0
-		var tail := _answer(d, files, pick, k, pitch, far_db * 0.45, "SfxMuffled" if shut > 0.6 or lp < 0.5 else ("SfxSoft" if shut > 0.2 or lp < 0.98 else "Sfx"))
+		var tail := _answer(d, files, pick, k, pitch, room_db, "SfxMuffled" if shut > 0.6 or lp < 0.5 else ("SfxSoft" if shut > 0.2 or lp < 0.98 else "Sfx"))
 		if tail != null:
 			_own_voice(tail, String(opts.get("owner","")))
 			tail.play()
@@ -357,27 +364,31 @@ func _ear() -> Camera3D:
 	return get_viewport().get_camera_3d() if is_inside_tree() and get_viewport() != null else null
 
 
-## Where a request is heard from: {at, unit, look} or nothing. Directions become points in the world,
-## far enough away that a few steps do not pass them; turning the head turns them the other way.
+## Where a request is heard from, or nothing: the point, its reference distance and, when loudness
+## already says it (`look` false), how far off it seems. Directions become points in the world, far
+## enough away that a few steps do not pass them; turning the head turns them the other way.
 func _from(opts: Dictionary, cam: Camera3D) -> Dictionary:
 	if opts.get("pos") is Vector3:
-		return {"at": opts["pos"], "unit": float(opts.get("unit", 5.0)), "max": float(opts.get("max_distance", 80.0)), "look": true}
+		return {"at": opts["pos"], "unit": float(opts.get("unit", 5.0)), "max": float(opts.get("max_distance", 80.0)), "look": true, "far": 0.0}
 	if cam == null: return {}
 	var bearing := 0.0
 	var metres := float(opts.get("metres", 12.0))
+	var far := metres
 	if opts.get("place") is Dictionary:
 		var spot: Dictionary = opts["place"]
 		bearing = asin(clampf(float(spot["pan"]) / 0.9, -1.0, 1.0))
 		if bool(spot.get("behind", false)): bearing = PI - bearing
 		metres = clampf(float(spot.get("m", metres)), 2.0, 40.0)
+		far = metres
 	elif opts.has("bearing"):
 		bearing = float(opts["bearing"])
 	elif absf(float(opts.get("pan", 0.0))) > 0.01:
 		bearing = clampf(float(opts["pan"]), -1.0, 1.0) * PI * 0.5
+		far = 1.0               # a side, not a distance
 	else:
 		return {}
 	# How loud it is at that distance is already in k.
-	return {"at": SoundField.toward(cam.global_transform, bearing, metres), "unit": 200.0, "max": 0.0, "look": false}
+	return {"at": SoundField.toward(cam.global_transform, bearing, metres), "unit": 200.0, "max": 0.0, "look": false, "far": far}
 
 
 ## The first idle voice from the next one on; a fading voice may be taken, otherwise the oldest goes.
@@ -422,16 +433,22 @@ func _place_voice(stream: AudioStream, from: Dictionary, db: float, lp: float, c
 
 
 ## What the building adds: this room's baked tail if the recipe has one, otherwise the recipe itself
-## through the reverb. It comes from everywhere and loses less to distance than the source does.
-func _answer(d: Dictionary, files: Array, pick: int, k: float, pitch: float, far_db: float, bus: String) -> AudioStreamPlayer:
+## through the reverb. It comes from everywhere.
+func _answer(d: Dictionary, files: Array, pick: int, k: float, pitch: float, room_db: float, bus: String) -> AudioStreamPlayer:
 	var same: Dictionary = files[pick]
 	var tails: Dictionary = files[pick].get("tails", {})
 	while tails.is_empty() and pick > 0:            # not every take has its own
 		pick -= 1
 		tails = files[pick].get("tails", {})
 	var tail: Dictionary = tails.get("own", {})
-	for room: String in ROOMS_LIKE.get(_space, []):
-		if tail.is_empty(): tail = tails.get(room, {})
+	if tail.is_empty():
+		for room: String in ROOMS_LIKE.get(_space, []):
+			if not tails.has(room): continue
+			tail = tails[room]
+			room_db += float((STEP_ROOM_DB if d.cat == "step" else ROOM_DB).get(room, 0.0)) + (0.0 if room == _space else float(BORROWED_DB.get(_space, 0.0)))
+			break
+	elif room_db > 0.0:
+		room_db = 0.0          # baked for its own distance
 	var wet := float(d.get("wet", 0.0))
 	if tail.is_empty() and wet <= 0.0: return null
 	var voice := _tails[_free(_tails, _next_tail)]
@@ -442,11 +459,11 @@ func _answer(d: Dictionary, files: Array, pick: int, k: float, pitch: float, far
 	if tail.is_empty():
 		voice.stream = _stream("sfx/" + String(same["file"]), false)
 		voice.bus = &"Room"
-		voice.volume_db = _voice_db(same, d.cat, k) + linear_to_db(wet) + far_db - (0.0 if bus == "Sfx" else 5.0)
+		voice.volume_db = _voice_db(same, d.cat, k) + linear_to_db(wet) + room_db - (0.0 if bus == "Sfx" else 5.0)
 	else:
 		voice.stream = _stream("sfx/" + String(tail["file"]), false)
 		voice.bus = bus
-		voice.volume_db = _voice_db(tail, d.cat, k) + float(TAIL_DB.get(d.cat, 0.0)) + far_db
+		voice.volume_db = _voice_db(tail, d.cat, k) + room_db
 	return voice
 
 
@@ -603,7 +620,7 @@ func step_on(surface: String, k: float = 1.0, opts: Dictionary = {}) -> void:
 ## GarageModule's "step": whatever walks down there, or the coin that was thrown to draw it away.
 func garage_step(e: Dictionary, at: Vector3) -> void:
 	if bool(e.get("coin", false)): play("foley.coin", {"pos": at, "unit": 6.0, "at": 0.5})
-	else: step_on("garage", 1.1, {"pos": at})
+	else: step_on("garage", 1.5, {"pos": at})
 
 
 func drive_pursuit(delta: float, near: float, intensity: float) -> void:
@@ -770,7 +787,7 @@ func _buzz(dt: float, tubes: Array, duck_k: float) -> void:
 					_tubes[i] = t["at"]
 					break
 			continue
-		_stand(name, "lamp", loud(-37.0) * float(mine["k"]) * duck_k, 0.05, dt, _tubes[i], 1.6)
+		_stand(name, "lamp", loud(-41.0) * float(mine["k"]) * duck_k, 0.05, dt, _tubes[i], 1.6)
 
 
 ## The room for the reverb and for picking a baked tail.
@@ -849,27 +866,27 @@ func update(delta: float, ctx: Dictionary) -> void:
 	var root := "garage" if garage else ("night" if out and night > 0.5 else ("day" if out else "in"))
 	var mix := clampf((tension - 0.15) / 0.7, 0.0, 1.0)
 	for r: String in ["in", "day", "night", "garage"]:
-		_bed("pad_%s_calm" % r, loud(-36.0) * level * (1.0 - mix) if r == root else 0.0, 1.5, delta)
-		_bed("pad_%s_tense" % r, loud(-30.5) * level * mix if r == root else 0.0, 1.5, delta)
+		_bed("pad_%s_calm" % r, loud(-40.0 if r == "in" else -38.0) * level * (1.0 - mix) if r == root else 0.0, 1.5, delta)
+		_bed("pad_%s_tense" % r, loud(-32.0) * level * mix if r == root else 0.0, 1.5, delta)
 	_bed("pad_menu", 0.0, 0.6, delta)
 	_bed("lift", loud(-27.0) * level if bool(ctx.get("lift", false)) else 0.0, 0.25, delta)
 	_bed("tension", loud(-33.0) * clampf((tension - 0.45) / 0.55, 0.0, 1.0) * level, 0.8, delta)
 	var rain_on := on and an in ["rain", "raindots"]
 	var cover := rain_on and not out
 	var under := rain_on and out and bool(ctx.get("brolly", false))
-	_bed("wind", (loud(lerpf(-37.0, -32.0, night)) if out else (loud(-31.0) if roof else 0.0)) * (1.7 if rain_on else 1.0) * level, 1.0, delta)
-	_bed("rain", loud(-23.0 if under else -21.0) if rain_on and out else 0.0, 0.6, delta)
-	_bed("rain2", loud(-33.0 if under else -27.0) if rain_on and out else 0.0, 0.6, delta)
-	_bed("rain_in", loud(-30.0) if cover else 0.0, 0.9, delta)
-	_bed("brolly", loud(-25.0) if under else 0.0, 0.25, delta)
+	_bed("wind", (loud(lerpf(-38.0, -34.0, night)) if out else (loud(-31.0) if roof else 0.0)) * (1.7 if rain_on else 1.0) * level, 1.0, delta)
+	_bed("rain", loud(-26.0 if under else -23.5) if rain_on and out else 0.0, 0.6, delta)
+	_bed("rain2", loud(-35.0 if under else -29.0) if rain_on and out else 0.0, 0.6, delta)
+	_bed("rain_in", loud(-31.0) if cover else 0.0, 0.9, delta)
+	_bed("brolly", loud(-26.5) if under else 0.0, 0.25, delta)
 	var lit := on and not out and not garage and scene != "bell1" and not roof and not bool(ctx.get("blackout", false))
-	_bed("hum", loud(-46.0) * (0.8 + 0.2 * sin(_t * 0.7)) * duck_k if lit else 0.0, 0.25, delta)
+	_bed("hum", loud(-48.0) * (0.8 + 0.2 * sin(_t * 0.7)) * duck_k if lit else 0.0, 0.25, delta)
 	_buzz(delta, ctx.get("tubes", []) if lit else [], duck_k)
-	_bed("rumble", (loud(-35.0) if on and garage else (loud(-29.0) if on and an == "shifting" else 0.0)) * duck_k, 0.8, delta)
+	_bed("rumble", (loud(-37.0) if on and garage else (loud(-29.0) if on and an == "shifting" else 0.0)) * duck_k, 0.8, delta)
 	# The field goes quiet before anything else does.
 	var hush := bool(ctx.get("threat", false)) or bool(ctx.get("chase", false)) or an != ""
 	_bed("insects", loud(-37.0) * level if out and night > 0.6 and not hush else 0.0, 0.35 if hush else 4.0, delta)
-	_around(delta, "garage" if garage else ("bell" if scene == "bell1" else ("out" if out or roof else "in")), loud(-37.0 + 3.0 * tension) * level)
+	_around(delta, "garage" if garage else ("bell" if scene == "bell1" else ("out" if out or roof else "in")), loud(-43.0 + 4.0 * tension) * level)
 	_body(delta, ctx)
 	_steps(delta, ctx)
 	_patrol(delta, ctx)
@@ -973,7 +990,7 @@ func _patrol(delta: float, ctx: Dictionary) -> void:
 			var locked := bool(ctx.get("chase", false))
 			var ability := String(ctx.get("patrol_ability", ""))
 			_patrol_t = (0.4 if locked else 0.62) / (1.25 if ability == "haste" else 1.0)
-			step_on(String(ctx.get("surface", "tile")), 1.5 if locked else 1.1, {"pos": pp, "pitch": 0.89, "max_distance": 40.0 if ability == "quiet" else 80.0})
+			step_on(String(ctx.get("surface", "tile")), 2.0 if locked else 1.5, {"pos": pp, "pitch": 0.89, "max_distance": 40.0 if ability == "quiet" else 80.0})
 			if ability == "haste":
 				play("dread.chair", {"pos": pp, "k": 0.17, "lp": 0.5, "at": 0.12})
 	else:

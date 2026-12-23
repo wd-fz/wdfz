@@ -30,6 +30,11 @@ PEAK_DB = -1.0
 STEREO_Q = -2.5
 TAIL_Q = 0.5
 TAIL_FLOOR_DB = -46
+# The engine fades a voice in space in over its first 512 samples. An attack in there loses up to
+# 17 dB, so nothing loud may begin earlier than this.
+LEAD_SEC = 0.0125
+# Such a voice also starts with the next physics frame; the room must not answer before it speaks.
+TAIL_LATE_SEC = 0.008
 
 
 def load():
@@ -53,6 +58,16 @@ def finish(x, tail=0.012):
     return x
 
 
+def late(x, sec):
+    return np.concatenate([np.zeros((dsp.n_of(sec),) + x.shape[1:]), x])
+
+
+def lead(x):
+    """How much silence this take needs before it."""
+    first = np.argmax(np.abs(x) > np.abs(x).max() * dsp.db(-26)) / dsp.SR
+    return max(0.0, LEAD_SEC - first)
+
+
 def one(job):
     """Render one take. Returns (id, take, entry)."""
     kind, key, take, out = job
@@ -72,7 +87,15 @@ def one(job):
         x, own = x
     x = finish(x, r["fade"])
     target = registry.CATS[r["cat"]]["target"] + r["level"]
-    loud = dsp.loudest(x)
+    heard = x
+    if own is not None and x.ndim == 1:      # far away it is mostly the building that is heard
+        heard = np.zeros((max(len(x), len(own)), 2))
+        heard[:len(x)] += x[:, None]
+        heard[:len(own)] += own
+    loud = dsp.loudest(heard)
+    # Interface sounds and whole scenes always play flat.
+    before = lead(x) if x.ndim == 1 and r["cat"] != "ui" else 0.0
+    dry, x = x, late(x, before)
     g = dsp.norm(x, PEAK_DB)
     k = dsp.to_db(np.abs(g).max() / max(1e-12, np.abs(x).max()))
     name = f"{key}.{take}.ogg"
@@ -84,13 +107,14 @@ def one(job):
         tails["own"] = own
     elif take < r["tail_takes"]:
         import space
-        tails = {room: space.tail(dsp.mono(x), room) for room in r["tails"]}
+        tails = {room: space.tail(dsp.mono(dry), room) for room in r["tails"]}
     if tails:
         entry["tails"] = {}
     for room, w in tails.items():
         w = dsp.hp(w, 60)
         on = np.nonzero(np.abs(w).max(1) > np.abs(w).max() * dsp.db(TAIL_FLOOR_DB))[0]
-        w = dsp.fade(w[:on[-1] + 1], 0.0, 0.3)       # the lead-in stays: it is the distance
+        # The lead-in stays: it is the distance.
+        w = late(dsp.fade(w[:on[-1] + 1], 0.0, 0.3), before + (TAIL_LATE_SEC if x.ndim == 1 else 0.0))
         gw = dsp.norm(w, PEAK_DB)
         kw = dsp.to_db(np.abs(gw).max() / max(1e-12, np.abs(w).max()))
         tn = f"{key}.{room}{take}.ogg"

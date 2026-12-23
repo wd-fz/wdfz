@@ -197,7 +197,7 @@ func _test_audio(app: GameApp) -> void:
 	fx.update(0.1, {"menu": true})
 	for _i in 30:
 		fx.update(0.1, {"menu": true})
-	check(fx.bed_playing("pad_menu") and fx.bed_gain("pad_menu") > 0.02, "the menu has its low pad")
+	check(fx.bed_playing("pad_menu") and fx.bed_gain("pad_menu") > AudioFx.loud(-32.0), "the menu has its low pad")
 	app.saves.clear()
 	app.start_new_game()
 	await _frames(3)

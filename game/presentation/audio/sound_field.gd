@@ -24,14 +24,14 @@ static func make_buses(send: StringName) -> void:
 		var ears := AudioEffectDelay.new()
 		ears.dry = 0.0
 		ears.feedback_active = false
-		# Two taps, one per ear. A tap turned fully to one side comes out 6 dB up.
+		# Two taps, one per ear. Turned fully to one side, a tap passes that ear at unity.
 		ears.tap1_active = true
 		ears.tap1_pan = -1.0
-		ears.tap1_level_db = -6.0206
+		ears.tap1_level_db = 0.0
 		ears.tap1_delay_ms = maxf(0.0, (i - 3) * EAR_STEP_MS)
 		ears.tap2_active = true
 		ears.tap2_pan = 1.0
-		ears.tap2_level_db = -6.0206
+		ears.tap2_level_db = 0.0
 		ears.tap2_delay_ms = maxf(0.0, (3 - i) * EAR_STEP_MS)
 		AudioServer.add_bus_effect(bus, ears)
 

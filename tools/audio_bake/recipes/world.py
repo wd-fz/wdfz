@@ -348,7 +348,7 @@ def cricket(gen, take):
 
 # ---- the first day outside ----
 
-@sfx("campus.bird", "world", 4, vary=(.06, .15), level=-4)
+@sfx("campus.bird", "world", 4, vary=(.06, .15), level=2)
 def bird(gen, take):
     """A bird, a long way off."""
     c, a, b = [(397061, 3.2, 5.1), (397061, 8.2, 9.6), (94924, 2.45, 3.45), (397061, 6.3, 7.9)][take]
@@ -356,7 +356,7 @@ def bird(gen, take):
     return far(x, "out", 38, wet=1.1)
 
 
-@sfx("campus.car", "world", 2, vary=(.04, .12), level=-3)
+@sfx("campus.car", "world", 2, vary=(.04, .12), level=2)
 def car(gen, take):
     """A car on the road beyond the wall."""
     c, a, b = [(275164, 3.4, 7.8), (371200, 4.2, 9.2)][take]
@@ -375,7 +375,7 @@ def pea_whistle(gen, sec, f=2780):
     return (x + air) * pea * e * .1
 
 
-@sfx("campus.whistle", "world", 3, vary=(.02, .12), level=-4)
+@sfx("campus.whistle", "world", 3, vary=(.02, .12), level=2)
 def whistle(gen, take):
     """Two blasts from the sports field."""
     f = [2780, 2850, 2710][take]
@@ -414,7 +414,7 @@ def star(gen, take):
     return dsp.shape(dsp.hp(level(x), 900), dsp.env([(0, 0), (2.0, 1), (3.0, .7), (sec, 0)], sec, "cos"))
 
 
-@sfx("void.thud", "void", 3, vary=(.06, .12), level=4, tails=("void",), tail_takes=2)
+@sfx("void.thud", "void", 3, vary=(.06, .12), level=18, tails=("void",), tail_takes=2)
 def void_thud(gen, take):
     c, a = [(369075, .02), (369073, .02), (369078, .05)][take]
     x = level(dsp.fade(clip(c, a, a + .9, 30, 900), .001, .4))

@@ -71,7 +71,8 @@ func turns(now: Dictionary, delta: float) -> Array:
 			# A light that dies has no switch to click.
 			if id == "foley.torchOff" and float(now.get("cell", 1.0)) <= 0.0: continue
 			if not id.is_empty(): out.append([id, {}])
-		if float(now.get("cell", 0.0)) > float(_was.get("cell", 0.0)) + 1.0: out.append(["foley.battery", {}])
+		# −1 is no torch at all: finding one is not changing its cells.
+		if float(_was.get("cell", -1.0)) >= 0.0 and float(now.get("cell", -1.0)) > float(_was["cell"]) + 1.0: out.append(["foley.battery", {}])
 		if bool(now.get("search", false)):
 			_rummage = _rummage + delta if bool(_was.get("search", false)) else RUMMAGE_SEC - REACH_SEC
 			if _rummage >= RUMMAGE_SEC:

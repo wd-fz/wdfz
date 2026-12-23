@@ -65,7 +65,7 @@ def fan_stop(gen, take):
 RELAY = [(378680, 2.135), (378680, 2.555), (378680, 2.985), (378680, 3.405)]
 
 
-@sfx("scene.relay", "scene", 4, vary=(.04, .1))
+@sfx("scene.relay", "scene", 4, level=-12, vary=(.04, .1))
 def relay(gen, take):
     """A contactor falls in: the armature, its spring, the box it sits in."""
     c, a = RELAY[take]
@@ -73,7 +73,7 @@ def relay(gen, take):
     return dsp.mix(.17, [(seg(c, a, a + .07, 160, None, 6), 0, 1), (level(box), .0005, .4), (seg(262510, 7.115, 7.16, 700, None, 6), .012, .3)])
 
 
-@sfx("scene.gateBeep", "scene", 1, vary=(0, .02))
+@sfx("scene.gateBeep", "scene", 1, level=-4, vary=(0, .02))
 def gate_beep(gen, take):
     """A turnstile's piezo disc behind a plastic grille: one short note."""
     return piezo(gen, 1046, .20)
@@ -95,7 +95,7 @@ def beep(gen, take):
     return dsp.mix(.42, [(piezo(gen, 988, .09), 0, .9), (piezo(gen, 1319, .13), .12, 1)])
 
 
-@sfx("scene.page", "scene", 4, vary=(.04, .1))
+@sfx("scene.page", "scene", 4, level=-5, vary=(.04, .1))
 def page(gen, take):
     """One sheet of an exercise book goes over."""
     c, a, b = [(426224, 2.24, 2.80), (405320, .02, .62), (426224, 4.02, 4.58), (332112, .46, 1.02)][take]
@@ -106,14 +106,14 @@ def page(gen, take):
     return dsp.mix(n + .1, [(x, 0, 1), (level(land), n * .72, .12)])
 
 
-@sfx("scene.tick", "scene", 2, vary=(.02, .06))
+@sfx("scene.tick", "scene", 2, level=-16, vary=(.02, .06))
 def tick(gen, take):
     """The wall clock."""
     c, a = [(363623, .117), (370337, .095)][take]
     return dsp.mix(.2, [(seg(c, a, a + .14, 180, None, 4), 0, 1), (level(dsp.modal([(520, 1, .04), (1180, .5, .02)], .12, gen, .0004) * .1), 0, .3)])
 
 
-@sfx("scene.wiper", "scene", 2, vary=(.02, .05))
+@sfx("scene.wiper", "scene", 2, level=-9, vary=(.02, .05))
 def wiper(gen, take):
     """One wipe over wet glass, .70 s: the motor takes the load, rubber, and the turn at the end."""
     c, a, b = [(50903, .62, 1.44), (50903, .56, 1.46)][take]
@@ -123,7 +123,7 @@ def wiper(gen, take):
     return dsp.pad_to(dsp.mix(.70, [(x, 0, 1), (level(motor), 0, .10)]), .70)
 
 
-@sfx("scene.swallow", "scene", 2, level=2, vary=(.03, .08))
+@sfx("scene.swallow", "scene", 2, level=-8, vary=(.03, .08))
 def swallow(gen, take):
     from recipes.foley import gulp
     return gulp(gen, take)

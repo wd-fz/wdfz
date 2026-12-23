@@ -226,6 +226,8 @@ func test_foley() -> void:
 	check(_names(foley.turns(with.call({"torch": false}), 0.1)) == ["foley.torchOff"] and _names(foley.turns(still, 0.1)) == ["foley.torchOn"], "a switch clicks both ways")
 	check(foley.turns(with.call({"torch": false, "cell": 0.0}), 0.1).is_empty(), "a torch that dies has no click")
 	check(_names(foley.turns(with.call({"torch": false, "cell": 90.0}), 0.1)) == ["foley.battery"], "new cells go in")
+	foley.turns(with.call({"torch": false, "cell": -1.0}), 0.1)
+	check(foley.turns(with.call({"torch": false, "cell": 90.0}), 0.1).is_empty(), "finding a torch does not change its cells")
 	foley.turns(still, 0.1)
 	check(_names(foley.turns(with.call({"seated": false, "hidden": true}), 0.1)) == ["foley.lockerIn", "foley.stand"], "getting up and into the locker")
 	foley.forget()

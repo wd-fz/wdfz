@@ -3287,7 +3287,7 @@ func _audio_step(delta: float, watcher: PatrolModule, day_rules: SchoolModule, r
 	var bag := items()
 	var together := lan.playing()
 	_hear(foley.turns({"run": session.get_instance_id(), "hidden": player.hiding, "seated": player.seated, "bag": ui.bag_open(), "phone": phone_open(),
-		"torch": bag != null and bag.torch_on, "cell": bag.battery("torch") if bag != null else 0.0, "brolly": bag != null and bag.brolly_up, "coat": bag != null and bag.coat_on,
+		"torch": bag != null and bag.torch_on, "cell": bag.battery("torch") if bag != null and bag.has("torch") else -1.0, "brolly": bag != null and bag.brolly_up, "coat": bag != null and bag.coat_on,
 		"search": float(lan.current.get("search_progress", 0.0)) > 0.0 if together else bag != null and bag.searching(),
 		"trying": not (lan.current.get("car_job", {}) as Dictionary).is_empty() if together else garage() != null and garage().job != null}, delta))
 	_hear(foley.lift(elevator(), scene))
@@ -3977,7 +3977,8 @@ func _apply_atmos_events() -> void:
 	for e: Dictionary in a.take_events():
 		match e["kind"]:
 			"campus":
-				audio.play("campus." + String(e["cue"]), {"pan": float(e["pan"]), "k": float(e["k"]), "lp": float(e["lp"])})
+				# Indoors it comes through the windows, not through a wall.
+				audio.play("campus." + String(e["cue"]), {"pan": float(e["pan"]), "k": float(e["k"]), "lp": maxf(0.6, float(e["lp"]))})
 			"duck":
 				audio.duck(float(e["sec"]))
 			"dread":

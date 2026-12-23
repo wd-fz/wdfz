@@ -43,7 +43,7 @@ def one(cid, take, gen, length=.44, low=45, high=15000, clean=3, thr=10):
     return dsp.fade(level(dsp.lp(dsp.hp(x, low), high)), .002, .10)
 
 
-@sfx("step.tile", "step", TAKES, vary=VARY, tails=("hall",), tail_takes=2)
+@sfx("step.tile", "step", TAKES, vary=VARY, tails=("hall", "room"), tail_takes=2)
 def tile(gen, take):
     """Sneaker on terrazzo: heel, the flat of the sole, and a little grit under it."""
     x = one(50725, take, gen)
