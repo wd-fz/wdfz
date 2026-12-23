@@ -310,6 +310,30 @@ func test_lift() -> void:
 	await _frames(1)
 
 
+## A new place starts its loops one after another, not all in the frame that enters it.
+func test_loops_take_turns() -> void:
+	var before := root.get_camera_3d()
+	var camera := _ear()
+	var audio := AudioFx.new()
+	root.add_child(audio)
+	var playing := func() -> Array: return audio.get_children().filter(func(voice: Node) -> bool: return (voice.name.begins_with("Bed_") or voice.name.begins_with("Stand_")) and voice.playing)
+	var was: Array = []
+	var most := 0
+	for place: Dictionary in [{"scene": "teach1", "lit": true}, {"scene": "out", "out": true, "anomaly": "rain"}]:
+		for i in 20:
+			audio.update(0.016, place)
+			var now: Array = playing.call()
+			most = maxi(most, now.filter(func(voice: Node) -> bool: return not was.has(voice)).size())
+			was = now
+	var names := was.map(func(voice: Node) -> String: return voice.name)
+	check(most == 1, "no frame starts more than one loop")
+	check(["Bed_pad_day_tense", "Bed_wind", "Bed_rain", "Bed_rain2", "Stand_far_trees", "Stand_far_wire"].all(func(name: String) -> bool: return names.has(name)), "and a third of a second later the whole place is there")
+	audio.queue_free()
+	camera.queue_free()
+	if is_instance_valid(before): before.make_current()
+	await _frames(2)
+
+
 ## The library is read before it is needed, and given back when memory runs short.
 func test_read_ahead() -> void:
 	var fx := AudioFx.new()

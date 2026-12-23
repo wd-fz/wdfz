@@ -89,6 +89,7 @@ var _look := 0
 var _drive_step_t := 0.0
 var _beds: Dictionary = {}      # name → {player, gain}
 var _stands: Dictionary = {}    # name → {player, gain, at}: loops that stand in the world
+var _began := false             # a loop has started in this update
 var _delayed: Array = []        # [time, id, opts]
 var _voice_fades: Dictionary = {} # pooled voice -> cancellable fade; reuse must revoke it
 var _rng := RandomNumberGenerator.new()
@@ -747,7 +748,10 @@ func ducking() -> bool:
 
 # ---- beds (audio.js buildLayers / tick) ----
 
+## Loops start one to a frame: a new place needs half a dozen, each takes a moment to find its random
+## place in the recording, and they fade in too slowly for anyone to hear which was first.
 func _bed(name: String, target: float, tc: float, dt: float) -> void:
+	if _began and target > 0.0001 and not bed_playing(name): return
 	var b: Dictionary = _beds.get(name, {})
 	if b.is_empty():
 		if target <= 0.0001:
@@ -772,6 +776,7 @@ func _bed(name: String, target: float, tc: float, dt: float) -> void:
 		return
 	pl.volume_db = float(b["db"]) + linear_to_db(maxf(g, 0.00001))
 	if not pl.playing and enabled:
+		_began = true
 		pl.play(_rng.randf() * maxf(0.0, pl.stream.get_length() - 0.1))
 
 
@@ -786,6 +791,7 @@ func bed_playing(name: String) -> bool:
 ## A loop that stands at a point in the world instead of around the head.
 func _stand(name: String, file: String, target: float, tc: float, dt: float, at: Vector3, unit: float = 200.0) -> void:
 	var s: Dictionary = _stands.get(name, {})
+	if _began and target > 0.0001 and (s.is_empty() or not (s["player"] as AudioStreamPlayer3D).playing): return
 	if s.is_empty():
 		var info: Dictionary = (_index.get("beds", {}) as Dictionary).get(file, {})
 		if target <= 0.0001 or info.is_empty(): return
@@ -808,6 +814,7 @@ func _stand(name: String, file: String, target: float, tc: float, dt: float, at:
 	p.volume_db = float(s["db"]) + linear_to_db(maxf(g, 0.00001)) + BED_GAIN_DB - OUTPUT_GAIN_DB + SPACE_DB
 	p.max_db = p.volume_db
 	if not p.playing and enabled:
+		_began = true
 		p.play(_rng.randf() * maxf(0.0, p.stream.get_length() - 0.1))
 
 
@@ -899,6 +906,7 @@ func _enclose(dt: float, on: bool) -> void:
 ## tubes (the lamps nearby), blackout, period.
 func update(delta: float, ctx: Dictionary) -> void:
 	_t += delta
+	_began = false
 	for e: Array in _delayed.duplicate():
 		if _t >= float(e[0]):
 			_delayed.erase(e)

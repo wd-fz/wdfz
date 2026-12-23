@@ -180,6 +180,8 @@ func _run_features() -> void:
 	await sound_field.test_foley()
 	print("CASE: sound_field.test_lift")
 	await sound_field.test_lift()
+	print("CASE: sound_field.test_loops_take_turns")
+	await sound_field.test_loops_take_turns()
 	print("CASE: sound_field.test_read_ahead")
 	await sound_field.test_read_ahead()
 	print("CASE: sound_field.test_app")
