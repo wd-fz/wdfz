@@ -96,8 +96,14 @@ static func garage_shadow() -> OtherworldFigure:
 	return actor
 
 
-func advance_garage_face(dt: float, hard: bool, san: float, reduced: bool) -> void:
+## Only the live garage uses this skin. Cinematic figures keep the
+## imported material, and preparing it never advances the expression.
+func prepare_garage_face() -> void:
 	if _face_cycle == null: _face_cycle = GarageFaceCycle.new(face)
+
+
+func advance_garage_face(dt: float, hard: bool, san: float, reduced: bool) -> void:
+	prepare_garage_face()
 	_face_cycle.advance(dt, hard, san, reduced)
 
 

@@ -1,0 +1,212 @@
+{
+  "system": "Linux X11 960x540, Mesa llvmpipe (LLVM 19.1.7, 256 bits), Vulkan Mobile, Godot 4.7.2",
+  "method": "New data, config and cache for each run. Same process for successive clips within a run. Immediate play, no hover delay. Concurrent CPU load varied.",
+  "runs": [
+    {
+      "quality": 2,
+      "build": "base",
+      "clips": [
+        {
+          "click_to_visible_ms": 318396.796,
+          "covered_draw_ms": 0.0,
+          "id": "end:face",
+          "preparing_peak_ms": 944.506,
+          "visible_frames_ms": [
+            299739.875,
+            31135.319,
+            873.203,
+            718.06,
+            634.995
+          ]
+        },
+        {
+          "click_to_visible_ms": 26557.976,
+          "covered_draw_ms": 0.0,
+          "id": "end:face",
+          "preparing_peak_ms": 979.72,
+          "visible_frames_ms": [
+            3743.312,
+            820.722,
+            606.166,
+            414.453,
+            436.042
+          ]
+        },
+        {
+          "click_to_visible_ms": 241135.938,
+          "covered_draw_ms": 0.0,
+          "id": "end:car",
+          "preparing_peak_ms": 820.038,
+          "visible_frames_ms": [
+            218341.119,
+            11104.185,
+            1469.718,
+            2295.409,
+            3915.249
+          ]
+        },
+        {
+          "click_to_visible_ms": 114795.532,
+          "covered_draw_ms": 0.0,
+          "id": "patrol",
+          "preparing_peak_ms": 2813.955,
+          "visible_frames_ms": [
+            93378.078,
+            21602.454,
+            5700.993,
+            2090.075,
+            2951.218
+          ]
+        }
+      ]
+    },
+    {
+      "quality": 2,
+      "build": "covered_prototype",
+      "clips": [
+        {
+          "click_to_visible_ms": 411457.575,
+          "covered_draw_ms": 373672.784,
+          "id": "end:face",
+          "preparing_peak_ms": 340321.14,
+          "visible_frames_ms": [
+            1001.731,
+            1272.597,
+            630.916,
+            391.954,
+            642.579
+          ]
+        },
+        {
+          "click_to_visible_ms": 21836.733,
+          "covered_draw_ms": 3999.944,
+          "id": "end:face",
+          "preparing_peak_ms": 3294.892,
+          "visible_frames_ms": [
+            711.779,
+            434.406,
+            654.262,
+            673.776,
+            429.772
+          ]
+        },
+        {
+          "click_to_visible_ms": 313367.748,
+          "covered_draw_ms": 280880.529,
+          "id": "end:car",
+          "preparing_peak_ms": 263303.366,
+          "visible_frames_ms": [
+            10427.099,
+            7735.798,
+            5192.159,
+            5402.495,
+            6186.78
+          ]
+        },
+        {
+          "click_to_visible_ms": 116212.613,
+          "covered_draw_ms": 82777.701,
+          "id": "patrol",
+          "preparing_peak_ms": 73334.344,
+          "visible_frames_ms": [
+            3465.107,
+            2571.608,
+            1344.235,
+            1347.99,
+            3334.538
+          ]
+        }
+      ]
+    },
+    {
+      "quality": 0,
+      "build": "base",
+      "clips": [
+        {
+          "click_to_visible_ms": 212683.071,
+          "covered_draw_ms": 0.0,
+          "id": "patrol",
+          "preparing_peak_ms": 3595.048,
+          "visible_frames_ms": [
+            170559.832,
+            11350.497,
+            1573.575,
+            1041.698,
+            1260.346
+          ]
+        },
+        {
+          "click_to_visible_ms": 212416.23,
+          "covered_draw_ms": 0.0,
+          "id": "end:face",
+          "preparing_peak_ms": 799.683,
+          "visible_frames_ms": [
+            193320.713,
+            24805.932,
+            4346.217,
+            167.474,
+            270.704
+          ]
+        },
+        {
+          "click_to_visible_ms": 315381.644,
+          "covered_draw_ms": 0.0,
+          "id": "end:car",
+          "preparing_peak_ms": 1812.652,
+          "visible_frames_ms": [
+            283695.656,
+            2968.545,
+            1724.511,
+            1323.146,
+            3790.987
+          ]
+        }
+      ]
+    },
+    {
+      "quality": 0,
+      "build": "covered",
+      "clips": [
+        {
+          "click_to_visible_ms": 345916.689,
+          "covered_draw_ms": 294379.257,
+          "id": "patrol",
+          "preparing_peak_ms": 285870.719,
+          "visible_frames_ms": [
+            5163.549,
+            3430.64,
+            3276.934,
+            6294.922,
+            575.662
+          ]
+        },
+        {
+          "click_to_visible_ms": 230702.321,
+          "covered_draw_ms": 190154.402,
+          "id": "end:face",
+          "preparing_peak_ms": 186010.084,
+          "visible_frames_ms": [
+            8507.602,
+            3114.322,
+            6386.278,
+            2911.284,
+            384.893
+          ]
+        },
+        {
+          "click_to_visible_ms": 124734.269,
+          "covered_draw_ms": 103802.171,
+          "id": "end:car",
+          "preparing_peak_ms": 102670.596,
+          "visible_frames_ms": [
+            449.468,
+            456.142,
+            457.936,
+            399.131,
+            1288.424
+          ]
+        }
+      ]
+    }
+  ]
+}

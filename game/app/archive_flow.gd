@@ -8,6 +8,9 @@ var store: ArchiveStore
 var stage: ArchiveStage
 const Warmup := preload("res://game/presentation/cinematics/archive_warmup.gd")
 var _pending: Warmup
+var _preview: Warmup
+var _selection := ""
+var _read_after := 0
 var _entry: Dictionary
 var _character := StudentCast.DEFAULT
 var _omen_only := false
@@ -114,6 +117,51 @@ func open(tab: String = "") -> void:
 	app.ui.list_tabs(tabs)
 	if DebugPanel.enabled(): app.ui.list_footer("调试：解锁全部 CG",unlock_all)
 	app.ui.focus_list_entry(_last_id)
+	_clear_preview()
+	set_process(section in ["死亡","演出"] and not OS.has_feature("web") and not CampusStream.uses_dummy_renderer())
+
+
+func _clear_preview() -> void:
+	if _preview != null: _preview.release()
+	_preview = null
+	_selection = ""
+
+
+func _preview_selection() -> void:
+	var panel := app.ui.ach_panel
+	if not is_instance_valid(panel) or not panel.is_visible_in_tree() or app.session != null:
+		_clear_preview()
+		set_process(false)
+		return
+	# Only unlocked action buttons carry an entry ID. Hover takes precedence
+	# over keyboard focus. Do not queue a file for every row crossed by a swipe.
+	var button := get_viewport().gui_get_hovered_control()
+	if button == null or not button.has_meta("entry_id"):
+		button = get_viewport().gui_get_focus_owner()
+	var id := ""
+	if button != null and panel.is_ancestor_of(button):
+		id = String(button.get_meta("entry_id",""))
+	_select_entry(id)
+
+
+func _select_entry(id: String) -> void:
+	if id != _selection:
+		# Finish the one in-flight read before speculating again. A real click
+		# still takes priority and can discard this read asynchronously.
+		if _preview != null and not _preview.advance(1): return
+		_clear_preview()
+		_selection = id
+		_read_after = Time.get_ticks_msec()+250
+	if _preview == null and Time.get_ticks_msec() >= _read_after and rules.entries.has(id):
+		_preview = Warmup.new()
+		_preview.prime(rules.entries[id])
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_OS_MEMORY_WARNING and not preparing():
+		_clear_preview()
+		set_process(false)
+
 
 func unlock_all() -> void:
 	if not DebugPanel.enabled(): return
@@ -147,10 +195,17 @@ func play(id: String, omen_only: bool = false) -> bool:
 	_entry = entry
 	_character = character
 	_omen_only = omen_only
-	_pending = Warmup.new()
+	if _selection == id and _preview != null:
+		_pending = _preview
+		_preview = null
+	else:
+		_pending = Warmup.new()
+	_clear_preview()
 	_requested_frame = Engine.get_process_frames()
 	var cover := app.ui.show_loading()
 	cover.show_replay()
+	# Release the panorama and list blur before decoding the first site.
+	app.ui.set_mode("replay")
 	cover.leave_requested.connect(stop.bind(true),CONNECT_ONE_SHOT)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	set_process(true)
@@ -162,21 +217,35 @@ func preparing() -> bool:
 
 
 func _process(_delta: float) -> void:
-	if not preparing() or Engine.get_process_frames() == _requested_frame: return
+	if not preparing():
+		_preview_selection()
+		return
+	if Engine.get_process_frames() == _requested_frame: return
+	if stage.on:
+		if stage.drawn:
+			# Finish after this process pass. Its delta includes the cold draw
+			# and must never advance the newly visible shot.
+			set_process(false)
+			_reveal.call_deferred(stage)
+		return
 	if stage.router == null:
 		_pending.plan(_entry,_character)
 		stage.setup_router(_entry,app.router.worlds,app.settings)
-		return
 	if not _pending.step(stage.router):
 		app.ui.set_loading(_pending.progress())
 		return
-	# Only start the clock and audio once all sites are ready. Keep the
-	# packed sources until begin() has finished dressing the actors.
+	app.ui.set_loading(.99)
+	stage.covered = true
 	var error := stage.begin(_entry,app.router.worlds,app.ui,app.settings,app.audio.muted,_character,_omen_only)
-	_end_loading()
 	if error != "":
 		stop(true)
 		app.ui.show_notice("档案读取失败："+error)
+
+
+func _reveal(expected: ArchiveStage) -> void:
+	if not preparing() or stage != expected: return
+	stage.reveal()
+	_end_loading()
 
 
 func _end_loading() -> void:
@@ -189,10 +258,12 @@ func _end_loading() -> void:
 
 
 func _exit_tree() -> void:
+	_clear_preview()
 	if preparing(): _pending.release()
 
 
 func stop(reopen: bool = false) -> void:
+	_clear_preview()
 	if not is_instance_valid(stage) and not _grade_open: return
 	_end_loading()
 	if _grade_open:
