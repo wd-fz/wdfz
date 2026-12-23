@@ -265,6 +265,8 @@ func _run_features() -> void:
 	await documents.test_microphone_boundaries()
 	print("CASE: documents.test_outing_notes")
 	await documents.test_outing_notes()
+	print("CASE: archive_art.test_marks")
+	await preload("res://tests/suites/archive_art.gd").new(self).test_marks()
 	var archive := preload("res://tests/suites/archive.gd").new(self)
 	print("CASE: archive.test_reference")
 	archive.test_reference()

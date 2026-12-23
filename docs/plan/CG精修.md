@@ -212,6 +212,12 @@ godot --path . --resolution 844x390 --rendering-method gl_compatibility --script
 
 本轮收尾后，开场、现场与回放演出、结局共用的教室段落及两处校门的逐轮记录留在本页。已核对的内容与尚缺的实机证据分别记入[审查回复](../../review/2026-12-07.md#cg-polish-14)。
 
+## 档案逐项精修
+
+基于 `dbe56a96`，沿 [档案入口](../../game/app/archive_flow.gd) 从目录核对死亡、前兆、演出、规则重看和结算。检查档案以外的现场及独立布景。保持故事、触发、档案记录和可操作时段。没有新增事件、成绩、成就、积分或路线。
+
+[九档结算对照](../../pictures/档案精修/README.md#九档结算)取自实际 [GradeScreen](../../game/presentation/ui/grade_screen.gd)。黑板的笔道、纸面水迹、档案扣线、三种批注、两种嘉奖边饰、校门外的树和屋顶分别依赖原动画进度。原有字级、揭晓音效及 1.1 秒时长不变。小窗口按插图本身裁切。窗口下运行 [archive_art.test_marks](../../tests/suites/archive_art.gd)，核对音效次数、取消、各自定格和减弱动效。Linux 软件渲染 Compatibility 窗口通过 54 项。
+
 ## 复核方式
 
 使用 Godot 4.7.2，先导入项目。横屏回放的编号取当前档案顺序，脚本默认覆盖全部死亡条目和独立敲门条目。自选取帧比例为 0 到 1 的小数，画质设置取 0 到 4。用 `--character=lin`、`qiao`、`shen` 或 `xu` 固定演出角色，省略该参数时按条目轮换。`--size=960x540` 指定输出分辨率，`--steady` 关闭晃动、镜头动态和扭曲，`--reduced` 选择减少闪光。省略自选比例时，桌面输出五帧，`--mobile` 或 `--reduced` 单取 72% 帧。图像输出在 `build/previews/death-direction/`。
