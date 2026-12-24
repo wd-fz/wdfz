@@ -36,6 +36,7 @@ var _observing := ""
 var _view_scene := -1
 var _view_member := ""
 var _watch_pose := {}
+var _watch_runs := false
 var _patrol_motion := PatrolMotionView.new()
 var _anchored: Variant = null
 var prediction := LanPrediction.new()
@@ -292,6 +293,10 @@ func playing() -> bool:
 
 func spectating() -> bool:
 	return _spectating
+
+
+func watched_running() -> bool:
+	return _spectating and _watch_runs
 
 
 func open() -> void:
@@ -947,6 +952,7 @@ func _motion(data: Dictionary) -> void:
 	app.player.seated = bool(own["seated"])
 	if _spectating:
 		_watch_pose = own["pose"]
+		_watch_runs = bool(own["moving"]) and bool(own["running"])
 		return
 	var p: Array = own["pose"]["position"]
 	var position := Vector3(p[0], p[1], p[2])
@@ -972,7 +978,7 @@ func _follow_observed(dt: float) -> void:
 
 
 func _remote_step(at: Vector3, running: bool, world: String) -> void:
-	if not running or not playing() or _lost or app.story().over() or network.room.paused_left > 0.0: return
+	if not running or not playing() or _lost or (app.story().over() and not _spectating) or network.room.paused_left > 0.0: return
 	if at.distance_to(app.player.global_position) > 12.0: return
 	var frame := avatars.space.frame(world) if avatars != null and avatars.space != null else app.router.coordinate_frame.global_transform
 	var local := frame.affine_inverse() * at
@@ -1112,9 +1118,12 @@ func _physics_process(dt: float) -> void:
 		var driver: bool = current.get("driver") == network.local_id
 		app._show_drive(driver)
 		app._present_drive(app.garage().chase, " · 驾驶" if driver else " · 乘客")
+		app._audio_aside(elapsed)
 		return
 	if app._drive_view != null: app._leave_drive()
+	app._mixed = false
 	_present(elapsed)
+	if not app._mixed: app._audio_aside(elapsed)
 	if is_instance_valid(_mic) and _mic.visible:
 		var radio := app.broadcast()
 		radio.set_context(app._broadcast_context())
@@ -1159,6 +1168,13 @@ func _present(dt: float) -> void:
 		app.ui.show_status("正常世界" if location == OtherworldBranch.LAB else "？？？", "追逐仍在继续" if branch.stage == "maze" else "", "warn" if branch.stage == "maze" else "", "")
 		app.ui.show_pressure(app.school().san, branch.stage == "maze")
 		app.ui.show_prompt(branch.prompt(location, app.player.position), true)
+		# It sounds as it does alone: one's own feet, one's own breath and the building.
+		var here: Variant = app.campus().room(location)
+		var at := app.player.capture_pose()
+		app.patrol().set_context(app._patrol_context(here, at))
+		app.anomaly().set_context(app._anomaly_context(here, at))
+		app._sensory_step(dt)
+		app._audio_step(dt, app.patrol(), app.school(), here, at["position"])
 		return
 	var frozen := network.room.paused_left > 0.0 or network.room.phase != "playing"
 	if not frozen and not app.opening_busy() and (_spectating or not app.story().over()):
@@ -1211,7 +1227,7 @@ func _present(dt: float) -> void:
 	app.ui.set_lift_close(app.elevator().show_close_button(app.session.world_id, pose))
 	if app.snake_open(): app._snake_step(dt)
 	app._sensory_step(dt)
-	app._audio_step(dt, app.patrol(), school, room, pose["position"])
+	if not frozen: app._audio_step(dt, app.patrol(), school, room, pose["position"])
 	var senses_enabled := not _spectating and not app.story().over() and not bool(current.get("vehicle", false))
 	app._update_campus_lighting(world, dt, senses_enabled)
 	# A live death sequence can temporarily pose either attacker in the actual world.

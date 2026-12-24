@@ -898,6 +898,7 @@ func _install_session(candidate: GameSession, pose: Dictionary) -> void:
 	_atmos_join_grace = 30.0 if player.network_driven else 0.0
 	if not playtest.recording: playtest.horror = HorrorStats.new()
 	_cancel_cinematics()
+	audio.change_moment()
 	_fake_people_clear()
 	_close_mic()
 	ui.hide_terminal()
@@ -1249,9 +1250,12 @@ func return_to_menu() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if is_instance_valid(lan) and lan.active(): return
+	if is_instance_valid(lan) and lan.active():
+		if not lan.playing() and ui.menu.visible: audio.update(delta, {"menu": true})
+		return
 	if is_instance_valid(archive_flow) and archive_flow.active(): return
 	if is_instance_valid(debug_flow) and debug_flow.blocks_simulation(): return
+	if _death_phase == "dream_wake": _audio_aside(delta)
 	if _death_phase == "dream_wake" or ui.loading(): return
 	if _choice_left > 0.0 and ui.choice_open():
 		_choice_left -= delta
@@ -1264,11 +1268,15 @@ func _physics_process(delta: float) -> void:
 			ui.show_location(_location_name())
 		ui.speedrun_text = ("无效 · " if speedrun.run.get("reason", "") != "" else "") + Speedrun.fmt(speedrun.elapsed()) if speedrun.active() and speedrun.run["status"] == "running" else ""
 		ui.show_runtime(session.clock.active_seconds)
+		_mixed = false
 		_campus_step(delta)
+		if not _mixed: _audio_aside(delta)
 		if days() != null and days().waiting != null:
 			_study_fast_forward(delta)
 	elif audio != null and ui.menu.visible:
 		audio.update(delta, {"menu": true})
+	elif opening_busy() or is_instance_valid(maze_flow.cut) or (is_instance_valid(_ending_cut) and _ending_cut.on):
+		_audio_aside(delta)  # a scene has the stage; under the pause menu the mix holds its breath
 
 
 # ---- formal campus (features/campus) ----
@@ -2833,7 +2841,6 @@ func kill(msg: String, fx: String, source: String, retargeted: bool = false) -> 
 	_clear_plane()
 	player.enabled = false
 	player.clear_input()
-	audio.stop("threat")
 	if is_instance_valid(_lift_crowd_fx):
 		_lift_crowd_fx.clear()
 	var death_world := _campus_world()
@@ -2910,6 +2917,8 @@ var _death_cg: DeathCG
 
 ## The cause's own scene (death_cg.gd), when it has one and there is a picture to draw on; else the fade effect only.
 func _start_death_cg(fx: String, variant: String = "full") -> void:
+	audio.stop("threat")
+	audio.cancel_waiting()
 	if is_instance_valid(_snowman_figure): _snowman_figure.hide()
 	_stop_death_cg()
 	# A fatal drive has already reset its rules to the checkpoint. The
@@ -2967,6 +2976,7 @@ func _show_protection(kind: String, source: String) -> void:
 func _present_dream_wake(left: int, notice := "") -> void:
 	if _death_phase == "dream_wake" or session == null or _dead(): return
 	if lan.playing() and lan.network.room.phase != "playing": return
+	audio.change_moment()
 	_death_phase = "dream_wake"
 	var run := session
 	var previous_mouse := Input.mouse_mode
@@ -3249,13 +3259,69 @@ func _patrol_precursor_step(delta: float, watcher: PatrolModule) -> void:
 	audio.play(String(cue["id"]), {"k": float(cue["k"]), "place": pl})
 
 
+var _mixed := false  # the school day has moved the mix in this step
+
+
+## What there is to hear of the place and the hour, whoever has the stage.
+func _audio_place() -> Dictionary:
+	var scene := session.world_id
+	var room: Variant = campus().room(scene)
+	var weird := anomaly()
+	var cw := _campus_world()
+	var lit := cw != null and cw.lighting != null
+	return {"picture": Engine.get_process_frames(), "scene": scene, "out": scene == "out",
+		"night": 1.0 - float(cw.lighting.sun_at(school().tsec / 60.0)["day"]) if lit else 0.0,
+		"san": school().san, "viol": school().viol, "anomaly": weird.active_id() if weird != null else "",
+		"shelter": weird != null and weird.under_roof(), "blackout": weird != null and weird.blackout_now(),
+		"big": room is Dictionary and (room as Dictionary).has("cols") and int(room["cols"]) * int(room["rows"]) > 900,
+		"stairwell": campus().is_stairwell(scene), "tubes": cw.lighting.lit_near(player.camera.global_position) if lit else []}
+
+
+## The long bell, by its state and not by the event that began it: it also rings after loading a save, and for
+## everybody in a shared game. A place outside the school's time does not hear it.
+func _long_bell() -> bool:
+	return broadcast() != null and broadcast().b["phase"] == "bell" and router.current.advances_calendar
+
+
+## The mix only moves when it is told to. The ordinary day does that in _audio_step; without this one the last
+## place would hang in the air through the exam, behind the wheel, in a cutscene and after a death.
+func _audio_aside(delta: float) -> void:
+	if audio == null or school() == null or campus() == null: return
+	var ctx := _audio_place()
+	var held := knife_flow.captured()
+	if story().over() and not lan.spectating(): ctx["dead"] = true
+	elif is_instance_valid(_drive_view): ctx["road"] = clampf(float(garage().chase["speed"]) / CarChaseRules.MAX_SPEED, 0.0, 1.0) if garage().chase is Dictionary else 0.0
+	elif exam_flow.normal_classroom(): ctx["exam"] = true
+	else: ctx.merge({"staged": true, "chase": held, "threat": held, "body": float(_sense_view.get("breath", 0.0)) if held else 0.0,
+		"bpm": float(_sense_view.get("bpm", 0.0)) if held else 0.0, "horror_audio": float(settings.get_int("horror_audio")) / 100.0})
+	foley.forget()
+	audio.long_bell(ctx.has("staged") and _long_bell())
+	audio.update(delta, ctx)
+	_crackles(ctx.has("staged"))
+
+
+## A lamp drops out with a crackle, heard where it hangs. Those that nobody hears are let go: kept for later,
+## they would all go off at once.
+func _crackles(heard: bool) -> void:
+	var cw := _campus_world()
+	if cw == null or cw.lighting == null: return
+	cw.lighting.crackle_from = player.camera if heard else null
+	for c: Dictionary in cw.lighting.crackles:
+		if heard and float(c["k"]) >= 0.05:
+			audio.play("world.crackle", {"k": float(c["k"]), "pos": c["at"], "world_pos": true, "unit": 200.0})
+	cw.lighting.crackles.clear()
+
+
 ## Sound layers and cues from the current state (AudioFx never changes a rule).
 func _audio_step(delta: float, watcher: PatrolModule, day_rules: SchoolModule, room: Variant, p: Array) -> void:
-	if audio == null or story().over():
-		foley.forget()
-		return
+	# A teammate being watched is heard as if one stood in their shoes.
+	if audio == null or (story().over() and not lan.spectating()): return
+	# Waiting for a lesson to end runs the day six times as fast, not the ears.
+	if _mixed: delta = 0.0
+	_mixed = true
 	var weird := anomaly()
-	var an_id := weird.active_id() if weird != null else ""
+	var place := _audio_place()
+	var an_id: String = place["anomaly"]
 	ui.glass.state.weather(session.world_id=="out" and an_id in ["rain","raindots"],weird!=null and weird.under_roof(),day_rules.day)
 	var near := 0.0
 	var patrol_pos: Variant = null
@@ -3271,26 +3337,20 @@ func _audio_step(delta: float, watcher: PatrolModule, day_rules: SchoolModule, r
 	var w_here := CampusGeometry.to_world(room, float(p[0]), float(p[2]))
 	var out_room := CampusData.layout("out")
 	var cw := _campus_world()
-	var night := 0.0
-	if cw != null and cw.lighting != null:
-		night = 1.0 - float(cw.lighting.sun_at(day_rules.tsec / 60.0)["day"])
-	ui.glass.environment_light(1.0-night,scene=="out")
-	var big := false
-	if room is Dictionary and (room as Dictionary).has("cols"):
-		big = int(room["cols"]) * int(room["rows"]) > 900
-	audio.update(delta, {"picture": Engine.get_process_frames(), "scene": scene, "out": scene == "out", "night": night, "dead": story().dead,
+	ui.glass.environment_light(1.0 - float(place["night"]), scene == "out")
+	audio.long_bell(_long_bell())
+	audio.update(delta, place.merged({
 		"surface": AudioFx.surface(scene, scene == "bell1" and float(p[1]) > 0.4, w_here, out_room.get("objects", []), float(out_room.get("SC", 1.0))),
-		"san": day_rules.san, "viol": day_rules.viol, "anomaly": an_id, "shelter": weird != null and weird.under_roof(), "brolly": items() != null and items().brolly_up, "moving": player.moving, "running": player.sprinting,
+		"brolly": items() != null and items().brolly_up, "moving": player.moving or lan.watched_running(), "running": player.sprinting or lan.watched_running(),
 		"hiding": player.hiding, "body": float(_sense_view.get("breath", 0.0)), "bpm": float(_sense_view.get("bpm", 0.0)),
 		"horror_audio": float(settings.get_int("horror_audio")) / 100.0,
 		"chase": watcher != null and watcher.chasing(), "threat": watcher != null and watcher.local_threat(),
-		"patrol_pos": patrol_pos, "patrol_ability": watcher.nightmare_ability() if watcher != null else "", "big": big, "blackout": weird != null and weird.blackout_now(),
+		"patrol_pos": patrol_pos, "patrol_ability": watcher.nightmare_ability() if watcher != null else "",
 		"moth_near": cw.anomaly_fx.moth_nearness() if cw != null and cw.anomaly_fx != null and an_id in ["moth", "rain"] else 0.0,
-		"echo": dread() != null and dread().echo, "stairwell": campus().is_stairwell(scene), "lift": foley.riding(),
-		"tubes": cw.lighting.lit_near(player.camera.global_position) if cw != null and cw.lighting != null else []})
+		"echo": dread() != null and dread().echo, "lift": foley.riding()}))
 	var bag := items()
 	var together := lan.playing()
-	_hear(foley.turns({"run": session.get_instance_id(), "hidden": player.hiding, "seated": player.seated, "bag": ui.bag_open(), "phone": phone_open(),
+	_hear(foley.turns({"run": "%d %s" % [session.get_instance_id(), lan._observing], "hidden": player.hiding, "seated": player.seated, "bag": ui.bag_open(), "phone": phone_open(),
 		"torch": bag != null and bag.torch_on, "cell": bag.battery("torch") if bag != null and bag.has("torch") else -1.0, "brolly": bag != null and bag.brolly_up, "coat": bag != null and bag.coat_on,
 		"search": float(lan.current.get("search_progress", 0.0)) > 0.0 if together else bag != null and bag.searching(),
 		"trying": not (lan.current.get("car_job", {}) as Dictionary).is_empty() if together else garage() != null and garage().job != null}, delta))
@@ -3307,15 +3367,10 @@ func _audio_step(delta: float, watcher: PatrolModule, day_rules: SchoolModule, r
 			audio.thunder(0.4 + near_b * 2.0, 1.0 - near_b * 0.6, scene != "out")
 	else:
 		_bolt_next = 6.0
-	if cw != null and cw.lighting != null:
-		cw.lighting.crackle_from = player.camera
-		for c: Dictionary in cw.lighting.crackles:
-			if float(c["k"]) >= 0.05:
-				audio.play("world.crackle", {"k": float(c["k"]), "pos": c["at"], "world_pos": true, "unit": 200.0})
-		cw.lighting.crackles.clear()
+	_crackles(true)
 	# tickSchoolBell: the bell when the period changes (outdoors quieter and muffled).
 	var period := String(SchoolClock.period_at(day_rules.tsec)[2])
-	if _audio_period != "" and period != _audio_period and not story().dead and session.world_id != "lift_dream":
+	if _audio_period != "" and period != _audio_period and router.current.advances_calendar:
 		var bell_kind := "start" if SchoolClock.period_at(day_rules.tsec)[3] == "教室" else "end"
 		audio.school_bell(bell_kind, session.world_id == "out", atmos().bell_tune(bell_kind, day_rules.tsec) if atmos() != null else {})
 	_audio_period = period
@@ -6148,9 +6203,6 @@ func _apply_broadcast_events() -> void:
 				audio.play("dread.radio", {"pitch": 1.0 if bool(e["real"]) else 0.87})
 			"bell_start":
 				_close_mic()
-				audio.loop("dismissal", true, -10.0)
-			"bell_stop":
-				audio.loop("dismissal", false)
 			"mic":
 				_open_mic()
 			"choice":
@@ -6169,7 +6221,6 @@ func _apply_broadcast_events() -> void:
 				kill(String(e["msg"]), String(e["fx"]), String(e["source"]))
 				return
 			"ending":
-				audio.loop("dismissal", false)
 				_reach_ending(String(e["id"]))
 				return
 

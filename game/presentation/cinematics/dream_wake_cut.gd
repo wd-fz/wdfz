@@ -104,7 +104,9 @@ func finish() -> void:
 func cancel() -> void:
 	if not on: return
 	on = false
-	if _audio: _audio.stop_owned("dream_wake")
+	if _audio:
+		_audio.stop_owned("dream_wake")
+		_audio.duck(0)
 	_ui.cut_fade(0)
 	_ui.cut_flash(0)
 	_ui.cut_mode(false)

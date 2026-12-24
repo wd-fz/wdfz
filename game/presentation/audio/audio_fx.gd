@@ -56,6 +56,9 @@ const SETTLING := {"in": ["world.settle", "world.pipe", "world.duct", "world.win
 const AROUND := {"in": ["far_window", "far_shaft", "far_pipe"], "garage": ["far_shaft", "far_pipe"],
 	"out": ["far_trees", "far_wire"], "bell": ["far_wire", "far_shaft"]}
 const AROUND_M := 9.0
+## The recording of the long bell runs a little over this, so one section covers the start of the next.
+const BELL_SECTION_SEC := 12.0
+const READ_AGAIN_SEC := 60.0
 
 var volume := 0.7:
 	set(value):
@@ -76,6 +79,9 @@ var _index: Dictionary = {}
 var _streams: Dictionary = {}
 var _reader: Thread             # reads the library ahead and, when done, keeps it in memory
 var _halt: Semaphore
+var _ahead := false             # a thread does the reading: no loop is read in the middle of a frame
+var _read_again := INF          # short of memory: when to try again
+var _patience := READ_AGAIN_SEC
 var _pool: Array[AudioStreamPlayer] = []
 var _pool3: Array[AudioStreamPlayer3D] = []
 var _tails: Array[AudioStreamPlayer] = []
@@ -117,6 +123,8 @@ var _scene := ""
 var _points: Dictionary = {}    # fixed points of a place
 var _tubes: Array[Vector3] = [Vector3.INF, Vector3.INF]
 var _duck_until := 0.0
+var _hush := INF                # no loop takes longer than this to fall silent
+var _bell_next := INF           # the long bell: when its next section starts
 var _space := ""
 var coordinate_frame: Node3D
 var _last_period := ""
@@ -276,7 +284,8 @@ func read_ahead() -> void:
 	if _reader != null or OS.has_feature("web"): return
 	_halt = Semaphore.new()
 	_reader = Thread.new()
-	if _reader.start(_read.bind(recordings(), _halt), Thread.PRIORITY_LOW) != OK: _reader = null
+	_ahead = _reader.start(_read.bind(recordings(), _halt), Thread.PRIORITY_LOW) == OK
+	if not _ahead: _reader = null
 
 
 ## A browser has no thread to spare and decodes a loop when it first plays, which holds up a frame. Behind the
@@ -297,12 +306,29 @@ static func _read(files: PackedStringArray, halt: Semaphore) -> Array:
 	return kept
 
 
-## Stops reading and lets go of everything that has not been played yet.
+## Short of memory: stops reading and lets go of everything that has not been played yet. The library is read
+## again after a quiet minute; should that be too much, after two, then four.
 func release_ahead() -> void:
+	if not _ahead: return
+	_read_again = _t + _patience
 	if _reader == null: return
 	_halt.post()
 	_reader.wait_to_finish()
 	_reader = null
+
+
+## True once a loop can start without holding up the picture. A loop is hundreds of kilobytes, and one read
+## from a cold disk in the middle of a frame held it for a third of a second: a thread reads what is missing.
+func _at_hand(bed: String) -> bool:
+	var rel := "beds/" + bed + ".ogg"
+	if not _ahead or _streams.has(rel + "|loop"): return true
+	var path := "res://assets/audio/" + rel
+	match ResourceLoader.load_threaded_get_status(path):
+		ResourceLoader.THREAD_LOAD_IN_PROGRESS: return false
+		ResourceLoader.THREAD_LOAD_LOADED:
+			var read := ResourceLoader.load_threaded_get(path)
+			return read != null and _stream(rel, true) != null
+	return ResourceLoader.has_cached(path) or ResourceLoader.load_threaded_request(path) != OK
 
 
 func stream_of(id: String) -> AudioStream:
@@ -582,9 +608,7 @@ func fade_owned(owner_id: String) -> void:
 	for pool: Array in [_pool,_pool3]:
 		for voice: Node in pool:
 			if not voice.playing or voice.get_meta("sound_owner","")!=owner_id or _voice_fades.has(voice): continue
-			var fade := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-			_voice_fades[voice] = fade
-			fade.tween_property(voice,"volume_db",float(voice.volume_db)-20.0*8.0/log(10),.32)
+			var fade := _fade(voice)
 			var tail: AudioStreamPlayer = voice.get_meta(&"tail") if voice.has_meta(&"tail") else null
 			if tail != null and tail.playing and tail.get_meta("sound_owner","") == owner_id:
 				fade.parallel().tween_property(tail,"volume_db",tail.volume_db-20.0*8.0/log(10),.32)
@@ -593,6 +617,31 @@ func fade_owned(owner_id: String) -> void:
 				voice.stop()
 				voice.set_meta("sound_owner","")
 				_voice_fades.erase(voice))
+
+
+func _fade(voice: Node) -> Tween:
+	var fade := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	_voice_fades[voice] = fade
+	fade.tween_property(voice,"volume_db",float(voice.volume_db)-20.0*8.0/log(10),.32)
+	return fade
+
+
+## Nothing that was still to come arrives any more; what is ringing may ring out.
+func cancel_waiting() -> void:
+	_delayed.clear()
+
+
+## Another moment begins, from a save or from the start: what was ringing, or still to come, belonged to the
+## last one. The loops cross over by themselves, and the button that was pressed may finish its click.
+func change_moment() -> void:
+	cancel_waiting()
+	_duck_until = 0.0
+	_bell_next = INF
+	for voice: Node in _pool + _pool3 + _tails:
+		if not voice.playing or voice.bus == &"Ui" or _voice_fades.has(voice): continue
+		_fade(voice).tween_callback(func() -> void:
+			voice.stop()
+			_voice_fades.erase(voice))
 
 
 func set_owned_pitch(owner_id: String, pitch: float) -> void:
@@ -647,6 +696,8 @@ func ear_pressure(intensity: float) -> void:
 
 func stop_all() -> void:
 	_held_cues.clear()
+	_duck_until = 0.0
+	_bell_next = INF
 	ear_pressure(0.0)
 	stop()
 	stop_audition()
@@ -752,9 +803,18 @@ func achieve(tier: String) -> void:
 	play("ui.achieve." + ({"n": "normal", "e": "elite", "p": "epic", "h": "hidden"} as Dictionary).get(tier, "normal"))
 
 
-## 骤静: the beds drop almost to nothing for a few seconds.
+## The long bell that lets everyone out: one section after another for as long as it is asked for.
+func long_bell(on: bool) -> void:
+	if on == (_bell_next < INF): return
+	_bell_next = _t if on else INF
+	if not on: fade_owned("long_bell")
+
+
+## 骤静: the beds drop almost to nothing for a few seconds. At once, where a change of place takes its time;
+## what makes the hair stand up is the air stopping. It creeps back as slowly as it always comes. A short one
+## does not end a longer one; nought does.
 func duck(sec: float) -> void:
-	_duck_until = _t + maxf(0.5, sec)
+	_duck_until = maxf(_duck_until, _t + maxf(0.5, sec)) if sec > 0.0 else 0.0
 
 
 func ducking() -> bool:
@@ -772,7 +832,7 @@ func _bed(name: String, target: float, tc: float, dt: float) -> void:
 		if target <= 0.0001:
 			return
 		var info: Dictionary = (_index.get("beds", {}) as Dictionary).get(name, {})
-		if info.is_empty():
+		if info.is_empty() or not _at_hand(name):
 			return
 		var p := AudioStreamPlayer.new()
 		p.name = "Bed_" + name
@@ -782,7 +842,7 @@ func _bed(name: String, target: float, tc: float, dt: float) -> void:
 		b = {"player": p, "gain": 0.0, "db": float(info["db"])}
 		_beds[name] = b
 	var g := float(b["gain"])
-	g = target + (g - target) * exp(-dt / maxf(0.01, tc))
+	g = _toward(g, target, tc, dt)
 	b["gain"] = g
 	var pl: AudioStreamPlayer = b["player"]
 	if g < 0.0003 and target <= 0.0001:
@@ -793,6 +853,10 @@ func _bed(name: String, target: float, tc: float, dt: float) -> void:
 	if not pl.playing and enabled:
 		_began = true
 		pl.play(_rng.randf() * maxf(0.0, pl.stream.get_length() - 0.1))
+
+
+func _toward(gain: float, target: float, tc: float, dt: float) -> float:
+	return target + (gain - target) * exp(-dt / maxf(0.01, minf(tc, _hush) if target < gain else tc))
 
 
 func bed_gain(name: String) -> float:
@@ -809,7 +873,7 @@ func _stand(name: String, file: String, target: float, tc: float, dt: float, at:
 	if _began and target > 0.0001 and (s.is_empty() or not (s["player"] as AudioStreamPlayer3D).playing): return
 	if s.is_empty():
 		var info: Dictionary = (_index.get("beds", {}) as Dictionary).get(file, {})
-		if target <= 0.0001 or info.is_empty(): return
+		if target <= 0.0001 or info.is_empty() or not _at_hand(file): return
 		var made := AudioStreamPlayer3D.new()
 		made.name = "Stand_" + name
 		SoundField.prepare(made)
@@ -819,7 +883,7 @@ func _stand(name: String, file: String, target: float, tc: float, dt: float, at:
 		add_child(made)
 		s = {"player": made, "gain": 0.0, "db": float(info["db"])}
 		_stands[name] = s
-	var g := target + (float(s["gain"]) - target) * exp(-dt / maxf(0.01, tc))
+	var g := _toward(float(s["gain"]), target, tc, dt)
 	s["gain"] = g
 	var p: AudioStreamPlayer3D = s["player"]
 	if g < 0.0002 and target <= 0.0001:
@@ -922,7 +986,9 @@ func _enclose(dt: float, on: bool) -> void:
 ## Per frame. ctx: menu, dead, scene, out, night (0..1), surface, san, viol, anomaly (id or ""),
 ## shelter (indoors while it rains), moving, running, hiding, body (sensory 0..1), bpm, chase,
 ## threat, patrol_pos (Vector3 or null), big (a large floor), stairwell, lift (riding one),
-## tubes (the lamps nearby), blackout, period, picture (the number of the frame being drawn).
+## tubes (the lamps nearby), blackout, period, picture (the number of the frame being drawn),
+## exam (a class at work), road (0..1, at the wheel outside the school: how fast),
+## staged (a scene with sounds of its own: only the air of the place).
 func update(delta: float, ctx: Dictionary) -> void:
 	_t += delta
 	# After a slow picture the game catches up with several steps in the next one: they share one start.
@@ -934,16 +1000,25 @@ func update(delta: float, ctx: Dictionary) -> void:
 			play(String(e[1]), e[2])
 	if not enabled:
 		return
-	# The dismissal bell: one 12-second section after another while it rings.
-	if _legacy_loops.has("dismissal") and _t >= float(_legacy_loops["dismissal"]):
-		_legacy_loops["dismissal"] = _t + 12.0
-		play("event.dismissal")
+	if _t >= _read_again:
+		_read_again = INF
+		_patience *= 2.0
+		read_ahead()
+	# A section that ran out while the game was paused is followed at once.
+	if _bell_next < INF and (_t >= _bell_next or not _pool.any(func(voice: Node) -> bool: return voice.playing and voice.get_meta("sound_owner", "") == "long_bell")):
+		_bell_next = _t + BELL_SECTION_SEC
+		play("event.dismissal", {"owner": "long_bell"})
+	var dead := bool(ctx.get("dead", false))
 	var duck_k := 0.05 if ducking() else 1.0
+	_hush = 0.08 if ducking() else (0.2 if dead else INF)
 	_enclose(delta, bool(ctx.get("hiding", false)))
 	if bool(ctx.get("menu", false)):
 		_menu(delta, duck_k)
 		return
-	var on := ambience and not bool(ctx.get("dead", false))
+	if ctx.has("road"):
+		_road(delta, float(ctx["road"]), duck_k)
+		return
+	var on := ambience and not dead
 	var scene := String(ctx.get("scene", ""))
 	_scene = scene
 	if scene == "lift_dream":
@@ -987,9 +1062,30 @@ func update(delta: float, ctx: Dictionary) -> void:
 	_body(delta, ctx)
 	_steps(delta, ctx)
 	_patrol(delta, ctx)
-	if not on or ducking():
+	if not on or ducking() or bool(ctx.get("staged", false)):
 		return
-	_ambient(delta, ctx, out, night, garage, an, tension, rain_on, cover)
+	if bool(ctx.get("exam", false)): _classroom(delta)
+	else: _ambient(delta, ctx, out, night, garage, an, tension, rain_on, cover)
+
+
+## A class at work on an ordinary morning: a page turns, somewhere outside the window the day goes on.
+func _classroom(delta: float) -> void:
+	_next_settle -= delta
+	if _next_settle > 0.0: return
+	_next_settle = _rng.randf_range(3.0, 10.0)
+	if _rng.randf() < 0.7:
+		play("scene.page", {"bearing": _rng.randf_range(-PI, PI), "metres": _rng.randf_range(2.0, 6.0), "k": _rng.randf_range(0.1, 0.22), "pitch": _rng.randf_range(0.9, 1.1)})
+	else:
+		play(["campus.bird", "campus.whistle", "campus.car"][_rng.randi() % 3], _fixed("window", 14.0).merged({"k": 0.5, "lp": 0.5}))
+
+
+## At the wheel, outside the school: the air rushing past, and nothing of the place that was left behind.
+func _road(dt: float, speed: float, duck_k: float) -> void:
+	for name: String in _beds:
+		if name != "wind": _bed(name, 0.0, 0.5, dt)
+	_leave_stands(dt)
+	_bed("wind", loud(lerpf(-46.0, -33.0, speed)) * duck_k if ambience else 0.0, 0.5, dt)
+	_set_space("out")
 
 
 func _maze_audio(dt: float, ctx: Dictionary, on: bool, duck_k: float) -> void:
@@ -1201,7 +1297,6 @@ static func surface(scene: String, on_spiral: bool, w: Vector2, out_objects: Arr
 const LEGACY := {"step": "step.tile", "step_heavy": "step.tile", "heart": "threat.heartLow", "thud": "foley.cupHit",
 	"bell": "event.bell", "ding": "music.piano", "drip": "world.drip", "creak": "world.creak", "static": "dread.radio",
 	"sting": "threat.sting", "scare": "threat.smileJump", "chime": "ui.achieve.epic", "engine": "scene.engine", "dismissal": "event.dismissal"}
-var _legacy_loops: Dictionary = {}
 
 
 func cue(id: String, db: float = 0.0, pitch: float = 1.0) -> void:
@@ -1210,20 +1305,6 @@ func cue(id: String, db: float = 0.0, pitch: float = 1.0) -> void:
 
 func cue_at(id: String, pos: Vector3, db: float = 0.0) -> void:
 	play(String(LEGACY.get(id, id)), {"pos": pos, "k": db_to_linear(db) * 3.0})
-
-
-## A long one-shot (engine, dismissal bell) repeated while on.
-func loop(id: String, on: bool, db: float = -12.0) -> void:
-	if on and not _legacy_loops.has(id):
-		_legacy_loops[id] = _t + 12.0
-		play(String(LEGACY.get(id, id)))
-	elif not on and _legacy_loops.has(id):
-		_legacy_loops.erase(id)
-		stop("scene" if id == "engine" else "event")
-
-
-func looping(id: String) -> bool:
-	return _legacy_loops.has(id) or bed_playing(id)
 
 
 ## Separate disposable voices for developer previews; no gameplay RNG or bed interruption.

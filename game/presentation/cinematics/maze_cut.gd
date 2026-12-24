@@ -6,6 +6,8 @@ extends Node3D
 signal finished
 
 const Trim := preload("res://game/presentation/cinematics/lift_trim.gd")
+const SECONDS_IN := 7.0
+const DOORS_OPEN := .46  # of the way in
 var _trim := Trim.new()
 
 var on := false
@@ -87,6 +89,8 @@ func begin_stage(cut_kind: String, context: MazeCutStage, door: Dictionary, tran
 		floor_num = int(stage.elevator.ride.get("origin", 1))
 		_pick_entry()
 		_build_cabin()
+		# A cabin between two places has the air of neither: the void comes in as the doors open.
+		if stage.audio: stage.audio.duck(SECONDS_IN * DOORS_OPEN)
 	else:
 		_build_exit()
 	on = true
@@ -187,7 +191,7 @@ func _build_exit() -> void:
 
 func _process(dt: float) -> void:
 	if on:
-		apply_frame(minf(1.0, k + dt / (7.0 if kind == "in" else 6.0)))
+		apply_frame(minf(1.0, k + dt / (SECONDS_IN if kind == "in" else 6.0)))
 		if k >= 1.0:
 			finish()
 
@@ -233,7 +237,7 @@ func _entry_frame() -> void:
 		wall.material_override.albedo_color = Color(col.r, col.g, col.b) * (0.06 + 0.94 * (0.25 + 0.75 * lit / 3.0))
 		wall.material_override.albedo_color.a = opacity
 	cabin.visible = opacity > .01
-	var opened := phase(k,.46,.56) * (1.0-phase(k,.8,.86))
+	var opened := phase(k,DOORS_OPEN,.56) * (1.0-phase(k,.8,.86))
 	doors[0].position.x = -.235 - opened * .47 * .98
 	doors[1].position.x = .235 + opened * .47 * .98
 	var walk := phase(k,.58,.72)
@@ -250,9 +254,7 @@ func _entry_frame() -> void:
 	if k > .16 and k < .385: _sound("fall","void.fall")
 	if k >= .385 and k < .46 and not _sounds.has("quiet"):
 		_sounds["quiet"] = true
-		if stage.audio:
-			stage.audio.stop_owned("maze_cut")
-			stage.audio.duck(.5)
+		if stage.audio: stage.audio.stop_owned("maze_cut")
 	if k > .56: _sound("land","void.moan")
 	if k > .5:
 		_sound("ping", "void.ping")
@@ -344,7 +346,9 @@ func finish() -> void:
 
 
 func cancel() -> void:
-	if stage and stage.audio: stage.audio.stop_owned("maze_cut")
+	if stage and stage.audio:
+		stage.audio.stop_owned("maze_cut")
+		stage.audio.duck(0)
 	on = false
 	_move = Callable()
 	if is_instance_valid(screen):

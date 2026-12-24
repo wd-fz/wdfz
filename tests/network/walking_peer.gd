@@ -133,7 +133,17 @@ func _check_standing_eye() -> void:
 	if not hosting: app.player.set_pitch(.33)
 
 
+## Announced by one, the long bell rings for everybody: through the host's reliable state, not through an event.
+func _hears_long_bell() -> bool:
+	return app.audio._pool.any(func(voice: AudioStreamPlayer) -> bool:
+		return voice.playing and voice.get_meta("sound_owner", "") == "long_bell" and not app.audio._voice_fades.has(voice))
+
+
 func observe_student() -> void:
+	var radio: BroadcastModule = network.simulation.shared[&"story.broadcast"]
+	var before := radio.b.duplicate(true)
+	radio.b.merge({"completed": 4, "book": true, "fuse": true, "phase": "bell"}, true)
+	var heard_bell := false
 	var saw_walking := false
 	var saw_stop := false
 	var at_door := false
@@ -143,6 +153,9 @@ func observe_student() -> void:
 	while Time.get_ticks_msec()<deadline:
 		await physics_frame
 		frame += 1
+		if saw_walking and radio.b["phase"] == "bell": radio.b = before
+		elif not saw_walking: radio.b["bell"] = BroadcastModule.BELL_SECONDS
+		heard_bell = heard_bell or _hears_long_bell()
 		if saw_walking and frame % 93 == 0: OS.delay_msec(270)
 		var connected := false
 		for id: String in network.room.members:
@@ -168,6 +181,7 @@ func observe_student() -> void:
 				if avatar.character=="xu" and avatar.clip=="walk": saw_walking=true
 				if saw_walking and avatar.clip=="idle": saw_stop=true
 		if not connected: break
+	check(heard_bell and not _hears_long_bell(), "the host hears the long bell until it stops")
 	check(saw_walking,"the host sees the selected guest animate while travelling")
 	check(saw_stop,"the remote feet return to idle when the guest releases the movement action")
 
@@ -176,6 +190,7 @@ func walk() -> void:
 	_check_ground_prompt()
 	_check_patrol_motion()
 	await _check_local_windows()
+	await _wait_for_guest(_hears_long_bell, "the guest hears the long bell that the host keeps")
 	var start := app.player.global_position
 	var previous := start
 	var reverse_ticks := 0
@@ -196,6 +211,7 @@ func walk() -> void:
 	var error := last_authority.distance_to(app.player.position)
 	check(error<.08,"after stopping the guest and the authority converge within eight centimetres")
 	print("WALK: distance_m=",start.z-previous.z," reverse_ticks=",reverse_ticks," max_reverse_m=",worst," stopped_error_m=",error)
+	await _wait_for_guest(func() -> bool: return not _hears_long_bell(), "and hears it stop")
 
 	await _walk_with_touch()
 
