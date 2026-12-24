@@ -28,6 +28,15 @@ func _last(audio: AudioFx) -> AudioStreamPlayer3D:
 	return audio._pool3[posmod(audio._next3 - 1, AudioFx.POOL_3D)]
 
 
+func _pair(voice: AudioStreamPlayer3D) -> AudioEffectChorus:
+	return AudioServer.get_bus_effect(AudioServer.get_bus_index(voice.bus), 0)
+
+
+## By how much the left ear hears a voice later than the right one, in ms.
+func _late(voice: AudioStreamPlayer3D) -> float:
+	return _pair(voice).get_voice_delay_ms(0) - _pair(voice).get_voice_delay_ms(1)
+
+
 ## The index, the files and the names the code asks for agree.
 func test_bank() -> void:
 	var audio := AudioFx.new()
@@ -75,19 +84,26 @@ func test_direction() -> void:
 	root.add_child(audio)
 	for side: Array in [[Vector3(6, 0, 0), "right"], [Vector3(-6, 0, 0), "left"], [Vector3(0, 0, -6), "ahead"]]:
 		audio.play("world.pipe", {"pos": side[0], "world_pos": true})
-		var ear := SoundField.EARS.find(_last(audio).bus)
-		check(ear >= 11 if side[1] == "right" else (ear in [0, 1] if side[1] == "left" else ear == SoundField.AHEAD), "a sound to the %s reaches the nearer ear first (bus %d)" % [side[1], ear])
-	var right := AudioServer.get_bus_effect(AudioServer.get_bus_index(SoundField.EARS[-1]), 0) as AudioEffectChorus
-	check(right.get_voice_pan(0) == -1.0 and right.get_voice_delay_ms(0) - right.get_voice_delay_ms(1) > 0.5 and right.get_voice_depth_ms(0) == 0.0
-		and right.get_voice_cutoff_hz(0) < 2500.0 and right.get_voice_cutoff_hz(1) >= 16000.0, "from the right, the left ear hears it later and without its top")
-	check(AudioServer.get_bus_effect_count(AudioServer.get_bus_index(SoundField.EARS[SoundField.AHEAD])) == 0, "from ahead both ears hear the same")
+		var late := _late(_last(audio))
+		check(late > 0.5 if side[1] == "right" else (late < -0.5 if side[1] == "left" else late == 0.0), "a sound to the %s reaches the nearer ear first (by %.2f ms)" % [side[1], late])
+		var top := func(ear: int) -> float: return _pair(_last(audio)).get_voice_cutoff_hz(ear)
+		check((top.call(0) < 2500.0) == (side[1] == "right") and (top.call(1) < 2500.0) == (side[1] == "left"), "and only the other one without its top")
+	check(_pair(_last(audio)).get_voice_pan(0) == -1.0 and _pair(_last(audio)).get_voice_depth_ms(0) == 0.0, "the first of the two is the left ear, and it does not waver")
 	audio.play("dread.hum", {"bearing": PI * 0.5, "metres": 10.0})
 	var voice := _last(audio)
 	var spot := voice.global_position
 	check(spot.distance_to(Vector3(10, 0, 0)) < 0.01, "a bearing is a direction from the eyes, clockwise")
-	camera.rotation.y = PI
-	await _frames(2)
-	check(voice.playing and voice.global_position.is_equal_approx(spot) and SoundField.EARS.find(voice.bus) in [0, 1], "turning round leaves it where it was: now it is on the other side")
+	var bus := voice.bus
+	var was := _late(voice)
+	var leap := 0.0
+	for i in 60:
+		camera.rotation.y += PI / 60.0
+		audio._process(0.0)
+		leap = maxf(leap, absf(_late(voice) - was))
+		was = _late(voice)
+	check(voice.playing and voice.global_position.is_equal_approx(spot) and was < -0.5, "turning round leaves it where it was: now it is on the other side")
+	check(voice.bus == bus and leap < 0.06, "it stays on its bus while the ears turn, or the engine clicks (%.3f ms at a time)" % leap)
+	check(audio._pool3.all(func(other: AudioStreamPlayer3D) -> bool: return other == voice or other.bus != bus), "and the ears are its own")
 	camera.rotation.y = PI * 0.5
 	audio._process(0.0)
 	var behind := voice.attenuation_filter_db
@@ -310,6 +326,119 @@ func test_lift() -> void:
 	await _frames(1)
 
 
+## A new place starts its loops one after another, not all in the frame that enters it.
+func test_loops_take_turns() -> void:
+	var before := root.get_camera_3d()
+	var camera := _ear()
+	var audio := AudioFx.new()
+	root.add_child(audio)
+	var playing := func() -> Array: return audio.get_children().filter(func(voice: Node) -> bool: return (voice.name.begins_with("Bed_") or voice.name.begins_with("Stand_")) and voice.playing)
+	var was: Array = []
+	var most := 0
+	for place: Dictionary in [{"scene": "teach1", "lit": true}, {"scene": "out", "out": true, "anomaly": "rain"}]:
+		for i in 20:
+			audio.update(0.016, place)
+			var now: Array = playing.call()
+			most = maxi(most, now.filter(func(voice: Node) -> bool: return not was.has(voice)).size())
+			was = now
+	var names := was.map(func(voice: Node) -> String: return voice.name)
+	check(most == 1, "no step starts more than one loop")
+	check(["Bed_pad_day_tense", "Bed_wind", "Bed_rain", "Bed_rain2", "Stand_far_trees", "Stand_far_wire"].all(func(name: String) -> bool: return names.has(name)), "and a third of a second later the whole place is there")
+	var had: int = playing.call().size()
+	for i in 3: audio.update(0.016, {"scene": "garage1", "picture": 7})
+	check(playing.call().size() == had + 1, "nor do several steps that catch up in one picture")
+	audio.queue_free()
+	camera.queue_free()
+	if is_instance_valid(before): before.make_current()
+	await _frames(2)
+
+
+## The library is read before it is needed, and given back when memory runs short.
+func test_read_ahead() -> void:
+	var fx := AudioFx.new()
+	root.add_child(fx)
+	var files := fx.recordings()
+	var disk := PackedStringArray()
+	for folder: String in ["beds", "sfx"]:
+		for name in DirAccess.get_files_at("res://assets/audio/" + folder):
+			if name.ends_with(".ogg"): disk.append(folder + "/" + name)
+	var listed := files.duplicate()
+	listed.sort()
+	disk.sort()
+	check(listed == disk and files[0].begins_with("beds/"), "every recording is in the index once, and the loops are read first")
+	var ready := func() -> int: return Array(files).filter(func(file: String) -> bool: return ResourceLoader.has_cached("res://assets/audio/" + file)).size()
+	check(ready.call() < files.size() / 2, "nothing has been read yet")
+	fx.read_ahead()
+	var reader := fx._reader
+	fx.read_ahead()
+	check(fx._reader == reader, "the library is only read once")
+	var limit := Time.get_ticks_msec() + 60000
+	while reader.is_alive() and Time.get_ticks_msec() < limit: await _frames(1)
+	check(not reader.is_alive() and ready.call() == files.size(), "a first play finds its recording in memory")
+	reader = null           # a finished thread keeps what it returned
+	fx._bed("far_wire", 0.01, 0.1, 0.1)
+	fx.get_tree().call_group(&"spare_memory", &"release_ahead")
+	check(fx._reader == null and fx.bed_playing("far_wire") and ready.call() < files.size() / 2, "short of memory, only what has been played stays")
+	fx.read_ahead()
+	fx.queue_free()
+	await _frames(2)
+	check(not is_instance_valid(fx), "it can leave in the middle of reading")
+
+
+## A stand-in for tools/web/sound.js: keeps what it is told.
+class Page:
+	var said: Dictionary = {}
+	func effects(bus: int, wanted: String) -> void: said[AudioServer.get_bus_name(bus)] = JSON.parse_string(wanted)
+	func ears(bus: int, left_ms: float, right_ms: float, left_hz: float, right_hz: float, at_once: bool) -> void:
+		said[AudioServer.get_bus_name(bus) + " turned"] = [left_ms - right_ms, left_hz, right_hz, at_once]
+	func shelf(_id: String, _db: float, _hz: float) -> void: pass
+
+
+## A browser plays the voices itself, so the page has to hear about every effect and every change of it.
+func test_browser() -> void:
+	var before := root.get_camera_3d()
+	var camera := _ear()
+	var page := Page.new()
+	WebSound.page = page
+	var fx := AudioFx.new()
+	root.add_child(fx)
+	var told := func(bus: String) -> Array: return (page.said.get(bus, []) as Array).map(func(e: Dictionary) -> String: return e["kind"])
+	var whole := true
+	for bus in AudioServer.bus_count: whole = whole and told.call(AudioServer.get_bus_name(bus)).size() == AudioServer.get_bus_effect_count(bus)
+	check(whole and told.call("Master") == ["compress", "compress"] and told.call("Beds") == ["low_pass", "give_way"]
+		and told.call("Room") == ["room"] and told.call(fx._pool3[0].bus) == ["ears"], "the page hears about every effect of every bus")
+	check(is_equal_approx(page.said["Master"][1]["after_db"], AudioFx.OUTPUT_GAIN_DB) and page.said["Beds"][0]["hz"] == null
+		and AudioServer.get_bus_name(int(page.said["Beds"][1]["to"])) == "Sfx", "with its gain, its switch and the bus it listens to")
+	fx._set_space("garage")
+	fx._enclose(1.0, true)
+	fx.ear_pressure(1.0)
+	check(is_equal_approx(page.said["Room"][0]["size"], AudioFx.SPACES["garage"]["size"]) and is_equal_approx(page.said["Beds"][0]["hz"], 700.0)
+		and page.said["AtmosWorld"][0]["hz"] != null, "and again when the room, the locker door or the pressure changes")
+	fx.play("dread.hum", {"pos": Vector3(6, 0, 0), "world_pos": true})
+	var heard: Array = page.said[_last(fx).bus + " turned"]
+	check(heard[0] > 0.5 and heard[1] < 2500.0 and heard[3], "a sound has its ears turned before it starts")
+	camera.rotation.y = PI
+	fx._process(0.0)
+	heard = page.said[_last(fx).bus + " turned"]
+	check(heard[0] < -0.5 and heard[2] < 2500.0 and not heard[3], "and they glide when the head turns")
+	var lengths := {}
+	var fair := true
+	for bed: String in fx._index["beds"]:
+		var length := fx.loop_of(bed).get_length()
+		var full := (load("res://assets/audio/beds/" + bed + ".ogg") as AudioStream).get_length()
+		lengths[snappedf(length, 0.01)] = true
+		fair = fair and length <= full and length > minf(full, WebSound.LOOP_S + WebSound.FOLD_S) - 0.01 and length < WebSound.LOOP_S + WebSound.FOLD_S + 8.0
+	check(fair, "the page gets no loop longer than it has to decode")
+	check(lengths.size() > fx._index["beds"].size() / 2, "and they do not all come round together")
+	WebSound.page = null
+	check(fx.loop_of("wind").get_length() < 20.0 and WebSound.chain(AudioServer.get_bus_index("Sfx")).is_empty(), "a bus without effects has none to tell")
+	fx.ear_pressure(0.0)
+	fx.queue_free()
+	camera.queue_free()
+	if is_instance_valid(before): before.make_current()
+	await _frames(2)
+
+
 ## The whole app: state on one side, sound on the other.
 func test_app() -> void:
 	var app: GameApp = APP.instantiate()
@@ -317,6 +446,7 @@ func test_app() -> void:
 	app.settings = GameSettings.new(app.saves.side_path("settings.json"))
 	root.add_child(app)
 	await _frames(2)
+	check((app.audio._reader != null) != CampusStream.uses_dummy_renderer(), "the menu reads the sounds ahead, wherever there is a screen")
 	app.start_new_game("hard", "none")
 	await _until_started(app)
 	app.set_process(false)

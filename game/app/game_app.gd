@@ -190,6 +190,7 @@ func _ready() -> void:
 	ui.torch_charge_requested.connect(_torch_charge)
 	ui.boot_cue.connect(func(id: String) -> void: audio.play(id))
 	return_to_menu()
+	if not CampusStream.uses_dummy_renderer(): audio.read_ahead()
 	lan = LanFlow.new()
 	lan.name = "Lan"
 	lan.app = self
@@ -649,6 +650,8 @@ func _load_then(world_id: String, work: Callable, entry_pose: Variant = null, ho
 				router.poll_preparation()
 				await get_tree().process_frame
 				if generation != _load_generation: return
+	await audio.ready_loops()
+	if generation != _load_generation: return
 	ui.set_loading(0.95)
 	await get_tree().process_frame
 	if generation != _load_generation: return
@@ -3275,7 +3278,7 @@ func _audio_step(delta: float, watcher: PatrolModule, day_rules: SchoolModule, r
 	var big := false
 	if room is Dictionary and (room as Dictionary).has("cols"):
 		big = int(room["cols"]) * int(room["rows"]) > 900
-	audio.update(delta, {"scene": scene, "out": scene == "out", "night": night, "dead": story().dead,
+	audio.update(delta, {"picture": Engine.get_process_frames(), "scene": scene, "out": scene == "out", "night": night, "dead": story().dead,
 		"surface": AudioFx.surface(scene, scene == "bell1" and float(p[1]) > 0.4, w_here, out_room.get("objects", []), float(out_room.get("SC", 1.0))),
 		"san": day_rules.san, "viol": day_rules.viol, "anomaly": an_id, "shelter": weird != null and weird.under_roof(), "brolly": items() != null and items().brolly_up, "moving": player.moving, "running": player.sprinting,
 		"hiding": player.hiding, "body": float(_sense_view.get("breath", 0.0)), "bpm": float(_sense_view.get("bpm", 0.0)),
@@ -7216,6 +7219,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_OS_MEMORY_WARNING and is_node_ready():
+		audio.release_ahead()
 		if is_instance_valid(router.resident): router.resident.trim_memory(true)
 		else: SchoolObjectModels.release_catalogues()
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED] and is_node_ready():

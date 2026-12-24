@@ -4,8 +4,6 @@ extends RefCounted
 ## the footfalls own the player's live chase sound.
 const Driver := preload("res://game/presentation/cinematics/north_driver.gd")
 const RUN := preload("res://assets/audio/sfx/dread.run.0.ogg")
-const WIND := preload("res://assets/audio/beds/wind.ogg")
-const ENGINE := preload("res://assets/audio/beds/engine.ogg")
 const BIRD := 2.922
 const RETURN := (Driver.WASH_START+Driver.WASH_END)*.5
 const SILENCE := 5.702
@@ -24,12 +22,10 @@ func setup(host: Node3D, mixer: AudioFx, ambience: bool, end: bool, sound: Calla
 	_mixer = mixer
 	_epilogue = end
 	_sound = sound
-	var running := ENGINE.duplicate() as AudioStreamOggVorbis
-	running.loop = true
-	motor = _voice(host,running,"Sfx")
+	motor = _voice(host,mixer.loop_of("engine"),"Sfx")
 	if end:
 		footsteps = _voice(host,RUN,"SfxSoft")
-		if ambience: windows = _voice(host,WIND,"Beds")
+		if ambience: windows = _voice(host,mixer.loop_of("wind"),"Beds")
 
 
 func _voice(host: Node3D, source: AudioStream, bus: String) -> AudioStreamPlayer:

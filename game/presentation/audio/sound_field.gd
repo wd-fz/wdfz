@@ -5,45 +5,19 @@ extends RefCounted
 ## without its top, one from behind is duller, distance and walls take the top off, and the room is
 ## measured by looking around.
 
-## Thirteen buses, one per direction: 0–5 left, 6 ahead or behind, 7–12 right. The ones to the side hold
-## a chorus that does not waver: one voice per ear, the far one late and in the shadow of the head.
-const EARS: Array[StringName] = [&"Ear0", &"Ear1", &"Ear2", &"Ear3", &"Ear4", &"Ear5", &"Ear6", &"Ear7", &"Ear8", &"Ear9", &"Ear10", &"Ear11", &"Ear12"]
-const AHEAD := 6
-const EAR_STEP_MS := 0.118
+## Sound takes this much longer to the far ear from straight to the side.
+const EAR_MS := 0.708
 ## The effect answers after ten samples at the soonest, so both ears wait a little.
 const EAR_BASE_MS := 0.3
-## The far ear's low-pass, one to six steps to the side, fitted to the head the scenes are baked with.
-const SHADOW_HZ: Array[float] = [3200.0, 2300.0, 1800.0, 1500.0, 1400.0, 1400.0]
+## The far ear's low-pass from the middle to the side, fitted to the head the scenes are baked with.
+const SHADOW_HZ: Array[float] = [16000.0, 3200.0, 2300.0, 1800.0, 1500.0, 1400.0, 1400.0]
 ## 1.0 is the engine's 6 dB between the ears for a sound at the side.
 const PANNING := 1.2
 ## The voice's shelf removes twice what it is set to (measured on 4.7.2).
 const SHELF_SCALE := 0.5
 const FAR_M := 30.0
 
-
-static func make_buses(send: StringName) -> void:
-	for i in EARS.size():
-		if AudioServer.get_bus_index(EARS[i]) >= 0: continue
-		AudioServer.add_bus()
-		var bus := AudioServer.bus_count - 1
-		AudioServer.set_bus_name(bus, EARS[i])
-		AudioServer.set_bus_send(bus, send)
-		if i == AHEAD: continue                             # both ears alike
-		var ears := AudioEffectChorus.new()
-		ears.dry = 0.0
-		ears.wet = 1.0
-		ears.voice_count = 2
-		for ear in 2:                                       # 0 is the left one
-			var steps := (i - AHEAD) * (1 if ear == 0 else -1)
-			var shadow := SHADOW_HZ[steps - 1] if steps > 0 else 0.0
-			ears.set_voice_pan(ear, -1.0 if ear == 0 else 1.0)
-			ears.set_voice_level_db(ear, 0.0)
-			ears.set_voice_depth_ms(ear, 0.0)
-			ears.set_voice_rate_hz(ear, 0.1)
-			# A low-pass is late by itself, by a radian of its cutoff.
-			ears.set_voice_delay_ms(ear, EAR_BASE_MS + (steps * EAR_STEP_MS - 1000.0 / (TAU * shadow) if steps > 0 else 0.0))
-			ears.set_voice_cutoff_hz(ear, shadow if steps > 0 else 16000.0)
-		AudioServer.add_bus_effect(bus, ears)
+static var _ears: Dictionary = {}       # bus → the voice it belongs to
 
 
 static func prepare(voice: AudioStreamPlayer3D) -> void:
@@ -52,17 +26,58 @@ static func prepare(voice: AudioStreamPlayer3D) -> void:
 	voice.attenuation_filter_cutoff_hz = 20500.0
 
 
+## A bus of its own for a voice, with a pair of ears on it: a chorus that does not waver, one voice per ear.
+## They turn while the voice plays. Moving the voice between buses would not do: the engine starts it on the
+## new one at full level, a click at every turn of the head.
+static func give_ears(voice: AudioStreamPlayer3D, send: StringName) -> void:
+	var name: StringName = &""
+	for bus: StringName in _ears:
+		if not is_instance_valid(_ears[bus]): name = bus
+	if name.is_empty():
+		name = "Ears%d" % _ears.size()
+		AudioServer.bus_count += 1
+		AudioServer.set_bus_name(AudioServer.bus_count - 1, name)
+		var pair := AudioEffectChorus.new()
+		pair.dry = 0.0
+		pair.wet = 1.0
+		pair.voice_count = 2
+		for ear in 2:                                       # 0 is the left one
+			pair.set_voice_pan(ear, -1.0 if ear == 0 else 1.0)
+			pair.set_voice_level_db(ear, 0.0)
+			pair.set_voice_depth_ms(ear, 0.0)
+			pair.set_voice_rate_hz(ear, 0.1)
+		AudioServer.add_bus_effect(AudioServer.bus_count - 1, pair)
+	_ears[name] = voice
+	AudioServer.set_bus_send(AudioServer.get_bus_index(name), send)
+	voice.set_meta(&"ears", name)
+	voice.bus = name
+	WebSound.tell(name)
+	_turn(voice, 0.0)
+
+
+## How far to the right it is, −1…1: the other ear hears it that much later, and without its top.
+static func _turn(voice: AudioStreamPlayer3D, side: float) -> void:
+	if absf(side - float(voice.get_meta(&"side", INF))) < 0.03: return
+	voice.set_meta(&"side", side)
+	var bus := AudioServer.get_bus_index(voice.get_meta(&"ears"))
+	var pair := AudioServer.get_bus_effect(bus, 0) as AudioEffectChorus
+	for ear in 2:
+		var far := clampf(side if ear == 0 else -side, 0.0, 1.0)
+		var at := far * (SHADOW_HZ.size() - 1)
+		var shadow := SHADOW_HZ[int(at)] * pow(SHADOW_HZ[ceili(at)] / SHADOW_HZ[int(at)], fposmod(at, 1.0))
+		# A low-pass is late by itself, by a radian of its cutoff.
+		pair.set_voice_delay_ms(ear, EAR_BASE_MS + (far * EAR_MS - 1000.0 / (TAU * shadow) if far > 0.0 else 0.0))
+		pair.set_voice_cutoff_hz(ear, shadow)
+	WebSound.turn(bus, pair, not voice.playing)
+
+
 ## Turn a playing voice towards the listener: which ear leads, and how much of the top is left.
 ## `shut` on the voice is how closed off it is (0 open … 1 behind a wall); `unit` its open unit size.
 static func point(voice: AudioStreamPlayer3D, ear: Transform3D, enclosed: float = 0.0) -> void:
 	var to := (voice.global_position - ear.origin) * ear.basis.orthonormalized()
 	var metres := to.length()
 	var side := asin(clampf(to.x / maxf(metres, 0.01), -1.0, 1.0))
-	if not voice.has_meta(&"bus"):
-		# Stay on a bus until well past its edge: a nodding head must not switch it back and forth.
-		var late := AHEAD + (side + sin(side)) / (PI * 0.5 + 1.0) * AHEAD
-		var bus := EARS.find(voice.bus)
-		if bus < 0 or absf(late - bus) > 0.6: voice.bus = EARS[roundi(late)]
+	if voice.has_meta(&"ears"): _turn(voice, (side + sin(side)) / (PI * 0.5 + 1.0))
 	var shut := clampf(float(voice.get_meta(&"shut", 0.0)) + enclosed, 0.0, 1.0)
 	var behind := smoothstep(-0.1, 0.9, to.z / maxf(Vector2(to.x, to.z).length(), 0.01))
 	var dull := 6.0 * behind + 0.16 * clampf(metres - 6.0, 0.0, 60.0) + 26.0 * shut
@@ -73,6 +88,7 @@ static func point(voice: AudioStreamPlayer3D, ear: Transform3D, enclosed: float 
 		level += minf(linear_to_db(voice.unit_size / maxf(metres, 0.01)), float(voice.get_meta(&"near", 0.0)))
 	voice.attenuation_filter_db = -dull * SHELF_SCALE / maxf(0.2, 1.0 - db_to_linear(minf(level, 0.0)))
 	voice.attenuation_filter_cutoff_hz = lerpf(3600.0, 850.0, shut)
+	WebSound.shelf(voice, -dull, voice.attenuation_filter_cutoff_hz)
 
 
 ## Walls between two points: the straight line and one past each shoulder, so a doorway half opens.

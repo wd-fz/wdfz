@@ -373,7 +373,9 @@ func _consume_android_trim() -> void:
 
 
 func trim_memory(pressure: bool) -> void:
-	if pressure: SchoolObjectModels.release_catalogues()
+	if pressure:
+		SchoolObjectModels.release_catalogues()
+		if is_inside_tree(): get_tree().call_group(&"spare_memory", &"release_ahead")
 	_low_memory = _low_memory or pressure
 	for id in _optional_entry: _entry_models.erase(id)
 	_optional_entry.clear()

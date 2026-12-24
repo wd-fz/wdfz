@@ -14,6 +14,16 @@ python -m http.server --bind 127.0.0.1 --directory build/site 8080
 
 浏览器使用单线程 WebGL 2，不依赖跨源隔离头。启动器在玩家点击后并行读取至多三个 16 MiB 资源块，校验 SHA-256 并按位置组合，加载失败会重试。站点需要 HTTPS 或本机回环地址。移动浏览器可能因内存限制关闭标签。联机、原生安装和系统级功能使用客户端。Wiki 的源文件是 [玩家手册](../../docs/wiki/README.md)。
 
+## 声音
+
+浏览器里的声音由 [`sound.js`](sound.js) 播放，不用引擎自带的网页播放器：游戏在运行中新增总线后，后者就没有声音了，也不支持总线效果。`build.py` 把 `sound.js` 接进引擎的启动代码，[`web_sound.gd`](../../game/presentation/audio/web_sound.gd) 告诉它各条总线的效果。升级 Godot 后如果 `build.py` 报告找不到接入点，先核对新版引擎的网页音频代码。在 Godot 里新增 `sound.js` 不认识的总线效果时，游戏日志会报错。
+
+部署前检查站点有没有声音。脚本像玩家一样点开始，连听 12 秒，全程低于 −60 dB 就报错。需要 Playwright 与 Chromium。
+
+```sh
+node tools/web/listen.js http://127.0.0.1:8080/
+```
+
 ## 部署
 
 仓库 Settings → Pages 使用 GitHub Actions 来源。仅允许从 `main` 部署。首次合并 [Pages 工作流](../../.github/workflows/pages.yml) 时会自动上线，后续更新 `gh-pages` 后在 Actions → Publish game and Wiki to GitHub Pages 选择 Run workflow，分支保留 `main`。也可运行以下命令。
