@@ -178,7 +178,7 @@ func _test_stair_walk(app: GameApp) -> void:
 
 func _test_audio(app: GameApp) -> void:
 	var fx := app.audio
-	check(fx.ids().size() == 216, "the baked bank keeps the 158 names of the old one and adds the hands, the lift and the road (%d)" % fx.ids().size())
+	check(fx.ids().size() == 224, "the baked bank keeps the 158 names of the old one and adds the hands, the lift and the road (%d)" % fx.ids().size())
 	check(fx.ids().has("void.ping") and fx.ids().has("death.void") and fx.ids().has("step.void"), "the playable maze has its own soundscape and death cues")
 	for id: String in ["step.tile", "step.garage", "threat.heartLow", "event.bellEnd", "event.dismissal", "death.generic", "ui.click", "anomaly.bell13", "music.box",
 			"death2.patrol.strike", "scene.fanStop", "scene.gateBeep", "scene.page", "scene.relay", "scene.swallow", "scene.tick", "scene.wiper"]:
@@ -482,6 +482,12 @@ func _test_achievement_flow(app: GameApp) -> void:
 	await _frames(3)
 	app.fact({"kind": "day", "day": 2})
 	check(app.achievements().unlocked.has("n.day2") and FileAccess.file_exists(app._profile_path()), "an unlock is stored in the profile file")
+	check(app.ui._last_notice.contains("成就："), "and announced at once in the middle of a day")
+	app.ui.show_notice("")
+	app.kill("test", "reaper", "frost_weather")
+	check(app.story().wake_pending and app.achievements().unlocked.has("n.frost_weather") and not app.ui._last_notice.contains("成就："), "one that comes with a death waits")
+	app._finish_death()
+	check(app._death_phase.is_empty() and app.ui._last_notice.contains("预知梦") and app.ui._last_notice.contains("成就："), "until the player has woken up: %s" % app.ui._last_notice)
 	app.return_to_menu()
 	app._show_achievements()
 	check(app.ui.ach_panel != null and app.ui.ach_panel.visible, "the menu opens the list")
@@ -656,9 +662,9 @@ func _test_car_route(app: GameApp) -> void:
 		check(is_instance_valid(app._death_cg) and app._death_cg.cam==app._drive_view.camera
 			and app._death_cg.cam.current and not app._drive_view.is_processing(),
 			"the wrong ramp enters the cinematic without handing the view to the walking camera")
-	check(not app.audio._pool.any(func(voice: AudioStreamPlayer) -> bool:
-		return voice.playing and voice.get_meta("sound_owner", "") == "car_engine"), "a fatal route stops the looping engine during the death scene")
+	check((app.audio.engine_pitch() > 0.0) == is_instance_valid(app._death_cg), "a fatal route hands the running engine to its death scene, and stops it where there is none")
 	app._finish_death()
+	check(app.audio.engine_pitch() == 0.0, "nothing is left running behind the card")
 	check(app.ui.death_panel.visible and not app.driving() and app._drive_view == null and app.player.camera.current,
 		"the terminal death card releases the road camera and the cabin")
 	app._load_save_result(mid_ramp)

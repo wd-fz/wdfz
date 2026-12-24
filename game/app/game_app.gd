@@ -35,6 +35,7 @@ var _enter_cool := 0.0
 var _audio_period := ""
 var _bolt_next := 6.0
 var _drive_view: CarChaseView
+var _drive_sounds := DriveSounds.new()
 var _at_wheel := false
 var playtest := Playtest.new()
 var atmosphere_view := AtmosPresentation.new()
@@ -350,6 +351,10 @@ func _save_profile(from: AchievementsModule) -> void:
 		file.close()
 
 
+## Unlocked while a last scene had the stage: announced by whatever comes after it.
+var _unlocked_late: Array[Dictionary] = []
+
+
 ## Report one fact; unlocked entries are announced and the profile is stored.
 func fact(f: Dictionary) -> void:
 	if is_instance_valid(lan) and lan.active(): return
@@ -362,9 +367,23 @@ func fact(f: Dictionary) -> void:
 	rules_dlc_flow.fact(f)
 	ach.fact(f, runscore() != null and runscore().trusted and not rules_dlc_flow.module().active())
 	for e: Dictionary in ach.take_events():
-		ui.show_notice("成就：%s" % e["name"])
-		audio.achieve(String(e.get("tier", "n")))
+		if story().over() or not _death_phase.is_empty(): _unlocked_late.append(e)
+		else:
+			ui.show_notice("成就：%s" % e["name"])
+			audio.achieve(String(e.get("tier", "n")))
 		_save_profile(ach)
+
+
+## One sound for all of them, the rarest. Returns their names.
+func _announce_late() -> PackedStringArray:
+	var names := PackedStringArray()
+	var best := -1
+	for e: Dictionary in _unlocked_late:
+		names.append(String(e["name"]))
+		best = maxi(best, ["n", "e", "p", "h"].find(String(e.get("tier", "n"))))
+	_unlocked_late.clear()
+	if best >= 0: audio.achieve(["n", "e", "p", "h"][best])
+	return names
 
 
 func _show_achievements() -> void:
@@ -916,6 +935,7 @@ func _install_session(candidate: GameSession, pose: Dictionary) -> void:
 	ui.glass.state.restore_limiter(_read_side(mark_file) if not mark_file.is_empty() else null)
 	_map_route = ""
 	_stream_tick = 0.0
+	_unlocked_late.clear()
 	_load_profile(achievements())
 	_leave_drive()
 	if campus() != null and garage() != null:
@@ -2821,9 +2841,7 @@ func kill(msg: String, fx: String, source: String, retargeted: bool = false) -> 
 		return
 	_set_device_brightness(-1)
 	if driving() or source == "car_chase" or source in CarChaseRules.DEATHS:
-		audio.stop_owned("car_engine")
-		audio.drive_pursuit(0.0, 0.0, 0.0)
-		audio.stop_owned("car_radio")
+		_quiet_drive()  # but for the engine: the death scene takes it over
 	knife().cap.clear()
 	ui.crack_glass()
 	_clear_talent_view()
@@ -2929,6 +2947,7 @@ func _start_death_cg(fx: String, variant: String = "full") -> void:
 		world = _drive_view
 		eye = _drive_view.camera
 	if not DeathCG.has(fx) or DisplayServer.get_name() == "headless":
+		audio.stop_owned(AudioFx.ENGINE)
 		return
 	_death_cg = DeathCG.new()
 	_death_cg.name = "DeathCG"
@@ -2992,8 +3011,10 @@ func _present_dream_wake(left: int, notice := "") -> void:
 		else:
 			resume_game()
 			Input.mouse_mode = previous_mouse
-		ui.show_notice(notice if not notice.is_empty() else "……我猛地抬起头，后背全是汗。我还坐在自己的位子上。\n刚才那些——是梦吗？可我记得每一条走廊。\n" +
-			("预知梦 · 还能再醒 %d 次" % left if left > 0 else "预知梦 · 下一次，不会再醒了"))
+		var text := notice if not notice.is_empty() else "……我猛地抬起头，后背全是汗。我还坐在自己的位子上。\n刚才那些——是梦吗？可我记得每一条走廊。\n" + \
+			("预知梦 · 还能再醒 %d 次" % left if left > 0 else "预知梦 · 下一次，不会再醒了")
+		var fresh := _announce_late()
+		ui.show_notice(text if fresh.is_empty() else text + "\n成就：" + "、".join(fresh))
 	if DisplayServer.get_name() == "headless":
 		resume_waking.call()
 		return
@@ -3043,6 +3064,7 @@ func _finish_death() -> void:
 	_death_phase = "card"
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	ui.show_death_card(fate.death_msg, fate.epitaph(), fate.cause(), StoryModule.hints(_read_death_log()), achievements().run_new_labels() if achievements() != null else PackedStringArray(), _death_score_line(), fate.death_source, int(_read_death_log().get("sources",{}).get(fate.death_source,0)) == 1)
+	_announce_late()
 
 
 ## Player state the patroller reads (old S / HIDE / Inspection state).
@@ -3289,8 +3311,16 @@ func _audio_aside(delta: float) -> void:
 	if audio == null or school() == null or campus() == null: return
 	var ctx := _audio_place()
 	var held := knife_flow.captured()
-	if story().over() and not lan.spectating(): ctx["dead"] = true
-	elif is_instance_valid(_drive_view): ctx["road"] = clampf(float(garage().chase["speed"]) / CarChaseRules.MAX_SPEED, 0.0, 1.0) if garage().chase is Dictionary else 0.0
+	var on_road := is_instance_valid(_drive_view)
+	if story().over() and not lan.spectating():
+		ctx["dead"] = true
+		if is_instance_valid(_death_cg): ctx["held"] = _death_cg.held()
+		if on_road: ctx["road"] = 0.0
+	elif on_road:
+		ctx["road"] = 0.0
+		if garage().chase is Dictionary:
+			ctx["road"] = clampf(float(garage().chase["speed"]) / CarChaseRules.MAX_SPEED, 0.0, 1.0)
+			_drive_sounds.step(audio, garage().chase, delta)
 	elif exam_flow.normal_classroom(): ctx["exam"] = true
 	else: ctx.merge({"staged": true, "chase": held, "threat": held, "body": float(_sense_view.get("breath", 0.0)) if held else 0.0,
 		"bpm": float(_sense_view.get("bpm", 0.0)) if held else 0.0, "horror_audio": float(settings.get_int("horror_audio")) / 100.0})
@@ -6400,10 +6430,19 @@ func _show_drive(driver: bool) -> void:
 	_drive_view.shake_enabled = player.view_motion.shake_enabled
 	_drive_view.shake_strength = player.view_motion.shake_strength
 	_drive_view.camera.make_current()
-	audio.play("scene.engine", {"owner": "car_engine", "loop": true})
+	_drive_sounds = DriveSounds.new()
+	audio.play("scene.engine", {"owner": AudioFx.ENGINE, "loop": true})
 
 
-func _leave_drive() -> void:
+## Everything of the drive but its engine falls silent.
+func _quiet_drive() -> void:
+	audio.stop_owned("car_radio")
+	audio.drive_pursuit(0.0, 0.0, 0.0)
+	_drive_sounds.stop(audio)
+
+
+## `engine_on`: it goes on turning, for the death scene that comes next.
+func _leave_drive(engine_on: bool = false) -> void:
 	_at_wheel = false
 	ui.set_drive_controls("")
 	ui.show_drive_incident("", false)
@@ -6419,9 +6458,8 @@ func _leave_drive() -> void:
 	if world != null:
 		world.visible = true
 	if audio != null:
-		audio.stop_owned("car_radio")
-		audio.stop_owned("car_engine")
-		audio.drive_pursuit(0.0, 0.0, 0.0)
+		_quiet_drive()
+		if not engine_on: audio.stop_owned(AudioFx.ENGINE)
 
 
 func driving() -> bool:
@@ -6464,13 +6502,13 @@ func _reply_drive() -> void:
 
 func _drive_incident(kind: String) -> void:
 	if not is_instance_valid(_drive_view): return
-	if settings.get_int("horror_audio") != 0:
+	if kind == "bump_contact": audio.play("scene.hump", {"k": clampf(float(garage().chase["speed"]) / 16.0, 0.4, 1.0) if garage().chase is Dictionary else 0.6})
+	elif settings.get_int("horror_audio") != 0:
 		match kind:
 			"windscreen": audio.play("world.creak", {"k": .42})
 			"road_repeat": audio.play("dread.radio", {"k": .24, "owner":"car_radio"})
 			"rear_tap": audio.play("dread.knock", {"k": .48, "pan": -.36})
 			"rear_breath", "reply_missed": audio.play("threat.breath", {"k": .46, "pan": .48})
-			"bump_contact": audio.play("foley.bump", {"k": .60})
 	_drive_view.incident_impact(kind)
 
 
@@ -6654,6 +6692,7 @@ func _reach_ending(id: String) -> void:
 		ui.show_ending(String(card["title"]), String(card["tag"]), card["lines"], meta, achievements().run_new_labels() if achievements() != null else PackedStringArray(),
 			"rated" if bool(_last_result.get("rated", false)) else ("debug" if bool(_last_result.get("debug", false)) else ""), memory, card.evidence)
 		ui.set_ending_wake(fake and not terminal_false)
+		_announce_late()
 	if id in ["dismissal","cyber","international","car"] and session != null and session.world_id != "out" and DisplayServer.get_name() != "headless":
 		# The last stage of the dismissal is the real campus at the north gate: take the player outside first, then play (Engine.beginOutsideStage).
 		var gate := EndingCut.gate_scene(CampusData.campus(), "n")
@@ -7132,7 +7171,6 @@ func _process(delta: float) -> void:
 		if in_car and garage() != null and garage().chase is Dictionary:
 			var drive: Dictionary = garage().chase
 			steer = float(drive.get("steering", 0.0))
-			audio.set_owned_pitch("car_engine", lerpf(1.0, 2.2, float(drive["speed"]) / CarChaseRules.MAX_SPEED))
 			var pursuit := clampf(float(drive["pursuit"]) / CarChaseRules.PURSUIT_LIMIT, 0.0, 1.0)
 			audio.drive_pursuit(delta, pursuit if shown else 0.0, float(settings.get_int("horror_audio")) / 100.0)
 		_hands.set_driving(in_car and _at_wheel, steer)

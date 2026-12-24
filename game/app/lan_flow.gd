@@ -657,7 +657,7 @@ func _snapshot(data: Dictionary) -> void:
 	if boarded:
 		_reset_local_modals()
 		app._reset_sensory()
-	if app._drive_view != null and not current.get("vehicle", false): app._leave_drive()
+	if app._drive_view != null and not current.get("vehicle", false): app._leave_drive(app.story().dead and not _death_seen)
 	if app.story().dead and app.story().ended.is_empty() and not _death_seen:
 		_death_seen = true
 		_death_t = 0.0
@@ -832,9 +832,9 @@ func _event(e: Dictionary) -> void:
 			var id := DeathCG.resolve(String(e.source),String(e.fx))
 			if id == "": return
 			var owner := "peer_death_%d" % Time.get_ticks_usec()
-			var tail: Array = DeathCueSheet.script_for(id).back()
-			app.audio.play(String(tail[1]),{"k":.43,"owner":owner,"pos":Vector3(p[0],p[1]+1.4,p[2]),"lp":.45})
-			get_tree().create_timer(1.2).timeout.connect(app.audio.stop_owned.bind(owner))
+			var last := DeathCueSheet.last_sound(id)
+			app.audio.play(String(last[0]),{"k":.43,"owner":owner,"pos":Vector3(p[0],p[1]+1.4,p[2]),"lp":.45})
+			get_tree().create_timer(float(last[1])).timeout.connect(app.audio.fade_owned.bind(owner))
 		"seat_witness":
 			if app.session.world_id != "teach1" or app.story().over(): return
 			var left := minf(6.0, float(e["expires"]) - app.school().active_seconds)

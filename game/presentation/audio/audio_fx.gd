@@ -59,6 +59,12 @@ const AROUND_M := 9.0
 ## The recording of the long bell runs a little over this, so one section covers the start of the next.
 const BELL_SECTION_SEC := 12.0
 const READ_AGAIN_SEC := 60.0
+const ENGINE := "car_engine"    # the voice that belongs to the car
+const ENGINE_LUFS := -31.0      # as it idles: under the tyres, the rail, and whatever runs behind the car
+## A small sound is levelled for a walk through the building. Alone in the dark it has to carry the picture:
+## there every one of them reaches this much (LUFS) when it is asked for at CLOSE_K.
+const CLOSE_UP := -32.0
+const CLOSE_K := 0.45
 
 var volume := 0.7:
 	set(value):
@@ -93,6 +99,7 @@ var _next3 := 0
 var _next_tail := 0
 var _look := 0
 var _drive_step_t := 0.0
+var _aboard := false            # at the wheel: whatever has a direction comes along with the car
 var _beds: Dictionary = {}      # name → {player, gain}
 var _stands: Dictionary = {}    # name → {player, gain, at}: loops that stand in the world
 var _began := false             # a loop has started in this picture
@@ -428,7 +435,7 @@ func play(id: String, opts: Dictionary = {}) -> bool:
 	var stream := _stream("sfx/" + String(take["file"]), looped)
 	if looped and id == "scene.engine":     # the recipe starts the car; this one is running
 		stream = loop_of("engine")
-		db = float(_index["beds"]["engine"]["db"]) - 36.0 + linear_to_db(k)
+		db = _engine_db(k)
 	var voice: Node = null
 	var cam := _ear()
 	var from := _from(opts, cam)
@@ -441,7 +448,7 @@ func play(id: String, opts: Dictionary = {}) -> bool:
 		# The further off, the more of what arrives is the building: distance takes little from its answer.
 		room_db = far_db * 0.2 if from["look"] else clampf(linear_to_db(float(from["far"]) / 2.0) * 0.5, 0.0, 6.0)
 	if not from.is_empty() and not bool(d.get("stereo", false)):
-		voice = _place_voice(stream, from, db, lp, bus == "SceneClose", MOVES.get(id, 0.0))
+		voice = _place_voice(stream, from, db, lp, bus == "SceneClose", MOVES.get(id, 0.0), float(opts.get("passes", 0.0)))
 	else:
 		# A stereo take is a whole moment around the listener: it keeps its own directions.
 		var flat := _pool[_free(_pool, _next)]
@@ -469,6 +476,14 @@ func play(id: String, opts: Dictionary = {}) -> bool:
 
 func _ear() -> Camera3D:
 	return get_viewport().get_camera_3d() if is_inside_tree() and get_viewport() != null else null
+
+
+## How much more of a small sound a scene without any other needs.
+func close_up(id: String) -> float:
+	var d: Dictionary = (_index.get("sfx", {}) as Dictionary).get(id, {})
+	if d.is_empty(): return 1.0
+	var lufs := float(d["lu"]) + OUTPUT_GAIN_DB + (STEP_TRIM_DB if d["cat"] == "step" else 0.0) + linear_to_db(CLOSE_K)
+	return db_to_linear(maxf(0.0, CLOSE_UP - lufs))
 
 
 ## Where a request is heard from, or nothing: the point, its reference distance and, when loudness
@@ -506,7 +521,8 @@ func _free(pool: Array, from: int) -> int:
 	return from
 
 
-func _place_voice(stream: AudioStream, from: Dictionary, db: float, lp: float, close: bool, speed: float) -> AudioStreamPlayer3D:
+## `speed`: it crosses in front, either way. `passes`: from ahead to behind, level with the ear halfway through.
+func _place_voice(stream: AudioStream, from: Dictionary, db: float, lp: float, close: bool, speed: float, passes: float = 0.0) -> AudioStreamPlayer3D:
 	var cam := _ear()
 	var p3 := _pool3[_free(_pool3, _next3)]
 	_next3 = (_pool3.find(p3) + 1) % _pool3.size()
@@ -532,7 +548,13 @@ func _place_voice(stream: AudioStream, from: Dictionary, db: float, lp: float, c
 	var going := Vector3.ZERO
 	if speed > 0.0 and not bool(from["look"]):
 		going = (p3.global_position - cam.global_position).cross(Vector3.UP).normalized() * speed * (1.0 if _rng.randf() < 0.5 else -1.0)
-		p3.global_position -= going * stream.get_length() * 0.5
+	elif passes > 0.0 and cam != null:
+		going = cam.global_basis.z.normalized() * passes
+	p3.global_position -= going * stream.get_length() * 0.5
+	p3.remove_meta(&"seat")
+	if _aboard and cam != null and not bool(from["look"]):
+		p3.set_meta(&"seat", cam.global_transform.affine_inverse() * p3.global_position)
+		going = cam.global_basis.inverse() * going
 	p3.set_meta(&"going", going)
 	if cam != null: SoundField.point(p3, cam.global_transform, _enclosed * 0.45)
 	return p3
@@ -579,7 +601,12 @@ func _process(delta: float) -> void:
 	var ear := cam.global_transform
 	for voice: AudioStreamPlayer3D in _pool3:
 		if not voice.playing: continue
-		voice.global_position += (voice.get_meta(&"going", Vector3.ZERO) as Vector3) * delta
+		var going := (voice.get_meta(&"going", Vector3.ZERO) as Vector3) * delta
+		if voice.has_meta(&"seat"):
+			voice.set_meta(&"seat", (voice.get_meta(&"seat") as Vector3) + going)
+			voice.global_position = ear * (voice.get_meta(&"seat") as Vector3)
+		else:
+			voice.global_position += going
 		SoundField.point(voice, ear, _enclosed * 0.45)
 	# One voice a frame looks again for what stands between.
 	_look = (_look + 1) % _pool3.size()
@@ -644,12 +671,37 @@ func change_moment() -> void:
 			_voice_fades.erase(voice))
 
 
-func set_owned_pitch(owner_id: String, pitch: float) -> void:
+func _owned(owner_id: String) -> Node:
 	for pool: Array in [_pool, _pool3]:
 		for voice: Node in pool:
-			if voice.playing and voice.get_meta("sound_owner", "") == owner_id:
-				voice.pitch_scale = pitch
-				return
+			if voice.playing and not _voice_fades.has(voice) and voice.get_meta("sound_owner", "") == owner_id: return voice
+	return null
+
+
+## The car's engine, from the seats: one voice for as long as it runs, so a scene can take it over without
+## a gap. How high it turns, and how much of it is left; the last of it is the end of it.
+func engine(pitch: float, k: float = 1.0) -> void:
+	var voice := _owned(ENGINE)
+	if voice == null: return
+	if k < 0.004:
+		stop_owned(ENGINE)
+		return
+	voice.pitch_scale = maxf(0.05, pitch)
+	voice.volume_db = _engine_db(k)
+
+
+## How high it turns for how fast the car goes (0..1), as the rev counter shows it.
+static func revs(pace: float) -> float:
+	return lerpf(1.0, 2.2, pace)
+
+
+func engine_pitch() -> float:
+	var voice := _owned(ENGINE)
+	return voice.pitch_scale if voice != null else 0.0
+
+
+func _engine_db(k: float) -> float:
+	return bed_level("engine", ENGINE_LUFS, false) + linear_to_db(k)
 
 
 ## Stop every one-shot of a category (or all), revoking pending fades and delayed plays.
@@ -768,7 +820,7 @@ func drive_pursuit(delta: float, near: float, intensity: float) -> void:
 	_drive_step_t = lerpf(.9, .28, near)
 	play("step.road", {"owner": "car_pursuit", "bearing": PI + _rng.randf_range(-.6, .6),
 		"lp": lerpf(.45, .75, near), "pitch": lerpf(.84, .98, near),
-		"k": intensity * lerpf(.35, 1.0, near)})
+		"k": intensity * lerpf(.7, 2.2, near)})
 
 
 ## tune: AtmosModule.bell_tune (A5) — only the last note sinks / lengthens as the days pass.
@@ -974,9 +1026,9 @@ func _place_kind(dt: float, ctx: Dictionary, scene: String, out: bool) -> String
 
 
 ## Inside a locker the world is behind a steel door.
-func _enclose(dt: float, on: bool) -> void:
+func _enclose(dt: float, amount: float) -> void:
 	var was := _enclosed
-	_enclosed = move_toward(_enclosed, 1.0 if on else 0.0, dt / 0.35)
+	_enclosed = move_toward(_enclosed, amount, dt / 0.35)
 	var beds := AudioServer.get_bus_index("Beds")
 	AudioServer.set_bus_effect_enabled(beds, 0, _enclosed > 0.05)
 	(AudioServer.get_bus_effect(beds, 0) as AudioEffectLowPassFilter).cutoff_hz = lerpf(9000.0, 700.0, _enclosed)
@@ -1011,14 +1063,19 @@ func update(delta: float, ctx: Dictionary) -> void:
 	var dead := bool(ctx.get("dead", false))
 	var duck_k := 0.05 if ducking() else 1.0
 	_hush = 0.08 if ducking() else (0.2 if dead else INF)
-	_enclose(delta, bool(ctx.get("hiding", false)))
+	var held: Dictionary = ctx.get("held", {}) if dead else {}
+	_aboard = ctx.has("road")
+	_enclose(delta, maxf(1.0 if bool(ctx.get("hiding", false)) else 0.0, float(held.get("under", 0.0))))
 	if bool(ctx.get("menu", false)):
 		_menu(delta, duck_k)
+		return
+	if dead:
+		_last_sound(delta, ctx, held)
 		return
 	if ctx.has("road"):
 		_road(delta, float(ctx["road"]), duck_k)
 		return
-	var on := ambience and not dead
+	var on := ambience
 	var scene := String(ctx.get("scene", ""))
 	_scene = scene
 	if scene == "lift_dream":
@@ -1068,6 +1125,22 @@ func update(delta: float, ctx: Dictionary) -> void:
 	else: _ambient(delta, ctx, out, night, garage, an, tension, rain_on, cover)
 
 
+## Everything falls silent except the one thing the scene holds on to: the rain, a lamp, the wind. `held` names
+## it with its loudness; its `under` closes over it, as water does.
+func _last_sound(dt: float, ctx: Dictionary, held: Dictionary) -> void:
+	var scene := String(ctx.get("scene", ""))
+	_scene = scene
+	_set_space("void" if scene == "lift_dream" else ("out" if ctx.has("road") else _place_kind(dt, ctx, scene, bool(ctx.get("out", false)))))
+	for name: String in _beds:
+		if not held.has(name): _bed(name, 0.0, 0.2, dt)
+	for name: String in held:
+		if name != "under": _bed(name, loud(float(held[name])), 0.05, dt)
+	_leave_stands(dt)
+	_body(dt, ctx)
+	_steps(dt, ctx)
+	_patrol(dt, ctx)
+
+
 ## A class at work on an ordinary morning: a page turns, somewhere outside the window the day goes on.
 func _classroom(delta: float) -> void:
 	_next_settle -= delta
@@ -1079,12 +1152,14 @@ func _classroom(delta: float) -> void:
 		play(["campus.bird", "campus.whistle", "campus.car"][_rng.randi() % 3], _fixed("window", 14.0).merged({"k": 0.5, "lp": 0.5}))
 
 
-## At the wheel, outside the school: the air rushing past, and nothing of the place that was left behind.
+## At the wheel, outside the school: the air rushing past, the road under the floor, and nothing of the place that
+## was left behind.
 func _road(dt: float, speed: float, duck_k: float) -> void:
 	for name: String in _beds:
-		if name != "wind": _bed(name, 0.0, 0.5, dt)
+		if name not in ["wind", "rumble"]: _bed(name, 0.0, 0.5, dt)
 	_leave_stands(dt)
 	_bed("wind", loud(lerpf(-46.0, -33.0, speed)) * duck_k if ambience else 0.0, 0.5, dt)
+	_bed("rumble", loud(lerpf(-52.0, -35.0, speed)) * duck_k if ambience else 0.0, 0.5, dt)
 	_set_space("out")
 
 

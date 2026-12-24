@@ -122,10 +122,11 @@ func sound_position(cue := "") -> Vector3:
 	if mist!=null: return mist.sound_position(cue)
 	if twin!=null: return twin.sound_position(cue)
 	if ritual!=null: return ritual.chalk.global_position
-	if flood!=null and is_instance_valid(_coda) and _coda.visible:
-		return flood.last.global_position
-	if waste!=null and (not is_instance_valid(_coda) or not _coda.visible): return waste.sound_position()
-	if lift_car!=null and is_instance_valid(_coda) and _coda.visible:
+	if flood!=null and afterwards(): return flood.last.global_position
+	if _sedan!=null and afterwards():
+		return _sedan.light.global_position if _sedan.lane else _sedan.car.global_position+Vector3.UP*.9
+	if waste!=null and not afterwards(): return waste.sound_position()
+	if lift_car!=null and afterwards():
 		return lift_car.landing.sill.to_global(Vector3(0,2.191,-.145))
 	if laughter!=null:
 		if laughter.speaker<0: return root.to_global(Vector3(0,0,.21))
@@ -133,6 +134,11 @@ func sound_position(cue := "") -> Vector3:
 	if is_instance_valid(_attacker): return _attacker.global_position+Vector3.UP*1.4
 	if is_instance_valid(_gaze) and _gaze.is_visible_in_tree(): return _gaze.global_position
 	return focus.global_position if is_instance_valid(focus) else root.to_global(Vector3(0,0,1))
+
+
+## The last picture, of what is left: somewhere else, a moment later.
+func afterwards() -> bool:
+	return is_instance_valid(_coda) and _coda.visible
 
 
 func _player_double(at: Vector3, parent: Node3D = null) -> StudentAvatar:
