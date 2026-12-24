@@ -32,7 +32,7 @@ node tools/web/listen.js http://127.0.0.1:8080/
 gh workflow run pages.yml --repo wd-fz/wdfz --ref main
 ```
 
-构建任务以只读权限提取 `gh-pages` 当前快照，在日志中打印站点提交号，核对启动文件、Wiki、WASM 大小以及游戏分片的偏移、长度与 SHA-256。校验通过后，部署任务把该快照发布到 [游戏首页](https://wd-fz.github.io/wdfz/) 和 [玩家 Wiki](https://wd-fz.github.io/wdfz/wiki/)。上线后在浏览器确认进入中文菜单和开场考试，并试用 Wiki 搜索。
+构建任务以只读权限提取 `gh-pages` 当前快照，在日志中打印站点提交号，核对启动文件、Wiki、WASM 大小以及游戏分片的偏移、长度与 SHA-256。校验通过后，部署任务把该快照发布到 [游戏首页](https://wd-fz.github.io/wdfz/) 和 [玩家 Wiki](https://wd-fz.github.io/wdfz/wiki/)。上线后在浏览器确认进入中文菜单和开场考试，试用 Wiki 搜索，并对公网网址再运行一次 `listen.js`。
 
 ## 单独更新玩家手册
 
