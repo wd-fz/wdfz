@@ -130,7 +130,7 @@ function snippet(r, ts) {
 const NEWS = {
   date: '2026-12-23',
   items: [
-    { kind: 'pr', state: '待试听', title: '全部音效重做', body: link('#124', 'pull/124') + ' 重做 216 种音效和 27 条环境循环。校园更安静，怪声有固定的方位和远近，隔着墙会变闷。走廊、楼梯间和车库各有自己的回响，手电、柜子和纸张等动作补上了声音。' + link('新旧录音对照图', 'blob/786d2a7d52a468ff1d79b8849275f07f846cb2ee/pictures/声音重做/README.md') + '　' + link('#129', 'pull/129') + ' 让声音提前读好，消除转头时的轻微爆点，并修好网页版没有声音（待部署）。尚无真人试听。' },
+    { kind: 'pr', state: '待试听', title: '全部音效重做', body: link('#124', 'pull/124') + ' 重做 216 种音效和 27 条环境循环。校园更安静，怪声有固定的方位和远近，隔着墙会变闷。走廊、楼梯间和车库各有自己的回响，手电、柜子和纸张等动作补上了声音。' + link('新旧录音对照图', 'blob/786d2a7d52a468ff1d79b8849275f07f846cb2ee/pictures/声音重做/README.md') + '　' + link('#129', 'pull/129') + ' 让声音提前读好，消除转头时的轻微爆点，并修好网页版没有声音，网页版已重新部署。尚无真人试听。' },
     { kind: 'pr', state: '待实机', title: '穿过传送门与档案精修', body: link('精修 #127', 'pull/127') + '　' + link('原帧对照', 'blob/265d66397200ad6cee46c7f06a903ffcbf8d78b1/pictures/档案精修/README.md') + '　复拍实验室三种状态和完整穿越，出口随镜头前进逐渐打开。现场、独立布景与九档结算附同进度对照。真机表现待验。' },
     { kind: 'pr', state: '待实机', title: '首次进楼与档案重播', body: link('#128', 'pull/128') + ' 入校时按余量预绘行政楼、车库与实验楼入口。档案等画面就绪再启动声音和镜头。首次准备仍需时间。' + link('查看测量方法和限制', 'blob/main/docs/plan/first-draw.md') },
     { kind: 'pr', state: '待实机', title: '档案重播准备与镜头卡顿', body: link('#126', 'pull/126') + ' 支持加载中返回，提前准备教室与街道。' + link('分段耗时和剩余长帧', 'blob/main/docs/plan/cinematic-performance.md') },
