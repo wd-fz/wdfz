@@ -5,7 +5,7 @@ import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(os.path.dirname(os.path.dirname(HERE)), "assets", "audio", "CREDITS.md")
-PLACES = {"anomaly": "异象", "beds": "环境循环", "common": "共用", "death": "死亡", "event": "铃声与事件", "foley": "动作", "scene": "过场与设备",
+PLACES = {"anomaly": "异象", "beds": "环境循环", "common": "共用", "death": "死亡", "event": "铃声与事件", "foley": "动作", "scene": "过场与设备", "road": "开车",
           "steps": "脚步", "threat": "威胁", "ui": "界面与音乐", "world": "零星环境声", "material": "共用", "space": "空间"}
 
 

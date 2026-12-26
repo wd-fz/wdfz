@@ -8,7 +8,7 @@
 
 ```bash
 export WDFZ_AUDIO_CACHE=~/.cache/wdfz-audio
-python tools/audio_bake/fetch.py                          # 下载 274 段录音（约 194 MB）和头部传递函数，逐个核对 SHA-256
+python tools/audio_bake/fetch.py                          # 下载 288 段录音（约 203 MB）和头部传递函数，逐个核对 SHA-256
 python tools/audio_bake/voices.py <Kokoro-82M-v1.1-zh 目录>  # 只需一次：生成广播、点名、低语的合成人声，另需 torch 与 kokoro
 python tools/audio_bake/bake.py --prune                   # 全部重烘，四核约两分钟
 python tools/audio_bake/bake.py --only foley.door step.   # 只烘名字以此开头的
@@ -24,7 +24,7 @@ godot --headless --path . --import                        # 导入，新文件�
 | --- | --- |
 | `bake.py` | 渲染、定响度、编码、写 `index.json` |
 | `registry.py` | 配方登记处和各类声音的响度目标 |
-| `recipes/` | 配方：脚步、动作、零星环境声、环境循环、威胁、异象、死亡、铃声、过场、界面与音乐 |
+| `recipes/` | 配方：脚步、动作、零星环境声、环境循环、威胁、异象、死亡、铃声、过场、开车、界面与音乐 |
 | `dsp.py` | 滤波、共振、包络、响度测量、无缝循环 |
 | `space.py` | 学校各处的脉冲响应：先按房间尺寸算早期反射，再接分频段衰减的尾音，左右耳用头部传递函数 |
 | `material.py`、`sources.json` | 录音的读取与登记（编号、作者、许可、SHA-256、用在哪里） |

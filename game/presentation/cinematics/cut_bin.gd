@@ -43,7 +43,7 @@ func _init(parent: Node3D, stage: DeathStage) -> void:
 	_duration = float(DeathSceneCatalog.SCENES.trash[2])
 	for event: Array in DeathCueSheet.script_for("trash"):
 		if event[1]=="dread.knock": knock_times.append(float(event[0])*_duration)
-		if event[1]=="ui.click": _click = float(event[0])*_duration
+		if event[1]=="foley.drawerShut": _click = float(event[0])*_duration
 	_noise = .22 if stage.reduced_flash else 1.
 	var fov := deg_to_rad(stage.cam.fov)*.5
 	var viewport := stage.cam.get_viewport().get_visible_rect().size

@@ -493,7 +493,7 @@ func _test_scene_beats() -> void:
 	check(fired[0] == 1, "a beat fires once, when its time comes")
 	var bank: Dictionary = (JSON.parse_string(FileAccess.get_file_as_string(AudioFx.INDEX)) as Dictionary)["sfx"]
 	var ids: Array = bank.keys()
-	for sound_id: String in ["foley.door", "threat.sting", "foley.vanish", "threat.smileBack", "threat.smileJump", "event.bigBell", "world.crackle", "scene.engine", "scene.hum", "scene.cyberEnd", "ui.click", "ui.blink", "foley.wake"]:
+	for sound_id: String in ["foley.door", "threat.sting", "foley.vanish", "threat.smileBack", "threat.smileJump", "event.bigBell", "world.crackle", "scene.engine", "scene.skid", "scene.crash", "scene.scrape", "scene.spray", "scene.rumble", "scene.hump", "scene.passing", "scene.hum", "scene.cyberEnd", "ui.click", "ui.blink", "foley.wake"]:
 		check(ids.has(sound_id), "beat sound %s is in the bank" % sound_id)
 	cg.free()
 

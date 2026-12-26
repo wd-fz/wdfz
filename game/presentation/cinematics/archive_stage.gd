@@ -396,10 +396,18 @@ func _process(dt: float) -> void:
 	if not on: return
 	elapsed += dt
 	if is_instance_valid(_stop): _stop.disabled = elapsed < .4
-	audio.update(dt,{"dead":true})
+	audio.update(dt,_mix())
 	if death != null:
 		death.update(elapsed)
 		if elapsed >= duration: _done()
+
+## What there is to hear of the place the scene is played in, and the sounds it holds on to.
+func _mix() -> Dictionary:
+	if death == null: return {"dead":true}
+	if is_instance_valid(_road): return {"dead":true,"held":death.held(),"road":0.0}
+	var scene := String(router.current.world_id)
+	return {"dead":true,"held":death.held(),"scene":scene,"out":scene=="out","stairwell":CampusData.rules().is_stairwell(scene)}
+
 
 func _input(event: InputEvent) -> void:
 	if not on or _reading_paper: return

@@ -465,6 +465,28 @@ def chalk(gen, take):
     return dsp.mix(min(1.7, t + .35), parts)
 
 
+@sfx("foley.chalkDrop", "foley", 3, vary=(.03, .08), level=-4)
+def chalk_drop(gen, take):
+    """A stick of chalk let go: one end, the other, the quick patter of both, and it rolls a little way."""
+    taps = []
+    for a in (.0, .275, .56):              # the tip meeting a hard face, before it starts to write
+        x = seg(231453, a, a + .05, 900, None, 6, 0, .0004, .02)
+        taps.append(level(x * np.exp(-np.arange(len(x)) / dsp.SR / .0065)))
+    f = [2650, 2480, 2790][take]           # a bar of plaster eight centimetres long, free at both ends
+    t, gap, g, parts = 0.0, [.165, .18, .15][take], 1.0, []
+    for i in range(9):
+        bar = [(f * r * gen.uniform(.985, 1.015), a * gen.uniform(.5, 1), s) for r, a, s in ((1, 1, .06), (2.757, .7, .032), (5.404, .4, .018))]
+        parts += [(level(dsp.modal(bar, .09, gen, .00012)), t, g * .6), (warp(pick(taps, i + take), gen, .12), t, g),
+                  (level(low_thud(gen, gen.uniform(330, 390), .05)), t, g * .1)]
+        t += gap * gen.uniform(.88, 1.12)
+        gap = max(.034, gap * .72)
+        g *= .76
+    for i in range(12):                    # over the uneven floor, slower and slower
+        parts.append((dsp.lp(warp(pick(taps, i * 2 + take), gen, .2), 5200), t, .10 * (1 - i / 14) * gen.uniform(.6, 1)))
+        t += .03 + .0045 * i * gen.uniform(.8, 1.2)
+    return dsp.fade(dsp.mix(1.5, parts), 0, .1)
+
+
 @sfx("death2.patrol.strike", "foley", 3, vary=(.045, .08), level=1)
 def register_strike(gen, take):
     """One pen stroke through a name in the hardback register."""

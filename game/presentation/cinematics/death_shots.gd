@@ -2418,7 +2418,7 @@ func _show_trash(t: float) -> void:
 	if not c.live_scene:
 		c.cam.transform = c._camera_transform
 		if c.shk==0.: c.cam.rotation.z = 0.
-		c.cue("lid",t,DeathSceneCatalog.BEATS.trash.coda[0],func() -> void: c.snd("ui.click"))
+		c.cue("lid",t,DeathSceneCatalog.BEATS.trash.coda[0],func() -> void: c.snd("foley.drawerShut"))
 
 
 func _build_lift() -> void:

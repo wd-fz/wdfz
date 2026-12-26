@@ -19,6 +19,7 @@ var _rim_shown := false
 var _live_hands: HandsView
 var _was_shown := false
 var _steer := 0.
+var stopped := 0.                      # how far the car has run down: the engine is heard with the needles
 var _needles: Array[Node3D] = []
 var _needle_angles := Vector2.ZERO
 var _asphalt := Vector3.ZERO
@@ -179,6 +180,7 @@ static func _digits() -> ArrayMesh:
 
 
 func stop_gauges(amount: float) -> void:
+	stopped = amount
 	for i in _needles.size():
 		_needles[i].rotation.z = lerpf(_needle_angles[i],2.17,amount)
 

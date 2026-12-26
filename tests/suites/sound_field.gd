@@ -379,10 +379,71 @@ func test_read_ahead() -> void:
 	fx._bed("far_wire", 0.01, 0.1, 0.1)
 	fx.get_tree().call_group(&"spare_memory", &"release_ahead")
 	check(fx._reader == null and fx.bed_playing("far_wire") and ready.call() < files.size() / 2, "short of memory, only what has been played stays")
+	var garage := {"scene": "garage1"}
+	fx.update(0.016, garage)
+	check(not fx._beds.has("pad_garage_calm") and not fx._beds.has("rumble"), "from then on no loop is read in the middle of a frame")
+	while not (fx.bed_playing("pad_garage_calm") and fx.bed_playing("rumble")) and Time.get_ticks_msec() < limit:
+		await _frames(1)
+		fx.update(0.0, garage)       # however long the thread takes, the minute below is a minute
+	check(fx.bed_playing("pad_garage_calm") and fx.bed_playing("rumble"), "they start by themselves once a thread has read them")
+	var menu := {"menu": true}
+	fx.update(AudioFx.READ_AGAIN_SEC - 1.0, menu)
+	fx.release_ahead()
+	fx.update(AudioFx.READ_AGAIN_SEC - 1.0, menu)
+	check(fx._reader == null, "every further warning puts off reading the library again")
+	fx.update(1.5, menu)
+	check(fx._reader != null, "after a quiet minute it is read again")
+	fx.release_ahead()
+	fx.update(AudioFx.READ_AGAIN_SEC + 1.0, menu)
+	check(fx._reader == null, "if that was too much, it waits longer the next time")
 	fx.read_ahead()
 	fx.queue_free()
 	await _frames(2)
 	check(not is_instance_valid(fx), "it can leave in the middle of reading")
+
+
+## Loading a save is another moment: nothing of the last one goes on ringing in it.
+func test_moments() -> void:
+	var before := root.get_camera_3d()
+	var camera := _ear()
+	var audio := AudioFx.new()
+	root.add_child(audio)
+	var hall := {"scene": "teach1", "lit": true}
+	var heard := func(id: String) -> Array: return (audio._pool + audio._pool3).filter(func(voice: Node) -> bool: return voice.playing and voice.stream.resource_path.get_file().begins_with(id))
+	for i in 12: audio.update(0.016, hall)
+	audio.play("scene.engine")
+	audio.play("dread.hum", {"pan": 0.4})
+	audio.play("ui.achieve.epic")
+	audio.play("dread.knock", {"at": 2.0})
+	audio.long_bell(true)
+	audio.update(0.016, hall)
+	check(heard.call("event.dismissal").size() == 1, "the long bell starts")
+	audio.change_moment()
+	audio.play("foley.locked")
+	for fade: Tween in audio._voice_fades.values(): fade.custom_step(0.4)
+	check(["scene.engine", "dread.hum", "event.dismissal"].all(func(id: String) -> bool: return heard.call(id).is_empty()) and audio._voice_fades.is_empty(), "what was ringing fades within a third of a second")
+	check(heard.call("ui.achieve").size() == 1 and heard.call("foley.locked").size() == 1 and audio.bed_playing("hum"), "the button, the loops and whatever the new moment brings go on")
+	audio.played.clear()
+	audio.update(13.0, hall)
+	check(not audio.played.has("dread.knock") and not audio.played.has("event.dismissal"), "and nothing that was still to come arrives")
+	# One section after another, and at once if the last one ran out behind the pause menu.
+	audio.long_bell(true)
+	audio.update(0.016, hall)
+	audio.long_bell(true)
+	audio.update(AudioFx.BELL_SECTION_SEC - 1.0, hall)
+	check(heard.call("event.dismissal").size() == 1, "one section at a time")
+	audio.update(1.1, hall)
+	check(heard.call("event.dismissal").size() == 2, "the next one starts under the end of the last")
+	for voice: Node in heard.call("event.dismissal"): voice.stop()
+	audio.update(0.016, hall)
+	check(heard.call("event.dismissal").size() == 1, "after a long pause it does not keep silent until the next section")
+	audio.stop_all()
+	audio.update(13.0, {"menu": true})
+	check(heard.call("event.dismissal").is_empty(), "it does not come back in the menu")
+	audio.queue_free()
+	camera.queue_free()
+	if is_instance_valid(before): before.make_current()
+	await _frames(2)
 
 
 ## A stand-in for tools/web/sound.js: keeps what it is told.
@@ -410,7 +471,7 @@ func test_browser() -> void:
 	check(is_equal_approx(page.said["Master"][1]["after_db"], AudioFx.OUTPUT_GAIN_DB) and page.said["Beds"][0]["hz"] == null
 		and AudioServer.get_bus_name(int(page.said["Beds"][1]["to"])) == "Sfx", "with its gain, its switch and the bus it listens to")
 	fx._set_space("garage")
-	fx._enclose(1.0, true)
+	fx._enclose(1.0, 1.0)
 	fx.ear_pressure(1.0)
 	check(is_equal_approx(page.said["Room"][0]["size"], AudioFx.SPACES["garage"]["size"]) and is_equal_approx(page.said["Beds"][0]["hz"], 700.0)
 		and page.said["AtmosWorld"][0]["hz"] != null, "and again when the room, the locker door or the pressure changes")
@@ -439,20 +500,359 @@ func test_browser() -> void:
 	await _frames(2)
 
 
+## The road: what the tyres, the rail and the others on it say, and a cabin that carries its own directions.
+func test_road() -> void:
+	var before := root.get_camera_3d()
+	var camera := _ear()
+	var fx := AudioFx.new()
+	root.add_child(fx)
+	fx._rng.seed = 3
+	var road := DriveSounds.new()
+	var d := CarChaseRules.new_state()
+	d.merge({"speed": 20.0, "hp": 3, "incidents": {"active": {}}}, true)
+	var ride := func(seconds: float, change: Dictionary = {}) -> Array:
+		fx.played.clear()
+		d.merge(change, true)
+		for i in roundi(seconds * 60.0): road.step(fx, d, 1.0 / 60.0)
+		return fx.played.duplicate()
+	var event := func(kind: String, more: Dictionary = {}) -> Dictionary:
+		return {"incidents": {"active": {"id": 1, "kind": kind, "remaining": 3.0, "duration": 3.0, "at": 0.0, "blocked": 1, "crossing": false}.merged(more, true)}}
+	fx.play("scene.engine", {"owner": AudioFx.ENGINE, "loop": true})
+	var same := d.duplicate(true)
+	check(ride.call(1.0).is_empty() and is_equal_approx(fx.engine_pitch(), AudioFx.revs(20.0 / CarChaseRules.MAX_SPEED)), "on an even road there is only the engine, as high as the needle says")
+	check(ride.call(0.5, {"hp": 2}) == ["scene.crash"], "a barrier is one blow: %s" % [fx.played])
+	check(ride.call(0.1, {"hp": 1, "x": 2.2, "scraping": true}) == ["scene.scrape", "scene.hump"], "the rail gives a scrape instead: %s" % [fx.played])
+	var rubbing: Array = ride.call(3.0)
+	check(rubbing.size() in [2, 3] and rubbing.all(func(id: String) -> bool: return id == "scene.scrape"), "which goes on for as long as the car leans on it: %s" % [rubbing])
+	check(ride.call(0.5, {"scraping": false}).is_empty() and fx._owned(DriveSounds.RAIL) == null, "and stops when it comes away")
+	check(ride.call(1.0, event.call("skid")) == ["scene.spray"] and ride.call(1.0, event.call("rough")) == ["scene.rumble"], "standing water and broken asphalt are told apart")
+	check(ride.call(0.5, {"incidents": {"active": {}}}).is_empty() and fx._owned(DriveSounds.ROAD) == null, "neither outlasts its stretch of road")
+	ride.call(3.0, {"speed": 29.0})
+	fx.played.clear()
+	for i in 80:
+		d["speed"] = maxf(0.0, float(d["speed"]) - 11.0 / 60.0)
+		road.step(fx, d, 1.0 / 60.0)
+	check(fx.played == ["scene.skid"], "braking hard squeals, once: %s" % [fx.played])
+	ride.call(5.0, {"speed": 26.0})
+	check(ride.call(0.3, {"steering": -1.0, "lateralSpeed": -0.4}) == ["scene.skid"], "so does tearing the wheel round")
+	ride.call(2.0, {"steering": 0.0, "lateralSpeed": 0.0, "speed": 28.0})
+	var turned := fx.engine_pitch()
+	ride.call(1.0 / 60.0, {"speed": 14.0})
+	var after := fx.engine_pitch()
+	ride.call(1.0)
+	check(after > turned * 0.9 and absf(fx.engine_pitch() - AudioFx.revs(14.0 / CarChaseRules.MAX_SPEED)) < 0.01, "what stops the car does not stop its engine in the same instant (%.2f, %.2f, %.2f)" % [turned, after, fx.engine_pitch()])
+	# The other car keeps coming at ten metres a second.
+	d.merge({"steering": 0.0, "lateralSpeed": 0.0, "speed": 20.0, "x": -1.0, "distance": 0.0}, true)
+	d.merge(event.call("oncoming", {"id": 2, "at": 100.0, "remaining": 4.5}), true)
+	fx.played.clear()
+	var meets := -1.0
+	for i in 400:
+		var e: Dictionary = d["incidents"]["active"]
+		e["remaining"] = maxf(0.0, float(e["remaining"]) - 1.0 / 60.0)
+		d["distance"] = float(d["distance"]) + 20.0 / 60.0
+		road.step(fx, d, 1.0 / 60.0)
+		if not fx.played.is_empty() and meets < 0.0: meets = (float(e["at"]) + float(e["remaining"]) * 10.0 - float(d["distance"])) / 30.0
+	check(fx.played == ["scene.passing"] and absf(meets - DriveSounds.NEAREST_SEC) < 0.04, "a car that comes the other way is loudest as it goes by (%.2f s)" % meets)
+	d.merge({"distance": 0.0, "speed": 0.0}, true)
+	d.merge(event.call("crossing", {"id": 3, "at": 12.0, "crossing": true}), true)
+	var walk: Array = ride.call(2.0)
+	check(walk.size() == 4 and walk.all(func(id: String) -> bool: return id == "step.road"), "whoever crosses in front is heard through the glass")
+	d.merge(same, true)
+	ride.call(2.0)
+	check(d == same, "none of it changes the drive")
+	road.stop(fx)
+	# Directions inside belong to the seats, not to the road that is left behind.
+	var travels := func(ctx: Dictionary) -> float:
+		fx.update(0.1, ctx)
+		camera.global_transform = Transform3D.IDENTITY
+		fx.play("dread.knock", {"pan": -0.5})
+		var voice := _last(fx)
+		var seat := camera.to_local(voice.global_position)
+		camera.global_transform = Transform3D(Basis(Vector3.UP, 0.4), Vector3(3, 0, -40))
+		fx._process(0.0)
+		return camera.to_local(voice.global_position).distance_to(seat)
+	check(travels.call({"road": 0.5}) < 0.01, "a knock on the rear window comes along with the car")
+	check(travels.call({"scene": "teach1"}) > 5.0, "one in the building stays where it was")
+	fx.update(0.1, {"road": 0.5})
+	camera.global_transform = Transform3D.IDENTITY
+	fx.play("scene.passing", {"bearing": PI * 0.5, "metres": 3.0, "passes": 30.0})
+	var ahead := _last(fx).global_position.z
+	fx._process(0.875)
+	var level := _last(fx).global_position.z
+	fx._process(0.6)
+	check(ahead < -20.0 and absf(level) < 0.5 and _last(fx).global_position.z > 15.0 and is_equal_approx(_last(fx).global_position.x, 3.0), "and a passing car goes from ahead to behind on its own side")
+	fx.queue_free()
+	camera.queue_free()
+	if is_instance_valid(before): before.make_current()
+	await _frames(2)
+
+
+## Everything stops but the one sound the picture is about.
+func test_last_sound() -> void:
+	var fx := AudioFx.new()
+	root.add_child(fx)
+	var wrong: Array = []
+	for id: String in DeathCueSheet.SOUNDS:
+		for i in 201:
+			var held := DeathCueSheet.held(id, i / 200.0)
+			for name: String in held:
+				var value := float(held[name])
+				if name == "under" and value >= 0.0 and value <= 1.0: continue
+				if not (fx._index["beds"] as Dictionary).has(name) or value < -70.0 or value > -14.0: wrong.append([id, name, value])
+		for name: String in DeathCueSheet.HELD.get(id, {}):
+			var line: Array = DeathCueSheet.HELD[id][name]
+			for i in range(1, line.size()):
+				if float(line[i][0]) <= float(line[i - 1][0]): wrong.append([id, name, "out of order"])
+	check(wrong.is_empty() and DeathCueSheet.HELD.keys().all(func(id: String) -> bool: return DeathCueSheet.SOUNDS.has(id)), "every sound that is held is a loop at a level that can be heard: %s" % [wrong])
+	check(DeathCueSheet.held("drown", 0.3).has("rain") and DeathCueSheet.held("water", 0.3) == DeathCueSheet.held(String(DeathSceneCatalog.PREVIEW_FAMILIES.get("water", "water")), 0.3)
+		and DeathCueSheet.held("san", 0.5).is_empty(), "each cause has its own, and some have none")
+	# The sound a scene ends on can be heard before the silence, however slowly it rises.
+	var late: Array = []
+	for id: String in DeathCueSheet.SOUNDS:
+		var length := DeathCG.duration(id, 0.0)
+		var ends: Array = DeathCueSheet.script_for(id).filter(func(row: Array) -> bool: return row[2].has("last"))
+		var left := length - 0.3 - float(ends[0][0]) * length
+		var slow: float = {"dread.call": 0.55, "dread.radio": 0.6, "foley.chalk": 0.9, "event.bell": 0.5, "dread.steps": 1.1, "distant.tinnitus": 0.7, "void.gust": 1.1, "void.moan": 1.6, "void.thud": 0.5}.get(ends[0][1], 0.29)
+		if ends.size() != 1 or left < slow or DeathCueSheet.last_sound(id)[0] != ends[0][1] or float(DeathCueSheet.last_sound(id)[1]) < slow: late.append([id, ends[0][1], left])
+	check(late.is_empty(), "every scene ends on one sound that has time to be heard: %s" % [late])
+	# The short version of a death that is known by now has them both: the blow, and time for the end.
+	var lost: Array = []
+	for id: String in DeathCueSheet.SOUNDS:
+		var rows: Array = DeathCueSheet.short_script_for(id).map(func(row: Array) -> Array: return [float(row[0]) * DeathSceneCatalog.SHORT_SECONDS, row[1], row[2]])
+		var blow: Array = rows.filter(func(row: Array) -> bool: return row[2].has("theme"))
+		var end: Array = rows.filter(func(row: Array) -> bool: return row[2].has("last"))
+		if rows[0][0] != 0.0 or blow.size() != 1 or end.size() != 1 or blow[0][0] < 0.59 or blow[0][0] >= end[0][0] or end[0][0] > 1.06 or not is_equal_approx(end[0][0] + float(end[0][2]["lead"]) * DeathSceneCatalog.SHORT_SECONDS, 1.2):
+			lost.append([id, rows])
+	check(lost.is_empty(), "nor does a short one lose the blow or its end: %s" % [lost])
+	for i in 30: fx.update(0.1, {"scene": "teach1", "san": 90.0})
+	var air := _loops(fx)
+	for i in 10: fx.update(0.1, {"dead": true, "out": true, "held": {"rain": -20.0, "under": 0.0}})
+	check(air.size() > 1 and _loops(fx) == ["rain"] and is_equal_approx(fx.bed_gain("rain"), fx.loud(-20.0)) and fx._enclosed == 0.0, "the building falls silent and the rain goes on: %s" % [_loops(fx)])
+	for i in 10: fx.update(0.1, {"dead": true, "out": true, "held": {"rain": -30.0, "under": 1.0}})
+	check(is_equal_approx(fx.bed_gain("rain"), fx.loud(-30.0)) and fx._enclosed == 1.0, "until the water closes over it")
+	for i in 15: fx.update(0.1, {"dead": true, "out": true, "held": {}})
+	check(_loops(fx).is_empty() and fx._enclosed == 0.0, "and then there is nothing")
+	fx.queue_free()
+	# A fatal drive: the picture takes the running engine over and lets it die.
+	var app := await _new_game("sound-crash")
+	app.garage().start_chase()
+	app._apply_garage_events()
+	app.garage().chase["speed"] = 24.0
+	for i in 5: app._audio_aside(0.1)
+	var engine := app.audio._owned(AudioFx.ENGINE)
+	var turned := app.audio.engine_pitch()
+	app.audio.played.clear()
+	var cg := DeathCG.new()
+	app.add_child(cg)
+	cg.audio = app.audio
+	cg.options = app.settings
+	cg.begin_live("drive_crash", app.player, app._drive_view, app.ui, 5.4, false, "full", app._drive_view.camera)
+	cg.tick(0.02)
+	check(engine != null and app.audio._owned(AudioFx.ENGINE) == engine and absf(app.audio.engine_pitch() - turned) < 0.05 and not app.audio.played.has("scene.engine"),
+		"the engine turns on into the last picture, without a second start")
+	check(cg.held().has("wind"), "with the air around the car")
+	for i in 230: cg.tick(0.02)
+	check(app.audio.engine_pitch() == 0.0 and app.audio.played.has("death.shatter") and app.audio.played.has("scene.relay"), "after the blow only the hazard lights are left: %s" % [app.audio.played])
+	for i in 60: cg.tick(0.02)
+	check(cg.held().is_empty() and not (app.audio._pool + app.audio._pool3).any(func(voice: Node) -> bool: return voice.playing and String(voice.get_meta("sound_owner", "")).begins_with("death_")), "and at the end nothing at all")
+	cg.finish()
+	cg.free()
+	# What rang before the last picture stays behind; the sound of that picture does not go with it.
+	cg = DeathCG.new()
+	app.add_child(cg)
+	cg.audio = app.audio
+	cg.options = app.settings
+	cg.begin_live("patrol", app.player, app._drive_view, app.ui, 5.4, false, "full", app._drive_view.camera)
+	while cg.k < 4.84: cg.tick(0.02)
+	var theirs := func(whose: DeathCG, end: String) -> Array:
+		return (app.audio._pool + app.audio._pool3).filter(func(voice: Node) -> bool: return voice.playing and voice.get_meta("sound_owner", "") == whose._voice_owner + end)
+	var answer: Array = theirs.call(cg, "_last")
+	check(app.audio.played.back() == "dread.call" and answer.size() == 1 and not cg._parted, "the answer to the roll call begins before the eyes close")
+	cg.tick(0.1)
+	check(cg._parted and theirs.call(cg, "").all(func(voice: Node) -> bool: return app.audio._voice_fades.has(voice)) and theirs.call(cg, "_last") == answer and not app.audio._voice_fades.has(answer[0]), "and goes on when everything else falls away")
+	cg.finish()
+	cg.free()
+	app._leave_drive()
+	# What the last picture shows is what is heard, wherever the thing that did it may be.
+	app.travel("garage1", app.campus().default_spawn("garage1"), false)
+	var garage: CampusWorld = app._campus_world()
+	garage.show_garage_shadow(true, Vector2(app.player.position.x + 30.0, app.player.position.z), 0.0)
+	cg = DeathCG.new()
+	app.add_child(cg)
+	cg.audio = app.audio
+	cg.options = app.settings
+	cg.begin_live("garage", app.player, garage, app.ui, 5.8, false, "full")
+	while cg.k < 5.3: cg.tick(0.02)
+	var lamp: Array = theirs.call(cg, "_last")
+	check(lamp.size() == 1 and lamp[0].global_position.distance_to(cg.cam.global_position) < 5.0 and float(lamp[0].get_meta("shut", 1.0)) == 0.0,
+		"the car whose lamp lights up is the one that clicks: %s" % [lamp.map(func(voice: Node3D) -> float: return voice.global_position.distance_to(cg.cam.global_position))])
+	cg.finish()
+	cg.free()
+	app.return_to_menu()
+	app.queue_free()
+	await _frames(2)
+
+
 ## The whole app: state on one side, sound on the other.
-func test_app() -> void:
+func _new_game(slot: String) -> GameApp:
 	var app: GameApp = APP.instantiate()
-	app.saves = SaveStore.new(_test_path.get_base_dir() + "/sound-field/slot.json")
+	app.saves = SaveStore.new(_test_path.get_base_dir() + "/" + slot + "/slot.json")
 	app.settings = GameSettings.new(app.saves.side_path("settings.json"))
 	root.add_child(app)
 	await _frames(2)
-	check((app.audio._reader != null) != CampusStream.uses_dummy_renderer(), "the menu reads the sounds ahead, wherever there is a screen")
 	app.start_new_game("hard", "none")
 	await _until_started(app)
 	app.set_process(false)
 	app.set_physics_process(false)
 	app.player.set_physics_process(false)
 	app._stand_up()
+	return app
+
+
+func _loops(audio: AudioFx) -> Array:
+	return audio._beds.keys().filter(func(name: String) -> bool: return audio.bed_playing(name) and audio.bed_gain(name) > 0.0004)
+
+
+## Whoever has the stage, the mix goes on moving, and what is heard belongs to that moment.
+func test_stages() -> void:
+	var app := await _new_game("sound-stages")
+	var run := func(seconds: float) -> Array:
+		app.audio.played.clear()
+		for i in roundi(seconds * 10.0):
+			app.audio._picture = -1  # one step to a picture
+			app._physics_process(0.1)
+		return app.audio.played.duplicate()
+	app.exam_flow.begin()
+	var heard: Array = run.call(60.0)
+	check(app.get_tree().paused and heard.has("scene.page") and heard.all(func(id: String) -> bool: return id == "scene.page" or id.begins_with("campus."))
+		and _loops(app.audio) == ["pad_in_calm", "hum"], "an ordinary morning goes on around the exam: %s, %s" % [heard, _loops(app.audio)])
+	app.exam_flow.cancel()
+	app.pause_game()
+	check(app.get_tree().paused and run.call(20.0).is_empty(), "under the pause menu nothing new begins")
+	app.resume_game()
+	app.travel(GarageModule.ROOM, app.campus().default_spawn(GarageModule.ROOM), false)
+	run.call(6.0)
+	check(_loops(app.audio).has("pad_garage_calm") and app.audio._space == "garage", "the garage has its own air")
+	# Waiting for a lesson to end runs the day at six times its pace.
+	app.travel("teach1", app.campus().default_spawn("teach1"), false)
+	app._mixed = false
+	var from := app.audio._t
+	for i in 6: app._audio_step(0.1, app.patrol(), app.school(), app.campus().room("teach1"), app.player.capture_pose()["position"])
+	check(is_equal_approx(app.audio._t - from, 0.1), "a day that is hurried along does not hurry the ears")
+	app.travel(GarageModule.ROOM, app.campus().default_spawn(GarageModule.ROOM), false)
+	run.call(6.0)
+	app.garage().start_chase()
+	app._apply_garage_events()
+	run.call(2.0)
+	var still := app.audio.bed_gain("wind")
+	var road := _loops(app.audio)
+	road.sort()
+	check(app.driving() and road == ["rumble", "wind"] and app.audio._space == "out" and app.audio.played.is_empty(), "which stays behind once the car is on the road: %s" % [road])
+	app.garage().chase["speed"] = CarChaseRules.MAX_SPEED
+	app._audio_aside(2.0)
+	check(app.audio.bed_gain("wind") > still * 2.0, "the faster it goes, the louder the air")
+	var fast := app.audio.engine_pitch()
+	app._leave_drive()
+	check(is_equal_approx(fast, AudioFx.revs(1.0)) and app.audio.engine_pitch() == 0.0, "and the higher the engine, until it is left")
+	app.garage().chase = null
+	app.travel("out", app.campus().default_spawn("out"), false)
+	run.call(6.0)
+	app.audio.play("dread.knock", {"at": 5.0})
+	check(_loops(app.audio).size() > 1, "outdoors there is wind")
+	app.audio.played.clear()
+	app.kill("test", "reaper", "frost_weather")
+	heard = app.audio.played.duplicate()
+	heard += run.call(1.5)
+	check(_loops(app.audio).is_empty(), "the world falls silent with the heart: %s" % [_loops(app.audio)])
+	var chimes := func(ids: Array) -> int: return ids.filter(func(id: String) -> bool: return id.begins_with("ui.achieve")).size()
+	check(app._death_phase == "fade" and app.achievements().run_new.has("n.frost_weather") and chimes.call(heard) == 0, "nobody rings for an achievement into that: %s" % [heard])
+	heard = run.call(10.0)
+	check(_loops(app.audio).is_empty() and not heard.has("dread.knock"), "and nothing of it comes back: %s" % [heard])
+	check(app._death_phase == "card" and chimes.call(heard) == 1, "the card that lists it does: %s" % [heard])
+	app.return_to_menu()
+	app.queue_free()
+	await _frames(2)
+
+
+## The same for one of a group, who also lives in places the others are not in and watches them once dead.
+func test_shared_stages() -> void:
+	var app := await _new_game("sound-shared")
+	var room := CooperativeRoom.new()
+	room.difficulty = "hard"
+	room.add_member("host", "房主", true)
+	room.add_member("guest", "队友")
+	for id: String in room.members: room.ready(id, true, "none")
+	room.begin("sound")
+	for id: String in room.members: room.loaded(id)
+	var sim := CooperativeSimulation.new()
+	root.add_child(sim)
+	sim.setup(room, 47842)
+	sim.set_physics_process(false)
+	sim.calendar.day = 2
+	sim.calendar.tsec = 480.0
+	await _frames(2)
+	var guest := sim.actor("guest")
+	var host := sim.actor("host")
+	var lan := app.lan
+	lan.set_physics_process(false)
+	lan.network.room = room
+	lan.network.local_id = "guest"
+	lan._epoch = room.epoch
+	lan._installed = true
+	var run := func(seconds: float) -> Array:
+		lan._snapshot(sim.state_for("guest"))
+		app.audio.played.clear()
+		for i in roundi(seconds * 10.0):
+			sim.room.tick += 2
+			lan._motion(sim.motion("guest"))
+			lan._presented_frame = -1
+			app.audio._picture = -1
+			lan._physics_process(0.1)
+		return app.audio.played.duplicate()
+	var clock := func(seconds: float) -> float:
+		var from := app.audio._t
+		run.call(seconds)
+		return app.audio._t - from
+	for actor: CooperativeActor in [guest, host]: sim.travel(actor, "teach1", sim.spawn("teach1"))
+	check(is_equal_approx(clock.call(2.0), 2.0), "a shared day moves the mix once a step")
+	# Read out by somebody else, the long bell is heard by everyone who is at school.
+	var radio: BroadcastModule = sim.shared[&"story.broadcast"]
+	radio.b.merge({"completed": 4, "book": true, "fuse": true}, true)
+	radio._start_bell()
+	var ringing := func() -> bool: return app.audio._pool.any(func(voice: AudioStreamPlayer) -> bool:
+		return voice.playing and voice.get_meta("sound_owner", "") == "long_bell" and not app.audio._voice_fades.has(voice))
+	run.call(0.5)
+	check(ringing.call(), "a teammate's long bell rings for everybody")
+	sim.travel(guest, OtherworldBranch.LAB, OtherworldBranch.LAB_SPAWN)
+	check(is_equal_approx(clock.call(2.0), 2.0) and not ringing.call(), "a place outside the school's time has its own air and not the school's bell")
+	sim.travel(guest, "out", sim.spawn("out"))
+	sim.travel(host, GarageModule.ROOM, sim.spawn(GarageModule.ROOM))
+	run.call(5.0)
+	check(ringing.call() and app.audio._space == "out", "back outside it is still ringing")
+	room.pause("host", true)
+	app.audio._next_settle = 0.0
+	app.audio._next_stinger = 0.0
+	check(is_equal_approx(clock.call(2.0), 2.0) and app.audio.played.is_empty() and _loops(app.audio).has("wind"), "while the group is paused there is only the air: %s" % [app.audio.played])
+	room.pause("host", false)
+	sim.gameplay.kill(guest, "test", "reaper", "test")
+	guest.fate().wake_pending = false
+	app._campus_world().lighting.crackles.append({"k": 1.0, "at": app.player.global_position})
+	var heard: Array = run.call(1.5)
+	check(app.story().dead and _loops(app.audio).is_empty() and not ringing.call(), "the dead hear nothing: %s" % [_loops(app.audio)])
+	check(not heard.has("world.crackle") and app._campus_world().lighting.crackles.is_empty(), "and a lamp that failed meanwhile does not crackle later")
+	lan._watch.pressed.emit()
+	sim.spectators["guest"] = "host"
+	run.call(6.0)
+	check(lan.spectating() and app.audio._space == "garage" and _loops(app.audio).has("pad_garage_calm") and ringing.call(), "until they stand beside a teammate: %s %s" % [app.audio._space, _loops(app.audio)])
+	app.return_to_menu()
+	app.queue_free()
+	sim.queue_free()
+	await _frames(2)
+
+
+func test_app() -> void:
+	var app: GameApp = await _new_game("sound-field")
+	check((app.audio._reader != null) != CampusStream.uses_dummy_renderer(), "the menu reads the sounds ahead, wherever there is a screen")
 	var look := func() -> Array:
 		app.audio.played.clear()
 		app._audio_step(0.1, app.patrol(), app.school(), app.campus().room(app.session.world_id), app.player.capture_pose()["position"])
@@ -477,6 +877,20 @@ func test_app() -> void:
 	stairs.sort_custom(func(a: Vector2, b: Vector2) -> bool: return me.distance_to(a) < me.distance_to(b))
 	var at := app.audio.coordinate_frame.to_local(feet[0].global_position) if feet.size() == 1 else Vector3.INF
 	check(stairs.size() == 2 and stairs[0].distance_to(Vector2(at.x, at.z)) < 0.01, "footsteps by the stairs come from the nearest staircase")
+	# The long bell of the broadcast route: the game saves as it starts, and a save knows how long it still has.
+	var ringing := func() -> bool:
+		look.call()
+		return app.audio._pool.any(func(voice: AudioStreamPlayer) -> bool: return voice.playing and voice.get_meta("sound_owner", "") == "long_bell" and not app.audio._voice_fades.has(voice))
+	var radio := app.broadcast()
+	radio.b.merge({"completed": 4, "book": true, "fuse": true}, true)
+	radio._start_bell()
+	app._apply_broadcast_events()
+	check(ringing.call(), "the long bell rings while everyone may leave")
+	app.audio.stop_all()
+	app.load_game()
+	check(app.broadcast() != radio and app.broadcast().b["phase"] == "bell" and ringing.call(), "a save from inside that minute rings again")
+	app.broadcast().tick(BroadcastModule.BELL_SECONDS)
+	check(app.broadcast().b["phase"] == "collect" and not ringing.call(), "and falls silent when the minute is over")
 	app.return_to_menu()
 	app.queue_free()
 	await _frames(2)

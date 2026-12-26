@@ -56,6 +56,15 @@ const SETTLING := {"in": ["world.settle", "world.pipe", "world.duct", "world.win
 const AROUND := {"in": ["far_window", "far_shaft", "far_pipe"], "garage": ["far_shaft", "far_pipe"],
 	"out": ["far_trees", "far_wire"], "bell": ["far_wire", "far_shaft"]}
 const AROUND_M := 9.0
+## The recording of the long bell runs a little over this, so one section covers the start of the next.
+const BELL_SECTION_SEC := 12.0
+const READ_AGAIN_SEC := 60.0
+const ENGINE := "car_engine"    # the voice that belongs to the car
+const ENGINE_LUFS := -31.0      # as it idles: under the tyres, the rail, and whatever runs behind the car
+## A small sound is levelled for a walk through the building. Alone in the dark it has to carry the picture:
+## there every one of them reaches this much (LUFS) when it is asked for at CLOSE_K.
+const CLOSE_UP := -32.0
+const CLOSE_K := 0.45
 
 var volume := 0.7:
 	set(value):
@@ -76,6 +85,9 @@ var _index: Dictionary = {}
 var _streams: Dictionary = {}
 var _reader: Thread             # reads the library ahead and, when done, keeps it in memory
 var _halt: Semaphore
+var _ahead := false             # a thread does the reading: no loop is read in the middle of a frame
+var _read_again := INF          # short of memory: when to try again
+var _patience := READ_AGAIN_SEC
 var _pool: Array[AudioStreamPlayer] = []
 var _pool3: Array[AudioStreamPlayer3D] = []
 var _tails: Array[AudioStreamPlayer] = []
@@ -87,6 +99,7 @@ var _next3 := 0
 var _next_tail := 0
 var _look := 0
 var _drive_step_t := 0.0
+var _aboard := false            # at the wheel: whatever has a direction comes along with the car
 var _beds: Dictionary = {}      # name → {player, gain}
 var _stands: Dictionary = {}    # name → {player, gain, at}: loops that stand in the world
 var _began := false             # a loop has started in this picture
@@ -117,6 +130,8 @@ var _scene := ""
 var _points: Dictionary = {}    # fixed points of a place
 var _tubes: Array[Vector3] = [Vector3.INF, Vector3.INF]
 var _duck_until := 0.0
+var _hush := INF                # no loop takes longer than this to fall silent
+var _bell_next := INF           # the long bell: when its next section starts
 var _space := ""
 var coordinate_frame: Node3D
 var _last_period := ""
@@ -276,7 +291,8 @@ func read_ahead() -> void:
 	if _reader != null or OS.has_feature("web"): return
 	_halt = Semaphore.new()
 	_reader = Thread.new()
-	if _reader.start(_read.bind(recordings(), _halt), Thread.PRIORITY_LOW) != OK: _reader = null
+	_ahead = _reader.start(_read.bind(recordings(), _halt), Thread.PRIORITY_LOW) == OK
+	if not _ahead: _reader = null
 
 
 ## A browser has no thread to spare and decodes a loop when it first plays, which holds up a frame. Behind the
@@ -297,12 +313,29 @@ static func _read(files: PackedStringArray, halt: Semaphore) -> Array:
 	return kept
 
 
-## Stops reading and lets go of everything that has not been played yet.
+## Short of memory: stops reading and lets go of everything that has not been played yet. The library is read
+## again after a quiet minute; should that be too much, after two, then four.
 func release_ahead() -> void:
+	if not _ahead: return
+	_read_again = _t + _patience
 	if _reader == null: return
 	_halt.post()
 	_reader.wait_to_finish()
 	_reader = null
+
+
+## True once a loop can start without holding up the picture. A loop is hundreds of kilobytes, and one read
+## from a cold disk in the middle of a frame held it for a third of a second: a thread reads what is missing.
+func _at_hand(bed: String) -> bool:
+	var rel := "beds/" + bed + ".ogg"
+	if not _ahead or _streams.has(rel + "|loop"): return true
+	var path := "res://assets/audio/" + rel
+	match ResourceLoader.load_threaded_get_status(path):
+		ResourceLoader.THREAD_LOAD_IN_PROGRESS: return false
+		ResourceLoader.THREAD_LOAD_LOADED:
+			var read := ResourceLoader.load_threaded_get(path)
+			return read != null and _stream(rel, true) != null
+	return ResourceLoader.has_cached(path) or ResourceLoader.load_threaded_request(path) != OK
 
 
 func stream_of(id: String) -> AudioStream:
@@ -402,7 +435,7 @@ func play(id: String, opts: Dictionary = {}) -> bool:
 	var stream := _stream("sfx/" + String(take["file"]), looped)
 	if looped and id == "scene.engine":     # the recipe starts the car; this one is running
 		stream = loop_of("engine")
-		db = float(_index["beds"]["engine"]["db"]) - 36.0 + linear_to_db(k)
+		db = _engine_db(k)
 	var voice: Node = null
 	var cam := _ear()
 	var from := _from(opts, cam)
@@ -415,7 +448,7 @@ func play(id: String, opts: Dictionary = {}) -> bool:
 		# The further off, the more of what arrives is the building: distance takes little from its answer.
 		room_db = far_db * 0.2 if from["look"] else clampf(linear_to_db(float(from["far"]) / 2.0) * 0.5, 0.0, 6.0)
 	if not from.is_empty() and not bool(d.get("stereo", false)):
-		voice = _place_voice(stream, from, db, lp, bus == "SceneClose", MOVES.get(id, 0.0))
+		voice = _place_voice(stream, from, db, lp, bus == "SceneClose", MOVES.get(id, 0.0), float(opts.get("passes", 0.0)))
 	else:
 		# A stereo take is a whole moment around the listener: it keeps its own directions.
 		var flat := _pool[_free(_pool, _next)]
@@ -443,6 +476,14 @@ func play(id: String, opts: Dictionary = {}) -> bool:
 
 func _ear() -> Camera3D:
 	return get_viewport().get_camera_3d() if is_inside_tree() and get_viewport() != null else null
+
+
+## How much more of a small sound a scene without any other needs.
+func close_up(id: String) -> float:
+	var d: Dictionary = (_index.get("sfx", {}) as Dictionary).get(id, {})
+	if d.is_empty(): return 1.0
+	var lufs := float(d["lu"]) + OUTPUT_GAIN_DB + (STEP_TRIM_DB if d["cat"] == "step" else 0.0) + linear_to_db(CLOSE_K)
+	return db_to_linear(maxf(0.0, CLOSE_UP - lufs))
 
 
 ## Where a request is heard from, or nothing: the point, its reference distance and, when loudness
@@ -480,7 +521,8 @@ func _free(pool: Array, from: int) -> int:
 	return from
 
 
-func _place_voice(stream: AudioStream, from: Dictionary, db: float, lp: float, close: bool, speed: float) -> AudioStreamPlayer3D:
+## `speed`: it crosses in front, either way. `passes`: from ahead to behind, level with the ear halfway through.
+func _place_voice(stream: AudioStream, from: Dictionary, db: float, lp: float, close: bool, speed: float, passes: float = 0.0) -> AudioStreamPlayer3D:
 	var cam := _ear()
 	var p3 := _pool3[_free(_pool3, _next3)]
 	_next3 = (_pool3.find(p3) + 1) % _pool3.size()
@@ -506,7 +548,13 @@ func _place_voice(stream: AudioStream, from: Dictionary, db: float, lp: float, c
 	var going := Vector3.ZERO
 	if speed > 0.0 and not bool(from["look"]):
 		going = (p3.global_position - cam.global_position).cross(Vector3.UP).normalized() * speed * (1.0 if _rng.randf() < 0.5 else -1.0)
-		p3.global_position -= going * stream.get_length() * 0.5
+	elif passes > 0.0 and cam != null:
+		going = cam.global_basis.z.normalized() * passes
+	p3.global_position -= going * stream.get_length() * 0.5
+	p3.remove_meta(&"seat")
+	if _aboard and cam != null and not bool(from["look"]):
+		p3.set_meta(&"seat", cam.global_transform.affine_inverse() * p3.global_position)
+		going = cam.global_basis.inverse() * going
 	p3.set_meta(&"going", going)
 	if cam != null: SoundField.point(p3, cam.global_transform, _enclosed * 0.45)
 	return p3
@@ -553,7 +601,12 @@ func _process(delta: float) -> void:
 	var ear := cam.global_transform
 	for voice: AudioStreamPlayer3D in _pool3:
 		if not voice.playing: continue
-		voice.global_position += (voice.get_meta(&"going", Vector3.ZERO) as Vector3) * delta
+		var going := (voice.get_meta(&"going", Vector3.ZERO) as Vector3) * delta
+		if voice.has_meta(&"seat"):
+			voice.set_meta(&"seat", (voice.get_meta(&"seat") as Vector3) + going)
+			voice.global_position = ear * (voice.get_meta(&"seat") as Vector3)
+		else:
+			voice.global_position += going
 		SoundField.point(voice, ear, _enclosed * 0.45)
 	# One voice a frame looks again for what stands between.
 	_look = (_look + 1) % _pool3.size()
@@ -582,9 +635,7 @@ func fade_owned(owner_id: String) -> void:
 	for pool: Array in [_pool,_pool3]:
 		for voice: Node in pool:
 			if not voice.playing or voice.get_meta("sound_owner","")!=owner_id or _voice_fades.has(voice): continue
-			var fade := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-			_voice_fades[voice] = fade
-			fade.tween_property(voice,"volume_db",float(voice.volume_db)-20.0*8.0/log(10),.32)
+			var fade := _fade(voice)
 			var tail: AudioStreamPlayer = voice.get_meta(&"tail") if voice.has_meta(&"tail") else null
 			if tail != null and tail.playing and tail.get_meta("sound_owner","") == owner_id:
 				fade.parallel().tween_property(tail,"volume_db",tail.volume_db-20.0*8.0/log(10),.32)
@@ -595,12 +646,62 @@ func fade_owned(owner_id: String) -> void:
 				_voice_fades.erase(voice))
 
 
-func set_owned_pitch(owner_id: String, pitch: float) -> void:
+func _fade(voice: Node) -> Tween:
+	var fade := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	_voice_fades[voice] = fade
+	fade.tween_property(voice,"volume_db",float(voice.volume_db)-20.0*8.0/log(10),.32)
+	return fade
+
+
+## Nothing that was still to come arrives any more; what is ringing may ring out.
+func cancel_waiting() -> void:
+	_delayed.clear()
+
+
+## Another moment begins, from a save or from the start: what was ringing, or still to come, belonged to the
+## last one. The loops cross over by themselves, and the button that was pressed may finish its click.
+func change_moment() -> void:
+	cancel_waiting()
+	_duck_until = 0.0
+	_bell_next = INF
+	for voice: Node in _pool + _pool3 + _tails:
+		if not voice.playing or voice.bus == &"Ui" or _voice_fades.has(voice): continue
+		_fade(voice).tween_callback(func() -> void:
+			voice.stop()
+			_voice_fades.erase(voice))
+
+
+func _owned(owner_id: String) -> Node:
 	for pool: Array in [_pool, _pool3]:
 		for voice: Node in pool:
-			if voice.playing and voice.get_meta("sound_owner", "") == owner_id:
-				voice.pitch_scale = pitch
-				return
+			if voice.playing and not _voice_fades.has(voice) and voice.get_meta("sound_owner", "") == owner_id: return voice
+	return null
+
+
+## The car's engine, from the seats: one voice for as long as it runs, so a scene can take it over without
+## a gap. How high it turns, and how much of it is left; the last of it is the end of it.
+func engine(pitch: float, k: float = 1.0) -> void:
+	var voice := _owned(ENGINE)
+	if voice == null: return
+	if k < 0.004:
+		stop_owned(ENGINE)
+		return
+	voice.pitch_scale = maxf(0.05, pitch)
+	voice.volume_db = _engine_db(k)
+
+
+## How high it turns for how fast the car goes (0..1), as the rev counter shows it.
+static func revs(pace: float) -> float:
+	return lerpf(1.0, 2.2, pace)
+
+
+func engine_pitch() -> float:
+	var voice := _owned(ENGINE)
+	return voice.pitch_scale if voice != null else 0.0
+
+
+func _engine_db(k: float) -> float:
+	return bed_level("engine", ENGINE_LUFS, false) + linear_to_db(k)
 
 
 ## Stop every one-shot of a category (or all), revoking pending fades and delayed plays.
@@ -647,6 +748,8 @@ func ear_pressure(intensity: float) -> void:
 
 func stop_all() -> void:
 	_held_cues.clear()
+	_duck_until = 0.0
+	_bell_next = INF
 	ear_pressure(0.0)
 	stop()
 	stop_audition()
@@ -717,7 +820,7 @@ func drive_pursuit(delta: float, near: float, intensity: float) -> void:
 	_drive_step_t = lerpf(.9, .28, near)
 	play("step.road", {"owner": "car_pursuit", "bearing": PI + _rng.randf_range(-.6, .6),
 		"lp": lerpf(.45, .75, near), "pitch": lerpf(.84, .98, near),
-		"k": intensity * lerpf(.35, 1.0, near)})
+		"k": intensity * lerpf(.7, 2.2, near)})
 
 
 ## tune: AtmosModule.bell_tune (A5) — only the last note sinks / lengthens as the days pass.
@@ -752,9 +855,18 @@ func achieve(tier: String) -> void:
 	play("ui.achieve." + ({"n": "normal", "e": "elite", "p": "epic", "h": "hidden"} as Dictionary).get(tier, "normal"))
 
 
-## 骤静: the beds drop almost to nothing for a few seconds.
+## The long bell that lets everyone out: one section after another for as long as it is asked for.
+func long_bell(on: bool) -> void:
+	if on == (_bell_next < INF): return
+	_bell_next = _t if on else INF
+	if not on: fade_owned("long_bell")
+
+
+## 骤静: the beds drop almost to nothing for a few seconds. At once, where a change of place takes its time;
+## what makes the hair stand up is the air stopping. It creeps back as slowly as it always comes. A short one
+## does not end a longer one; nought does.
 func duck(sec: float) -> void:
-	_duck_until = _t + maxf(0.5, sec)
+	_duck_until = maxf(_duck_until, _t + maxf(0.5, sec)) if sec > 0.0 else 0.0
 
 
 func ducking() -> bool:
@@ -772,7 +884,7 @@ func _bed(name: String, target: float, tc: float, dt: float) -> void:
 		if target <= 0.0001:
 			return
 		var info: Dictionary = (_index.get("beds", {}) as Dictionary).get(name, {})
-		if info.is_empty():
+		if info.is_empty() or not _at_hand(name):
 			return
 		var p := AudioStreamPlayer.new()
 		p.name = "Bed_" + name
@@ -782,7 +894,7 @@ func _bed(name: String, target: float, tc: float, dt: float) -> void:
 		b = {"player": p, "gain": 0.0, "db": float(info["db"])}
 		_beds[name] = b
 	var g := float(b["gain"])
-	g = target + (g - target) * exp(-dt / maxf(0.01, tc))
+	g = _toward(g, target, tc, dt)
 	b["gain"] = g
 	var pl: AudioStreamPlayer = b["player"]
 	if g < 0.0003 and target <= 0.0001:
@@ -793,6 +905,10 @@ func _bed(name: String, target: float, tc: float, dt: float) -> void:
 	if not pl.playing and enabled:
 		_began = true
 		pl.play(_rng.randf() * maxf(0.0, pl.stream.get_length() - 0.1))
+
+
+func _toward(gain: float, target: float, tc: float, dt: float) -> float:
+	return target + (gain - target) * exp(-dt / maxf(0.01, minf(tc, _hush) if target < gain else tc))
 
 
 func bed_gain(name: String) -> float:
@@ -809,7 +925,7 @@ func _stand(name: String, file: String, target: float, tc: float, dt: float, at:
 	if _began and target > 0.0001 and (s.is_empty() or not (s["player"] as AudioStreamPlayer3D).playing): return
 	if s.is_empty():
 		var info: Dictionary = (_index.get("beds", {}) as Dictionary).get(file, {})
-		if target <= 0.0001 or info.is_empty(): return
+		if target <= 0.0001 or info.is_empty() or not _at_hand(file): return
 		var made := AudioStreamPlayer3D.new()
 		made.name = "Stand_" + name
 		SoundField.prepare(made)
@@ -819,7 +935,7 @@ func _stand(name: String, file: String, target: float, tc: float, dt: float, at:
 		add_child(made)
 		s = {"player": made, "gain": 0.0, "db": float(info["db"])}
 		_stands[name] = s
-	var g := target + (float(s["gain"]) - target) * exp(-dt / maxf(0.01, tc))
+	var g := _toward(float(s["gain"]), target, tc, dt)
 	s["gain"] = g
 	var p: AudioStreamPlayer3D = s["player"]
 	if g < 0.0002 and target <= 0.0001:
@@ -910,9 +1026,9 @@ func _place_kind(dt: float, ctx: Dictionary, scene: String, out: bool) -> String
 
 
 ## Inside a locker the world is behind a steel door.
-func _enclose(dt: float, on: bool) -> void:
+func _enclose(dt: float, amount: float) -> void:
 	var was := _enclosed
-	_enclosed = move_toward(_enclosed, 1.0 if on else 0.0, dt / 0.35)
+	_enclosed = move_toward(_enclosed, amount, dt / 0.35)
 	var beds := AudioServer.get_bus_index("Beds")
 	AudioServer.set_bus_effect_enabled(beds, 0, _enclosed > 0.05)
 	(AudioServer.get_bus_effect(beds, 0) as AudioEffectLowPassFilter).cutoff_hz = lerpf(9000.0, 700.0, _enclosed)
@@ -922,7 +1038,9 @@ func _enclose(dt: float, on: bool) -> void:
 ## Per frame. ctx: menu, dead, scene, out, night (0..1), surface, san, viol, anomaly (id or ""),
 ## shelter (indoors while it rains), moving, running, hiding, body (sensory 0..1), bpm, chase,
 ## threat, patrol_pos (Vector3 or null), big (a large floor), stairwell, lift (riding one),
-## tubes (the lamps nearby), blackout, period, picture (the number of the frame being drawn).
+## tubes (the lamps nearby), blackout, period, picture (the number of the frame being drawn),
+## exam (a class at work), road (0..1, at the wheel outside the school: how fast),
+## staged (a scene with sounds of its own: only the air of the place).
 func update(delta: float, ctx: Dictionary) -> void:
 	_t += delta
 	# After a slow picture the game catches up with several steps in the next one: they share one start.
@@ -934,16 +1052,30 @@ func update(delta: float, ctx: Dictionary) -> void:
 			play(String(e[1]), e[2])
 	if not enabled:
 		return
-	# The dismissal bell: one 12-second section after another while it rings.
-	if _legacy_loops.has("dismissal") and _t >= float(_legacy_loops["dismissal"]):
-		_legacy_loops["dismissal"] = _t + 12.0
-		play("event.dismissal")
+	if _t >= _read_again:
+		_read_again = INF
+		_patience *= 2.0
+		read_ahead()
+	# A section that ran out while the game was paused is followed at once.
+	if _bell_next < INF and (_t >= _bell_next or not _pool.any(func(voice: Node) -> bool: return voice.playing and voice.get_meta("sound_owner", "") == "long_bell")):
+		_bell_next = _t + BELL_SECTION_SEC
+		play("event.dismissal", {"owner": "long_bell"})
+	var dead := bool(ctx.get("dead", false))
 	var duck_k := 0.05 if ducking() else 1.0
-	_enclose(delta, bool(ctx.get("hiding", false)))
+	_hush = 0.08 if ducking() else (0.2 if dead else INF)
+	var held: Dictionary = ctx.get("held", {}) if dead else {}
+	_aboard = ctx.has("road")
+	_enclose(delta, maxf(1.0 if bool(ctx.get("hiding", false)) else 0.0, float(held.get("under", 0.0))))
 	if bool(ctx.get("menu", false)):
 		_menu(delta, duck_k)
 		return
-	var on := ambience and not bool(ctx.get("dead", false))
+	if dead:
+		_last_sound(delta, ctx, held)
+		return
+	if ctx.has("road"):
+		_road(delta, float(ctx["road"]), duck_k)
+		return
+	var on := ambience
 	var scene := String(ctx.get("scene", ""))
 	_scene = scene
 	if scene == "lift_dream":
@@ -987,9 +1119,48 @@ func update(delta: float, ctx: Dictionary) -> void:
 	_body(delta, ctx)
 	_steps(delta, ctx)
 	_patrol(delta, ctx)
-	if not on or ducking():
+	if not on or ducking() or bool(ctx.get("staged", false)):
 		return
-	_ambient(delta, ctx, out, night, garage, an, tension, rain_on, cover)
+	if bool(ctx.get("exam", false)): _classroom(delta)
+	else: _ambient(delta, ctx, out, night, garage, an, tension, rain_on, cover)
+
+
+## Everything falls silent except the one thing the scene holds on to: the rain, a lamp, the wind. `held` names
+## it with its loudness; its `under` closes over it, as water does.
+func _last_sound(dt: float, ctx: Dictionary, held: Dictionary) -> void:
+	var scene := String(ctx.get("scene", ""))
+	_scene = scene
+	_set_space("void" if scene == "lift_dream" else ("out" if ctx.has("road") else _place_kind(dt, ctx, scene, bool(ctx.get("out", false)))))
+	for name: String in _beds:
+		if not held.has(name): _bed(name, 0.0, 0.2, dt)
+	for name: String in held:
+		if name != "under": _bed(name, loud(float(held[name])), 0.05, dt)
+	_leave_stands(dt)
+	_body(dt, ctx)
+	_steps(dt, ctx)
+	_patrol(dt, ctx)
+
+
+## A class at work on an ordinary morning: a page turns, somewhere outside the window the day goes on.
+func _classroom(delta: float) -> void:
+	_next_settle -= delta
+	if _next_settle > 0.0: return
+	_next_settle = _rng.randf_range(3.0, 10.0)
+	if _rng.randf() < 0.7:
+		play("scene.page", {"bearing": _rng.randf_range(-PI, PI), "metres": _rng.randf_range(2.0, 6.0), "k": _rng.randf_range(0.1, 0.22), "pitch": _rng.randf_range(0.9, 1.1)})
+	else:
+		play(["campus.bird", "campus.whistle", "campus.car"][_rng.randi() % 3], _fixed("window", 14.0).merged({"k": 0.5, "lp": 0.5}))
+
+
+## At the wheel, outside the school: the air rushing past, the road under the floor, and nothing of the place that
+## was left behind.
+func _road(dt: float, speed: float, duck_k: float) -> void:
+	for name: String in _beds:
+		if name not in ["wind", "rumble"]: _bed(name, 0.0, 0.5, dt)
+	_leave_stands(dt)
+	_bed("wind", loud(lerpf(-46.0, -33.0, speed)) * duck_k if ambience else 0.0, 0.5, dt)
+	_bed("rumble", loud(lerpf(-52.0, -35.0, speed)) * duck_k if ambience else 0.0, 0.5, dt)
+	_set_space("out")
 
 
 func _maze_audio(dt: float, ctx: Dictionary, on: bool, duck_k: float) -> void:
@@ -1201,7 +1372,6 @@ static func surface(scene: String, on_spiral: bool, w: Vector2, out_objects: Arr
 const LEGACY := {"step": "step.tile", "step_heavy": "step.tile", "heart": "threat.heartLow", "thud": "foley.cupHit",
 	"bell": "event.bell", "ding": "music.piano", "drip": "world.drip", "creak": "world.creak", "static": "dread.radio",
 	"sting": "threat.sting", "scare": "threat.smileJump", "chime": "ui.achieve.epic", "engine": "scene.engine", "dismissal": "event.dismissal"}
-var _legacy_loops: Dictionary = {}
 
 
 func cue(id: String, db: float = 0.0, pitch: float = 1.0) -> void:
@@ -1210,20 +1380,6 @@ func cue(id: String, db: float = 0.0, pitch: float = 1.0) -> void:
 
 func cue_at(id: String, pos: Vector3, db: float = 0.0) -> void:
 	play(String(LEGACY.get(id, id)), {"pos": pos, "k": db_to_linear(db) * 3.0})
-
-
-## A long one-shot (engine, dismissal bell) repeated while on.
-func loop(id: String, on: bool, db: float = -12.0) -> void:
-	if on and not _legacy_loops.has(id):
-		_legacy_loops[id] = _t + 12.0
-		play(String(LEGACY.get(id, id)))
-	elif not on and _legacy_loops.has(id):
-		_legacy_loops.erase(id)
-		stop("scene" if id == "engine" else "event")
-
-
-func looping(id: String) -> bool:
-	return _legacy_loops.has(id) or bed_playing(id)
 
 
 ## Separate disposable voices for developer previews; no gameplay RNG or bed interruption.

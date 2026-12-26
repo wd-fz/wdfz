@@ -25,7 +25,7 @@ import dsp  # noqa: E402
 import registry  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(HERE))
-MODULES = ["beds", "steps", "foley", "world", "threat", "event", "anomaly", "death", "scene", "ui"]
+MODULES = ["beds", "steps", "foley", "world", "threat", "event", "anomaly", "death", "scene", "road", "ui"]
 PEAK_DB = -1.0
 # Encoder quality: a whole scene is mostly room, and a tail is nothing else.
 STEREO_Q = -2.5
@@ -168,6 +168,8 @@ def main():
         index["bell_tails"] = registry.BELL_TAILS(a.out, lambda x, to, q: encode(x, to, q + STEREO_Q), finish)
     order = {k: i for i, k in enumerate(list(registry.SFX))}
     index["sfx"] = {k: index["sfx"][k] for k in sorted((k for k in index["sfx"] if k in registry.SFX), key=order.get)}
+    for k, d in index["sfx"].items():            # how loud it was levelled to be, before the output gain
+        d["lu"] = registry.CATS[d["cat"]]["target"] + registry.SFX[k]["level"]
     index["beds"] = {k: index["beds"][k] for k in registry.BEDS if k in index["beds"]}
     os.makedirs(a.out, exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:

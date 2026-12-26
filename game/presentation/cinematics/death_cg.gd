@@ -14,6 +14,9 @@ var _furthest := -1.0
 var _voice_owner := ""
 var _caption := ""
 var _quiet := false
+var _parted := false                   # the last picture is shown: what rang before it is left behind, its own sound is not
+var _progress := 0.0
+var _revs := 0.0                       # how high the engine turned as the scene began, 0 without one
 var _prior_cut := false
 var _saved_duck := 0.0
 var _duck_end := 0.0
@@ -64,9 +67,10 @@ func _build_scene() -> void:
 	# Standalone previews also tie the sounds of the weather to the
 	# foot plants and breaths. The caller still owns the rest of the mix.
 	if live_scene or fx in CueSheet.WEATHER:
-		_cue_rows = CueSheet.script_for(fx)
+		_cue_rows = CueSheet.short_script_for(fx) if live_scene and variant == "short" else CueSheet.script_for(fx)
 		_furthest = -1.0
 		_quiet = false
+		_parted = false
 		_voice_owner = "death_%d" % get_instance_id()
 	if live_scene:
 		if _world is CarChaseView and cam == (_world as CarChaseView).camera:
@@ -81,7 +85,12 @@ func _build_scene() -> void:
 	if live_scene and is_instance_valid(_world) and DeathSceneCatalog.uses_live_world(fx):
 		shots = DeathInPlace.new(self)
 		shots.build()
-		return
+	else:
+		_build_apart()
+	_hold_engine()
+
+
+func _build_apart() -> void:
 	match fx:
 		"crowd": CrowdDeath.build(self)
 		"void": MazeDeath.build_lost(self)
@@ -98,8 +107,46 @@ func _build_scene() -> void:
 			shots = DeathShots.new(self)
 			shots.build()
 
+## The loops that go on under the scene while everything else has stopped, for AudioFx.update(). None once it
+## has gone quiet for the card, nor with the ambience switched off.
+func held() -> Dictionary:
+	return CueSheet.held(fx,_progress) if on and live_scene and ambience_enabled and not _quiet else {}
+
+
+func _cab() -> RefCounted:
+	if shots == null: return null
+	if shots.windshield != null: return shots.windshield.cab
+	if shots.backseat != null and shots.backseat.caught: return shots.backseat.cab
+	return shots.wrong_turn.cab if shots.wrong_turn != null else null
+
+
+## The engine of the drive goes on turning under the picture, without a gap. A replay has none to take over and
+## starts one at the speed its road stands for.
+func _hold_engine() -> void:
+	_revs = 0.0
+	if not live_scene or not is_instance_valid(audio): return
+	var cab := _cab()
+	if cab == null or not ambience_enabled:
+		audio.fade_owned(AudioFx.ENGINE)
+		return
+	_revs = audio.engine_pitch()
+	if _revs > 0.0: return
+	var speed := float(cab.road._state.get("speed",20.)) if cab.road != null else 20.
+	_revs = AudioFx.revs(speed/CarChaseRules.MAX_SPEED)
+	audio.play("scene.engine",{"loop":true,"owner":AudioFx.ENGINE,"pitch":_revs})
+
+
+## It races as the car is thrown at the rail, and runs down with the needles.
+func _turn_engine(t: float) -> void:
+	if _revs <= 0.0 or _quiet or not is_instance_valid(audio): return
+	var cab := _cab()
+	var race := .22*ss(t,0,shots.windshield.contact) if shots.windshield != null else 0.
+	audio.engine(_revs*(1.+race)*(1.-.62*cab.stopped),pow(1.-cab.stopped,1.6))
+
+
 func _present_scene(time: float) -> void:
 	var t := DeathSceneCatalog.sample_time(fx,time,variant) if live_scene else clampf(time / maxf(.1,dur),0,1)
+	_progress = t
 	var source_time := t * float(LENGTH[fx]) if live_scene else time
 	match fx:
 		"crowd":
@@ -139,6 +186,7 @@ func _present_scene(time: float) -> void:
 					close = mask.y
 			_ui.show_death_scene(fx,close,style,reduced_flash)
 		_direct_audio(t,time)
+		_turn_engine(t)
 		if distortion == 0: cam.fov = _camera_fov
 		if shk == 0:
 			# A fixed lens keeps the exact heading and bank it inherited.
@@ -224,19 +272,30 @@ func _direct_audio(t: float, seconds: float) -> void:
 	# Vector4 beat times may round a fraction above the double-precision
 	# playhead. Consume the very same interval we tested, including the
 	# tolerance, so an exact beat followed by another tick cannot play twice.
-	var through := t+.00001
+	var short := live_scene and variant == "short"
+	var through := (seconds/dur if short else t)+.00001
 	for i in _cue_rows.size():
 		var at := float(_cue_rows[i][0])
-		if at > _furthest and at <= through: newest = i
+		if at <= _furthest or at > through: continue
+		if newest >= 0 and (_cue_rows[newest][2].has("last") or _cue_rows[newest][2].has("theme") and not _cue_rows[i][2].has("last")): continue
+		newest = i
 	var contact := float(DeathSceneCatalog.BEATS[fx].contact[0])
 	var crossed := _furthest<contact and through>=contact
 	_furthest = maxf(through,_furthest)
+	if live_scene and not _parted and (t+.00001 >= float(DeathSceneCatalog.BEATS[fx].coda[0]) or shots is DeathInPlace and shots.afterwards()):
+		_parted = true
+		if is_instance_valid(audio): audio.fade_owned(_voice_owner)
 	if newest >= 0 and seconds < dur-.3:
 		var row: Array = _cue_rows[newest]
 		var opts: Dictionary = row[2].duplicate()
 		if ambience_enabled or not opts.get("ambient",false):
-			opts["owner"] = _voice_owner
-			if shots is DeathInPlace:
+			opts["owner"] = _voice_owner+("_last" if opts.has("last") or opts.has("stays") else "")
+			if is_instance_valid(audio): opts["k"] = float(opts["k"])*audio.close_up(String(row[1]))
+			if opts.has("around"):
+				opts["pos"] = cam.global_position-cam.global_basis.z.rotated(Vector3.UP,-float(opts["around"]))*1.1
+				opts["world_pos"] = true
+			elif live_scene and opts.has("bearing"): pass
+			elif shots is DeathInPlace:
 				opts["pos"] = shots.sound_position(String(row[1]))
 				if fx=="garage" and row[1]=="step.garage":
 					opts["pos"] = cam.global_position-Vector3.UP*1.4
@@ -245,20 +304,32 @@ func _direct_audio(t: float, seconds: float) -> void:
 				opts["pos"] = shots.mist.sound_position(row[1]) if shots.mist!=null else shots.focus.global_position
 				opts["world_pos"] = true
 			else: opts["pan"] = -.22 if newest < 2 else .12
+			if opts.has("pos"):
+				# The sheet says how loud a moment is; where it happens takes only a little of that away.
+				opts["unit"] = 5.*pow(maxf(cam.global_position.distance_to(opts["pos"])/5.,1.),.7)
 			_cued["contact" if not live_scene and crossed else "sheet_%d" % newest] = true
-			snd(String(row[1]),opts)
+			# The engine that is running is the one: it is not started again.
+			if row[1] != "scene.engine" or _revs <= 0.0: snd(String(row[1]),opts)
 	var caption := ""
 	for row: Array in _cue_rows:
-		if row[2].has("subtitle") and through >= float(row[0]) and (t-float(row[0]))*float(LENGTH[fx]) <= 1.25:
+		var since := through-float(row[0])-float(row[2].get("lead",0.))
+		if row[2].has("subtitle") and since >= 0. and (since-.00001)*(dur if short else float(LENGTH[fx])) <= 1.25:
 			caption = String(row[2].get("subtitle",""))
 	if seconds >= dur-.3:
 		caption = ""
 		if not _quiet:
 			_quiet = true
-			if is_instance_valid(audio): audio.stop_owned(_voice_owner)
+			_stop_voices()
 	if live_scene and _ui != null and subtitles and caption != _caption:
 		_ui.cut_caption(caption)
 		_caption = caption
+
+func _stop_voices() -> void:
+	if not is_instance_valid(audio): return
+	audio.stop_owned(_voice_owner)
+	audio.stop_owned(_voice_owner+"_last")
+	if _revs > 0.0: audio.stop_owned(AudioFx.ENGINE)
+
 
 ## Offered only during a live death, never over the archive's return/preview controls.
 func offer_skip(callback: Callable) -> void:
@@ -287,9 +358,8 @@ func _restore() -> void:
 			_ui.cut_mode(_prior_cut)
 			if _caption != "": _ui.cut_caption("")
 		_caption = ""
-		if is_instance_valid(audio):
-			audio.stop_owned(_voice_owner)
-			if live_scene and is_equal_approx(audio._duck_until,_duck_end): audio._duck_until = _saved_duck
+		_stop_voices()
+		if is_instance_valid(audio) and live_scene and is_equal_approx(audio._duck_until,_duck_end): audio._duck_until = _saved_duck
 	if shots != null: shots.restore()
 	super._restore()
 	if is_instance_valid(_dash):

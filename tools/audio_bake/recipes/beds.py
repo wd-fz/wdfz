@@ -245,11 +245,11 @@ def brolly(gen):
     return breathe(np.tanh(x / k) * k, sec, gen, .14, -2, 2)
 
 
-def splice(x, sec, gen, run=(.5, 1.1), xf=.12):
+def splice(x, sec, gen, run=(.5, 1.1), xf=.12, look=.09):
     """More of a running engine: pieces of it joined where the strokes line up."""
     n, k = n_of(sec), n_of(xf)
     out = x[:n_of(run[1])].copy()
-    look = n_of(.09)
+    look = n_of(look)
     while len(out) < n:
         m = n_of(gen.uniform(*run))
         i = int(gen.uniform(0, len(x) - m - look - k))

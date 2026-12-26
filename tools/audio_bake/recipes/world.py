@@ -389,10 +389,15 @@ def whistle(gen, take):
 
 @sfx("void.gust", "void", 4, vary=(.06, .15), level=0, tails=("void",), tail_takes=2)
 def gust(gen, take):
-    c, a, b = [(113173, 2.0, 5.2), (361414, 3.0, 6.0), (422863, 1.0, 4.0), (113176, 4.0, 7.0)][take]
-    x = level(clip(c, a, b, 50, 3500))
-    sec = b - a
-    return dsp.shape(dsp.pitch(x, -4)[:n_of(sec)], dsp.env([(0, 0), (sec * .45, 1), (sec, 0)], sec, "cos"))
+    """The howl climbs and falls with the wind that makes it."""
+    c, a, b = [(113173, 1.6, 5.8), (361414, 2.6, 6.6), (422863, .6, 4.6), (113176, 3.4, 7.6)][take]
+    sec = [3.2, 3.0, 3.0, 3.0][take]
+    swell = dsp.env([(0, 0), (sec * .45, 1), (sec, 0)], sec, "cos")
+    speed = .8 * (.80 + .38 * swell ** .8) * dsp.slow(sec, gen, 1.1, .94, 1.07)
+    x = level(dsp.varispeed(clip(c, a, b, 50, 3500), speed)[:n_of(sec)])
+    if take == 2:                          # nothing but the whistle of it: the air as well
+        x = level(x + 1.6 * level(dsp.varispeed(clip(361414, 8.0, 12.0, 60, 2600), speed)[:n_of(sec)]))
+    return dsp.shape(x, swell[:len(x)])
 
 
 @sfx("void.moan", "void", 2, vary=(.03, .08), level=4, tails=("void",), tail_takes=2)

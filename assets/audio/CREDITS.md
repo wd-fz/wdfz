@@ -2,7 +2,7 @@
 
 本目录的声音由 [`tools/audio_bake/`](../../tools/audio_bake/) 离线制作：录音只取接触的那一刻，经裁切、滤波、变速、叠加，再放进按房间尺寸计算的空间里；其余成分（低频冲击、金属共振、灯管嗡鸣、风与房间尾音等）由脚本计算。成品随仓库使用同一许可证，原始录音不随仓库分发。
 
-- **录音**：274 段，全部为 Freesound 上以 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) 发布的录音，经 [FSD50K](https://zenodo.org/records/4060432) 数据集取得，逐段核对 SHA-256。CC0 不要求署名，这里仍逐条列出。
+- **录音**：288 段，全部为 Freesound 上以 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) 发布的录音，经 [FSD50K](https://zenodo.org/records/4060432) 数据集取得，逐段核对 SHA-256。CC0 不要求署名，这里仍逐条列出。
 - **头部传递函数**：[SADIE II, subject D1 (KU100)](https://www.york.ac.uk/sadie-project/database.html)，AudioLab, University of York，Apache-2.0。整段场景的左右耳方位由它计算。
 - **人声**：广播、点名和耳边低语由 [Kokoro-82M-v1.1-zh](https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh)（Apache-2.0）合成后再加工，不含真人身份。
 
@@ -44,6 +44,8 @@
 | [123022](https://freesound.org/s/123022/) | carstart.wav | j1987 | 过场与设备 |
 | [126465](https://freesound.org/s/126465/) | lightbulb_smash.wav | pillonoise | 死亡 |
 | [128178](https://freesound.org/s/128178/) | Unlock and Lock the Front door.wav | FunnyMan374 | 动作、界面与音乐 |
+| [128316](https://freesound.org/s/128316/) | Yogamat.10.wav | Plexant | 开车 |
+| [128326](https://freesound.org/s/128326/) | Yogamat.3.wav | Plexant | 开车 |
 | [133282](https://freesound.org/s/133282/) | thump (on carpet) | animationIsaac | 异象、死亡 |
 | [134953](https://freesound.org/s/134953/) | outdoorurbannight.WAV | jjastr1 | 环境循环 |
 | [134956](https://freesound.org/s/134956/) | rainurban1.WAV | jjastr1 | 异象 |
@@ -53,7 +55,7 @@
 | [141440](https://freesound.org/s/141440/) | rain on a tarp.mp3 | freezound5 | 环境循环 |
 | [146033](https://freesound.org/s/146033/) | Crickets | thedogryan420 | 环境循环、零星环境声 |
 | [151088](https://freesound.org/s/151088/) | wood door knock.wav | ripper351 | 零星环境声 |
-| [152661](https://freesound.org/s/152661/) | Car Acceleration Inside Car.wav | alexftw123 | 环境循环 |
+| [152661](https://freesound.org/s/152661/) | Car Acceleration Inside Car.wav | alexftw123 | 环境循环、开车 |
 | [152898](https://freesound.org/s/152898/) | Dropping keys on the floor | davidkyoku | 动作 |
 | [156064](https://freesound.org/s/156064/) | bicycle bell.wav | marcolo91 | 异象 |
 | [157263](https://freesound.org/s/157263/) | spieluhr10.wav | baujahr66 | 界面与音乐 |
@@ -90,6 +92,7 @@
 | [214847](https://freesound.org/s/214847/) | coffeeCupAndSpoon_04.wav | kikuchiyo | 异象 |
 | [214873](https://freesound.org/s/214873/) | The Big Squeak (1) The Door/close | Fantozzi | 异象、死亡、动作、零星环境声 |
 | [217796](https://freesound.org/s/217796/) | Door slam far.aiff | kd_jack | 零星环境声 |
+| [218537](https://freesound.org/s/218537/) | Wet Shoe Squeek | Caboosey1186 | 开车 |
 | [219673](https://freesound.org/s/219673/) | Footsteps on Concrete.mp3 | harrietniamh | 脚步 |
 | [231452](https://freesound.org/s/231452/) | Writing on black board 3 | ta8keiteasy | 动作、零星环境声 |
 | [231453](https://freesound.org/s/231453/) | Writing on black board | ta8keiteasy | 异象、死亡、动作、界面与音乐、零星环境声 |
@@ -105,7 +108,7 @@
 | [243778](https://freesound.org/s/243778/) | peal of thunder close | bastipictures | 铃声与事件 |
 | [248258](https://freesound.org/s/248258/) | floorboards creaking | stondi | 零星环境声 |
 | [249191](https://freesound.org/s/249191/) | Telephone tone | JelleGeus | 死亡 |
-| [249930](https://freesound.org/s/249930/) | running through a puddle | hintringer | 脚步 |
+| [249930](https://freesound.org/s/249930/) | running through a puddle | hintringer | 开车、脚步 |
 | [250103](https://freesound.org/s/250103/) | Door Opening and Squeaking | phatcorns | 动作 |
 | [250139](https://freesound.org/s/250139/) | Tapping on Desk | Hephaestus | 动作 |
 | [253953](https://freesound.org/s/253953/) | Thunder 1 | Yoyodaman234 | 铃声与事件 |
@@ -127,7 +130,7 @@
 | [272549](https://freesound.org/s/272549/) | lino_13c_sportshoes_run.wav | sturmankin | 脚步 |
 | [273466](https://freesound.org/s/273466/) | Big door creak.wav | jemburyturner | 动作、零星环境声 |
 | [273620](https://freesound.org/s/273620/) | Old air conditioning unit | mikemovies | 环境循环 |
-| [275164](https://freesound.org/s/275164/) | Car Passing Suburb | robotjay | 过场与设备、零星环境声 |
+| [275164](https://freesound.org/s/275164/) | Car Passing Suburb | robotjay | 开车、过场与设备、零星环境声 |
 | [316643](https://freesound.org/s/316643/) | dishes clearing.aiff | benjaminharveydesign | 异象、死亡 |
 | [319635](https://freesound.org/s/319635/) | drawer-open-01.wav | Vehicle | 动作 |
 | [319636](https://freesound.org/s/319636/) | drawer-close-01.wav | Vehicle | 动作 |
@@ -151,6 +154,8 @@
 | [336606](https://freesound.org/s/336606/) | music box - wind up 03.wav | Anthousai | 界面与音乐 |
 | [338181](https://freesound.org/s/338181/) | Jimmy's Low hit comp | jimmygu3 | 零星环境声 |
 | [338211](https://freesound.org/s/338211/) | Successive Small Thumps.wav | Insultingspy | 动作 |
+| [340510](https://freesound.org/s/340510/) | Steel_Disk_Scraping_Concrete_Fast_2.wav | mickyman5000 | 开车 |
+| [340512](https://freesound.org/s/340512/) | Steel_Disk_Scraping_Concrete_Fast_1.wav | mickyman5000 | 开车 |
 | [340520](https://freesound.org/s/340520/) | Drill_Hammer_Mode_Switch.wav | mickyman5000 | 动作 |
 | [341945](https://freesound.org/s/341945/) | Thunder indoor 4.wav | Qwirkie | 铃声与事件 |
 | [345312](https://freesound.org/s/345312/) | Cottage Door Handles - Assorted Opening, Rattling and Closing | EpicWizard | 动作 |
@@ -184,7 +189,7 @@
 | [369839](https://freesound.org/s/369839/) | Cell phone vibrate, on table hard surface.wav | SpliceSound | 过场与设备 |
 | [370337](https://freesound.org/s/370337/) | Ticking Kitchen Wall Clock | devilqube | 过场与设备 |
 | [371050](https://freesound.org/s/371050/) | door open close 01.wav | elpatronato | 动作 |
-| [371200](https://freesound.org/s/371200/) | Vorbeifahrendes Auto von rechts nach links | jonasschoen | 过场与设备、零星环境声 |
+| [371200](https://freesound.org/s/371200/) | Vorbeifahrendes Auto von rechts nach links | jonasschoen | 开车、过场与设备、零星环境声 |
 | [371782](https://freesound.org/s/371782/) | G6_doorbell.mp3 | Iamgiorgio | 死亡、过场与设备 |
 | [372901](https://freesound.org/s/372901/) | Reverberant Door Slamming | FairhavenCollection | 环境循环 |
 | [376308](https://freesound.org/s/376308/) | glasstomp.wav | Alexromanski | 死亡 |
@@ -211,6 +216,8 @@
 | [389793](https://freesound.org/s/389793/) | Breaking Glass Window.wav | krnash | 死亡 |
 | [391128](https://freesound.org/s/391128/) | Candy bag crinkle.wav | Voicebox | 动作 |
 | [391344](https://freesound.org/s/391344/) | School Case with Pencils 01 | VithorMoraes | 动作 |
+| [391752](https://freesound.org/s/391752/) | METAL SFX & FOLEY, Metal scrapes on sand paper .wav | Alexbuk | 开车 |
+| [392055](https://freesound.org/s/392055/) | METAL SFX & FOLEY, Long light Screeching metal scrapes on stone.wav | Alexbuk | 开车 |
 | [392070](https://freesound.org/s/392070/) | METAL SFX & FOLEY, light metal tap with reverb (empty canister hit with a coin).wav | Alexbuk | 异象 |
 | [392340](https://freesound.org/s/392340/) | eating chips.wav | guichegancas | 动作 |
 | [394657](https://freesound.org/s/394657/) | mourezebellsHPF1.wav | AGC66 | 铃声与事件 |
@@ -224,8 +231,11 @@
 | [397061](https://freesound.org/s/397061/) | Blackbird in Spring | waxsocks | 零星环境声 |
 | [398077](https://freesound.org/s/398077/) | Steam.wav | SukritSen | 动作 |
 | [398778](https://freesound.org/s/398778/) | footsteps - gravel 01.wav | Anthousai | 脚步 |
+| [398983](https://freesound.org/s/398983/) | soda - can - crunch 02.wav | Anthousai | 开车 |
+| [398984](https://freesound.org/s/398984/) | soda - can - crunch 01.wav | Anthousai | 开车 |
 | [399621](https://freesound.org/s/399621/) | Sigh #3.MP3 | SoundsForHim | 威胁 |
-| [401550](https://freesound.org/s/401550/) | SFX_Car_Engine_Inside_Idle.wav | GiocoSound | 环境循环 |
+| [400866](https://freesound.org/s/400866/) | metallic thumps.wav | eardeer | 开车 |
+| [401550](https://freesound.org/s/401550/) | SFX_Car_Engine_Inside_Idle.wav | GiocoSound | 环境循环、开车 |
 | [401619](https://freesound.org/s/401619/) | Bottle Smash | Roxis_Boy | 死亡 |
 | [402523](https://freesound.org/s/402523/) | Door closing.wav | cosmodust | 动作 |
 | [404472](https://freesound.org/s/404472/) | walking on wet road.wav | Ethanred1 | 脚步 |
@@ -234,11 +244,13 @@
 | [405387](https://freesound.org/s/405387/) | masking_tape_1.wav | jaguarrrr | 动作 |
 | [405460](https://freesound.org/s/405460/) | Rain_01.wav | penetrermind | 异象、环境循环 |
 | [405613](https://freesound.org/s/405613/) | Male Dark/Evil Chuckle | cacti225 | 死亡、威胁 |
+| [405647](https://freesound.org/s/405647/) | found can crush 2.wav | apinasaundi | 开车 |
 | [405761](https://freesound.org/s/405761/) | metal bowl - spinning - upside down 04.wav | Anthousai | 死亡、动作 |
 | [406660](https://freesound.org/s/406660/) | Pill bottles open, pour out, close_quieter.wav | tlcolbe | 动作 |
 | [406661](https://freesound.org/s/406661/) | Tapping nails off table_louder.wav | tlcolbe | 异象、过场与设备 |
 | [406717](https://freesound.org/s/406717/) | Tea Cups Clinking_medium.wav | tlcolbe | 异象、死亡、动作 |
 | [406722](https://freesound.org/s/406722/) | Tea Cups Clinking_softer.wav | tlcolbe | 异象、动作 |
+| [406883](https://freesound.org/s/406883/) | truck or cart pass heavy rattle metal wood stuff Gaza 2016.wav | kyles | 开车 |
 | [407012](https://freesound.org/s/407012/) | Wind_Arctic_Storm_Breeze-002.wav | erothebest | 异象 |
 | [407013](https://freesound.org/s/407013/) | Wind_Arctic_Storm_Breeze-001.wav | erothebest | 异象、环境循环、死亡、动作 |
 | [407028](https://freesound.org/s/407028/) | Wind_Arctic_Storm_Breeze-022.wav | erothebest | 异象、死亡 |
@@ -251,8 +263,9 @@
 | [413451](https://freesound.org/s/413451/) | Mechanical doors close | ThatMisfit | 死亡、过场与设备 |
 | [413566](https://freesound.org/s/413566/) | Refrigerator Hum | p0lter | 异象 |
 | [414064](https://freesound.org/s/414064/) | Distant Thunder isolated.wav | dr19 | 铃声与事件 |
-| [414393](https://freesound.org/s/414393/) | Mineiros Brasil selva - 1.12.17 - afternoon rain - short.wav | samwd | 异象、环境循环 |
+| [414393](https://freesound.org/s/414393/) | Mineiros Brasil selva - 1.12.17 - afternoon rain - short.wav | samwd | 异象、环境循环、开车 |
 | [414763](https://freesound.org/s/414763/) | Click | michorvath | 动作 |
+| [414848](https://freesound.org/s/414848/) | metal bang.mp3 | Link-Boy | 开车 |
 | [417076](https://freesound.org/s/417076/) | Field recording bicycle bell recording with zoom h2n | Garuda1982 | 异象 |
 | [417116](https://freesound.org/s/417116/) | Tibetan bowl_right hit.wav | dersinnsspace | 异象 |
 | [418229](https://freesound.org/s/418229/) | Spring loaded release | KieranKeegan | 动作 |
@@ -278,7 +291,8 @@
 | [427718](https://freesound.org/s/427718/) | 01. Risita niña.wav | lemigoga | 死亡、零星环境声 |
 | [428338](https://freesound.org/s/428338/) | Underlining Stroke on Paper | zembacraftworks | 异象、动作、界面与音乐 |
 | [430343](https://freesound.org/s/430343/) | 08-Respiracion#1.wav | SansArt | 威胁 |
-| [430702](https://freesound.org/s/430702/) | 47. Jarrón rompiendose.wav | juanj105 | 死亡 |
+| [430702](https://freesound.org/s/430702/) | 47. Jarrón rompiendose.wav | juanj105 | 死亡、开车 |
 | [433669](https://freesound.org/s/433669/) | Keys Fumble.wav | Spookytwigg | 动作 |
 | [433998](https://freesound.org/s/433998/) | Retro Fridge | Snake16547 | 零星环境声 |
+| [434333](https://freesound.org/s/434333/) | Rattling drawer box | draftcraft | 开车 |
 | [434344](https://freesound.org/s/434344/) | Buzzing old fridge | draftcraft | 异象、环境循环 |

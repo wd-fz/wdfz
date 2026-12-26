@@ -35,6 +35,7 @@ var _enter_cool := 0.0
 var _audio_period := ""
 var _bolt_next := 6.0
 var _drive_view: CarChaseView
+var _drive_sounds := DriveSounds.new()
 var _at_wheel := false
 var playtest := Playtest.new()
 var atmosphere_view := AtmosPresentation.new()
@@ -350,6 +351,10 @@ func _save_profile(from: AchievementsModule) -> void:
 		file.close()
 
 
+## Unlocked while a last scene had the stage: announced by whatever comes after it.
+var _unlocked_late: Array[Dictionary] = []
+
+
 ## Report one fact; unlocked entries are announced and the profile is stored.
 func fact(f: Dictionary) -> void:
 	if is_instance_valid(lan) and lan.active(): return
@@ -362,9 +367,23 @@ func fact(f: Dictionary) -> void:
 	rules_dlc_flow.fact(f)
 	ach.fact(f, runscore() != null and runscore().trusted and not rules_dlc_flow.module().active())
 	for e: Dictionary in ach.take_events():
-		ui.show_notice("成就：%s" % e["name"])
-		audio.achieve(String(e.get("tier", "n")))
+		if story().over() or not _death_phase.is_empty(): _unlocked_late.append(e)
+		else:
+			ui.show_notice("成就：%s" % e["name"])
+			audio.achieve(String(e.get("tier", "n")))
 		_save_profile(ach)
+
+
+## One sound for all of them, the rarest. Returns their names.
+func _announce_late() -> PackedStringArray:
+	var names := PackedStringArray()
+	var best := -1
+	for e: Dictionary in _unlocked_late:
+		names.append(String(e["name"]))
+		best = maxi(best, ["n", "e", "p", "h"].find(String(e.get("tier", "n"))))
+	_unlocked_late.clear()
+	if best >= 0: audio.achieve(["n", "e", "p", "h"][best])
+	return names
 
 
 func _show_achievements() -> void:
@@ -898,6 +917,7 @@ func _install_session(candidate: GameSession, pose: Dictionary) -> void:
 	_atmos_join_grace = 30.0 if player.network_driven else 0.0
 	if not playtest.recording: playtest.horror = HorrorStats.new()
 	_cancel_cinematics()
+	audio.change_moment()
 	_fake_people_clear()
 	_close_mic()
 	ui.hide_terminal()
@@ -915,6 +935,7 @@ func _install_session(candidate: GameSession, pose: Dictionary) -> void:
 	ui.glass.state.restore_limiter(_read_side(mark_file) if not mark_file.is_empty() else null)
 	_map_route = ""
 	_stream_tick = 0.0
+	_unlocked_late.clear()
 	_load_profile(achievements())
 	_leave_drive()
 	if campus() != null and garage() != null:
@@ -1249,9 +1270,12 @@ func return_to_menu() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if is_instance_valid(lan) and lan.active(): return
+	if is_instance_valid(lan) and lan.active():
+		if not lan.playing() and ui.menu.visible: audio.update(delta, {"menu": true})
+		return
 	if is_instance_valid(archive_flow) and archive_flow.active(): return
 	if is_instance_valid(debug_flow) and debug_flow.blocks_simulation(): return
+	if _death_phase == "dream_wake": _audio_aside(delta)
 	if _death_phase == "dream_wake" or ui.loading(): return
 	if _choice_left > 0.0 and ui.choice_open():
 		_choice_left -= delta
@@ -1264,11 +1288,15 @@ func _physics_process(delta: float) -> void:
 			ui.show_location(_location_name())
 		ui.speedrun_text = ("无效 · " if speedrun.run.get("reason", "") != "" else "") + Speedrun.fmt(speedrun.elapsed()) if speedrun.active() and speedrun.run["status"] == "running" else ""
 		ui.show_runtime(session.clock.active_seconds)
+		_mixed = false
 		_campus_step(delta)
+		if not _mixed: _audio_aside(delta)
 		if days() != null and days().waiting != null:
 			_study_fast_forward(delta)
 	elif audio != null and ui.menu.visible:
 		audio.update(delta, {"menu": true})
+	elif opening_busy() or is_instance_valid(maze_flow.cut) or (is_instance_valid(_ending_cut) and _ending_cut.on):
+		_audio_aside(delta)  # a scene has the stage; under the pause menu the mix holds its breath
 
 
 # ---- formal campus (features/campus) ----
@@ -2813,9 +2841,7 @@ func kill(msg: String, fx: String, source: String, retargeted: bool = false) -> 
 		return
 	_set_device_brightness(-1)
 	if driving() or source == "car_chase" or source in CarChaseRules.DEATHS:
-		audio.stop_owned("car_engine")
-		audio.drive_pursuit(0.0, 0.0, 0.0)
-		audio.stop_owned("car_radio")
+		_quiet_drive()  # but for the engine: the death scene takes it over
 	knife().cap.clear()
 	ui.crack_glass()
 	_clear_talent_view()
@@ -2833,7 +2859,6 @@ func kill(msg: String, fx: String, source: String, retargeted: bool = false) -> 
 	_clear_plane()
 	player.enabled = false
 	player.clear_input()
-	audio.stop("threat")
 	if is_instance_valid(_lift_crowd_fx):
 		_lift_crowd_fx.clear()
 	var death_world := _campus_world()
@@ -2910,6 +2935,8 @@ var _death_cg: DeathCG
 
 ## The cause's own scene (death_cg.gd), when it has one and there is a picture to draw on; else the fade effect only.
 func _start_death_cg(fx: String, variant: String = "full") -> void:
+	audio.stop("threat")
+	audio.cancel_waiting()
 	if is_instance_valid(_snowman_figure): _snowman_figure.hide()
 	_stop_death_cg()
 	# A fatal drive has already reset its rules to the checkpoint. The
@@ -2920,6 +2947,7 @@ func _start_death_cg(fx: String, variant: String = "full") -> void:
 		world = _drive_view
 		eye = _drive_view.camera
 	if not DeathCG.has(fx) or DisplayServer.get_name() == "headless":
+		audio.stop_owned(AudioFx.ENGINE)
 		return
 	_death_cg = DeathCG.new()
 	_death_cg.name = "DeathCG"
@@ -2967,6 +2995,7 @@ func _show_protection(kind: String, source: String) -> void:
 func _present_dream_wake(left: int, notice := "") -> void:
 	if _death_phase == "dream_wake" or session == null or _dead(): return
 	if lan.playing() and lan.network.room.phase != "playing": return
+	audio.change_moment()
 	_death_phase = "dream_wake"
 	var run := session
 	var previous_mouse := Input.mouse_mode
@@ -2982,8 +3011,10 @@ func _present_dream_wake(left: int, notice := "") -> void:
 		else:
 			resume_game()
 			Input.mouse_mode = previous_mouse
-		ui.show_notice(notice if not notice.is_empty() else "……我猛地抬起头，后背全是汗。我还坐在自己的位子上。\n刚才那些——是梦吗？可我记得每一条走廊。\n" +
-			("预知梦 · 还能再醒 %d 次" % left if left > 0 else "预知梦 · 下一次，不会再醒了"))
+		var text := notice if not notice.is_empty() else "……我猛地抬起头，后背全是汗。我还坐在自己的位子上。\n刚才那些——是梦吗？可我记得每一条走廊。\n" + \
+			("预知梦 · 还能再醒 %d 次" % left if left > 0 else "预知梦 · 下一次，不会再醒了")
+		var fresh := _announce_late()
+		ui.show_notice(text if fresh.is_empty() else text + "\n成就：" + "、".join(fresh))
 	if DisplayServer.get_name() == "headless":
 		resume_waking.call()
 		return
@@ -3033,6 +3064,7 @@ func _finish_death() -> void:
 	_death_phase = "card"
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	ui.show_death_card(fate.death_msg, fate.epitaph(), fate.cause(), StoryModule.hints(_read_death_log()), achievements().run_new_labels() if achievements() != null else PackedStringArray(), _death_score_line(), fate.death_source, int(_read_death_log().get("sources",{}).get(fate.death_source,0)) == 1)
+	_announce_late()
 
 
 ## Player state the patroller reads (old S / HIDE / Inspection state).
@@ -3249,13 +3281,77 @@ func _patrol_precursor_step(delta: float, watcher: PatrolModule) -> void:
 	audio.play(String(cue["id"]), {"k": float(cue["k"]), "place": pl})
 
 
+var _mixed := false  # the school day has moved the mix in this step
+
+
+## What there is to hear of the place and the hour, whoever has the stage.
+func _audio_place() -> Dictionary:
+	var scene := session.world_id
+	var room: Variant = campus().room(scene)
+	var weird := anomaly()
+	var cw := _campus_world()
+	var lit := cw != null and cw.lighting != null
+	return {"picture": Engine.get_process_frames(), "scene": scene, "out": scene == "out",
+		"night": 1.0 - float(cw.lighting.sun_at(school().tsec / 60.0)["day"]) if lit else 0.0,
+		"san": school().san, "viol": school().viol, "anomaly": weird.active_id() if weird != null else "",
+		"shelter": weird != null and weird.under_roof(), "blackout": weird != null and weird.blackout_now(),
+		"big": room is Dictionary and (room as Dictionary).has("cols") and int(room["cols"]) * int(room["rows"]) > 900,
+		"stairwell": campus().is_stairwell(scene), "tubes": cw.lighting.lit_near(player.camera.global_position) if lit else []}
+
+
+## The long bell, by its state and not by the event that began it: it also rings after loading a save, and for
+## everybody in a shared game. A place outside the school's time does not hear it.
+func _long_bell() -> bool:
+	return broadcast() != null and broadcast().b["phase"] == "bell" and router.current.advances_calendar
+
+
+## The mix only moves when it is told to. The ordinary day does that in _audio_step; without this one the last
+## place would hang in the air through the exam, behind the wheel, in a cutscene and after a death.
+func _audio_aside(delta: float) -> void:
+	if audio == null or school() == null or campus() == null: return
+	var ctx := _audio_place()
+	var held := knife_flow.captured()
+	var on_road := is_instance_valid(_drive_view)
+	if story().over() and not lan.spectating():
+		ctx["dead"] = true
+		if is_instance_valid(_death_cg): ctx["held"] = _death_cg.held()
+		if on_road: ctx["road"] = 0.0
+	elif on_road:
+		ctx["road"] = 0.0
+		if garage().chase is Dictionary:
+			ctx["road"] = clampf(float(garage().chase["speed"]) / CarChaseRules.MAX_SPEED, 0.0, 1.0)
+			_drive_sounds.step(audio, garage().chase, delta)
+	elif exam_flow.normal_classroom(): ctx["exam"] = true
+	else: ctx.merge({"staged": true, "chase": held, "threat": held, "body": float(_sense_view.get("breath", 0.0)) if held else 0.0,
+		"bpm": float(_sense_view.get("bpm", 0.0)) if held else 0.0, "horror_audio": float(settings.get_int("horror_audio")) / 100.0})
+	foley.forget()
+	audio.long_bell(ctx.has("staged") and _long_bell())
+	audio.update(delta, ctx)
+	_crackles(ctx.has("staged"))
+
+
+## A lamp drops out with a crackle, heard where it hangs. Those that nobody hears are let go: kept for later,
+## they would all go off at once.
+func _crackles(heard: bool) -> void:
+	var cw := _campus_world()
+	if cw == null or cw.lighting == null: return
+	cw.lighting.crackle_from = player.camera if heard else null
+	for c: Dictionary in cw.lighting.crackles:
+		if heard and float(c["k"]) >= 0.05:
+			audio.play("world.crackle", {"k": float(c["k"]), "pos": c["at"], "world_pos": true, "unit": 200.0})
+	cw.lighting.crackles.clear()
+
+
 ## Sound layers and cues from the current state (AudioFx never changes a rule).
 func _audio_step(delta: float, watcher: PatrolModule, day_rules: SchoolModule, room: Variant, p: Array) -> void:
-	if audio == null or story().over():
-		foley.forget()
-		return
+	# A teammate being watched is heard as if one stood in their shoes.
+	if audio == null or (story().over() and not lan.spectating()): return
+	# Waiting for a lesson to end runs the day six times as fast, not the ears.
+	if _mixed: delta = 0.0
+	_mixed = true
 	var weird := anomaly()
-	var an_id := weird.active_id() if weird != null else ""
+	var place := _audio_place()
+	var an_id: String = place["anomaly"]
 	ui.glass.state.weather(session.world_id=="out" and an_id in ["rain","raindots"],weird!=null and weird.under_roof(),day_rules.day)
 	var near := 0.0
 	var patrol_pos: Variant = null
@@ -3271,26 +3367,20 @@ func _audio_step(delta: float, watcher: PatrolModule, day_rules: SchoolModule, r
 	var w_here := CampusGeometry.to_world(room, float(p[0]), float(p[2]))
 	var out_room := CampusData.layout("out")
 	var cw := _campus_world()
-	var night := 0.0
-	if cw != null and cw.lighting != null:
-		night = 1.0 - float(cw.lighting.sun_at(day_rules.tsec / 60.0)["day"])
-	ui.glass.environment_light(1.0-night,scene=="out")
-	var big := false
-	if room is Dictionary and (room as Dictionary).has("cols"):
-		big = int(room["cols"]) * int(room["rows"]) > 900
-	audio.update(delta, {"picture": Engine.get_process_frames(), "scene": scene, "out": scene == "out", "night": night, "dead": story().dead,
+	ui.glass.environment_light(1.0 - float(place["night"]), scene == "out")
+	audio.long_bell(_long_bell())
+	audio.update(delta, place.merged({
 		"surface": AudioFx.surface(scene, scene == "bell1" and float(p[1]) > 0.4, w_here, out_room.get("objects", []), float(out_room.get("SC", 1.0))),
-		"san": day_rules.san, "viol": day_rules.viol, "anomaly": an_id, "shelter": weird != null and weird.under_roof(), "brolly": items() != null and items().brolly_up, "moving": player.moving, "running": player.sprinting,
+		"brolly": items() != null and items().brolly_up, "moving": player.moving or lan.watched_running(), "running": player.sprinting or lan.watched_running(),
 		"hiding": player.hiding, "body": float(_sense_view.get("breath", 0.0)), "bpm": float(_sense_view.get("bpm", 0.0)),
 		"horror_audio": float(settings.get_int("horror_audio")) / 100.0,
 		"chase": watcher != null and watcher.chasing(), "threat": watcher != null and watcher.local_threat(),
-		"patrol_pos": patrol_pos, "patrol_ability": watcher.nightmare_ability() if watcher != null else "", "big": big, "blackout": weird != null and weird.blackout_now(),
+		"patrol_pos": patrol_pos, "patrol_ability": watcher.nightmare_ability() if watcher != null else "",
 		"moth_near": cw.anomaly_fx.moth_nearness() if cw != null and cw.anomaly_fx != null and an_id in ["moth", "rain"] else 0.0,
-		"echo": dread() != null and dread().echo, "stairwell": campus().is_stairwell(scene), "lift": foley.riding(),
-		"tubes": cw.lighting.lit_near(player.camera.global_position) if cw != null and cw.lighting != null else []})
+		"echo": dread() != null and dread().echo, "lift": foley.riding()}))
 	var bag := items()
 	var together := lan.playing()
-	_hear(foley.turns({"run": session.get_instance_id(), "hidden": player.hiding, "seated": player.seated, "bag": ui.bag_open(), "phone": phone_open(),
+	_hear(foley.turns({"run": "%d %s" % [session.get_instance_id(), lan._observing], "hidden": player.hiding, "seated": player.seated, "bag": ui.bag_open(), "phone": phone_open(),
 		"torch": bag != null and bag.torch_on, "cell": bag.battery("torch") if bag != null and bag.has("torch") else -1.0, "brolly": bag != null and bag.brolly_up, "coat": bag != null and bag.coat_on,
 		"search": float(lan.current.get("search_progress", 0.0)) > 0.0 if together else bag != null and bag.searching(),
 		"trying": not (lan.current.get("car_job", {}) as Dictionary).is_empty() if together else garage() != null and garage().job != null}, delta))
@@ -3307,15 +3397,10 @@ func _audio_step(delta: float, watcher: PatrolModule, day_rules: SchoolModule, r
 			audio.thunder(0.4 + near_b * 2.0, 1.0 - near_b * 0.6, scene != "out")
 	else:
 		_bolt_next = 6.0
-	if cw != null and cw.lighting != null:
-		cw.lighting.crackle_from = player.camera
-		for c: Dictionary in cw.lighting.crackles:
-			if float(c["k"]) >= 0.05:
-				audio.play("world.crackle", {"k": float(c["k"]), "pos": c["at"], "world_pos": true, "unit": 200.0})
-		cw.lighting.crackles.clear()
+	_crackles(true)
 	# tickSchoolBell: the bell when the period changes (outdoors quieter and muffled).
 	var period := String(SchoolClock.period_at(day_rules.tsec)[2])
-	if _audio_period != "" and period != _audio_period and not story().dead and session.world_id != "lift_dream":
+	if _audio_period != "" and period != _audio_period and router.current.advances_calendar:
 		var bell_kind := "start" if SchoolClock.period_at(day_rules.tsec)[3] == "教室" else "end"
 		audio.school_bell(bell_kind, session.world_id == "out", atmos().bell_tune(bell_kind, day_rules.tsec) if atmos() != null else {})
 	_audio_period = period
@@ -6148,9 +6233,6 @@ func _apply_broadcast_events() -> void:
 				audio.play("dread.radio", {"pitch": 1.0 if bool(e["real"]) else 0.87})
 			"bell_start":
 				_close_mic()
-				audio.loop("dismissal", true, -10.0)
-			"bell_stop":
-				audio.loop("dismissal", false)
 			"mic":
 				_open_mic()
 			"choice":
@@ -6169,7 +6251,6 @@ func _apply_broadcast_events() -> void:
 				kill(String(e["msg"]), String(e["fx"]), String(e["source"]))
 				return
 			"ending":
-				audio.loop("dismissal", false)
 				_reach_ending(String(e["id"]))
 				return
 
@@ -6349,10 +6430,19 @@ func _show_drive(driver: bool) -> void:
 	_drive_view.shake_enabled = player.view_motion.shake_enabled
 	_drive_view.shake_strength = player.view_motion.shake_strength
 	_drive_view.camera.make_current()
-	audio.play("scene.engine", {"owner": "car_engine", "loop": true})
+	_drive_sounds = DriveSounds.new()
+	audio.play("scene.engine", {"owner": AudioFx.ENGINE, "loop": true})
 
 
-func _leave_drive() -> void:
+## Everything of the drive but its engine falls silent.
+func _quiet_drive() -> void:
+	audio.stop_owned("car_radio")
+	audio.drive_pursuit(0.0, 0.0, 0.0)
+	_drive_sounds.stop(audio)
+
+
+## `engine_on`: it goes on turning, for the death scene that comes next.
+func _leave_drive(engine_on: bool = false) -> void:
 	_at_wheel = false
 	ui.set_drive_controls("")
 	ui.show_drive_incident("", false)
@@ -6368,9 +6458,8 @@ func _leave_drive() -> void:
 	if world != null:
 		world.visible = true
 	if audio != null:
-		audio.stop_owned("car_radio")
-		audio.stop_owned("car_engine")
-		audio.drive_pursuit(0.0, 0.0, 0.0)
+		_quiet_drive()
+		if not engine_on: audio.stop_owned(AudioFx.ENGINE)
 
 
 func driving() -> bool:
@@ -6413,13 +6502,13 @@ func _reply_drive() -> void:
 
 func _drive_incident(kind: String) -> void:
 	if not is_instance_valid(_drive_view): return
-	if settings.get_int("horror_audio") != 0:
+	if kind == "bump_contact": audio.play("scene.hump", {"k": clampf(float(garage().chase["speed"]) / 16.0, 0.4, 1.0) if garage().chase is Dictionary else 0.6})
+	elif settings.get_int("horror_audio") != 0:
 		match kind:
 			"windscreen": audio.play("world.creak", {"k": .42})
 			"road_repeat": audio.play("dread.radio", {"k": .24, "owner":"car_radio"})
 			"rear_tap": audio.play("dread.knock", {"k": .48, "pan": -.36})
 			"rear_breath", "reply_missed": audio.play("threat.breath", {"k": .46, "pan": .48})
-			"bump_contact": audio.play("foley.bump", {"k": .60})
 	_drive_view.incident_impact(kind)
 
 
@@ -6603,6 +6692,7 @@ func _reach_ending(id: String) -> void:
 		ui.show_ending(String(card["title"]), String(card["tag"]), card["lines"], meta, achievements().run_new_labels() if achievements() != null else PackedStringArray(),
 			"rated" if bool(_last_result.get("rated", false)) else ("debug" if bool(_last_result.get("debug", false)) else ""), memory, card.evidence)
 		ui.set_ending_wake(fake and not terminal_false)
+		_announce_late()
 	if id in ["dismissal","cyber","international","car"] and session != null and session.world_id != "out" and DisplayServer.get_name() != "headless":
 		# The last stage of the dismissal is the real campus at the north gate: take the player outside first, then play (Engine.beginOutsideStage).
 		var gate := EndingCut.gate_scene(CampusData.campus(), "n")
@@ -7081,7 +7171,6 @@ func _process(delta: float) -> void:
 		if in_car and garage() != null and garage().chase is Dictionary:
 			var drive: Dictionary = garage().chase
 			steer = float(drive.get("steering", 0.0))
-			audio.set_owned_pitch("car_engine", lerpf(1.0, 2.2, float(drive["speed"]) / CarChaseRules.MAX_SPEED))
 			var pursuit := clampf(float(drive["pursuit"]) / CarChaseRules.PURSUIT_LIMIT, 0.0, 1.0)
 			audio.drive_pursuit(delta, pursuit if shown else 0.0, float(settings.get_int("horror_audio")) / 100.0)
 		_hands.set_driving(in_car and _at_wheel, steer)
