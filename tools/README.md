@@ -12,6 +12,7 @@
 | `python tools/ci/install_godot.py --android-debug` | 安装同版本 Android Gradle 模板与预编译引擎库 |
 | `godot --windowed --path . --script res://tools/capture/capture_campus.gd` | 实际渲染校园截图，需要显示服务 |
 | `python tools/benchmarks/campus_load.py --renderer mobile --quality 2 --samples 3` | 在 Linux 上分别启动新进程，测量新开局、读取该局存档和从教学楼穿门到室外。增加 `--route` 检查双向 45 次跨区，有窗口时每段至少等待一次绘制完成。 |
+| `godot --headless --audio-driver Dummy --max-fps 60 --script res://tools/benchmarks/sound_capture.gd -- /tmp/takes` | 采集驾驶、档案重播与电梯短版的主总线。在两版分别采集后，用 `python tools/benchmarks/sound_compare.py 旧目录 新目录 输出目录` 生成配对 FLAC 和测量 JSON。依赖和[复测步骤](../pictures/声音重做/场景衔接/README.md)见录音说明。 |
 | `godot --script res://tools/benchmarks/replay_entry.gd -- patrol,end:face,end:car 0` | 在独立测试存档测量点击到首次可见、准备最长帧、遮罩下的绘制及五个可见帧。第一个参数为公开档案编号，第二个为画质档位。 |
 | [export_scenes](export_scenes/README.md) | 从旧 Web 版导出建筑、贴图、布局与世界登记 |
 | [remodel](remodel/README.md) | 用旧版人形的基本体重新生成连续曲面的人形与巡察者模型，以及死亡演出用的穿衣人形（`dress.py`）；需 numpy、scikit-image、fast-simplification |

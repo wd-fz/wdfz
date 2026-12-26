@@ -232,8 +232,12 @@ func walk() -> void:
 	previous = start
 	reverse_ticks = 0
 	var worst_forward := 0.
+	# At the prediction limit a physics tick resends old input. Count only
+	# new commands, with a deadline independent of the host and the distance.
+	var through := app.lan._input_seq + 105
+	deadline = Time.get_ticks_msec() + 6000
 	Input.action_press("move_forward")
-	for i in 105:
+	while app.lan._input_seq < through and Time.get_ticks_msec() < deadline:
 		await physics_frame
 		var at := app.player.global_position
 		var step := (at-previous).dot(ahead)
@@ -241,6 +245,7 @@ func walk() -> void:
 		worst_forward = maxf(worst_forward,step)
 		previous=at
 	Input.action_release("move_forward")
+	check(app.lan._input_seq >= through, "the guest submits all doorway inputs before the deadline")
 	check(app.session.world_id=="out" and (previous-start).dot(ahead)>2.0,"holding one direction crosses the ordinary teaching-building threshold")
 	check(reverse_ticks==0 and worst_forward<.13,"crossing spaces preserves motion and camera position without a backwards or double stride")
 	check(is_instance_valid(patrol) and app._campus_world()._patrol_figure == patrol, "the same prepared patrol model survives a real doorway crossing")
@@ -356,6 +361,20 @@ func _check_local_windows() -> void:
 	app._close_phone()
 
 
+# The room clock can advance while a cold cockpit is being built, before
+# the guest sends any controls. Require a fresh snapshot of the actual drive.
+func _drive_ticks(count: int) -> void:
+	Input.flush_buffered_events()
+	var through := app.lan._input_seq + count
+	var until := network.room.tick + count
+	var deadline := Time.get_ticks_msec() + 6000
+	var confirmed := false
+	while not confirmed and Time.get_ticks_msec() < deadline:
+		await physics_frame
+		confirmed = network.room.tick >= until and app.lan._host_ack >= through and int(app.lan.current.get("input_seq", -1)) >= through
+	check(confirmed, "driving input %d acknowledged by motion %d and snapshot %d" % [through, app.lan._host_ack, app.lan.current.get("input_seq", -1)])
+
+
 func _drive_with_touch() -> void:
 	app.player.set_pitch(1.12)
 	var deadline := Time.get_ticks_msec() + 20000
@@ -372,20 +391,17 @@ func _drive_with_touch() -> void:
 	_touch(6, gas.get_global_rect().get_center(), true)
 	await physics_frame
 	_drag_touch(5, centre, wheel)
-	var drive_until := network.room.tick + 110
-	deadline = Time.get_ticks_msec() + 6000
-	while network.room.tick < drive_until and Time.get_ticks_msec() < deadline: await physics_frame
+	await _drive_ticks(110)
 	check(app.garage().chase != null, "the driver stays in the chase while applying touch controls")
 	if app.garage().chase == null: return
 	var chase: Dictionary = app.garage().chase
 	var speed := float(chase.speed)
+	print("DRIVE: distance_m=", chase.distance, " speed=", speed, " x=", chase.x)
 	check(chase.distance > 3.0 and speed > 4.0 and chase.x > 0.12, "the remote host applies simultaneous touch acceleration and steering")
 	_touch(5, wheel, false)
 	_touch(6, gas.get_global_rect().get_center(), false)
 	_touch(7, brake.get_global_rect().get_center(), true)
-	drive_until = network.room.tick + 80
-	deadline = Time.get_ticks_msec() + 6000
-	while network.room.tick < drive_until and Time.get_ticks_msec() < deadline: await physics_frame
+	await _drive_ticks(80)
 	check(app.garage().chase != null and app.garage().chase.speed < speed - 3.0, "the remote host brakes when the client holds the brake pedal")
 	_touch(7, brake.get_global_rect().get_center(), false)
 	# Several physics ticks may share a render frame. Deliver the synthetic
@@ -491,13 +507,28 @@ func _walk_with_touch() -> void:
 	_touch(1, centre, true)
 	await physics_frame
 	_drag_touch(1, centre, point)
-	for i in 105: await physics_frame
+	Input.flush_buffered_events()
+	var through := app.lan._input_seq + 105
+	var deadline := Time.get_ticks_msec() + 6000
+	while app.lan._input_seq < through and Time.get_ticks_msec() < deadline: await physics_frame
+	check(app.lan._input_seq >= through, "the guest submits all stick inputs before the deadline")
 	var motion := app.ui.movement_touch()
 	check(motion.length() > 0.15 and motion.length() < 0.85 and motion.normalized().dot(axis.normalized()) > 0.99,
 		"the guest's real touchscreen drag produces fractional movement in its direction")
-	check(start.distance_to(last_authority) > 0.8, "the host keeps moving the guest with fractional touch movement and look")
 	_touch(1, point, false)
-	for i in 60: await physics_frame
+	Input.flush_buffered_events()
+	# The last motion at release may predate most of the drag. Within the
+	# existing stop window, sample the first motion acknowledging that input.
+	var received := false
+	var displacement := 0.0
+	for i in 60:
+		await physics_frame
+		if not received and app.lan._host_ack >= through:
+			received = true
+			displacement = start.distance_to(last_authority)
+	check(received, "the host acknowledges the drag before measuring its displacement")
+	check(displacement > 0.8, "the host keeps moving the guest with fractional touch movement and look")
+	print("STICK: distance_m=", displacement, " acknowledged=", received)
 	var stopped := last_authority
 	for i in 30: await physics_frame
 	check(app.ui.movement_touch().is_zero_approx() and last_authority.distance_to(stopped) < 0.08, "releasing the stick stops the guest on the host")
