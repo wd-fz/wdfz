@@ -290,7 +290,7 @@ func _direct_audio(t: float, seconds: float) -> void:
 		var opts: Dictionary = row[2].duplicate()
 		if ambience_enabled or not opts.get("ambient",false):
 			opts["owner"] = _voice_owner+("_last" if opts.has("last") or opts.has("stays") else "")
-			if is_instance_valid(audio): opts["k"] = float(opts["k"])*audio.close_up(String(row[1]))
+			if is_instance_valid(audio): opts["k"] = float(opts["k"])*audio.close_up(String(row[1]),AudioFx.LAST_UP if opts.has("last") else AudioFx.CLOSE_UP)
 			if opts.has("around"):
 				opts["pos"] = cam.global_position-cam.global_basis.z.rotated(Vector3.UP,-float(opts["around"]))*1.1
 				opts["world_pos"] = true

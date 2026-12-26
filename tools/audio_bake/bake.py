@@ -25,7 +25,7 @@ import dsp  # noqa: E402
 import registry  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(HERE))
-MODULES = ["beds", "steps", "foley", "world", "threat", "event", "anomaly", "death", "scene", "road", "ui"]
+MODULES = ["beds", "steps", "foley", "world", "threat", "event", "anomaly", "death", "scene", "road", "ending", "ui"]
 PEAK_DB = -1.0
 # Encoder quality: a whole scene is mostly room, and a tail is nothing else.
 STEREO_Q = -2.5

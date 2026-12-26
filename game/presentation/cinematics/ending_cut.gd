@@ -10,6 +10,7 @@ const Detail := preload("res://game/presentation/cinematics/cut_detail.gd")
 const West := preload("res://game/presentation/cinematics/west_exit.gd")
 const CutClassmate := preload("res://game/presentation/cinematics/cut_classmate.gd")
 const ClassroomScene := preload("res://game/presentation/cinematics/ending_classroom.gd")
+const AWAKE_LUFS := -30.0           # the real classroom: after everything before it, plainly there
 const DEFS := {
 	"jump": {"dur":12.0,"outdoor":false}, "boss_true": {"dur":9.0,"outdoor":false},
 	"face": {"dur":14.0,"outdoor":true}, "car": {"dur":10.0,"outdoor":false}, "car_tail": {"dur":9.0,"outdoor":false},
@@ -35,6 +36,8 @@ var _figs: Array[OtherworldFigure] = []
 var _beeped := false
 var _paper_exit := false
 var _on_beep: Callable
+var _class_heard := 0.0            # how much there is of the real classroom, 0 to 1
+var _shown := 0.0                  # the second of the cut that is on the screen
 var _campus: Dictionary = {}
 var _lit := false                   # blocks are shaded by the stage's ambient light (the cyber interiors)
 var _stage_env: Environment
@@ -320,7 +323,7 @@ func begin(id: String, world: Node3D, campus: Dictionary, player: PlayerControll
 		_apply(0.0)
 		return
 	if id == "portal":
-		snd("scene.hum")
+		snd("scene.crossing")
 		if live_portal:
 			_setup_live_portal(world)
 		else:
@@ -374,6 +377,33 @@ func _set_world_visible(value: bool) -> void:
 	if is_instance_valid(_school): _school.visible = value
 
 
+## For the mixer: the loops this moment holds on to and the room it is in, or nothing. The real classroom is
+## heard before it is seen, with the eyes still shut; in the false one it is the same room, until it is not.
+func heard() -> Dictionary:
+	if not on or _rendering_still or not _ambience: return {}
+	if _class_heard>.001: return {"held":{"class":AWAKE_LUFS+linear_to_db(_class_heard)},"space":"room"}
+	return {} if RealityWake.ROUTES.has(kind) and _shown>=_dur-RealityWake.SECONDS else air(kind,_shown)
+
+
+## The air of the place on the screen (LUFS). Between two sounds it is all there is: without it a pause is a dead
+## line, and that already means something else here.
+static func air(which: String, t: float) -> Dictionary:
+	match which:
+		"portal":
+			# The ring draws the laboratory's unrest in as it opens. From then on there is only the ring.
+			var left := 1.-smoothstep(2.4,4.6,t)
+			return {"held":{"pad_in_tense":-34.+linear_to_db(left)},"space":"room"} if left>.01 else {"space":"room"}
+		"cyber":
+			if t>=11.2: return {"held":{"pad_day_calm":-38.},"space":"out"}
+			return {"held":{"pad_in_calm":-42.},"space":"hall" if cy_stage(t)==1 else "room"}
+		"dismissal":
+			if dis_stage(t)==3: return {"held":{"pad_day_calm":-38.,"wind":-44.},"space":"out"}
+			return {"held":{"pad_in_calm":-41.},"space":"stair" if dis_stage(t)==2 else "room"}
+		"international":
+			return {"held":{"pad_day_calm":-38.,"wind":-44.},"space":"out"}
+	return {}
+
+
 func _cue(key: String, id: String, gain := .6) -> void:
 	if _events.has(key): return
 	_events[key] = true
@@ -394,6 +424,7 @@ func _build_wake() -> bool:
 
 func _apply(kk: float) -> void:
 	var seconds := kk * _dur
+	_shown = seconds
 	if is_instance_valid(_branch_scene):
 		var frame := _branch_scene.present(kk, _frame_delta, cam)
 		_ui.cut_fade(frame["fade"])
@@ -445,6 +476,7 @@ func _apply(kk: float) -> void:
 			# even when a long frame lands either side of the photo time.
 			var posing := clean and (_keep_frame or _rendering_still)
 			_wake.apply(RealityWake.PHOTO if posing else local_time,cam,_ui)
+			_class_heard = smoothstep(0.,.35,local_time)*(1.-smoothstep(RealityWake.FADE,RealityWake.SECONDS,local_time))
 			if _clean_draw>=0 and Engine.get_frames_drawn()>_clean_draw:
 				_capture_card_frame(seconds)
 			if posing and not _saved_frame and _clean_draw<0 and DisplayServer.get_name()!="headless":
@@ -822,19 +854,24 @@ func _apply_intl(kk: float) -> void:
 				var pose := tail.skeleton.get_bone_pose_rotation(head)
 				tail.skeleton.set_bone_pose_rotation(head, pose * Quaternion(Vector3.UP, 1.25 * turn))
 		_look(base+Vector3(.31,1.61,6.35-u*4.21),base+Vector3(-.095,1.31,1.7-u*5.))
-		_cue("visitors","dread.whisper",.20)
+		_cue("visitors","scene.visitors",1.)
+		# They are heard first: the two who run up from inside the school stand at the gate when the picture cuts to it.
+		if t>=3.35: _cue("halt","scene.halt",1.)
 	elif s == 1:
 		var nod := smoothstep(5.35,6.57,t)-smoothstep(7.22,8.91,t)
 		_look(base+Vector3(-.166,1.548,.895-.39*nod),
 			base+_list.position.lerp(Vector3(.03,1.54,-.57),.87*(1.-nod)))
-		_cue("list","scene.page")
+		if t>=5.61: _cue("list","scene.page")
 	elif s == 2:
 		_look(base+Vector3(0,1.453,.046),base+_pass.position+Vector3.DOWN*.015)
 		_cue("street","campus.car",.36)
+		_cue("guests","scene.street",1.)
+		if t>=11.75: _cue("pass","scene.page",.25)
 	else:
 		var lift := smoothstep(17.92,19.61,t)
 		_look(base+Vector3(.012,1.453,.036),base+_pass2.position+Vector3.UP*lift*.129)
-		_cue("shoulder","scene.page",.25)
+		_cue("reverse","scene.page",.25)
+		if t>=17.68: _cue("shoulder","scene.pat",1.)
 	_ui.cut_fade(clampf(intl_edge(t), 0.0, 1.0))
 
 
@@ -907,6 +944,7 @@ func _setup_false_normal(character: String) -> void:
 
 func _apply_false_normal(kk: float) -> void:
 	var t := kk*11
+	_class_heard = smoothstep(0.,.6,t) if t<9.5 else 0.
 	_ui.set_normal_world(1)
 	var seat := _false_room.seat
 	var across := smoothstep(3.95,5.65,t)
@@ -937,7 +975,9 @@ func _apply_false_normal(kk: float) -> void:
 	if t >= 5.5: _cue("reply","distant.aah",.19)
 	if t >= 9.5 and not _events.has("stopped"):
 		_events["stopped"] = true
-		if is_instance_valid(audio): audio.stop("scene")
+		if is_instance_valid(audio):
+			audio.stop_owned("ending_%s"%get_instance_id())
+			audio.duck(1.5)
 	_ui.cut_fade(maxf(1-smoothstep(0,.47,t),smoothstep(10.55,11,t)))
 
 
@@ -1169,9 +1209,7 @@ func _apply_dis(kk: float) -> void:
 			var mat := (_speakers[i] as MeshInstance3D).material_override as StandardMaterial3D
 			mat.albedo_color = Color("#83ffb6") if t > 0.25 + float(i) * 0.35 else Color("#313b34")
 	elif s == 1:
-		if not _dis_said.has("chairs"):
-			_dis_said["chairs"] = true
-			snd("dread.chair", {"k": 0.6})
+		_cue("chairs","scene.chairs",1.)
 		var p := smoothstep(4,8,t)
 		var seat := BeastScene.cell(CampusData.layout("teach1"),48,11)
 		_bell.sunlight.light_energy = 1.33+1.22*p
@@ -1181,11 +1219,12 @@ func _apply_dis(kk: float) -> void:
 	elif s == 2:
 		var u2 := (t-8.0)/4.0
 		_look(stage.position+Vector3(-.61-.065*u2,3.14+.32*u2,2.47+.58*u2),stage.position+Vector3(.17,2.79,5.7))
-		_cue("stairs","foley.stairs")
+		_cue("stairs","scene.flight",1.)
 		for i in _line.size():
 			_bell.descend(_line[i],i,t-8.)
 	else:
-		_cue("bell","event.bigBell",.60)
+		_cue("bell","event.bigBell",.42)
+		_cue("leaving","scene.leaving",1.)
 		var v := (t - 12.0) / 6.0
 		var g := _dis_gate
 		for i in _walkers.size():

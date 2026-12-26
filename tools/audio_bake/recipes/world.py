@@ -385,6 +385,14 @@ def whistle(gen, take):
     return far(dsp.mix(.75, [(pea_whistle(gen, .18, f), 0, 1), (pea_whistle(gen, .27 + .04 * take, f * 1.004), .32, 1)]), "out", 42, wet=1.2)
 
 
+@sfx("campus.cough", "world", 4, vary=(.03, .1), level=0)
+def cough(gen, take):
+    """Somebody at the back, during a test."""
+    c, a, b, d = [(425777, 2.22, 3.12, 5), (51136, 2.52, 3.3, 7), (142604, 2.86, 3.36, 4), (98676, .56, 1.62, 6)][take]
+    x = level(dsp.fade(clip(c, a, b, 130, 9000, 8), .01, .12))
+    return far(dsp.lp(x, 5200, 1), "room", d, wet=1.0)
+
+
 # ---- outside the wrong lift door ----
 
 @sfx("void.gust", "void", 4, vary=(.06, .15), level=0, tails=("void",), tail_takes=2)

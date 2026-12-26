@@ -64,7 +64,9 @@ const ENGINE_LUFS := -31.0      # as it idles: under the tyres, the rail, and wh
 ## A small sound is levelled for a walk through the building. Alone in the dark it has to carry the picture:
 ## there every one of them reaches this much (LUFS) when it is asked for at CLOSE_K.
 const CLOSE_UP := -32.0
+const LAST_UP := -26.0           # and the one it ends on this much
 const CLOSE_K := 0.45
+const CLASS_LUFS := -33.0       # the real school's classroom, in the test, before sleep and after waking
 
 var volume := 0.7:
 	set(value):
@@ -479,11 +481,11 @@ func _ear() -> Camera3D:
 
 
 ## How much more of a small sound a scene without any other needs.
-func close_up(id: String) -> float:
+func close_up(id: String, reach: float = CLOSE_UP) -> float:
 	var d: Dictionary = (_index.get("sfx", {}) as Dictionary).get(id, {})
 	if d.is_empty(): return 1.0
 	var lufs := float(d["lu"]) + OUTPUT_GAIN_DB + (STEP_TRIM_DB if d["cat"] == "step" else 0.0) + linear_to_db(CLOSE_K)
-	return db_to_linear(maxf(0.0, CLOSE_UP - lufs))
+	return db_to_linear(maxf(0.0, reach - lufs))
 
 
 ## Where a request is heard from, or nothing: the point, its reference distance and, when loudness
@@ -1012,6 +1014,7 @@ func _set_space(kind: String) -> void:
 
 ## One floor is a corridor and its classrooms: how far one can look tells them apart.
 func _place_kind(dt: float, ctx: Dictionary, scene: String, out: bool) -> String:
+	if ctx.has("space"): return ctx["space"]
 	if bool(ctx.get("hiding", false)): return "locker"
 	if out or scene == "teach6": return "out"
 	if scene == "garage1": return "garage"
@@ -1039,8 +1042,10 @@ func _enclose(dt: float, amount: float) -> void:
 ## shelter (indoors while it rains), moving, running, hiding, body (sensory 0..1), bpm, chase,
 ## threat, patrol_pos (Vector3 or null), big (a large floor), stairwell, lift (riding one),
 ## tubes (the lamps nearby), blackout, period, picture (the number of the frame being drawn),
-## exam (a class at work), road (0..1, at the wheel outside the school: how fast),
-## staged (a scene with sounds of its own: only the air of the place).
+## exam (the real school, a class at work; `class` 0..1 how much of it), road (0..1, at the wheel outside
+## the school: how fast), staged (a scene with sounds of its own: only the air of the place),
+## held (with dead: the loops a scene holds on to), under (0..1, how far something has closed over it all),
+## space (the kind of room, where a scene has built its own).
 func update(delta: float, ctx: Dictionary) -> void:
 	_t += delta
 	# After a slow picture the game catches up with several steps in the next one: they share one start.
@@ -1065,7 +1070,7 @@ func update(delta: float, ctx: Dictionary) -> void:
 	_hush = 0.08 if ducking() else (0.2 if dead else INF)
 	var held: Dictionary = ctx.get("held", {}) if dead else {}
 	_aboard = ctx.has("road")
-	_enclose(delta, maxf(1.0 if bool(ctx.get("hiding", false)) else 0.0, float(held.get("under", 0.0))))
+	_enclose(delta, maxf(1.0 if bool(ctx.get("hiding", false)) else 0.0, maxf(float(held.get("under", 0.0)), float(ctx.get("under", 0.0)))))
 	if bool(ctx.get("menu", false)):
 		_menu(delta, duck_k)
 		return
@@ -1075,6 +1080,10 @@ func update(delta: float, ctx: Dictionary) -> void:
 	if ctx.has("road"):
 		_road(delta, float(ctx["road"]), duck_k)
 		return
+	if bool(ctx.get("exam", false)):
+		_scene = String(ctx.get("scene", ""))
+		_ordinary(delta, ctx, duck_k)
+		return
 	var on := ambience
 	var scene := String(ctx.get("scene", ""))
 	_scene = scene
@@ -1082,6 +1091,7 @@ func update(delta: float, ctx: Dictionary) -> void:
 		_maze_audio(delta, ctx, on, duck_k)
 		return
 	_bed("void", 0.0, 0.5, delta)
+	_bed("class", 0.0, 0.3, delta)
 	var out := bool(ctx.get("out", false))
 	var night := float(ctx.get("night", 0.0))
 	var an := String(ctx.get("anomaly", ""))
@@ -1121,8 +1131,7 @@ func update(delta: float, ctx: Dictionary) -> void:
 	_patrol(delta, ctx)
 	if not on or ducking() or bool(ctx.get("staged", false)):
 		return
-	if bool(ctx.get("exam", false)): _classroom(delta)
-	else: _ambient(delta, ctx, out, night, garage, an, tension, rain_on, cover)
+	_ambient(delta, ctx, out, night, garage, an, tension, rain_on, cover)
 
 
 ## Everything falls silent except the one thing the scene holds on to: the rain, a lamp, the wind. `held` names
@@ -1141,12 +1150,22 @@ func _last_sound(dt: float, ctx: Dictionary, held: Dictionary) -> void:
 	_patrol(dt, ctx)
 
 
-## A class at work on an ordinary morning: a page turns, somewhere outside the window the day goes on.
-func _classroom(delta: float) -> void:
-	_next_settle -= delta
+## The real school on an ordinary day: a class at work, and the day going on outside the window. It is all that
+## the other side has not got, so none of that side is under it.
+func _ordinary(dt: float, ctx: Dictionary, duck_k: float) -> void:
+	for name: String in _beds:
+		if name != "class": _bed(name, 0.0, 0.3, dt)
+	_leave_stands(dt)
+	_bed("class", loud(CLASS_LUFS) * float(ctx.get("class", 1.0)) * duck_k if ambience else 0.0, 0.2, dt)
+	_set_space("room")
+	if not ambience or ducking() or bool(ctx.get("staged", false)): return
+	_next_settle -= dt
 	if _next_settle > 0.0: return
 	_next_settle = _rng.randf_range(3.0, 10.0)
-	if _rng.randf() < 0.7:
+	var what := _rng.randf()
+	if what < 0.12:
+		play("campus.cough", {"bearing": _rng.randf_range(PI * 0.55, PI * 1.45), "metres": _rng.randf_range(3.0, 7.0), "k": _rng.randf_range(0.18, 0.3)})
+	elif what < 0.7:
 		play("scene.page", {"bearing": _rng.randf_range(-PI, PI), "metres": _rng.randf_range(2.0, 6.0), "k": _rng.randf_range(0.1, 0.22), "pitch": _rng.randf_range(0.9, 1.1)})
 	else:
 		play(["campus.bird", "campus.whistle", "campus.car"][_rng.randi() % 3], _fixed("window", 14.0).merged({"k": 0.5, "lp": 0.5}))

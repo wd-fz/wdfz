@@ -386,6 +386,13 @@ func _announce_late() -> PackedStringArray:
 	return names
 
 
+## The chord of a run that is over comes with the card that says so, for all that the card lists. Until then the
+## scene has the stage.
+func ring_ending() -> void:
+	_unlocked_late.clear()
+	audio.play("ui.achieve.epic")
+
+
 func _show_achievements() -> void:
 	var view := achievements()
 	if view == null:
@@ -3312,22 +3319,26 @@ func _audio_aside(delta: float) -> void:
 	var ctx := _audio_place()
 	var held := knife_flow.captured()
 	var on_road := is_instance_valid(_drive_view)
-	if story().over() and not lan.spectating():
+	var ending: bool = is_instance_valid(_ending_cut) and _ending_cut.on and _ending_cut.kind != "car"
+	if ending or (story().over() and not lan.spectating()):
 		ctx["dead"] = true
 		if is_instance_valid(_death_cg): ctx["held"] = _death_cg.held()
-		if on_road: ctx["road"] = 0.0
+		var room := _ending_cut.heard() if ending else {}
+		ctx.merge(room, true)
+		if on_road and room.is_empty(): ctx["road"] = 0.0
 	elif on_road:
 		ctx["road"] = 0.0
 		if garage().chase is Dictionary:
 			ctx["road"] = clampf(float(garage().chase["speed"]) / CarChaseRules.MAX_SPEED, 0.0, 1.0)
 			_drive_sounds.step(audio, garage().chase, delta)
 	elif exam_flow.normal_classroom(): ctx["exam"] = true
+	elif is_instance_valid(_opening_cut) and _opening_cut.on: ctx.merge(_opening_cut.heard())
 	else: ctx.merge({"staged": true, "chase": held, "threat": held, "body": float(_sense_view.get("breath", 0.0)) if held else 0.0,
 		"bpm": float(_sense_view.get("bpm", 0.0)) if held else 0.0, "horror_audio": float(settings.get_int("horror_audio")) / 100.0})
 	foley.forget()
 	audio.long_bell(ctx.has("staged") and _long_bell())
 	audio.update(delta, ctx)
-	_crackles(ctx.has("staged"))
+	_crackles(ctx.has("staged") and not ctx.has("exam"))
 
 
 ## A lamp drops out with a crackle, heard where it hangs. Those that nobody hears are let go: kept for later,
@@ -6659,7 +6670,6 @@ func _reach_ending(id: String) -> void:
 	player.clear_input()
 	audio.stop_all()
 	var memory: String = card["memory"]
-	audio.play("ui.achieve.epic")
 	ui.hide_choice()
 	ui.hide_bag()
 	if items() != null: items().cancel_search()
@@ -6692,7 +6702,7 @@ func _reach_ending(id: String) -> void:
 		ui.show_ending(String(card["title"]), String(card["tag"]), card["lines"], meta, achievements().run_new_labels() if achievements() != null else PackedStringArray(),
 			"rated" if bool(_last_result.get("rated", false)) else ("debug" if bool(_last_result.get("debug", false)) else ""), memory, card.evidence)
 		ui.set_ending_wake(fake and not terminal_false)
-		_announce_late()
+		ring_ending()
 	if id in ["dismissal","cyber","international","car"] and session != null and session.world_id != "out" and DisplayServer.get_name() != "headless":
 		# The last stage of the dismissal is the real campus at the north gate: take the player outside first, then play (Engine.beginOutsideStage).
 		var gate := EndingCut.gate_scene(CampusData.campus(), "n")

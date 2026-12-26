@@ -705,6 +705,7 @@ func _snapshot(data: Dictionary) -> void:
 				meta = "队友仍在探索。你可以留下观战。"
 				if network.transport.serving: meta += "房主返回主菜单会关闭房间。"
 			app.ui.show_ending(String(card.get("title", "合作通关")), String(card.get("tag", "")), card.get("lines", []), meta, PackedStringArray(), "", card.get("memory", ending_id), card.get("evidence", {}))
+			app.ring_ending()
 			_watch.visible = not network.room.alive_ids().is_empty()
 			if _watch.visible: _watch.move_to_front()
 		var evidence: Dictionary = card.get("evidence", {})

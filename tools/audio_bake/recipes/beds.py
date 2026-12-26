@@ -8,7 +8,8 @@ import numpy as np
 import dsp
 import space
 from dsp import SR, db, n_of, seamless, slow
-from material import clip
+from material import clip, level
+from recipes.common import cloth
 from registry import bed
 
 XF = 4.0
@@ -194,6 +195,40 @@ def pad_garage_tense(gen):
     ring = breathe(leveled(stairwell_ring(SEC, gen, -20), -31), SEC, gen, .06, -8, 3, 1.2, .6)
     high = breathe(leveled(stairwell_ring(SEC, gen, 3), -42), SEC, gen, .08, -18, 3, 2.0, .8)
     return x * db(-2) + ring + high + ghost(SEC, gen, [12.0, 31.0], -12) * db(-22) + sub(SEC, gen, [(33.2, .035), (35.9, .035)], .08)
+
+
+# ---- the real school ----
+
+@bed("class", 1)
+def ordinary(gen):
+    """A class at work on an afternoon like any other: pens, sleeves, and somebody else's games lesson beyond
+    the windows on the right. None of it is loud. It is what the other side has not got, and what is missed there."""
+    sec = 36.0
+    air = steady(lambda q: dsp.fir_eq(q, [(30, -14), (80, -5), (180, 0), (600, 2), (1500, -2), (4000, -12), (12000, -30)]), corridor_air(sec, gen))
+    one, two = level(clip(415026, .2, 22.3, 330, 5200, 12)), level(clip(84359, .3, 21.8, 700, 4200, 14))
+    k = n_of(3.4)
+    w = np.sin(np.pi / 2 * np.arange(k) / k)
+    yard = np.concatenate([one[:-k], one[-k:] * np.sqrt(1 - w ** 2) + two[:k] * w, two[k:]])
+    yard = dsp.lp(yard, 2900, 1)                                          # through glass, one pane open
+    seen = sum(np.pad(space.put(dsp.lp(yard, lp, 1), "room", d, az)[:n_of(sec + XF)] * d * g, ((i, 0), (0, 0)))[:n_of(sec + XF)]
+               for az, d, g, lp, i in ((62, 4.0, 1.0, 9000, 0), (104, 3.0, .8, 3000, 210), (138, 6.0, .6, 1800, 520)))
+    pens = [clip(412155, .1, 3.72, 700, 9500), clip(337086, .2, 17.2, 450, 9500), clip(379887, 1.55, 3.8, 700, 9500), clip(379887, 4.45, 5.9, 700, 9500),
+            clip(119144, 3.2, 6.35, 420, 9500), clip(392153, 5.6, 10.4, 420, 9500), clip(392153, 11.6, 24.6, 420, 9500)]
+    room = np.zeros((n_of(sec), 2))
+    for i in range(11):                                                   # who is writing, and who is stuck
+        az, dist = (i * 137.5 + gen.uniform(-25, 25)) % 360 - 180, float(gen.choice([1.3, 1.8, 3.0, 5.0, 5.0, 8.0]))
+        hand, at, line = gen.uniform(.93, 1.09), 0.0, []
+        while at < sec:
+            src = pens[int(gen.integers(0, len(pens)))]
+            run = min(gen.uniform(.9, 4.6), len(src) / SR - .02)
+            a = gen.uniform(0, len(src) / SR - run)
+            line += [level(dsp.resample(dsp.fade(dsp.cut(src, a, a + run), .03, .06), hand)), np.zeros(n_of(gen.uniform(.4, 4.5) * (2 if i % 3 == 0 else 1)))]
+            at += (len(line[-2]) + len(line[-1])) / SR
+        track, m = np.zeros(n_of(sec)), np.concatenate(line)               # each begins somewhere else in the loop
+        np.add.at(track, (np.arange(len(m)) + int(gen.uniform(0, len(track)))) % len(track), m)
+        room += drift(sec, gen, lambda g: space.put(dsp.lp(track, 7000 - 500 * dist, 1), "room", dist, az) * dist ** .35, [0])
+    sleeves = drift(sec, gen, lambda g: space.wash(cloth(g.uniform(.15, .5), g) * g.uniform(.2, 1), "room"), np.sort(gen.uniform(0, sec, 30)))
+    return leveled(air, -42) + leveled(loop(seen, sec), -35.5) + leveled(room, -34.5) + leveled(sleeves, -43)
 
 
 # ---- weather and machines ----

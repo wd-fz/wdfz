@@ -312,6 +312,13 @@ func _beats(kk: float) -> void:
 		audio.play("dread.chair", {"k": 0.6})
 
 
+## For the mixer: the pupil's own class, until sleep has closed over it; then the air of the room he wakes in.
+func heard() -> Dictionary:
+	var kk := story_time(k,short)
+	if kk>=.76: return {"staged":true}
+	return {"exam":true,"staged":true,"class":1.-phase(kk,.70,.757),"under":phase(kk,.63,.70)}
+
+
 func _reader(kk: float) -> void:
 	_teacher.visible = kk<.72
 	_other_teacher.visible = not _teacher.visible

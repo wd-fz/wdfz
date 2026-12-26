@@ -725,8 +725,31 @@ func test_stages() -> void:
 	app.exam_flow.begin()
 	var heard: Array = run.call(60.0)
 	check(app.get_tree().paused and heard.has("scene.page") and heard.all(func(id: String) -> bool: return id == "scene.page" or id.begins_with("campus."))
-		and _loops(app.audio) == ["pad_in_calm", "hum"], "an ordinary morning goes on around the exam: %s, %s" % [heard, _loops(app.audio)])
+		and _loops(app.audio) == ["class"] and app.audio._space == "room", "an ordinary morning goes on around the exam, and nothing of the other side: %s, %s" % [heard, _loops(app.audio)])
 	app.exam_flow.cancel()
+	# Asleep in the one school, awake in the other.
+	var opening := OpeningCut.new()
+	app.add_child(opening)
+	app._opening_cut = opening
+	opening.audio = app.audio
+	opening.begin(app._campus_world(), app.campus().room("teach1"), app.player, app.ui, true, app.session.character_id)
+	opening.set_process(false)
+	app.get_tree().paused = true
+	var story := func(kk: float, seconds: float) -> Array:
+		opening.k = (kk - OpeningCut.SHORT_FROM) / (1.0 - OpeningCut.SHORT_FROM)
+		opening._beats(kk)
+		run.call(seconds)
+		return _loops(app.audio)
+	var writing: Array = story.call(0.62, 1.0)
+	var awake := app.audio.bed_gain("class")
+	check(writing == ["class"] and app.audio._enclosed == 0.0 and app.audio.played.is_empty(), "the class is still at work as the head goes down: %s" % [writing])
+	var drowsy: Array = story.call(0.72, 1.0)
+	check(drowsy == ["class"] and app.audio._enclosed == 1.0 and app.audio.bed_gain("class") < awake * 0.9, "then it is far away, behind a sleeve")
+	check(story.call(0.76, 0.4) == [], "in the blink between the two there is nothing at all")
+	check(story.call(0.9, 6.0) == ["pad_in_calm", "hum"] and app.audio._enclosed == 0.0, "and nobody works in the room it ends in: %s" % [_loops(app.audio)])
+	opening.cancel()
+	opening.queue_free()
+	app._opening_cut = null
 	app.pause_game()
 	check(app.get_tree().paused and run.call(20.0).is_empty(), "under the pause menu nothing new begins")
 	app.resume_game()
@@ -769,6 +792,48 @@ func test_stages() -> void:
 	heard = run.call(10.0)
 	check(_loops(app.audio).is_empty() and not heard.has("dread.knock"), "and nothing of it comes back: %s" % [heard])
 	check(app._death_phase == "card" and chimes.call(heard) == 1, "the card that lists it does: %s" % [heard])
+	app.return_to_menu()
+	app.queue_free()
+	await _frames(2)
+
+
+## What the player wakes into is heard as his own classroom, and the false one until the end gives it away.
+func test_real_classroom() -> void:
+	var app := await _new_game("sound-class")
+	var watch := func(id: String) -> EndingCut:
+		var cut := EndingCut.new()
+		app.add_child(cut)
+		app._ending_cut = cut
+		cut.audio = app.audio
+		cut.begin(id, app._campus_world(), CampusData.campus(), app.player, app.ui, Callable(), {"character": "lin", "tsec": 46800.0})
+		cut.set_process(false)
+		return cut
+	var at := func(cut: EndingCut, seconds: float, steps: int) -> Array:
+		cut._apply(seconds / cut._dur)
+		for i in steps:
+			app.audio._picture = -1
+			app._audio_aside(0.05)
+		return _loops(app.audio)
+	for i in 100: app._audio_aside(0.05)
+	check(_loops(app.audio).size() > 0, "a place is heard before the ending")
+	var false_one: EndingCut = watch.call("false_normal")
+	check(at.call(false_one, 5.0, 40) == ["class"] and app.audio._space == "room", "the false morning sounds like the real one: %s" % [_loops(app.audio)])
+	check(at.call(false_one, 9.55, 8) == [], "until the room stops, all at once: %s" % [_loops(app.audio)])
+	false_one.cancel()
+	false_one.queue_free()
+	var way_out: EndingCut = watch.call("portal")
+	var lead := way_out._dur - RealityWake.SECONDS
+	check(at.call(way_out, lead - 1.0, 40) == [], "nothing of the school is left on the way out: %s" % [_loops(app.audio)])
+	check(at.call(way_out, lead + 1.4, 20) == ["class"] and is_equal_approx(app.audio.bed_gain("class"), app.audio.loud(EndingCut.AWAKE_LUFS)), "at home a class is at work: %s" % [_loops(app.audio)])
+	way_out._ambience = false
+	check(at.call(way_out, lead + 1.4, 40) == [], "unless the player has switched the background off")
+	way_out.cancel()
+	way_out.queue_free()
+	app._ending_cut = null
+	app.audio.played.clear()
+	app._reach_ending("portal")
+	check(app.ui.ending_panel.visible and app.achievements().run_new.size() > 0 and app.audio.played.filter(func(id: String) -> bool: return id.begins_with("ui.achieve")) == ["ui.achieve.epic"],
+		"the card rings once, for the ending and all it unlocks: %s" % [app.audio.played])
 	app.return_to_menu()
 	app.queue_free()
 	await _frames(2)

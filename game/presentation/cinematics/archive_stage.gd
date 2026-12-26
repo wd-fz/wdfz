@@ -225,6 +225,7 @@ func begin(entry: Dictionary, worlds: Array[WorldDefinition], view: GameUI, opti
 		cut = opening
 		add_child(opening)
 		opening.audio = audio
+		audio.ambience = settings.get_int("amb") != 0
 		opening.reduce_flash = settings.get_int("reduce_flash")!=0
 		opening.finished.connect(func(_skipped: bool) -> void: _done())
 		opening.begin(router.world_instance(),CampusData.rules().room(stage),player,ui,false,character)
@@ -403,6 +404,8 @@ func _process(dt: float) -> void:
 
 ## What there is to hear of the place the scene is played in, and the sounds it holds on to.
 func _mix() -> Dictionary:
+	if is_instance_valid(cut) and cut is OpeningCut: return (cut as OpeningCut).heard().merged({"scene":String(router.current.world_id)})
+	if is_instance_valid(cut) and cut is EndingCut: return (cut as EndingCut).heard().merged({"dead":true})
 	if death == null: return {"dead":true}
 	if is_instance_valid(_road): return {"dead":true,"held":death.held(),"road":0.0}
 	var scene := String(router.current.world_id)
